@@ -1,0 +1,32 @@
+<resources>
+    <!-- 监听配置集中在资源文件，不在网络实现中提供回退值。 -->
+    <string name="runtime_host" translatable="false">127.0.0.1</string>
+    <integer name="runtime_port">8765</integer>
+    <integer name="observation_max_visited_nodes">800</integer>
+    <integer name="observation_max_nodes">150</integer>
+    <integer name="observation_max_tracked_windows">16</integer>
+    <integer name="observation_diagnostic_max_events">64</integer>
+    <integer name="observation_max_depth">40</integer>
+    <integer name="observation_max_text_length">200</integer>
+    <integer name="screenshot_max_edge">1280</integer>
+    <integer name="screenshot_max_pixels">921600</integer>
+    <integer name="screenshot_min_interval_ms">350</integer>
+    <integer name="screenshot_timeout_ms">3000</integer>
+    <integer name="action_snapshot_cache_size">16</integer>
+    <!-- Covers perception plus main-agent inference; window/node validation still applies. -->
+    <integer name="action_snapshot_ttl_ms">120000</integer>
+    <integer name="action_result_wait_ms">2000</integer>
+    <integer name="action_dispatch_deadline_ms">3000</integer>
+    <integer name="action_result_cache_size">128</integer>
+    <integer name="action_max_request_bytes">4096</integer>
+    <integer name="action_gesture_duration_ms">50</integer>
+    <integer name="action_observation_quiet_ms">100</integer>
+    <integer name="action_observation_wait_ms">500</integer>
+    <integer name="action_observation_budget_ms">3000</integer>
+    <integer name="action_observation_navigation_budget_ms">5000</integer>
+    <integer name="action_observation_max_attempts">4</integer>
+    <integer name="action_observation_poll_ms">75</integer>
+    <integer name="action_layout_min_wait_ms">160</integer>
+    <integer name="action_layout_stable_ms">160</integer>
+    <integer name="action_layout_sample_interval_ms">80</integer>
+</resources>

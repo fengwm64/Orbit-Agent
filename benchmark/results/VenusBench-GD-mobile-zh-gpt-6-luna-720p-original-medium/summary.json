@@ -1,0 +1,77 @@
+{
+  "timings_seconds": {
+    "image_prepare_seconds": {
+      "n": 1097,
+      "mean": 0.050797629899726526,
+      "p50": 0.036,
+      "p95": 0.119
+    },
+    "api_seconds": {
+      "n": 1097,
+      "mean": 18.770681859617138,
+      "p50": 16.042,
+      "p95": 40.374
+    },
+    "duration_seconds": {
+      "n": 1097,
+      "mean": 18.82334548769371,
+      "p50": 16.1,
+      "p95": 40.41
+    }
+  },
+  "reasoning_effort": "medium",
+  "detail": "original",
+  "max_output_tokens": 4096,
+  "model": "gpt-6-luna",
+  "subset": "mobile metadata language=zh; Chinese instructions",
+  "image_policy": "PNG max edge 1280, max pixels 921600, no upscaling, detail original",
+  "total": 1097,
+  "completed": 1097,
+  "categories": {
+    "element_grounding": {
+      "total": 334,
+      "completed": 334,
+      "valid": 334,
+      "correct": 272,
+      "errors": 0,
+      "invalid": 0,
+      "accuracy_including_failures": 0.8143712574850299
+    },
+    "visual_grounding": {
+      "total": 292,
+      "completed": 292,
+      "valid": 292,
+      "correct": 271,
+      "errors": 0,
+      "invalid": 0,
+      "accuracy_including_failures": 0.928082191780822
+    },
+    "spatial_grounding": {
+      "total": 210,
+      "completed": 210,
+      "valid": 210,
+      "correct": 168,
+      "errors": 0,
+      "invalid": 0,
+      "accuracy_including_failures": 0.8
+    },
+    "reason_grounding": {
+      "total": 120,
+      "completed": 120,
+      "valid": 120,
+      "correct": 101,
+      "errors": 0,
+      "invalid": 0,
+      "accuracy_including_failures": 0.8416666666666667
+    },
+    "functional_grounding": {
+      "total": 141,
+      "completed": 141,
+      "valid": 141,
+      "correct": 98,
+      "errors": 0,
+      "invalid": 0,
+      "accuracy_including_failures": 0.6950354609929078
+    }
+  }
+}

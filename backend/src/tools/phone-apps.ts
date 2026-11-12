@@ -1,0 +1,31 @@
+import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
+import { Type } from 'typebox';
+import type { PhoneActionQueue } from '../devices/phone-action-queue.js';
+import { actionContent } from './phone-action-result.js';
+
+export function createPhoneAppTools(phone: PhoneActionQueue): ToolDefinition[] {
+  const appsParameters = Type.Object({ query: Type.Optional(Type.String({ description: '按显示名称或包名筛选；省略时列出可启动应用。' })) }, { additionalProperties: false });
+  const launchParameters = Type.Object({
+    snapshotId: Type.String({ minLength: 1, description: '最近截图观察的可操作快照。' }),
+    packageName: Type.String({ minLength: 1, description: 'phone_apps 返回的确切应用包名。' }),
+  }, { additionalProperties: false });
+  return [
+    {
+      name: 'phone_apps', label: '查找手机应用', executionMode: 'sequential', parameters: appsParameters,
+      description: '读取设备可启动应用的显示名称和包名。不会启动应用。',
+      async execute(_id, { query }, signal) {
+        const directory = await phone.apps(signal);
+        const needle = query?.trim().toLocaleLowerCase();
+        const apps = needle ? directory.apps.filter(app => `${app.appName}\n${app.packageName}`.toLocaleLowerCase().includes(needle)) : directory.apps;
+        return { content: [{ type: 'text', text: JSON.stringify({ ...directory, apps }) }], details: { summary: { apps, homeApp: directory.homeApp } } };
+      },
+    } satisfies ToolDefinition<typeof appsParameters>,
+    {
+      name: 'phone_open_app', label: '打开手机应用', executionMode: 'sequential', parameters: launchParameters,
+      description: '通过系统启动入口打开 phone_apps 返回的确切 packageName。完成后以截图观察确认当前界面；启动请求完成不保证应用已经显示。',
+      async execute(requestId, parameters, signal) {
+        return actionContent(await phone.openApp({ requestId, ...parameters }, signal));
+      },
+    } satisfies ToolDefinition<typeof launchParameters>,
+  ];
+}

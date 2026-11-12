@@ -1,0 +1,2116 @@
+[
+  {
+    "img_filename": "mobile/xiechen/xiechen_ae32494a-76a0-4872-8397-2089749cd953.png",
+    "instruction": "Select the date with the lowest price on a Wednesday in August 2025",
+    "instruction_zh": "选择2025年8月周三价格最低的日期",
+    "category": "reason_grounding",
+    "bbox": [
+      495,
+      1205,
+      587,
+      1302
+    ],
+    "data_type": "bbox",
+    "label": "button"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_ae32494a-76a0-4872-8397-2089749cd953.png",
+    "instruction": "Select the date with the highest price in August 2025",
+    "instruction_zh": "选择2025年8月价格最高的日期",
+    "category": "reason_grounding",
+    "bbox": [
+      462,
+      857,
+      603,
+      996
+    ],
+    "data_type": "bbox",
+    "label": "button"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_ae32494a-76a0-4872-8397-2089749cd953.png",
+    "instruction": "Select the date with the second highest price in August",
+    "instruction_zh": "选择8月价格第二高的日期",
+    "category": "reason_grounding",
+    "bbox": [
+      614,
+      856,
+      763,
+      996
+    ],
+    "data_type": "bbox",
+    "label": "button"
+  },
+  {
+    "img_filename": "mobile/jd/jd_6cced397-c943-4b81-b02f-8cdd26bd4cad.png",
+    "instruction": "Choose the product with the lowest price.",
+    "instruction_zh": "选择价格最低的商品",
+    "category": "reason_grounding",
+    "bbox": [
+      35,
+      1058,
+      250,
+      1316
+    ],
+    "data_type": "bbox",
+    "label": "button"
+  },
+  {
+    "img_filename": "mobile/jd/jd_35023710-f1f5-4aa5-9eb6-8bdf87d1ebab.png",
+    "instruction": "Select the product with the lowest price",
+    "instruction_zh": "选择价格最低的商品",
+    "category": "reason_grounding",
+    "bbox": [
+      316,
+      1370,
+      661,
+      1780
+    ],
+    "data_type": "bbox",
+    "label": "button"
+  },
+  {
+    "img_filename": "mobile/jd/jd_6cced397-c943-4b81-b02f-8cdd26bd4cad.png",
+    "instruction": "Help me select the item with the highest price under the text \"National subsidy x Ten billion subsidy.\"",
+    "instruction_zh": "帮我选择在文本“国家补贴 x 百亿补贴”下价格最高的商品",
+    "category": "reason_grounding",
+    "bbox": [
+      32,
+      707,
+      266,
+      949
+    ],
+    "data_type": "bbox",
+    "label": "button"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_ccc063d1-0d83-4c9b-8982-342363331406.png",
+    "instruction": "Help me select the flight with the second highest outbound price.",
+    "instruction_zh": "帮我选择去程价格第二高的航班",
+    "category": "reason_grounding",
+    "bbox": [
+      0,
+      480,
+      529,
+      798
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_ccc063d1-0d83-4c9b-8982-342363331406.png",
+    "instruction": "Book the flight with the highest return fare",
+    "instruction_zh": "预定回程价格最高的航班",
+    "category": "reason_grounding",
+    "bbox": [
+      545,
+      1802,
+      1068,
+      2035
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_ccc063d1-0d83-4c9b-8982-342363331406.png",
+    "instruction": "Book the outbound flight with the earliest arrival time and lowest price.",
+    "instruction_zh": "预定去程到达时间最、价格最低的航班",
+    "category": "reason_grounding",
+    "bbox": [
+      8,
+      804,
+      524,
+      1151
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_ccc063d1-0d83-4c9b-8982-342363331406.png",
+    "instruction": "Book the flight with the second highest price for the return trip.",
+    "instruction_zh": "预定回程价格第二高的航班",
+    "category": "reason_grounding",
+    "bbox": [
+      545,
+      1138,
+      1072,
+      1461
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_ccc063d1-0d83-4c9b-8982-342363331406.png",
+    "instruction": "Help me choose the flight with the lowest price for the return trip.",
+    "instruction_zh": "帮我选择回程价格最低的航班",
+    "category": "reason_grounding",
+    "bbox": [
+      543,
+      478,
+      1067,
+      794
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/jd/jd_d8176745-6dda-44bf-a287-dc330bb27686.png",
+    "instruction": "Help me select the image of the product with the second highest price.",
+    "instruction_zh": "帮我选择价格第二高的商品图片",
+    "category": "reason_grounding",
+    "bbox": [
+      25,
+      877,
+      398,
+      1248
+    ],
+    "data_type": "bbox",
+    "label": "image"
+  },
+  {
+    "img_filename": "mobile/feizhu/feizhu_aa594344-f824-49b6-9316-0d8c0081b747.png",
+    "instruction": "Help me choose the flight with the lowest price for the outbound journey.",
+    "instruction_zh": "帮我选择去程价格最低的航班",
+    "category": "reason_grounding",
+    "bbox": [
+      1,
+      564,
+      528,
+      830
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/jd/jd_35023710-f1f5-4aa5-9eb6-8bdf87d1ebab.png",
+    "instruction": "Help me select the image of the product with the highest price.",
+    "instruction_zh": "帮我选择价格最高的商品图片",
+    "category": "reason_grounding",
+    "bbox": [
+      316,
+      512,
+      1055,
+      883
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/jd/jd_35023710-f1f5-4aa5-9eb6-8bdf87d1ebab.png",
+    "instruction": "Help me select the image of the product with the second highest price.",
+    "instruction_zh": "帮我选择价格第二高的商品图片",
+    "category": "reason_grounding",
+    "bbox": [
+      313,
+      907,
+      1055,
+      1276
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/jd/jd_d8176745-6dda-44bf-a287-dc330bb27686.png",
+    "instruction": "Help me select the image of the product with the lowest price.",
+    "instruction_zh": "帮我选择价格最低的商品图片",
+    "category": "reason_grounding",
+    "bbox": [
+      42,
+      1294,
+      390,
+      1643
+    ],
+    "data_type": "bbox",
+    "label": "image"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_ccc063d1-0d83-4c9b-8982-342363331406.png",
+    "instruction": "Select the flight departing on the second evening of the outbound journey.",
+    "instruction_zh": "选择去程出发时间时间第二晚的航班",
+    "category": "reason_grounding",
+    "bbox": [
+      11,
+      1490,
+      531,
+      1815
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_ccc063d1-0d83-4c9b-8982-342363331406.png",
+    "instruction": "Select the flight with the earliest departure time for the return journey.",
+    "instruction_zh": "选择回程中出发时间时间最早的航班",
+    "category": "reason_grounding",
+    "bbox": [
+      545,
+      475,
+      1067,
+      808
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_ccc063d1-0d83-4c9b-8982-342363331406.png",
+    "instruction": "Choose the flight arriving on the second evening of the outbound journey.",
+    "instruction_zh": "选择去程到达时间第二晚的航班",
+    "category": "reason_grounding",
+    "bbox": [
+      6,
+      1485,
+      532,
+      1815
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_ccc063d1-0d83-4c9b-8982-342363331406.png",
+    "instruction": "Select the flight with the second latest departure time for the outbound journey.",
+    "instruction_zh": "选择去程出发时间第二晚的航班",
+    "category": "reason_grounding",
+    "bbox": [
+      14,
+      1482,
+      539,
+      1798
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_ccc063d1-0d83-4c9b-8982-342363331406.png",
+    "instruction": "Select the flight with the earliest departure time for the outbound journey.",
+    "instruction_zh": "选择去程出发时间最早的航班",
+    "category": "reason_grounding",
+    "bbox": [
+      0,
+      477,
+      538,
+      808
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/feizhu/feizhu_aa594344-f824-49b6-9316-0d8c0081b747.png",
+    "instruction": "Help me choose the flight with the lowest return price.",
+    "instruction_zh": "帮我选择回程价格最低的航班",
+    "category": "reason_grounding",
+    "bbox": [
+      550,
+      557,
+      1075,
+      835
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/feizhu/feizhu_aa594344-f824-49b6-9316-0d8c0081b747.png",
+    "instruction": "Help me choose the flight with the latest departure time for the return trip.",
+    "instruction_zh": "帮我选择回程出发时间最晚的航班",
+    "category": "reason_grounding",
+    "bbox": [
+      547,
+      840,
+      1064,
+      1082
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/feizhu/feizhu_aa594344-f824-49b6-9316-0d8c0081b747.png",
+    "instruction": "Help me select the flight with the second highest price for the return trip.",
+    "instruction_zh": "帮我选择回程价格第二高的航班",
+    "category": "reason_grounding",
+    "bbox": [
+      545,
+      1447,
+      1065,
+      1754
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/feizhu/feizhu_aa594344-f824-49b6-9316-0d8c0081b747.png",
+    "instruction": "Help me select the flight with the second highest outbound price.",
+    "instruction_zh": "帮我选择去程价格第二高的航班",
+    "category": "reason_grounding",
+    "bbox": [
+      5,
+      1382,
+      524,
+      1621
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_ccc063d1-0d83-4c9b-8982-342363331406.png",
+    "instruction": "Help me choose the flight with the earliest arrival time for the outbound journey.",
+    "instruction_zh": "帮我选择去程到达时间最早的航班",
+    "category": "reason_grounding",
+    "bbox": [
+      0,
+      479,
+      535,
+      801
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_ccc063d1-0d83-4c9b-8982-342363331406.png",
+    "instruction": "Help me choose the flight with the latest arrival time for the return trip.",
+    "instruction_zh": "帮我选择回程到达时间最晚的航班",
+    "category": "reason_grounding",
+    "bbox": [
+      549,
+      1795,
+      1073,
+      2033
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_ccc063d1-0d83-4c9b-8982-342363331406.png",
+    "instruction": "Help me choose the flight with the earliest arrival time for the return trip.",
+    "instruction_zh": "帮我选择回程到达时间最早的航班",
+    "category": "reason_grounding",
+    "bbox": [
+      552,
+      813,
+      1077,
+      1110
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_ccc063d1-0d83-4c9b-8982-342363331406.png",
+    "instruction": "Help me select the flight with the lowest price that arrives on the second evening of the return trip.",
+    "instruction_zh": "帮我选择回程到达时间第二晚、价格最低的航班",
+    "category": "reason_grounding",
+    "bbox": [
+      555,
+      1477,
+      1047,
+      1781
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_ccc063d1-0d83-4c9b-8982-342363331406.png",
+    "instruction": "Help me choose the flight with the latest departure time and the lowest price for the return trip.",
+    "instruction_zh": "帮我选择回程出发时间时间最晚、价格最低的航班",
+    "category": "reason_grounding",
+    "bbox": [
+      549,
+      1469,
+      1074,
+      1789
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/feizhu/feizhu_76e6d4ed-f90b-4485-89ef-75ed797c779d.png",
+    "instruction": "Choose the flight with the highest price",
+    "instruction_zh": "选择价格最高的班次",
+    "category": "reason_grounding",
+    "bbox": [
+      22,
+      1504,
+      1056,
+      1752
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/feizhu/feizhu_76e6d4ed-f90b-4485-89ef-75ed797c779d.png",
+    "instruction": "Select the departure time of the flight with the second highest price",
+    "instruction_zh": "选择价格第二高的班次出发时间",
+    "category": "reason_grounding",
+    "bbox": [
+      36,
+      1917,
+      196,
+      1970
+    ],
+    "data_type": "bbox",
+    "label": "text/tag"
+  },
+  {
+    "img_filename": "mobile/feizhu/feizhu_76e6d4ed-f90b-4485-89ef-75ed797c779d.png",
+    "instruction": "Choose the flight with the lowest price and the earliest departure time.",
+    "instruction_zh": "选择价格最低，出发时间最早的班次",
+    "category": "reason_grounding",
+    "bbox": [
+      19,
+      794,
+      1079,
+      1050
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/feizhu/feizhu_6fbbe0f4-e639-48d0-b3a7-62d2022fb889.png",
+    "instruction": "Help me choose the airline with the lowest price.",
+    "instruction_zh": "帮我选择价格最低的航空公司",
+    "category": "reason_grounding",
+    "bbox": [
+      300,
+      1152,
+      665,
+      1284
+    ],
+    "data_type": "bbox",
+    "label": "button"
+  },
+  {
+    "img_filename": "mobile/feizhu/feizhu_051a0967-ccff-4df1-aa67-11b33ce77889.png",
+    "instruction": "Choose the flight with the highest price",
+    "instruction_zh": "选择价格最高的班次",
+    "category": "reason_grounding",
+    "bbox": [
+      18,
+      1009,
+      1063,
+      1294
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/feizhu/feizhu_82105b49-d7b7-4112-b48d-eabb7011bb5e.png",
+    "instruction": "Help me choose the airline with the second highest price.",
+    "instruction_zh": "帮我选择价格第二高的航空公司",
+    "category": "reason_grounding",
+    "bbox": [
+      683,
+      993,
+      1051,
+      1125
+    ],
+    "data_type": "bbox",
+    "label": "button"
+  },
+  {
+    "img_filename": "mobile/feizhu/feizhu_82105b49-d7b7-4112-b48d-eabb7011bb5e.png",
+    "instruction": "Help me select the airline icon with the highest price.",
+    "instruction_zh": "帮我选择价格最高的航空公司图标",
+    "category": "reason_grounding",
+    "bbox": [
+      687,
+      1155,
+      1053,
+      1283
+    ],
+    "data_type": "bbox",
+    "label": "button"
+  },
+  {
+    "img_filename": "mobile/feizhu/feizhu_5de753f6-4730-401b-9043-1acb2b197c95.png",
+    "instruction": "Help me choose the destination selected by the fewest users.",
+    "instruction_zh": "帮我选择最少用户选择的目的地",
+    "category": "reason_grounding",
+    "bbox": [
+      278,
+      995,
+      1045,
+      1129
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/feizhu/feizhu_6fbbe0f4-e639-48d0-b3a7-62d2022fb889.png",
+    "instruction": "Help me choose the airline with the second highest price.",
+    "instruction_zh": "帮我选择价格第二高的航空公司",
+    "category": "reason_grounding",
+    "bbox": [
+      296,
+      1625,
+      672,
+      1758
+    ],
+    "data_type": "bbox",
+    "label": "button"
+  },
+  {
+    "img_filename": "mobile/feizhu/feizhu_82105b49-d7b7-4112-b48d-eabb7011bb5e.png",
+    "instruction": "Help me select the airline with the lowest price, sorted from top to bottom.",
+    "instruction_zh": "帮我选择从上到下排序，价格最低的第一家航空公司",
+    "category": "reason_grounding",
+    "bbox": [
+      679,
+      1630,
+      1047,
+      1751
+    ],
+    "data_type": "bbox",
+    "label": "button"
+  },
+  {
+    "img_filename": "mobile/feizhu/feizhu_aa594344-f824-49b6-9316-0d8c0081b747.png",
+    "instruction": "Help me choose the outbound flight with the lowest price that arrives before 10 a.m.",
+    "instruction_zh": "帮我选择10点之前可以到达的、去程价格最低的航班出发",
+    "category": "reason_grounding",
+    "bbox": [
+      2,
+      559,
+      527,
+      830
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/jd/jd_6cced397-c943-4b81-b02f-8cdd26bd4cad.png",
+    "instruction": "Help me choose the item with the second highest price.",
+    "instruction_zh": "帮我选择价格第二高的商品",
+    "category": "reason_grounding",
+    "bbox": [
+      288,
+      710,
+      504,
+      946
+    ],
+    "data_type": "bbox",
+    "label": "button"
+  },
+  {
+    "img_filename": "mobile/eleme/eleme_3a0a07ed-277e-4c88-a52e-5430664cbce0.png",
+    "instruction": "Help me find the cheapest item in the nearest store to me.",
+    "instruction_zh": "帮我找到离我最近的商店中最便宜的商品",
+    "category": "reason_grounding",
+    "bbox": [
+      411,
+      598,
+      604,
+      795
+    ],
+    "data_type": "bbox",
+    "label": "button"
+  },
+  {
+    "img_filename": "mobile/feizhu/feizhu_aa594344-f824-49b6-9316-0d8c0081b747.png",
+    "instruction": "Help me choose the outbound flight with the second-highest price that arrives before 10 a.m.",
+    "instruction_zh": "帮我选择10点之前可以到达的去程中价格第二高的航班",
+    "category": "reason_grounding",
+    "bbox": [
+      1,
+      836,
+      530,
+      1099
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/eleme/eleme_3a0a07ed-277e-4c88-a52e-5430664cbce0.png",
+    "instruction": "Find the first most expensive product in the second nearest store to me.",
+    "instruction_zh": "找到离我第二近的商店中最贵的第一个商品",
+    "category": "reason_grounding",
+    "bbox": [
+      194,
+      1162,
+      404,
+      1357
+    ],
+    "data_type": "bbox",
+    "label": "button"
+  },
+  {
+    "img_filename": "mobile/eleme/eleme_3a0a07ed-277e-4c88-a52e-5430664cbce0.png",
+    "instruction": "Help me find the cheapest product in the second nearest store to me.",
+    "instruction_zh": "帮我找到离我第二近的商店中最便宜的商品",
+    "category": "reason_grounding",
+    "bbox": [
+      627,
+      1156,
+      828,
+      1355
+    ],
+    "data_type": "bbox",
+    "label": "button"
+  },
+  {
+    "img_filename": "mobile/eleme/eleme_3a0a07ed-277e-4c88-a52e-5430664cbce0.png",
+    "instruction": "Help me find the most expensive item in the nearest store to me.",
+    "instruction_zh": "帮我找到离我最近的商店中最贵的商品",
+    "category": "reason_grounding",
+    "bbox": [
+      198,
+      600,
+      402,
+      793
+    ],
+    "data_type": "bbox",
+    "label": "button"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_0a9d621e-c48b-40e5-8b2d-398b53447214.png",
+    "instruction": "Help me select the flight with the highest outbound price.",
+    "instruction_zh": "帮我选择去程价格最高的航班",
+    "category": "reason_grounding",
+    "bbox": [
+      12,
+      1486,
+      537,
+      1812
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_0a9d621e-c48b-40e5-8b2d-398b53447214.png",
+    "instruction": "Help me choose the flight with the second highest outbound price.",
+    "instruction_zh": "帮我选择去程价格第二高的航班",
+    "category": "reason_grounding",
+    "bbox": [
+      0,
+      465,
+      532,
+      806
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_ccc063d1-0d83-4c9b-8982-342363331406.png",
+    "instruction": "Help me choose a flight for the return departure time on the second night.",
+    "instruction_zh": "帮我选择回程出发时间时间第二晚的航班",
+    "category": "reason_grounding",
+    "bbox": [
+      552,
+      1140,
+      1080,
+      1467
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_102f44b7-d157-4bbe-9df3-0aaae50febc8.png",
+    "instruction": "Book the room with the lowest price",
+    "instruction_zh": "预定价格最低的房间",
+    "category": "reason_grounding",
+    "bbox": [
+      902,
+      1452,
+      1019,
+      1575
+    ],
+    "data_type": "bbox",
+    "label": "button"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_2541ffca-bd44-4213-b052-9d3111180445.png",
+    "instruction": "Choose the flight arriving on the second night.",
+    "instruction_zh": "选择到达时间第二晚的班次",
+    "category": "reason_grounding",
+    "bbox": [
+      21,
+      856,
+      1057,
+      1148
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/feizhu/feizhu_b6297a0a-4b5c-457d-8b5a-40914d9261ae.png",
+    "instruction": "Select the destination image with the highest price",
+    "instruction_zh": "选择价格最高的目的地图片",
+    "category": "reason_grounding",
+    "bbox": [
+      34,
+      1535,
+      221,
+      1833
+    ],
+    "data_type": "bbox",
+    "label": "image"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_ccc063d1-0d83-4c9b-8982-342363331406.png",
+    "instruction": "Select the flight with the highest outbound fare.",
+    "instruction_zh": "选择去程价格最高的航班",
+    "category": "reason_grounding",
+    "bbox": [
+      8,
+      1486,
+      536,
+      1812
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_2541ffca-bd44-4213-b052-9d3111180445.png",
+    "instruction": "Select the second most frequent time slot.",
+    "instruction_zh": "选择时间第二多的班次",
+    "category": "reason_grounding",
+    "bbox": [
+      18,
+      855,
+      1057,
+      1147
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/yahoo-finance/yahoo-finance_48d3a7cd-2b20-42b9-91e7-e9e51df3e1e6.png",
+    "instruction": "Help me check the name of the stock with the current lowest stock price.",
+    "instruction_zh": "帮我查看当前股价最低的股票名称",
+    "category": "reason_grounding",
+    "bbox": [
+      66,
+      1731,
+      261,
+      1809
+    ],
+    "data_type": "bbox",
+    "label": "text/tag"
+  },
+  {
+    "img_filename": "mobile/yahoo-finance/yahoo-finance_e0e6b116-c8e3-47b7-b639-83aff545e5fb.png",
+    "instruction": "Help me check the name of the stock with the current highest price.",
+    "instruction_zh": "帮我查看当前股价最高的股票名称",
+    "category": "reason_grounding",
+    "bbox": [
+      61,
+      1303,
+      255,
+      1386
+    ],
+    "data_type": "bbox",
+    "label": "text/tag"
+  },
+  {
+    "img_filename": "mobile/yahoo-finance/yahoo-finance_19e02f36-43eb-4443-9a47-0c3e8417f455.png",
+    "instruction": "Help me check the stocks with the current highest gains.",
+    "instruction_zh": "帮我查看当前涨幅最大的股票",
+    "category": "reason_grounding",
+    "bbox": [
+      851,
+      1374,
+      1080,
+      1713
+    ],
+    "data_type": "bbox",
+    "label": "button"
+  },
+  {
+    "img_filename": "mobile/yahoo-finance/yahoo-finance_fc99ce84-73af-4003-8d12-5100f7d4ecbe.png",
+    "instruction": "View stocks with the largest current decline",
+    "instruction_zh": "查看当前跌幅最大的股票",
+    "category": "reason_grounding",
+    "bbox": [
+      72,
+      730,
+      1010,
+      985
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/taobao/taobao_3a82e647-db01-4536-bfbb-75fbfd3b9d7c.png",
+    "instruction": "Select the product image with the highest number of paid customers.",
+    "instruction_zh": "选择已付款人数最多的商品图片",
+    "category": "reason_grounding",
+    "bbox": [
+      25,
+      1829,
+      412,
+      2208
+    ],
+    "data_type": "bbox",
+    "label": "image"
+  },
+  {
+    "img_filename": "mobile/taobao/taobao_3a82e647-db01-4536-bfbb-75fbfd3b9d7c.png",
+    "instruction": "Select the product image with the lowest price",
+    "instruction_zh": "选择价格最低的商品图片",
+    "category": "reason_grounding",
+    "bbox": [
+      23,
+      993,
+      404,
+      1380
+    ],
+    "data_type": "bbox",
+    "label": "image"
+  },
+  {
+    "img_filename": "mobile/taobao/taobao_3a82e647-db01-4536-bfbb-75fbfd3b9d7c.png",
+    "instruction": "Select the product image with the highest price",
+    "instruction_zh": "选择价格最高的商品图片",
+    "category": "reason_grounding",
+    "bbox": [
+      26,
+      1406,
+      413,
+      1798
+    ],
+    "data_type": "bbox",
+    "label": "image"
+  },
+  {
+    "img_filename": "mobile/yahoo-finance/yahoo-finance_5be2fa93-2b2a-46ed-89bf-3f2531285322.png",
+    "instruction": "Help me save the stocks that are currently rising.",
+    "instruction_zh": "帮我收藏当前上涨的股票",
+    "category": "reason_grounding",
+    "bbox": [
+      962,
+      943,
+      1021,
+      1002
+    ],
+    "data_type": "bbox",
+    "label": "icon"
+  },
+  {
+    "img_filename": "mobile/yahoo-finance/yahoo-finance_48d3a7cd-2b20-42b9-91e7-e9e51df3e1e6.png",
+    "instruction": "Help me check the second stock among the stocks with the largest current decline.",
+    "instruction_zh": "帮我查看当前跌幅最大的股票中第二个股票",
+    "category": "reason_grounding",
+    "bbox": [
+      66,
+      1658,
+      999,
+      1953
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/yahoo-finance/yahoo-finance_48d3a7cd-2b20-42b9-91e7-e9e51df3e1e6.png",
+    "instruction": "Help me check the stocks with the current highest gains.",
+    "instruction_zh": "帮我查看当前涨幅最大的股票",
+    "category": "reason_grounding",
+    "bbox": [
+      73,
+      1103,
+      1008,
+      1366
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/taobao/taobao_3a82e647-db01-4536-bfbb-75fbfd3b9d7c.png",
+    "instruction": "Help me select the image of the product with the second highest price.",
+    "instruction_zh": "帮我选择价格第二高的商品图片",
+    "category": "reason_grounding",
+    "bbox": [
+      21,
+      1827,
+      408,
+      2214
+    ],
+    "data_type": "bbox",
+    "label": "image"
+  },
+  {
+    "img_filename": "mobile/yahoo-finance/yahoo-finance_82075f3f-7cd2-4036-a90b-7564d13a5edb.png",
+    "instruction": "View the stock with the lowest current stock price",
+    "instruction_zh": "查看当前股价最低的股票",
+    "category": "reason_grounding",
+    "bbox": [
+      58,
+      1262,
+      1019,
+      1540
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/yahoo-finance/yahoo-finance_48d3a7cd-2b20-42b9-91e7-e9e51df3e1e6.png",
+    "instruction": "View the stocks with the highest current stock price",
+    "instruction_zh": "查看当前股价最高的股票",
+    "category": "reason_grounding",
+    "bbox": [
+      469,
+      402,
+      831,
+      736
+    ],
+    "data_type": "bbox",
+    "label": "button"
+  },
+  {
+    "img_filename": "mobile/instagram/instagram_ebd59fdc-ce3d-4963-b6f3-851cfd2d4fa8.png",
+    "instruction": "Find the tag name with the fewest current posts",
+    "instruction_zh": "找到当前posts最少的tag名称",
+    "category": "reason_grounding",
+    "bbox": [
+      249,
+      1828,
+      762,
+      1891
+    ],
+    "data_type": "bbox",
+    "label": "text/tag"
+  },
+  {
+    "img_filename": "mobile/yahoo-finance/yahoo-finance_82075f3f-7cd2-4036-a90b-7564d13a5edb.png",
+    "instruction": "View the name of the stock with the current highest stock price",
+    "instruction_zh": "查看当前股价最高的股票名称",
+    "category": "reason_grounding",
+    "bbox": [
+      64,
+      1893,
+      250,
+      1964
+    ],
+    "data_type": "bbox",
+    "label": "text/tag"
+  },
+  {
+    "img_filename": "mobile/yahoo-finance/yahoo-finance_48d3a7cd-2b20-42b9-91e7-e9e51df3e1e6.png",
+    "instruction": "Help me check the name of the stock with the third highest current stock price.",
+    "instruction_zh": "帮我查看当前股价第三高的股票名称",
+    "category": "reason_grounding",
+    "bbox": [
+      91,
+      425,
+      423,
+      488
+    ],
+    "data_type": "bbox",
+    "label": "text/tag"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_2541ffca-bd44-4213-b052-9d3111180445.png",
+    "instruction": "Help me choose the second highest-priced bullet train.",
+    "instruction_zh": "帮我选择价格第二高的动车",
+    "category": "reason_grounding",
+    "bbox": [
+      23,
+      1482,
+      1050,
+      1755
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/feizhu/feizhu_6fbbe0f4-e639-48d0-b3a7-62d2022fb889.png",
+    "instruction": "Help me choose the airline name with the highest price.",
+    "instruction_zh": "帮我选择价格最高的航空公司名称",
+    "category": "reason_grounding",
+    "bbox": [
+      680,
+      1154,
+      1045,
+      1278
+    ],
+    "data_type": "bbox",
+    "label": "button"
+  },
+  {
+    "img_filename": "mobile/jd/jd_d8176745-6dda-44bf-a287-dc330bb27686.png",
+    "instruction": "Help me select the product image with the highest price.",
+    "instruction_zh": "帮我选择价格最高的商品图",
+    "category": "reason_grounding",
+    "bbox": [
+      41,
+      1705,
+      389,
+      2047
+    ],
+    "data_type": "bbox",
+    "label": "image"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_52ceb1bc-fe5a-4ab3-8f92-9344c7c82d0d.png",
+    "instruction": "Choose the airline with the second highest price.",
+    "instruction_zh": "选择价格第二高的航空公司",
+    "category": "reason_grounding",
+    "bbox": [
+      680,
+      1273,
+      1049,
+      1424
+    ],
+    "data_type": "bbox",
+    "label": "button"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_2541ffca-bd44-4213-b052-9d3111180445.png",
+    "instruction": "Help me select the flight with the latest arrival time.",
+    "instruction_zh": "帮我选择到达时间最晚的班次",
+    "category": "reason_grounding",
+    "bbox": [
+      19,
+      1776,
+      1050,
+      2051
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_2541ffca-bd44-4213-b052-9d3111180445.png",
+    "instruction": "Help me choose the flight with the lowest price.",
+    "instruction_zh": "帮我选择价格最低的班次",
+    "category": "reason_grounding",
+    "bbox": [
+      18,
+      1161,
+      1029,
+      1455
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_2541ffca-bd44-4213-b052-9d3111180445.png",
+    "instruction": "Help me choose the flight with the highest price.",
+    "instruction_zh": "帮我选择价格最高的班次",
+    "category": "reason_grounding",
+    "bbox": [
+      25,
+      1783,
+      1061,
+      2048
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/yahoo-finance/yahoo-finance_19e02f36-43eb-4443-9a47-0c3e8417f455.png",
+    "instruction": "Select the stock name with the largest current decline index",
+    "instruction_zh": "选择当前跌幅指数最大的股票名",
+    "category": "reason_grounding",
+    "bbox": [
+      480,
+      1403,
+      623,
+      1454
+    ],
+    "data_type": "bbox",
+    "label": "text/tag"
+  },
+  {
+    "img_filename": "mobile/yahoo-finance/yahoo-finance_fc99ce84-73af-4003-8d12-5100f7d4ecbe.png",
+    "instruction": "Select the stock name with the highest current stock price",
+    "instruction_zh": "选择当前股价最高的股票名称",
+    "category": "reason_grounding",
+    "bbox": [
+      76,
+      1939,
+      237,
+      1986
+    ],
+    "data_type": "bbox",
+    "label": "text/tag"
+  },
+  {
+    "img_filename": "mobile/yahoo-finance/yahoo-finance_e0e6b116-c8e3-47b7-b639-83aff545e5fb.png",
+    "instruction": "Help me check the trading volume of the stock with the second highest current price.",
+    "instruction_zh": "帮我查看当前股价第二高的股票交易金额",
+    "category": "reason_grounding",
+    "bbox": [
+      803,
+      996,
+      1000,
+      1038
+    ],
+    "data_type": "bbox",
+    "label": "text/tag"
+  },
+  {
+    "img_filename": "mobile/yahoo-finance/yahoo-finance_e0e6b116-c8e3-47b7-b639-83aff545e5fb.png",
+    "instruction": "Help me find the name of the stock with the current lowest share price.",
+    "instruction_zh": "帮我找到当前股价最低的股票名称",
+    "category": "reason_grounding",
+    "bbox": [
+      79,
+      748,
+      242,
+      797
+    ],
+    "data_type": "bbox",
+    "label": "text/tag"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_2541ffca-bd44-4213-b052-9d3111180445.png",
+    "instruction": "Choose the trip with the shortest duration.",
+    "instruction_zh": "选择耗时最少的班次",
+    "category": "reason_grounding",
+    "bbox": [
+      35,
+      1479,
+      1054,
+      1754
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/yahoo-finance/yahoo-finance_19e02f36-43eb-4443-9a47-0c3e8417f455.png",
+    "instruction": "View the names of stocks with the highest current stock price decline",
+    "instruction_zh": "查看当前股价跌幅最高的股票名称",
+    "category": "reason_grounding",
+    "bbox": [
+      468,
+      1385,
+      628,
+      1469
+    ],
+    "data_type": "bbox",
+    "label": "text/tag"
+  },
+  {
+    "img_filename": "mobile/yahoo-finance/yahoo-finance_19e02f36-43eb-4443-9a47-0c3e8417f455.png",
+    "instruction": "View the name of the stock with the smallest current stock price decline",
+    "instruction_zh": "查看当前股价跌幅最低的股票名称",
+    "category": "reason_grounding",
+    "bbox": [
+      81,
+      1385,
+      347,
+      1467
+    ],
+    "data_type": "bbox",
+    "label": "text/tag"
+  },
+  {
+    "img_filename": "mobile/yahoo-finance/yahoo-finance_82075f3f-7cd2-4036-a90b-7564d13a5edb.png",
+    "instruction": "View the names of stocks with the largest current decline",
+    "instruction_zh": "查看当前跌幅最大的股票名称",
+    "category": "reason_grounding",
+    "bbox": [
+      53,
+      1882,
+      261,
+      1966
+    ],
+    "data_type": "bbox",
+    "label": "text/tag"
+  },
+  {
+    "img_filename": "mobile/yahoo-finance/yahoo-finance_fc99ce84-73af-4003-8d12-5100f7d4ecbe.png",
+    "instruction": "Help me check the name of the stock with the current lowest stock price.",
+    "instruction_zh": "帮我查看当前股价最低的股票名称",
+    "category": "reason_grounding",
+    "bbox": [
+      75,
+      775,
+      235,
+      840
+    ],
+    "data_type": "bbox",
+    "label": "text/tag"
+  },
+  {
+    "img_filename": "mobile/yahoo-finance/yahoo-finance_e0e6b116-c8e3-47b7-b639-83aff545e5fb.png",
+    "instruction": "Help me check the name of the stock with the current highest gain.",
+    "instruction_zh": "帮我查看当前涨幅最大的股票名称",
+    "category": "reason_grounding",
+    "bbox": [
+      70,
+      744,
+      241,
+      803
+    ],
+    "data_type": "bbox",
+    "label": "text/tag"
+  },
+  {
+    "img_filename": "mobile/yahoo-finance/yahoo-finance_93671cf4-6e10-4e93-87ef-df40e5df38d9.png",
+    "instruction": "Help me check the news images of stocks with rising prices.",
+    "instruction_zh": "帮我查看股价上涨股票的新闻图片。",
+    "category": "reason_grounding",
+    "bbox": [
+      49,
+      694,
+      1022,
+      1067
+    ],
+    "data_type": "bbox",
+    "label": "button"
+  },
+  {
+    "img_filename": "mobile/yahoo-finance/yahoo-finance_e0e6b116-c8e3-47b7-b639-83aff545e5fb.png",
+    "instruction": "Help me check the name of the stock with the largest current decline.",
+    "instruction_zh": "帮我查看当前跌幅最大的股票名称",
+    "category": "reason_grounding",
+    "bbox": [
+      72,
+      1316,
+      243,
+      1376
+    ],
+    "data_type": "bbox",
+    "label": "text/tag"
+  },
+  {
+    "img_filename": "mobile/eleme/eleme_1a663344-1618-4357-a86d-0eba5f9ced07.png",
+    "instruction": "Select the image of the second most expensive product",
+    "instruction_zh": "选择第二贵的商品图片",
+    "category": "reason_grounding",
+    "bbox": [
+      136,
+      1497,
+      319,
+      1672
+    ],
+    "data_type": "bbox",
+    "label": "image"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_0a9d621e-c48b-40e5-8b2d-398b53447214.png",
+    "instruction": "Choose the flight with the earliest departure time for the outbound journey.",
+    "instruction_zh": "选择去程出发时间最早的航班",
+    "category": "reason_grounding",
+    "bbox": [
+      1,
+      475,
+      539,
+      799
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_0a9d621e-c48b-40e5-8b2d-398b53447214.png",
+    "instruction": "Select the first flight with the latest departure time for the return journey.",
+    "instruction_zh": "选择回程出发时间时间最晚的第一个航班",
+    "category": "reason_grounding",
+    "bbox": [
+      549,
+      1468,
+      1066,
+      1799
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_0a9d621e-c48b-40e5-8b2d-398b53447214.png",
+    "instruction": "Select the flight with the earliest departure time for the return journey.",
+    "instruction_zh": "选择回程出发时间时间最早的航班",
+    "category": "reason_grounding",
+    "bbox": [
+      549,
+      481,
+      1076,
+      801
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_52ceb1bc-fe5a-4ab3-8f92-9344c7c82d0d.png",
+    "instruction": "Choose the airline with the highest price.",
+    "instruction_zh": "选择价格最高的航空公司",
+    "category": "reason_grounding",
+    "bbox": [
+      286,
+      1443,
+      656,
+      1577
+    ],
+    "data_type": "bbox",
+    "label": "button"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_2541ffca-bd44-4213-b052-9d3111180445.png",
+    "instruction": "Arrival time of the shift with the longest duration",
+    "instruction_zh": "选择时间最多的班次的到达时间",
+    "category": "reason_grounding",
+    "bbox": [
+      575,
+      1830,
+      781,
+      1914
+    ],
+    "data_type": "bbox",
+    "label": "text/tag"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_102f44b7-d157-4bbe-9df3-0aaae50febc8.png",
+    "instruction": "Select the room image with the second highest price",
+    "instruction_zh": "选择价格第二高的房间图片",
+    "category": "reason_grounding",
+    "bbox": [
+      55,
+      625,
+      293,
+      942
+    ],
+    "data_type": "bbox",
+    "label": "image"
+  },
+  {
+    "img_filename": "mobile/feizhu/feizhu_051a0967-ccff-4df1-aa67-11b33ce77889.png",
+    "instruction": "Help me choose the lowest-priced flight that arrives before 13:00.",
+    "instruction_zh": "帮我选择能在13:00之前到达的，价格最低的班次",
+    "category": "reason_grounding",
+    "bbox": [
+      27,
+      1621,
+      1080,
+      1934
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/feizhu/feizhu_051a0967-ccff-4df1-aa67-11b33ce77889.png",
+    "instruction": "Help me choose the flight with the lowest price.",
+    "instruction_zh": "帮我选择价格最低的班次\n",
+    "category": "reason_grounding",
+    "bbox": [
+      21,
+      693,
+      1080,
+      990
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/feizhu/feizhu_051a0967-ccff-4df1-aa67-11b33ce77889.png",
+    "instruction": "Help me choose the flight with the second highest price.",
+    "instruction_zh": "帮我选择价格第二高的班次",
+    "category": "reason_grounding",
+    "bbox": [
+      18,
+      1303,
+      1075,
+      1615
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/feizhu/feizhu_051a0967-ccff-4df1-aa67-11b33ce77889.png",
+    "instruction": "Help me choose the flight with the highest price that arrives before 13:00.",
+    "instruction_zh": "帮我选择能在13:00之前到达的，价格最高的班次",
+    "category": "reason_grounding",
+    "bbox": [
+      12,
+      993,
+      1060,
+      1298
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/feizhu/feizhu_051a0967-ccff-4df1-aa67-11b33ce77889.png",
+    "instruction": "Help me choose the flight with the lowest price and a travel duration of no more than 5.5 hours.",
+    "instruction_zh": "帮我选择行程5个半小时以内，价格最低的班次",
+    "category": "reason_grounding",
+    "bbox": [
+      15,
+      1311,
+      1066,
+      1612
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/yahoo-finance/yahoo-finance_82075f3f-7cd2-4036-a90b-7564d13a5edb.png",
+    "instruction": "Help me check the stock with the second highest current price.",
+    "instruction_zh": "帮我查看当前股价第二高的股票",
+    "category": "reason_grounding",
+    "bbox": [
+      74,
+      412,
+      1013,
+      673
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/instagram/instagram_ebd59fdc-ce3d-4963-b6f3-851cfd2d4fa8.png",
+    "instruction": "Help me find the tag with the most posts under the current Tags.",
+    "instruction_zh": "帮我找到当前Tags下posts最多的tag",
+    "category": "reason_grounding",
+    "bbox": [
+      252,
+      400,
+      511,
+      455
+    ],
+    "data_type": "bbox",
+    "label": "text/tag"
+  },
+  {
+    "img_filename": "mobile/instagram/instagram_ebd59fdc-ce3d-4963-b6f3-851cfd2d4fa8.png",
+    "instruction": "Help me find the tag with the second highest number of posts under the current Tags.",
+    "instruction_zh": "帮我找到当前Tags下posts第二多的tag",
+    "category": "reason_grounding",
+    "bbox": [
+      249,
+      607,
+      664,
+      668
+    ],
+    "data_type": "bbox",
+    "label": "text/tag"
+  },
+  {
+    "img_filename": "mobile/bilibili/bilibili_af509dcf-7e84-4522-b5b9-d3d0fbbdbacc.png",
+    "instruction": "Select the video with the most views",
+    "instruction_zh": "选择播放次数最多的视频",
+    "category": "reason_grounding",
+    "bbox": [
+      32,
+      604,
+      493,
+      865
+    ],
+    "data_type": "bbox",
+    "label": "image"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_102f44b7-d157-4bbe-9df3-0aaae50febc8.png",
+    "instruction": "Book the room with the highest price",
+    "instruction_zh": "预定价格最高的房间",
+    "category": "reason_grounding",
+    "bbox": [
+      898,
+      1919,
+      1025,
+      2043
+    ],
+    "data_type": "bbox",
+    "label": "button"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_102f44b7-d157-4bbe-9df3-0aaae50febc8.png",
+    "instruction": "Book the room with the highest discount amount",
+    "instruction_zh": "预定优惠金额最多的房间",
+    "category": "reason_grounding",
+    "bbox": [
+      899,
+      1920,
+      1024,
+      2038
+    ],
+    "data_type": "bbox",
+    "label": "button"
+  },
+  {
+    "img_filename": "mobile/eleme/eleme_c4ba38ea-07cf-403f-a3b8-df62a1b4ea9f.png",
+    "instruction": "Choose the cheapest item from the store nearest to me.",
+    "instruction_zh": "选择离我最近的商店最便宜的商品",
+    "category": "reason_grounding",
+    "bbox": [
+      197,
+      1257,
+      410,
+      1458
+    ],
+    "data_type": "bbox",
+    "label": "button"
+  },
+  {
+    "img_filename": "mobile/yahoo-finance/yahoo-finance_fc99ce84-73af-4003-8d12-5100f7d4ecbe.png",
+    "instruction": "View the stock with the second highest current stock price",
+    "instruction_zh": "查看当前股价第二高的股票",
+    "category": "reason_grounding",
+    "bbox": [
+      49,
+      1590,
+      1027,
+      1850
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/taobao/taobao_3a82e647-db01-4536-bfbb-75fbfd3b9d7c.png",
+    "instruction": "Help me choose the product with the highest number of positive reviews for its appearance.",
+    "instruction_zh": "帮我选择最多人评价外形好看的商品\n",
+    "category": "reason_grounding",
+    "bbox": [
+      22,
+      578,
+      1055,
+      972
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/yahoo-finance/yahoo-finance_fc99ce84-73af-4003-8d12-5100f7d4ecbe.png",
+    "instruction": "Check the name of the stock with the second highest current gain.",
+    "instruction_zh": "查看当前涨幅第二高的股票名称",
+    "category": "reason_grounding",
+    "bbox": [
+      64,
+      1351,
+      261,
+      1429
+    ],
+    "data_type": "bbox",
+    "label": "text/tag"
+  },
+  {
+    "img_filename": "mobile/yahoo-finance/yahoo-finance_fc99ce84-73af-4003-8d12-5100f7d4ecbe.png",
+    "instruction": "Select the stock name with the highest current gain.",
+    "instruction_zh": "选择当前涨幅最大的股票名称",
+    "category": "reason_grounding",
+    "bbox": [
+      69,
+      1062,
+      221,
+      1131
+    ],
+    "data_type": "bbox",
+    "label": "text/tag"
+  },
+  {
+    "img_filename": "mobile/eleme/eleme_1a663344-1618-4357-a86d-0eba5f9ced07.png",
+    "instruction": "Select the image of the most expensive item",
+    "instruction_zh": "选择最贵的商品图片",
+    "category": "reason_grounding",
+    "bbox": [
+      132,
+      679,
+      318,
+      881
+    ],
+    "data_type": "bbox",
+    "label": "image"
+  },
+  {
+    "img_filename": "mobile/eleme/eleme_1a663344-1618-4357-a86d-0eba5f9ced07.png",
+    "instruction": "Select the image of the cheapest product",
+    "instruction_zh": "选择最便宜的商品图片",
+    "category": "reason_grounding",
+    "bbox": [
+      124,
+      1242,
+      307,
+      1423
+    ],
+    "data_type": "bbox",
+    "label": "image"
+  },
+  {
+    "img_filename": "mobile/eleme/eleme_c4ba38ea-07cf-403f-a3b8-df62a1b4ea9f.png",
+    "instruction": "Choose the most expensive item from the store nearest to me.",
+    "instruction_zh": "选择离我最近的商店最贵的商品",
+    "category": "reason_grounding",
+    "bbox": [
+      409,
+      1258,
+      624,
+      1466
+    ],
+    "data_type": "bbox",
+    "label": "button"
+  },
+  {
+    "img_filename": "mobile/feizhu/feizhu_051a0967-ccff-4df1-aa67-11b33ce77889.png",
+    "instruction": "Help me choose the flight with the second highest price that arrives before 13:00.",
+    "instruction_zh": "帮我选择能在13:00之前到达的，价格第二高的班次",
+    "category": "reason_grounding",
+    "bbox": [
+      2,
+      1312,
+      1078,
+      1609
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/bilibili/bilibili_af509dcf-7e84-4522-b5b9-d3d0fbbdbacc.png",
+    "instruction": "Find the video with the fewest views.",
+    "instruction_zh": "找到播放次数最少的视频",
+    "category": "reason_grounding",
+    "bbox": [
+      32,
+      1533,
+      1066,
+      1809
+    ],
+    "data_type": "bbox",
+    "label": "button"
+  },
+  {
+    "img_filename": "mobile/eleme/eleme_c4ba38ea-07cf-403f-a3b8-df62a1b4ea9f.png",
+    "instruction": "Find the most expensive product at the second nearest store to me.",
+    "instruction_zh": "找到离我第二近的商店最贵的商品",
+    "category": "reason_grounding",
+    "bbox": [
+      200,
+      699,
+      403,
+      897
+    ],
+    "data_type": "bbox",
+    "label": "button"
+  },
+  {
+    "img_filename": "mobile/feizhu/feizhu_eec60ed7-0310-421f-bf50-a8382d56cb78.png",
+    "instruction": "Help me find the date with the lowest price.",
+    "instruction_zh": "帮我找到价格最低的日期",
+    "category": "reason_grounding",
+    "bbox": [
+      351,
+      1410,
+      431,
+      1503
+    ],
+    "data_type": "bbox",
+    "label": "button"
+  },
+  {
+    "img_filename": "mobile/feizhu/feizhu_aa594344-f824-49b6-9316-0d8c0081b747.png",
+    "instruction": "Help me select the flight with the highest outbound price that arrives before 10 a.m.",
+    "instruction_zh": "帮我选择10点之前可以到达的、去程价格中最高的航班",
+    "category": "reason_grounding",
+    "bbox": [
+      9,
+      1380,
+      537,
+      1647
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/feizhu/feizhu_eec60ed7-0310-421f-bf50-a8382d56cb78.png",
+    "instruction": "Help me find the date with the highest price.",
+    "instruction_zh": "帮我找到价格最高的日期",
+    "category": "reason_grounding",
+    "bbox": [
+      906,
+      1010,
+      1054,
+      1168
+    ],
+    "data_type": "bbox",
+    "label": "button"
+  },
+  {
+    "img_filename": "mobile/feizhu/feizhu_aa594344-f824-49b6-9316-0d8c0081b747.png",
+    "instruction": "Help me find the flight with the highest outbound fare.",
+    "instruction_zh": "帮我找到去程价格最高的航班",
+    "category": "reason_grounding",
+    "bbox": [
+      11,
+      1660,
+      537,
+      1912
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/feizhu/feizhu_eec60ed7-0310-421f-bf50-a8382d56cb78.png",
+    "instruction": "Help me find the date with the second highest price.",
+    "instruction_zh": "帮我找到价格第二高的日期",
+    "category": "reason_grounding",
+    "bbox": [
+      29,
+      1182,
+      177,
+      1342
+    ],
+    "data_type": "bbox",
+    "label": "button"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_0a9d621e-c48b-40e5-8b2d-398b53447214.png",
+    "instruction": "Select a flight with the arrival time on the second evening for the outbound journey and the departure time on the second evening for the return journey.",
+    "instruction_zh": "选择去程到达时间第二晚、出发时间第二晚的航班",
+    "category": "reason_grounding",
+    "bbox": [
+      2,
+      1488,
+      532,
+      1810
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/bilibili/bilibili_af509dcf-7e84-4522-b5b9-d3d0fbbdbacc.png",
+    "instruction": "View recently updated videos",
+    "instruction_zh": "查看最近更新的视频",
+    "category": "reason_grounding",
+    "bbox": [
+      32,
+      914,
+      1049,
+      1197
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_0a9d621e-c48b-40e5-8b2d-398b53447214.png",
+    "instruction": "Select the flight with the earliest arrival time for the outbound journey.",
+    "instruction_zh": "选择去程到达时间最早的航班",
+    "category": "reason_grounding",
+    "bbox": [
+      1,
+      480,
+      533,
+      801
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_ccc063d1-0d83-4c9b-8982-342363331406.png",
+    "instruction": "Help me choose the departure time for the flight with the lowest outbound price.",
+    "instruction_zh": "帮我选择去程价格最低的航班出发时间",
+    "category": "reason_grounding",
+    "bbox": [
+      40,
+      852,
+      177,
+      897
+    ],
+    "data_type": "bbox",
+    "label": "text/tag"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_0a9d621e-c48b-40e5-8b2d-398b53447214.png",
+    "instruction": "Select the flight for the second night of the outbound journey.",
+    "instruction_zh": "选择去程时间第二晚的航班",
+    "category": "reason_grounding",
+    "bbox": [
+      1,
+      1491,
+      539,
+      1822
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_0a9d621e-c48b-40e5-8b2d-398b53447214.png",
+    "instruction": "Select the flight with the second highest price for the return trip.",
+    "instruction_zh": "选择回程价格第二高的航班",
+    "category": "reason_grounding",
+    "bbox": [
+      545,
+      1134,
+      1075,
+      1466
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_0a9d621e-c48b-40e5-8b2d-398b53447214.png",
+    "instruction": "Select the flight with the latest arrival time and the lowest price for the outbound journey.",
+    "instruction_zh": "选择去程到达时间最晚，价格最低的航班",
+    "category": "reason_grounding",
+    "bbox": [
+      3,
+      808,
+      533,
+      1158
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_0a9d621e-c48b-40e5-8b2d-398b53447214.png",
+    "instruction": "Select the flight departing on the second evening of the outbound journey.",
+    "instruction_zh": "选择去程出发时间时间第二晚的航班",
+    "category": "reason_grounding",
+    "bbox": [
+      3,
+      1492,
+      531,
+      1810
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_52ceb1bc-fe5a-4ab3-8f92-9344c7c82d0d.png",
+    "instruction": "Choose the airline with the lowest price.",
+    "instruction_zh": "选择价格最低的航空公司",
+    "category": "reason_grounding",
+    "bbox": [
+      676,
+      1603,
+      1047,
+      1737
+    ],
+    "data_type": "bbox",
+    "label": "button"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_0a9d621e-c48b-40e5-8b2d-398b53447214.png",
+    "instruction": "Select the flight with the earliest departure time and arrival on the second night for the return journey.",
+    "instruction_zh": "选择回程到达时间第二晚、出发时间最早的航班",
+    "category": "reason_grounding",
+    "bbox": [
+      549,
+      1140,
+      1076,
+      1461
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_0a9d621e-c48b-40e5-8b2d-398b53447214.png",
+    "instruction": "Select the flight with the latest arrival time for the return journey.",
+    "instruction_zh": "选择回程到达时间最晚的航班",
+    "category": "reason_grounding",
+    "bbox": [
+      546,
+      1799,
+      1076,
+      2035
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_0a9d621e-c48b-40e5-8b2d-398b53447214.png",
+    "instruction": "Choose the flight with the earliest arrival time for the return journey.",
+    "instruction_zh": "选择回程到达时间最早的航班",
+    "category": "reason_grounding",
+    "bbox": [
+      549,
+      808,
+      1076,
+      1128
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/eleme/eleme_c4ba38ea-07cf-403f-a3b8-df62a1b4ea9f.png",
+    "instruction": "Select the cheapest product from the store that is currently the second closest to me.",
+    "instruction_zh": "选择当前离我第二近的商店最便宜的商品",
+    "category": "reason_grounding",
+    "bbox": [
+      621,
+      695,
+      834,
+      904
+    ],
+    "data_type": "bbox",
+    "label": "button"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_2541ffca-bd44-4213-b052-9d3111180445.png",
+    "instruction": "Help me choose the earliest arrival time option.",
+    "instruction_zh": "帮我选择到达时间最早的班次",
+    "category": "reason_grounding",
+    "bbox": [
+      16,
+      1476,
+      1059,
+      1755
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/feizhu/feizhu_76e6d4ed-f90b-4485-89ef-75ed797c779d.png",
+    "instruction": "Help me choose the lowest-priced option with a travel time of no more than 5.5 hours.",
+    "instruction_zh": "帮我选择行程5个半小时以内价格最低的班次",
+    "category": "reason_grounding",
+    "bbox": [
+      14,
+      1521,
+      1063,
+      1767
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/feizhu/feizhu_5de753f6-4730-401b-9043-1acb2b197c95.png",
+    "instruction": "Choose the destination selected by the most users",
+    "instruction_zh": "选择最多用户选择的目的地",
+    "category": "reason_grounding",
+    "bbox": [
+      298,
+      534,
+      1038,
+      675
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/feizhu/feizhu_b6297a0a-4b5c-457d-8b5a-40914d9261ae.png",
+    "instruction": "Select the destination image with the lowest price",
+    "instruction_zh": "选择价格最低的目的地图片",
+    "category": "reason_grounding",
+    "bbox": [
+      31,
+      420,
+      225,
+      718
+    ],
+    "data_type": "bbox",
+    "label": "image"
+  },
+  {
+    "img_filename": "mobile/feizhu/feizhu_b6297a0a-4b5c-457d-8b5a-40914d9261ae.png",
+    "instruction": "Select the image of the destination with the second lowest price",
+    "instruction_zh": "选择价格第二低的目的地图片",
+    "category": "reason_grounding",
+    "bbox": [
+      31,
+      792,
+      222,
+      1093
+    ],
+    "data_type": "bbox",
+    "label": "image"
+  },
+  {
+    "img_filename": "mobile/feizhu/feizhu_b6297a0a-4b5c-457d-8b5a-40914d9261ae.png",
+    "instruction": "The destination with the second highest price among trips lasting within 6 days",
+    "instruction_zh": "选择6天以内行程的价格第二高的目的地",
+    "category": "reason_grounding",
+    "bbox": [
+      34,
+      792,
+      1064,
+      1135
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/yahoo-finance/yahoo-finance_19e02f36-43eb-4443-9a47-0c3e8417f455.png",
+    "instruction": "Help me check the stock with the current lowest stock price.",
+    "instruction_zh": "帮我查看当前股价最低的股票",
+    "category": "reason_grounding",
+    "bbox": [
+      76,
+      1386,
+      447,
+      1705
+    ],
+    "data_type": "bbox",
+    "label": "button"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_0a9d621e-c48b-40e5-8b2d-398b53447214.png",
+    "instruction": "Select the flight with the second latest departure time for the return journey and the second highest price.",
+    "instruction_zh": "选择回程出发时间第二晚的，且价格第二高的航班",
+    "category": "reason_grounding",
+    "bbox": [
+      545,
+      1139,
+      1080,
+      1469
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/yahoo-finance/yahoo-finance_82075f3f-7cd2-4036-a90b-7564d13a5edb.png",
+    "instruction": "View stocks with the current largest gains",
+    "instruction_zh": "查看当前涨幅最大的股票",
+    "category": "reason_grounding",
+    "bbox": [
+      71,
+      409,
+      1015,
+      651
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_0a9d621e-c48b-40e5-8b2d-398b53447214.png",
+    "instruction": "Help me choose the flight with the lowest price for the outbound journey.",
+    "instruction_zh": "帮我选择去程价格最低的航班",
+    "category": "reason_grounding",
+    "bbox": [
+      9,
+      807,
+      533,
+      1151
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_0a9d621e-c48b-40e5-8b2d-398b53447214.png",
+    "instruction": "Help me choose the flight with the highest return fare.",
+    "instruction_zh": "帮我选择回程价格最高的航班",
+    "category": "reason_grounding",
+    "bbox": [
+      542,
+      1801,
+      1080,
+      2036
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_102f44b7-d157-4bbe-9df3-0aaae50febc8.png",
+    "instruction": "Book the room with the lowest rate",
+    "instruction_zh": "预订优惠最低的房间",
+    "category": "reason_grounding",
+    "bbox": [
+      900,
+      1452,
+      1020,
+      1575
+    ],
+    "data_type": "bbox",
+    "label": "button"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_102f44b7-d157-4bbe-9df3-0aaae50febc8.png",
+    "instruction": "Book the room with the second-highest discount offer",
+    "instruction_zh": "预订优惠第二高的房间",
+    "category": "reason_grounding",
+    "bbox": [
+      897,
+      927,
+      1023,
+      1051
+    ],
+    "data_type": "bbox",
+    "label": "button"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_0a9d621e-c48b-40e5-8b2d-398b53447214.png",
+    "instruction": "Help me choose the flight with the lowest return price.",
+    "instruction_zh": "帮我选择回程价格最低的航班",
+    "category": "reason_grounding",
+    "bbox": [
+      542,
+      477,
+      1077,
+      813
+    ],
+    "data_type": "bbox",
+    "label": "menu"
+  }
+]

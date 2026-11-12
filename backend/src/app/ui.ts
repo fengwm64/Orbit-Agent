@@ -1,0 +1,46 @@
+import { readFile } from 'node:fs/promises';
+import { parseArgs } from 'node:util';
+import { execFile } from 'node:child_process';
+import { parsePort } from '@orbit/phone-host/transport';
+import { loadConfig } from './config.js';
+import { Workspace } from '../workspace/workspace.js';
+import { prepareWorkspaceAgent } from '../workspace/prepare-agent.js';
+import { createWorkspaceServer, type UiConfig } from '../workspace/http-server.js';
+import { loadModelChoices } from '../agent/model-choices.js';
+
+try {
+  const { values } = parseArgs({ options: { serial: { type: 'string' }, port: { type: 'string' }, 'context-strategy': { type: 'string' }, open: { type: 'boolean' }, help: { type: 'boolean' } } });
+  if (values['context-strategy']) throw new Error('--context-strategy 已移除：现在仅使用统一组件观察，请删除该参数。');
+  if (values.help) console.info('用法：npm run ui -- [--serial <设备>] [--open]\n启动左侧对话、右侧实时投屏的本地工作台。配置：backend/ui.config.json');
+  else {
+    const config = loadConfig();
+    const ui: UiConfig = JSON.parse(await readFile(new URL('../../ui.config.json', import.meta.url), 'utf8'));
+    if (values.port && parsePort(values.port) !== ui.port) throw new Error(`工作台固定使用端口 ${ui.port}，不允许通过 --port 启动额外实例。更新服务请先停止旧实例，再使用 npm run ui。`);
+    if (ui.host !== '127.0.0.1') throw new Error('当前工作台仅支持监听 127.0.0.1。');
+    const models = await loadModelChoices(config.modelId);
+    const workspace = new Workspace({ model: config.modelId, eventRetention: ui.eventRetention, observationRetention: ui.observationRetention, secrets: [config.apiKey],
+      models,
+      prepareAgent: (signal, modelId, write) => prepareWorkspaceAgent({ ...config, modelId }, { ...ui, serial: values.serial }, signal, write) });
+    const app = createWorkspaceServer(workspace, ui, { serial: values.serial });
+    await new Promise<void>((resolve, reject) => {
+      app.server.once('error', (error: NodeJS.ErrnoException) => reject(error.code === 'EADDRINUSE'
+        ? new Error(`端口 ${ui.port} 已有服务运行。请打开 http://${ui.host}:${ui.port}，不会另起实例或自动换端口。`) : error));
+      app.server.listen(ui.port, ui.host, resolve);
+    });
+    console.info(`Orbit 工作台：http://${ui.host}:${ui.port}\n模型：${config.modelId} · 上下文：unified · Ctrl+C 关闭`);
+    if (values.open && process.platform === 'darwin') execFile('open', ['-a', ui.browserApplication, `http://${ui.host}:${ui.port}`], error => {
+      if (error) console.error(`浏览器未能自动打开，请手动访问上方地址：${error.message}`);
+    });
+    let stopping = false;
+    const stop = () => {
+      if (stopping) return;
+      stopping = true;
+      void app.close().catch(error => { console.error(error.message); process.exitCode = 1; });
+    };
+    process.once('SIGINT', stop);
+    process.once('SIGTERM', stop);
+  }
+} catch (error) {
+  console.error(`[ui] ${error instanceof Error ? error.message : String(error)}`);
+  process.exitCode = 1;
+}

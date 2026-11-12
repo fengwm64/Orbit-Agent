@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Orbit · 轨迹诊断</title><link rel="icon" href="data:,"><style>__STYLE__</style></head>
+<body>
+<header><div class="brand"><span class="logo">O</span><b>ORBIT</b><span class="muted">/ 轨迹诊断</span></div><span class="pill">离线回放</span><h1 id="task"></h1><div id="session" class="muted"></div></header>
+<nav aria-label="播放控制"><button id="prev" aria-label="上一步">← 上一步</button><button id="play" class="primary">播放</button><button id="next">下一步 →</button><input id="step" aria-label="回放进度" type="range" min="0"><span id="position"></span><select id="speed" aria-label="播放速度"><option value="1">1× 原速</option><option value="4">4×</option><option value="10">10×</option></select></nav>
+<main>
+<section class="panel timeline-panel"><div class="panel-heading"><h2>调用时间线</h2><span id="stepCount" class="muted"></span></div><div id="timeline" role="list" aria-label="调用时间线"></div></section>
+<section class="panel inspector"><div class="panel-heading"><h2>调用详情</h2><span id="time" class="mono muted"></span></div><div id="summary"></div><div id="nodeSection"><h3>节点列表 <span id="nodeCount" class="muted"></span></h3><input id="search" type="search" placeholder="筛选文字、描述、ID" aria-label="筛选节点"><div id="nodeList"></div></div><div id="selectedNode"></div><details id="raw"><summary>原始记录 JSON</summary><pre id="detail"></pre></details></section>
+<section class="panel visual"><div class="panel-heading"><h2>设备视图</h2><div class="tabs"><button id="treeTab" aria-pressed="true">节点布局</button><button id="imageTab" aria-pressed="false">截图</button></div></div><div id="frameInfo"></div><div class="stage"><div id="phone"><div id="layout" aria-label="无障碍节点布局"></div><img id="image" alt="录制的手机截图" hidden></div><p id="empty" class="muted">这个时间点还没有可展示的观察</p></div><p id="visualNote" class="visual-note"></p><div class="legend"><span><i class="clickable"></i>可点击</span><span><i></i>文字 / 容器</span><span><i class="selected"></i>已选中</span></div></section>
+</main>
+<script>const entries=__DATA__;
+__SCRIPT__</script>
+</body></html>

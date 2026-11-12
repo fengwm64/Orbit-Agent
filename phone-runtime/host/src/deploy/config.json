@@ -1,0 +1,14 @@
+{
+  "packageName": "dev.orbit.phone",
+  "activity": ".MainActivity",
+  "appLabel": "Orbit Phone",
+  "localPort": 8765,
+  "devicePort": 8765,
+  "commandTimeoutMs": 10000,
+  "requestTimeoutMs": 2000,
+  "installTimeoutMs": 120000,
+  "readyTimeoutMs": 30000,
+  "pollIntervalMs": 500,
+  "installerPackages": ["com.android.packageinstaller", "com.google.android.packageinstaller", "com.miui.packageinstaller"],
+  "installLabels": ["重新安装", "安装", "继续安装", "Install", "Reinstall"]
+}

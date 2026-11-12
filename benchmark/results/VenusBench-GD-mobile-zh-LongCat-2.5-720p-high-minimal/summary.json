@@ -1,0 +1,78 @@
+{
+  "circuit_open": false,
+  "timings_seconds": {
+    "image_prepare_seconds": {
+      "n": 1097,
+      "mean": 0.06817684594348222,
+      "p50": 0.046,
+      "p95": 0.142
+    },
+    "api_seconds": {
+      "n": 1097,
+      "mean": 17.035772105742936,
+      "p50": 11.391,
+      "p95": 57.781
+    },
+    "duration_seconds": {
+      "n": 1097,
+      "mean": 17.105998176845944,
+      "p50": 11.44,
+      "p95": 57.82
+    }
+  },
+  "reasoning_effort": "minimal",
+  "detail": "high",
+  "max_output_tokens": 16384,
+  "model": "LongCat-2.5",
+  "subset": "mobile metadata language=zh; Chinese instructions",
+  "image_policy": "PNG max edge 1280, max pixels 921600, no upscaling, detail high",
+  "total": 1097,
+  "completed": 1097,
+  "categories": {
+    "element_grounding": {
+      "total": 334,
+      "completed": 334,
+      "valid": 334,
+      "correct": 85,
+      "errors": 0,
+      "invalid": 0,
+      "accuracy_including_failures": 0.25449101796407186
+    },
+    "visual_grounding": {
+      "total": 292,
+      "completed": 292,
+      "valid": 292,
+      "correct": 174,
+      "errors": 0,
+      "invalid": 0,
+      "accuracy_including_failures": 0.5958904109589042
+    },
+    "spatial_grounding": {
+      "total": 210,
+      "completed": 210,
+      "valid": 210,
+      "correct": 76,
+      "errors": 0,
+      "invalid": 0,
+      "accuracy_including_failures": 0.3619047619047619
+    },
+    "reason_grounding": {
+      "total": 120,
+      "completed": 120,
+      "valid": 120,
+      "correct": 66,
+      "errors": 0,
+      "invalid": 0,
+      "accuracy_including_failures": 0.55
+    },
+    "functional_grounding": {
+      "total": 141,
+      "completed": 141,
+      "valid": 140,
+      "correct": 57,
+      "errors": 0,
+      "invalid": 1,
+      "accuracy_including_failures": 0.40425531914893614
+    }
+  }
+}

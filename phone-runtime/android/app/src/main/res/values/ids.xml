@@ -1,0 +1,14 @@
+<resources>
+    <item name="action_test_button" type="id" />
+    <item name="back_test_open_button" type="id" />
+    <item name="input_test_open_button" type="id" />
+    <item name="input_test_first" type="id" />
+    <item name="input_test_second" type="id" />
+    <item name="puzzle_test_open_button" type="id" />
+    <item name="puzzle_test_board" type="id" />
+    <item name="puzzle_test_result" type="id" />
+    <item name="puzzle_test_retry" type="id" />
+    <item name="puzzle_test_next" type="id" />
+    <item name="puzzle_test_difficulty" type="id" />
+    <item name="runtime_start_button" type="id" />
+</resources>

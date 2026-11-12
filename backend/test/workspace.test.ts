@@ -1,0 +1,141 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { createServer, type ServerResponse } from 'node:http';
+import { once } from 'node:events';
+import { Workspace, type WorkspaceEvent } from '../src/workspace/workspace.js';
+import { createWorkspaceServer, type UiConfig } from '../src/workspace/http-server.js';
+import { createOrbitSession } from '../src/agent/create-session.js';
+import { rollDiceTool } from '../src/tools/roll-dice.js';
+
+function complete(response: ServerResponse, text: string) {
+  response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+  const item = { type: 'message', id: 'msg_test', role: 'assistant', status: 'completed', content: [{ type: 'output_text', text, annotations: [] }] };
+  response.end([
+    { type: 'response.output_item.done', output_index: 0, item },
+    { type: 'response.completed', response: { id: 'resp_test', status: 'completed', output: [item] } },
+  ].map(event => `data: ${JSON.stringify(event)}\n\n`).join(''));
+}
+function settled(workspace: Workspace) {
+  return new Promise<void>(resolve => {
+    const unsubscribe = workspace.subscribe(event => {
+      if (event.event === 'workspace_state' && event.busy === false) { unsubscribe(); resolve(); }
+    });
+  });
+}
+
+test('工作台复用真实 Pi 会话、串行拒绝重复任务；错误/取消后可继续，新会话才清空上下文', { timeout: 15000 }, async () => {
+  const bodies: any[] = [];
+  let mode = 'complete';
+  let hanging: (() => void) | undefined;
+  const upstream = createServer((request, response) => {
+    let body = ''; request.on('data', bytes => { body += bytes; });
+    request.on('end', () => {
+      bodies.push(JSON.parse(body));
+      if (mode === 'hang') { response.writeHead(200, { 'Content-Type': 'text/event-stream' }); response.flushHeaders(); hanging?.(); }
+      else if (mode === 'fail') { response.writeHead(500); response.end('test upstream failure'); }
+      else complete(response, '测试回复');
+    });
+  });
+  upstream.listen(0, '127.0.0.1'); await once(upstream, 'listening');
+  const address = upstream.address(); assert(address && typeof address !== 'string');
+  let preparations = 0;
+  const workspace = new Workspace({ model: 'gpt-6-luna', eventRetention: 1000, observationRetention: 2, secrets: ['secret-marker'],
+    async prepareAgent() {
+      preparations++;
+      return createOrbitSession({ apiKey: 'local-test-key', baseUrl: `http://127.0.0.1:${address.port}/v1`, modelId: 'gpt-6-luna' }, [rollDiceTool]);
+    },
+  });
+  const events: WorkspaceEvent[] = []; workspace.subscribe(event => events.push(event));
+  try {
+    let done = settled(workspace); workspace.submit('记住口令：secret-marker');
+    assert.throws(() => workspace.submit('重复任务'), /尚未结束/);
+    await done;
+    const sessionId = workspace.state().sessionId;
+    const workspaceId = workspace.state().workspaceId;
+    done = settled(workspace); workspace.submit('继续上轮'); await done;
+    assert.equal(preparations, 1); assert.equal(workspace.state().sessionId, sessionId);
+    assert(bodies[1].input.some((item: any) => JSON.stringify(item).includes('记住口令')));
+    assert(!JSON.stringify(events).includes('secret-marker'));
+    assert.equal(workspace.state().status, 'completed');
+
+    mode = 'hang';
+    const started = new Promise<void>(resolve => { hanging = resolve; });
+    done = settled(workspace); workspace.submit('等待'); await started;
+    workspace.cancel(); assert.equal(workspace.state().status, 'cancelling'); await done;
+    assert.equal(workspace.state().status, 'cancelled'); assert(events.some(event => event.event === 'task_cancelled'));
+
+    mode = 'fail'; done = settled(workspace); workspace.submit('模拟失败'); await done;
+    assert.equal(workspace.state().status, 'failed');
+    mode = 'complete'; done = settled(workspace); workspace.submit('失败后继续'); await done;
+    assert.equal(workspace.state().status, 'completed');
+    const previous = events.at(-1)!.sequence;
+    await workspace.reset();
+    assert.equal(workspace.state().workspaceId, workspaceId);
+    assert.equal(workspace.state().sessionId, undefined);
+    assert.deepEqual(workspace.eventsAfter(0).map(event => event.event), ['session_reset', 'workspace_state']);
+    assert(workspace.eventsAfter(0)[0].sequence > previous);
+    done = settled(workspace); workspace.submit('全新会话'); await done;
+    assert.equal(preparations, 2); assert.notEqual(workspace.state().sessionId, sessionId);
+  } finally { await workspace.close(); upstream.closeAllConnections(); await new Promise<void>(resolve => upstream.close(() => resolve())); }
+});
+
+test('准备阶段失败和取消均释放执行槽，取消不会提交模型 prompt', { timeout: 5000 }, async () => {
+  const workspace = new Workspace({ model: 'test', eventRetention: 20, observationRetention: 2,
+    prepareAgent: async signal => {
+      await new Promise<void>((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true }));
+      throw new Error('不应执行');
+    },
+  });
+  const done = settled(workspace); workspace.submit('取消准备');
+  await new Promise(resolve => setImmediate(resolve)); workspace.cancel(); await done;
+  assert.equal(workspace.state().status, 'cancelled'); assert.equal(workspace.busy, false);
+  await workspace.close();
+  const failed = new Workspace({ model: 'test', eventRetention: 20, observationRetention: 2, prepareAgent: async () => { throw new Error('设备未连接'); } });
+  const finished = settled(failed); failed.submit('test'); await finished;
+  assert.equal(failed.state().status, 'failed'); assert.equal(failed.busy, false);
+  assert(failed.eventsAfter(0).some(event => event.message === '设备未连接'));
+  await failed.close();
+});
+
+test('HTTP 工作台提供页面与可续接 SSE，拒绝外站操作、并行发送和非法任务', { timeout: 5000 }, async () => {
+  const workspace = new Workspace({ model: 'test', eventRetention: 50, observationRetention: 2,
+    prepareAgent: async signal => { await new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true })); throw new Error(); },
+  });
+  const config: UiConfig = { host: '127.0.0.1', port: 0, browserApplication: 'Google Chrome', phoneAddress: 'http://127.0.0.1:8765', phoneDevicePort: 8765, phoneRequestTimeoutMs: 5000,
+    eventRetention: 50, observationRetention: 2, heartbeatMs: 1000, maxRequestBytes: 1000 };
+  const app = createWorkspaceServer(workspace, config);
+  app.server.listen(0, config.host); await once(app.server, 'listening');
+  const address = app.server.address(); assert(address && typeof address !== 'string');
+  const base = `http://${config.host}:${address.port}`;
+  const post = (path: string, body: unknown, origin = base) => fetch(base + path, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: origin }, body: JSON.stringify(body) });
+  try {
+    assert.match(await (await fetch(base)).text(), /手机实时画面/);
+    assert.equal((await fetch(base + '/.env')).status, 404);
+    assert.equal((await post('/api/messages', { prompt: '外站' }, 'https://other.example')).status, 403);
+    assert.equal((await post('/api/messages', { prompt: '' })).status, 400);
+    assert.equal((await post('/api/messages', null)).status, 400);
+    assert.equal((await post('/api/messages', { prompt: '任务', model: 'unknown-model' })).status, 400);
+    assert.equal((await post('/api/messages', { prompt: '任务', model: 123 })).status, 400);
+    assert.equal((await post('/api/messages/missing/regenerate', { prompt: '替换' })).status, 409);
+    assert.equal((await post('/api/messages', { prompt: 'x'.repeat(2000) })).status, 413);
+    assert.equal((await post('/api/messages', { prompt: '任务' })).status, 202);
+    assert.equal((await post('/api/messages', { prompt: '重复任务' })).status, 409);
+    const taskId = workspace.state().taskId;
+    assert.equal((await post(`/api/messages/${taskId}/regenerate`, { prompt: '运行中编辑' })).status, 409);
+    const initial = workspace.eventsAfter(0);
+    const abort = new AbortController();
+    const stream = await fetch(base + '/api/events', { headers: { 'Last-Event-ID': String(initial[0].sequence) }, signal: abort.signal });
+    const chunk = await stream.body!.getReader().read();
+    const text = new TextDecoder().decode(chunk.value);
+    assert(text.includes('workspace_state')); assert(!text.includes('user_message'));
+    abort.abort();
+    const done = settled(workspace); assert.equal((await post('/api/cancel', {})).status, 202); await done;
+    assert.equal((await (await fetch(base + '/api/state')).json()).status, 'cancelled');
+    assert.equal((await post(`/api/messages/${taskId}/regenerate`, { prompt: '跨站修改' }, 'https://other.example')).status, 403);
+    assert.equal((await post(`/api/messages/${taskId}/regenerate`, { prompt: '  ' })).status, 400);
+    assert.equal((await post(`/api/messages/${taskId}/regenerate`, { prompt: '修改后重新生成' })).status, 202);
+    const regenerated = settled(workspace); workspace.cancel(); await regenerated;
+    assert.deepEqual(workspace.eventsAfter(0).filter(event => event.event === 'user_message').map(event => event.text), ['修改后重新生成']);
+    assert.equal((await post('/api/reset', {})).status, 200);
+  } finally { await app.close(); }
+});

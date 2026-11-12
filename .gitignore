@@ -1,0 +1,28 @@
+# 密钥与环境
+.env
+*.local
+
+# 依赖与构建
+node_modules/
+dist/
+*.tsbuildinfo
+phone-runtime/host/.cache/
+
+# 运行产物（trace、截图、评测报告原始数据）
+traces/
+screenshots/
+eval-results/
+docs/model-probe.raw.json
+benchmark/**/*.png
+benchmark/**/*.jpg
+*.apk
+*.dex
+*.class
+*.pyc
+
+# 第三方参考仓库（自带 .git，不属于本项目源码，保留在磁盘但不入库）
+reference/
+archive/pi-wiki/
+
+# 系统
+.DS_Store

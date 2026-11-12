@@ -1,0 +1,2536 @@
+[
+  {
+    "img_filename": "mobile/jd/jd_de1a1da7-4015-45f0-a07e-8c2869754002.png",
+    "instruction": "Add the current item to your favorites",
+    "instruction_zh": "将当前商品加入收藏夹",
+    "category": "functional_grounding",
+    "bbox": [
+      812,
+      124,
+      885,
+      196
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-42-05.png",
+    "instruction": "Quickly search for functions or commands in Excel",
+    "instruction_zh": "在 Excel 中快速搜索功能或命令",
+    "category": "functional_grounding",
+    "bbox": [
+      3189,
+      9,
+      3752,
+      57
+    ],
+    "label": "text input",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-41-21.png",
+    "instruction": "Close the current template selection interface",
+    "instruction_zh": "关闭当前模板选择界面",
+    "category": "functional_grounding",
+    "bbox": [
+      3561,
+      2094,
+      3674,
+      2139
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/toutiao/toutiao_2b9d0f1d-b845-408c-8357-e7ee5381c9d7.png",
+    "instruction": "Return to the phone's home screen",
+    "instruction_zh": "返回手机主屏幕",
+    "category": "functional_grounding",
+    "bbox": [
+      499,
+      2240,
+      575,
+      2310
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/weibo/weibo_5b47b582-f85d-4587-82a6-b14af098d24d.png",
+    "instruction": "Agree to Weibo's user agreement",
+    "instruction_zh": "同意微博的用户协议",
+    "category": "functional_grounding",
+    "bbox": [
+      319,
+      2366,
+      379,
+      2426
+    ],
+    "label": "checkbox/radiobox",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/toutiao/toutiao_1b964022-ef36-4e05-900a-15ad371f92b0.png",
+    "instruction": "Enable incognito search",
+    "instruction_zh": "打开无痕搜索",
+    "category": "functional_grounding",
+    "bbox": [
+      895,
+      2081,
+      1036,
+      2174
+    ],
+    "label": "toggle switch",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/feizhu/feizhu_c0a626db-9f1f-4e54-9108-9690a91d5a05.png",
+    "instruction": "Expand the advanced filter panel",
+    "instruction_zh": "展开高级筛选面板",
+    "category": "functional_grounding",
+    "bbox": [
+      858,
+      226,
+      994,
+      293
+    ],
+    "label": "dropdown",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_ba2164f1-6bef-4199-8788-05ea66187d5b.png",
+    "instruction": "Claim the benefits shown in the pop-up window",
+    "instruction_zh": "领取弹窗中显示的福利",
+    "category": "functional_grounding",
+    "bbox": [
+      165,
+      1586,
+      913,
+      1702
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-zh/system-zh_2dddb75e-da75-4bf5-bd32-195a264bb58e.png",
+    "instruction": "Adjust the system's default font size",
+    "instruction_zh": "调节系统默认字体大小",
+    "category": "functional_grounding",
+    "bbox": [
+      164,
+      1807,
+      913,
+      1878
+    ],
+    "label": "slider",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/weibo/weibo_a0ef1a15-86bf-4013-b240-2341ac21244c.png",
+    "instruction": "Close the pop-up and do not show it again for now",
+    "instruction_zh": "关闭弹窗并暂时不再提示",
+    "category": "functional_grounding",
+    "bbox": [
+      284,
+      1956,
+      699,
+      2071
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/rednote/rednote_56f7029e-07ef-48b1-b965-f5cf7505f4dd.png",
+    "instruction": "Confirm and close the current pop-up window",
+    "instruction_zh": "确认并关闭当前弹窗",
+    "category": "functional_grounding",
+    "bbox": [
+      267,
+      1391,
+      814,
+      1494
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/netease-music/netease-music_fc53a1d3-8fb6-4da4-ae51-594be5aa414b.png",
+    "instruction": "Skip to the previous song in the playlist",
+    "instruction_zh": "跳转到播放列表中的上一首歌曲",
+    "category": "functional_grounding",
+    "bbox": [
+      260,
+      1876,
+      358,
+      1976
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/taobao/taobao_aebd3caa-5909-4e2d-9336-f72831afdb32.png",
+    "instruction": "Clear all selected filters",
+    "instruction_zh": "清除所有已选筛选条件",
+    "category": "functional_grounding",
+    "bbox": [
+      21,
+      1975,
+      529,
+      2090
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-45-42.png",
+    "instruction": "Enter scaling factor",
+    "instruction_zh": "输入缩放比例",
+    "category": "functional_grounding",
+    "bbox": [
+      1686,
+      689,
+      1773,
+      743
+    ],
+    "label": "text input",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_52ceb1bc-fe5a-4ab3-8f92-9344c7c82d0d.png",
+    "instruction": "Clear all selected filters",
+    "instruction_zh": "清除所有已选筛选条件",
+    "category": "functional_grounding",
+    "bbox": [
+      44,
+      2034,
+      518,
+      2155
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/weibo/weibo_f311d234-26fa-4e57-b1c4-12037dda56b6.png",
+    "instruction": "Jump to the system location management page",
+    "instruction_zh": "跳转至系统位置管理页面",
+    "category": "functional_grounding",
+    "bbox": [
+      739,
+      1959,
+      1151,
+      2066
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/wechat-pay/wechat-pay_60829ef0-2c42-471a-9d1f-b2768c1aadc8.png",
+    "instruction": "Discard current filter settings",
+    "instruction_zh": "放弃当前筛选设置",
+    "category": "functional_grounding",
+    "bbox": [
+      117,
+      1844,
+      512,
+      2004
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/bilibili/bilibili_b7fe943f-5960-475a-a267-c2ace1d8e79b.png",
+    "instruction": "View the video description content",
+    "instruction_zh": "查看视频简介内容",
+    "category": "functional_grounding",
+    "bbox": [
+      18,
+      911,
+      136,
+      972
+    ],
+    "label": "tab",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/todo-list/todo-list_427c79df-88b6-4ba7-a948-d157634182b2.png",
+    "instruction": "Switch to symbol input mode",
+    "instruction_zh": "切换到符号输入模式",
+    "category": "functional_grounding",
+    "bbox": [
+      12,
+      2070,
+      160,
+      2191
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/taobao/taobao_602b700c-c493-437d-a5ee-232cfeddd2e7.png",
+    "instruction": "Close pop-up ads",
+    "instruction_zh": "关闭弹出广告",
+    "category": "functional_grounding",
+    "bbox": [
+      486,
+      1701,
+      594,
+      1808
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/wechat-pay/wechat-pay_95518182-28f6-4d31-aa86-8be8f55b8ccc.png",
+    "instruction": "Confirm current settings",
+    "instruction_zh": "确认当前设置",
+    "category": "functional_grounding",
+    "bbox": [
+      247,
+      1171,
+      832,
+      1324
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/alarm/alarm_f1687ad4-32e8-42cc-8f1a-8983f40b9def.png",
+    "instruction": "Turn off the vibration function",
+    "instruction_zh": "关闭振动功能",
+    "category": "functional_grounding",
+    "bbox": [
+      866,
+      1708,
+      1001,
+      1783
+    ],
+    "label": "toggle switch",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/alipay/0641186b-Snipaste_2025-06-24_13-41-38.png",
+    "instruction": "Choose Australia",
+    "instruction_zh": "选择澳大利亚",
+    "category": "functional_grounding",
+    "bbox": [
+      7,
+      654,
+      975,
+      716
+    ],
+    "label": "menu",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-en/system-en_5fd700ae-c74b-49b9-96e2-15c1cdbb5e80.png",
+    "instruction": "Change the incoming call ringtone",
+    "instruction_zh": "更换来电铃声",
+    "category": "functional_grounding",
+    "bbox": [
+      554,
+      451,
+      1041,
+      704
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/jd/jd_abf6ae15-d803-4c5a-b0b1-ed2c274bb243.png",
+    "instruction": "Contact customer service",
+    "instruction_zh": "联系客服",
+    "category": "functional_grounding",
+    "bbox": [
+      39,
+      240,
+      175,
+      426
+    ],
+    "label": "tab",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/bilibili/bilibili_b7fe943f-5960-475a-a267-c2ace1d8e79b.png",
+    "instruction": "Click to jump to the Taobao product purchase page",
+    "instruction_zh": "点击跳转至淘宝商品购买页",
+    "category": "functional_grounding",
+    "bbox": [
+      776,
+      760,
+      978,
+      829
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/spotify/spotify_940afafe-f400-41b8-89da-499bffc5f25a.png",
+    "instruction": "Click to enter personal homepage",
+    "instruction_zh": "点击进入个人主页",
+    "category": "functional_grounding",
+    "bbox": [
+      43,
+      99,
+      185,
+      243
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/weibo/weibo_4eba2c7b-c2fa-4d9b-b09c-8389d879c072.png",
+    "instruction": "Enter the \"Schedule\" or \"Activities\" page",
+    "instruction_zh": "进入“日程”或“活动”页面",
+    "category": "functional_grounding",
+    "bbox": [
+      47,
+      119,
+      134,
+      199
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/toutiao/toutiao_360791c9-73ce-4f39-af04-8a26955a337c.png",
+    "instruction": "Jump to the HarmonyOS introduction page",
+    "instruction_zh": "跳转至鸿蒙介绍页面",
+    "category": "functional_grounding",
+    "bbox": [
+      778,
+      1297,
+      982,
+      1393
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/uber/uber_30422d95-1ec7-4e6d-9382-c9f7ba53caf9.png",
+    "instruction": "Will use the car later.",
+    "instruction_zh": "待会用车",
+    "category": "functional_grounding",
+    "bbox": [
+      959,
+      1828,
+      1022,
+      1892
+    ],
+    "label": "checkbox/radiobox",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/alipay/7c66a744-Snipaste_2025-06-24_15-17-28.png",
+    "instruction": "Perform search operation after clicking",
+    "instruction_zh": "点击后进行搜索操作",
+    "category": "functional_grounding",
+    "bbox": [
+      852,
+      129,
+      970,
+      200
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/yelp/yelp_d7f088c0-25c2-40ee-b3dd-f1d8c870783e.png",
+    "instruction": "View the content collected by the user",
+    "instruction_zh": "查看用户收藏的内容",
+    "category": "functional_grounding",
+    "bbox": [
+      635,
+      2031,
+      882,
+      2190
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/jd/jd_de1a1da7-4015-45f0-a07e-8c2869754002.png",
+    "instruction": "Add the currently selected item to the shopping cart",
+    "instruction_zh": "将当前选中的商品加入购物车",
+    "category": "functional_grounding",
+    "bbox": [
+      22,
+      2065,
+      541,
+      2166
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/gaode/gaode_08ed349e-c0c4-44a3-9996-b182e1fc8610.png",
+    "instruction": "Add waypoint",
+    "instruction_zh": "添加途经点",
+    "category": "functional_grounding",
+    "bbox": [
+      704,
+      174,
+      810,
+      266
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/spotify/spotify_940afafe-f400-41b8-89da-499bffc5f25a.png",
+    "instruction": "View recommended music list",
+    "instruction_zh": "查看推荐音乐列表",
+    "category": "functional_grounding",
+    "bbox": [
+      43,
+      1285,
+      345,
+      1821
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/netease-music/netease-music_23e23ed2-d90b-41bb-af02-9dfcaf31dee2.png",
+    "instruction": "Follow this artist or artwork",
+    "instruction_zh": "关注该艺术家或作品",
+    "category": "functional_grounding",
+    "bbox": [
+      422,
+      1575,
+      523,
+      1631
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/alipay/9bcd0bfc-Snipaste_2025-06-24_15-22-41.png",
+    "instruction": "Perform the search operation",
+    "instruction_zh": "执行搜索操作",
+    "category": "functional_grounding",
+    "bbox": [
+      932,
+      264,
+      1052,
+      349
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/uber/uber_30422d95-1ec7-4e6d-9382-c9f7ba53caf9.png",
+    "instruction": "Confirm the selected time option",
+    "instruction_zh": "确认所选时间选项",
+    "category": "functional_grounding",
+    "bbox": [
+      42,
+      2000,
+      1039,
+      2169
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/meituan/meituan_fffbe6e5-a809-4660-a502-d285e29a5ba0.png",
+    "instruction": "Execute the query entered in the search box",
+    "instruction_zh": "执行搜索框中输入内容的查询",
+    "category": "functional_grounding",
+    "bbox": [
+      1043,
+      240,
+      1240,
+      356
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/google-maps/google-maps_54168dbd-1a8e-4037-b7a9-6a4e4101fe31.png",
+    "instruction": "Show the locations of nearby hotels on the map",
+    "instruction_zh": "在地图上显示周边其他酒店位置",
+    "category": "functional_grounding",
+    "bbox": [
+      276,
+      279,
+      802,
+      367
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/google-maps/google-maps_54168dbd-1a8e-4037-b7a9-6a4e4101fe31.png",
+    "instruction": "Navigate to the selected hotel",
+    "instruction_zh": "导航到选中酒店",
+    "category": "functional_grounding",
+    "bbox": [
+      44,
+      1921,
+      452,
+      2029
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/eleme/eleme_1a663344-1618-4357-a86d-0eba5f9ced07.png",
+    "instruction": "Browse more supermarket products",
+    "instruction_zh": "浏览更多超市类商品",
+    "category": "functional_grounding",
+    "bbox": [
+      549,
+      242,
+      1050,
+      345
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/bilibili/bilibili_d20f12cb-3473-4ef8-9abc-c5f18238df59.png",
+    "instruction": "Switch to recent apps on the phone",
+    "instruction_zh": "切换手机最近应用",
+    "category": "functional_grounding",
+    "bbox": [
+      246,
+      2234,
+      329,
+      2316
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_377ed2f8-99f2-486e-8d6a-9888f2f55e82.png",
+    "instruction": "Pay the current order amount using a bank card",
+    "instruction_zh": "使用银行卡支付当前订单金额",
+    "category": "functional_grounding",
+    "bbox": [
+      34,
+      2048,
+      1043,
+      2169
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/taobao/taobao_fd531be9-8e4b-4710-b1af-ef23a325565e.png",
+    "instruction": "Refresh recommended products",
+    "instruction_zh": "刷新推荐商品",
+    "category": "functional_grounding",
+    "bbox": [
+      869,
+      1315,
+      1051,
+      1372
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/taobao/taobao_fd531be9-8e4b-4710-b1af-ef23a325565e.png",
+    "instruction": "Check to add recommended items to cart",
+    "instruction_zh": "勾选推荐商品加入购物车",
+    "category": "functional_grounding",
+    "bbox": [
+      974,
+      1503,
+      1035,
+      1564
+    ],
+    "label": "checkbox/radiobox",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/gaode/gaode_da8e2cec-7e40-47c1-9c62-30b8db1bc67d.png",
+    "instruction": "Deposit the above three coupons into the user's account.",
+    "instruction_zh": "将上述三张优惠券存入用户账户",
+    "category": "functional_grounding",
+    "bbox": [
+      238,
+      1404,
+      840,
+      1515
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/todo-list/todo-list_61b41983-1576-4e25-b59a-a490419c35cb.png",
+    "instruction": "Enter the main task list interface",
+    "instruction_zh": "进入任务列表主界面",
+    "category": "functional_grounding",
+    "bbox": [
+      217,
+      2060,
+      355,
+      2201
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/netease-music/netease-music_a53a2db9-9cb0-471b-a114-a2e3ef7ce8ff.png",
+    "instruction": "View recent playback history",
+    "instruction_zh": "查看最近播放记录",
+    "category": "functional_grounding",
+    "bbox": [
+      42,
+      855,
+      249,
+      954
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/yelp/yelp_a75daaad-decf-4b2b-98db-5d2f4546c3fd.png",
+    "instruction": "Cancel sorting by platform algorithm recommendation",
+    "instruction_zh": "取消按平台算法推荐排序",
+    "category": "functional_grounding",
+    "bbox": [
+      861,
+      1774,
+      923,
+      1834
+    ],
+    "label": "checkbox/radiobox",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/alarm/alarm_de1a6e81-a1e2-49f3-96d1-23ab71510fbe.png",
+    "instruction": "Switch to the timer function",
+    "instruction_zh": "切换到计时器功能",
+    "category": "functional_grounding",
+    "bbox": [
+      675,
+      253,
+      834,
+      344
+    ],
+    "label": "tab",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-45-27.png",
+    "instruction": "Save the current workbook",
+    "instruction_zh": "保存当前工作簿",
+    "category": "functional_grounding",
+    "bbox": [
+      98,
+      19,
+      141,
+      60
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/gaode/gaode_1b8b39c8-acbd-4222-bace-3ee30d1a4a94.png",
+    "instruction": "Add new energy vehicle license plate",
+    "instruction_zh": "添加新能源车车牌",
+    "category": "functional_grounding",
+    "bbox": [
+      53,
+      348,
+      325,
+      422
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/gaode/gaode_1b8b39c8-acbd-4222-bace-3ee30d1a4a94.png",
+    "instruction": "Locate the user's current position",
+    "instruction_zh": "定位用户当前位置",
+    "category": "functional_grounding",
+    "bbox": [
+      943,
+      1359,
+      1061,
+      1472
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-zh/system-zh_cb484dfe-4ef4-4039-86e0-bf027a4b81d3.png",
+    "instruction": "Manage device connection functionality",
+    "instruction_zh": "管理设备间连接功能",
+    "category": "functional_grounding",
+    "bbox": [
+      61,
+      1352,
+      1018,
+      1511
+    ],
+    "label": "menu",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/gaode/gaode_4b317f29-37ba-4ae9-922e-168c3935ce9f.png",
+    "instruction": "Avoid the city's restricted traffic zones.",
+    "instruction_zh": "避开城市的限行区域",
+    "category": "functional_grounding",
+    "bbox": [
+      879,
+      1319,
+      1018,
+      1402
+    ],
+    "label": "toggle switch",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/meituan/meituan_bb74f666-c403-4eec-bcbc-fed6ad6f28da.png",
+    "instruction": "Increase purchase quantity",
+    "instruction_zh": "增加购买数量",
+    "category": "functional_grounding",
+    "bbox": [
+      980,
+      591,
+      1047,
+      660
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/bilibili/bilibili_dfcd2dbd-99a4-4447-bcd2-7155303d9dad.png",
+    "instruction": "Take a screenshot to save the current video frame.",
+    "instruction_zh": "截屏保存当前视频画面",
+    "category": "functional_grounding",
+    "bbox": [
+      2213,
+      295,
+      2302,
+      378
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-en/system-en_5fd700ae-c74b-49b9-96e2-15c1cdbb5e80.png",
+    "instruction": "Change the alarm ringtone",
+    "instruction_zh": "更换闹钟铃声",
+    "category": "functional_grounding",
+    "bbox": [
+      38,
+      456,
+      523,
+      993
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-45-14.png",
+    "instruction": "Set page print properties",
+    "instruction_zh": "设置页面打印属性",
+    "category": "functional_grounding",
+    "bbox": [
+      307,
+      74,
+      414,
+      130
+    ],
+    "label": "tab",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/alipay/95e38df5-Snipaste_2025-06-24_14-16-29.png",
+    "instruction": "View package reviews",
+    "instruction_zh": "查看套餐评价",
+    "category": "functional_grounding",
+    "bbox": [
+      335,
+      125,
+      473,
+      206
+    ],
+    "label": "tab",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/netease-music/netease-music_cb3d203b-c7ae-4c18-96bb-7e6937ff1dab.png",
+    "instruction": "Identify a song by listening to it",
+    "instruction_zh": "听歌识曲",
+    "category": "functional_grounding",
+    "bbox": [
+      983,
+      128,
+      1032,
+      193
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-47-24.png",
+    "instruction": "Set font formatting",
+    "instruction_zh": "设置字体格式",
+    "category": "functional_grounding",
+    "bbox": [
+      283,
+      153,
+      643,
+      204
+    ],
+    "label": "dropdown",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/toutiao/toutiao_bb7b2e92-4a28-4fdd-81b8-b6973c8e9333.png",
+    "instruction": "Report this content",
+    "instruction_zh": "举报该内容",
+    "category": "functional_grounding",
+    "bbox": [
+      503,
+      2029,
+      1023,
+      2153
+    ],
+    "label": "menu",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-40-24.png",
+    "instruction": "Quickly create a new workbook",
+    "instruction_zh": "快速创建新工作簿",
+    "category": "functional_grounding",
+    "bbox": [
+      20,
+      464,
+      161,
+      605
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-40-24.png",
+    "instruction": "Display the list of recently opened workbooks",
+    "instruction_zh": "显示最近打开的工作簿列表",
+    "category": "functional_grounding",
+    "bbox": [
+      241,
+      584,
+      365,
+      644
+    ],
+    "label": "tab",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/alipay/56e4520d-Snipaste_2025-06-24_15-04-07.png",
+    "instruction": "Search for products",
+    "instruction_zh": "搜索商品",
+    "category": "functional_grounding",
+    "bbox": [
+      751,
+      122,
+      925,
+      194
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/douyin/douyin_1d0fee2f-3476-40e1-b15c-eff335282999.png",
+    "instruction": "Change to a new set of trending topics",
+    "instruction_zh": "换一批热搜内容",
+    "category": "functional_grounding",
+    "bbox": [
+      679,
+      256,
+      738,
+      310
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/taobao/taobao_e0230ea9-25bf-42c0-844a-e70d6885f4ee.png",
+    "instruction": "Clear all unread messages",
+    "instruction_zh": "清除所有未读消息",
+    "category": "functional_grounding",
+    "bbox": [
+      867,
+      119,
+      932,
+      188
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/weibo/weibo_3a3871db-ca36-4e00-ae8c-085bfc561ac0.png",
+    "instruction": "Switch input method",
+    "instruction_zh": "切换输入法",
+    "category": "functional_grounding",
+    "bbox": [
+      1197,
+      2998,
+      1279,
+      3068
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-47-19.png",
+    "instruction": "Adjust the page layout",
+    "instruction_zh": "调整页面布局",
+    "category": "functional_grounding",
+    "bbox": [
+      3277,
+      2112,
+      3343,
+      2158
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/alipay/a46d75b5-Snipaste_2025-06-24_15-24-34.png",
+    "instruction": "View unread messages",
+    "instruction_zh": "查看未读消息",
+    "category": "functional_grounding",
+    "bbox": [
+      561,
+      125,
+      641,
+      193
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-42-05.png",
+    "instruction": "Set cell number format",
+    "instruction_zh": "设置单元格数字格式",
+    "category": "functional_grounding",
+    "bbox": [
+      1435,
+      98,
+      1746,
+      146
+    ],
+    "label": "dropdown",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/netease-music/netease-music_7e4c7ebd-0a26-451c-93ba-77d9c8af7368.png",
+    "instruction": "Enter the \"Account Settings\" page",
+    "instruction_zh": "进入“账户设置”页面",
+    "category": "functional_grounding",
+    "bbox": [
+      558,
+      130,
+      632,
+      191
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/reddit/reddit_c3f60e14-1057-4d57-95ca-fea117bfe9a2.png",
+    "instruction": "Jump to personal homepage",
+    "instruction_zh": "跳转至个人主页",
+    "category": "functional_grounding",
+    "bbox": [
+      352,
+      1467,
+      1036,
+      1570
+    ],
+    "label": "menu",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/reddit/reddit_c3f60e14-1057-4d57-95ca-fea117bfe9a2.png",
+    "instruction": "Enter the \"Profile Editing\" page",
+    "instruction_zh": "进入“个人资料编辑”页面",
+    "category": "functional_grounding",
+    "bbox": [
+      353,
+      1594,
+      1036,
+      1692
+    ],
+    "label": "menu",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/airbnb/airbnb_97b1612f-5557-458f-a8e5-2a63755f33b5.png",
+    "instruction": "Open the hotel selection service",
+    "instruction_zh": "打开选择酒店服务",
+    "category": "functional_grounding",
+    "bbox": [
+      685,
+      128,
+      868,
+      300
+    ],
+    "label": "menu",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-41-21.png",
+    "instruction": "Create a new Excel workbook using the currently selected template",
+    "instruction_zh": "当前选中的模板创建一个新的 Excel 工作簿",
+    "category": "functional_grounding",
+    "bbox": [
+      3689,
+      2098,
+      3802,
+      2140
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-44-38.png",
+    "instruction": "Insert the selected function into the currently edited cell.",
+    "instruction_zh": "将选中的函数插入到当前编辑的单元格中",
+    "category": "functional_grounding",
+    "bbox": [
+      3657,
+      1031,
+      3805,
+      1075
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/bilibili/bilibili_05941f93-a283-48a0-b09c-93252a2027ee.png",
+    "instruction": "Click on the personal profile page",
+    "instruction_zh": "点击个人主页",
+    "category": "functional_grounding",
+    "bbox": [
+      47,
+      113,
+      153,
+      217
+    ],
+    "label": "image",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/alipay/670ce8fc-Snipaste_2025-06-24_11-54-32.png",
+    "instruction": "Used for screening merchants",
+    "instruction_zh": "用于筛选商家",
+    "category": "functional_grounding",
+    "bbox": [
+      93,
+      123,
+      975,
+      203
+    ],
+    "label": "text input",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/alipay/670ce8fc-Snipaste_2025-06-24_11-54-32.png",
+    "instruction": "Expand more filter options",
+    "instruction_zh": "展开更多筛选条件",
+    "category": "functional_grounding",
+    "bbox": [
+      962,
+      240,
+      1044,
+      273
+    ],
+    "label": "dropdown",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/airbnb/airbnb_e0048b5a-6d94-473c-99cf-b525c8900864.png",
+    "instruction": "View saved homes or experiences",
+    "instruction_zh": "查看收藏的房源或体验",
+    "category": "functional_grounding",
+    "bbox": [
+      243,
+      2073,
+      411,
+      2193
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/toutiao/toutiao_0afd608c-5994-4900-a06c-da01161f5665.png",
+    "instruction": "View real-time tracking information for Typhoon \"Yangliu\"",
+    "instruction_zh": "查看台风“杨柳”的实时路径追踪信息",
+    "category": "functional_grounding",
+    "bbox": [
+      25,
+      235,
+      1040,
+      343
+    ],
+    "label": "menu",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/podcast-player/podcast-player_020f6e1b-6676-4b23-9a93-61c32cee07f4.png",
+    "instruction": "Select a perfect score",
+    "instruction_zh": "评分选择满分",
+    "category": "functional_grounding",
+    "bbox": [
+      745,
+      1068,
+      825,
+      1148
+    ],
+    "label": "menu",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/rednote/rednote_7ab6f053-9629-4e6b-b921-120ff713ccdd.png",
+    "instruction": "Click to open and accept message notifications",
+    "instruction_zh": "点击打开后接受消息通知",
+    "category": "functional_grounding",
+    "bbox": [
+      858,
+      298,
+      971,
+      354
+    ],
+    "label": "toggle switch",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-zh/system-zh_350c74f5-e137-446e-a5ae-72871acb76b4.png",
+    "instruction": "Multitasking/Application Switching Key",
+    "instruction_zh": "多任务/应用切换键",
+    "category": "functional_grounding",
+    "bbox": [
+      255,
+      2246,
+      320,
+      2305
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-47-10.png",
+    "instruction": "Click the close pane below without inserting any icons",
+    "instruction_zh": "点击下方关闭窗格，不插入任何图标",
+    "category": "functional_grounding",
+    "bbox": [
+      3407,
+      2024,
+      3526,
+      2090
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/weibo/weibo_dbe39adb-fa0b-4fa4-9d12-1fb884988fa5.png",
+    "instruction": "Open the menu for more actions on the current page",
+    "instruction_zh": "打开当前页面的更多操作菜单",
+    "category": "functional_grounding",
+    "bbox": [
+      1289,
+      116,
+      1377,
+      203
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/bilibili/bilibili_ba12cc36-1729-4e30-af27-b1f3b555c759.png",
+    "instruction": "Jump to the Taobao product page",
+    "instruction_zh": "跳转至淘宝商品页",
+    "category": "functional_grounding",
+    "bbox": [
+      776,
+      762,
+      974,
+      828
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/bilibili/bilibili_04356daf-fa59-4217-83bd-cc752f18f18f.png",
+    "instruction": "Enter the anime section",
+    "instruction_zh": "进入动画番剧专区",
+    "category": "functional_grounding",
+    "bbox": [
+      99,
+      679,
+      195,
+      766
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-43-50.png",
+    "instruction": "Set page orientation, margins, paper size, print area, background, etc.",
+    "instruction_zh": "设置页面方向、页边距、纸张大小、打印区域、背景等",
+    "category": "functional_grounding",
+    "bbox": [
+      291,
+      83,
+      430,
+      127
+    ],
+    "label": "tab",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-43-50.png",
+    "instruction": "Current zoom level is 100%, you can drag to adjust",
+    "instruction_zh": "当前缩放比例为 100%，可拖动调整",
+    "category": "functional_grounding",
+    "bbox": [
+      3426,
+      2118,
+      3698,
+      2154
+    ],
+    "label": "slider",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-en/system-en_3b5de022-47f4-47ca-8bd4-7c8597806d5d.png",
+    "instruction": "Return to the main screen",
+    "instruction_zh": "返回主屏幕",
+    "category": "functional_grounding",
+    "bbox": [
+      511,
+      2248,
+      563,
+      2300
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/podcast-player/podcast-player_283f5652-2aab-4fc9-8f43-a305dcb856df.png",
+    "instruction": "Allow the app to download files to the device",
+    "instruction_zh": "允许app下载文件到设备中",
+    "category": "functional_grounding",
+    "bbox": [
+      78,
+      1944,
+      1002,
+      2078
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-43-10.png",
+    "instruction": "Adjust the zoom level",
+    "instruction_zh": "调整缩放比例",
+    "category": "functional_grounding",
+    "bbox": [
+      3431,
+      2118,
+      3698,
+      2155
+    ],
+    "label": "slider",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-43-10.png",
+    "instruction": "Switch to Page Layout view",
+    "instruction_zh": "切换至页面布局视图",
+    "category": "functional_grounding",
+    "bbox": [
+      3276,
+      2116,
+      3346,
+      2157
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_ba2164f1-6bef-4199-8788-05ea66187d5b.png",
+    "instruction": "Expand more features",
+    "instruction_zh": "展开更多功能",
+    "category": "functional_grounding",
+    "bbox": [
+      952,
+      112,
+      1039,
+      198
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-44-13.png",
+    "instruction": "View functions and formula-related features",
+    "instruction_zh": "查看函数公式相关功能",
+    "category": "functional_grounding",
+    "bbox": [
+      452,
+      85,
+      514,
+      135
+    ],
+    "label": "tab",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/ebay/ebay_d6a3868d-2b8a-4c1e-839f-2308b929c968.png",
+    "instruction": "Sort by the remaining time of auction or time-limited items",
+    "instruction_zh": "按拍卖或限时商品的剩余时间排序",
+    "category": "functional_grounding",
+    "bbox": [
+      60,
+      1797,
+      114,
+      1852
+    ],
+    "label": "checkbox/radiobox",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-en/system-en_de598bfd-b11b-4e2b-afb6-8bd6517fb2c2.png",
+    "instruction": "Open recent tasks",
+    "instruction_zh": "打开最近任务",
+    "category": "functional_grounding",
+    "bbox": [
+      251,
+      2234,
+      329,
+      2318
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/feizhu/feizhu_5de753f6-4730-401b-9043-1acb2b197c95.png",
+    "instruction": "Switch to other sorting methods",
+    "instruction_zh": "切换其他排序方式",
+    "category": "functional_grounding",
+    "bbox": [
+      869,
+      235,
+      983,
+      283
+    ],
+    "label": "dropdown",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-en/system-en_100f1192-0c61-4363-81dd-48ccbd638dd8.png",
+    "instruction": "Enable anti-flicker mode",
+    "instruction_zh": "开启防闪烁模式",
+    "category": "functional_grounding",
+    "bbox": [
+      841,
+      1980,
+      1022,
+      2097
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-42-44.png",
+    "instruction": "Change the theme font scheme",
+    "instruction_zh": "更改主题字体方案",
+    "category": "functional_grounding",
+    "bbox": [
+      111,
+      213,
+      253,
+      264
+    ],
+    "label": "dropdown",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/alipay/b2d2c6d6-Snipaste_2025-06-24_13-39-06.png",
+    "instruction": "View the store or platform's promotional offers",
+    "instruction_zh": "查看店铺或平台的优惠活动",
+    "category": "functional_grounding",
+    "bbox": [
+      843,
+      132,
+      902,
+      195
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/didi/didi_0974a80d-95bf-45df-80c4-9692832bfe8d.png",
+    "instruction": "Enter personal information editing or account settings",
+    "instruction_zh": "进入个人信息编辑或账户设置",
+    "category": "functional_grounding",
+    "bbox": [
+      60,
+      174,
+      185,
+      299
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/alipay/040fc2bd-Snipaste_2025-06-24_11-53-58.png",
+    "instruction": "Switch delivery method",
+    "instruction_zh": "切换配送方式",
+    "category": "functional_grounding",
+    "bbox": [
+      213,
+      122,
+      336,
+      203
+    ],
+    "label": "toggle switch",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/google-maps/google-maps_d9829494-a4a1-4cab-9728-9b635d587d52.png",
+    "instruction": "Return to the previous level map or search interface",
+    "instruction_zh": "返回上一级地图或搜索界面",
+    "category": "functional_grounding",
+    "bbox": [
+      934,
+      166,
+      1024,
+      252
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/rednote/rednote_4c02c91f-0aea-4349-8a71-336dae5beae0.png",
+    "instruction": "Indicates that you have read and accepted the relevant legal terms.",
+    "instruction_zh": "表示已阅读并接受相关法律条款。",
+    "category": "functional_grounding",
+    "bbox": [
+      220,
+      2272,
+      260,
+      2313
+    ],
+    "label": "checkbox/radiobox",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/alipay/727626fa-Snipaste_2025-06-24_15-15-53.png",
+    "instruction": "Click to go to the product details page",
+    "instruction_zh": "点击跳转至产品详情页",
+    "category": "functional_grounding",
+    "bbox": [
+      771,
+      830,
+      989,
+      923
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/didi/didi_78783510-aabf-4ac3-87d6-f816493da556.png",
+    "instruction": "Switch current service city",
+    "instruction_zh": "切换当前服务城市",
+    "category": "functional_grounding",
+    "bbox": [
+      128,
+      154,
+      173,
+      189
+    ],
+    "label": "dropdown",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/gaode/gaode_d8d8e4f6-b85b-4d92-a45d-5729e5c8e019.png",
+    "instruction": "Turn off all voice announcements",
+    "instruction_zh": "关闭所有语音播报",
+    "category": "functional_grounding",
+    "bbox": [
+      783,
+      2046,
+      1017,
+      2137
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/rednote/rednote_865d2586-d972-40ea-bcae-a11d04f77f42.png",
+    "instruction": "Adjust general app behavior",
+    "instruction_zh": "调整App通用行为",
+    "category": "functional_grounding",
+    "bbox": [
+      48,
+      410,
+      1022,
+      544
+    ],
+    "label": "menu",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/wechat-pay/wechat-pay_b7131345-cfed-48f6-b69e-a96e3fe04847.png",
+    "instruction": "Jump to the privacy policy details page",
+    "instruction_zh": "跳转至隐私政策详情页",
+    "category": "functional_grounding",
+    "bbox": [
+      255,
+      1407,
+      602,
+      1453
+    ],
+    "label": "link",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/instagram/instagram_1926b121-4e24-4762-b87c-67b2b0877d67.png",
+    "instruction": "Used to select the visibility range of the story",
+    "instruction_zh": "用于选择故事的可见范围",
+    "category": "functional_grounding",
+    "bbox": [
+      275,
+      555,
+      355,
+      621
+    ],
+    "label": "dropdown",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_ae4de921-b58f-4c26-b0fb-8e03e9ba9f4d.png",
+    "instruction": "Go to the \"Message Center\" or \"Customer Service/Private Messages\" page.",
+    "instruction_zh": "进入“消息中心”或“客服/私信”页面",
+    "category": "functional_grounding",
+    "bbox": [
+      881,
+      116,
+      941,
+      180
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-zh/system-zh_3bbed97b-54ea-4ff7-8499-280c5ebc485e.png",
+    "instruction": "Deselect the alarm",
+    "instruction_zh": "取消闹钟的选中",
+    "category": "functional_grounding",
+    "bbox": [
+      931,
+      1025,
+      994,
+      1088
+    ],
+    "label": "checkbox/radiobox",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/qq-news/qq-news_ad451099-f346-4c03-93af-d4ca8891fd39.png",
+    "instruction": "Return to desktop / Multitasking",
+    "instruction_zh": "返回桌面/多任务",
+    "category": "functional_grounding",
+    "bbox": [
+      255,
+      2244,
+      323,
+      2310
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/qidian/qidian_34ea35e0-e789-4f34-8f8f-79b8bd5b6a36.png",
+    "instruction": "Jump to the full text of the agreement page",
+    "instruction_zh": "跳转至协议全文页面",
+    "category": "functional_grounding",
+    "bbox": [
+      400,
+      1355,
+      651,
+      1396
+    ],
+    "label": "link",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/alipay/a946c0a3-Snipaste_2025-06-24_11-54-39.png",
+    "instruction": "Filter merchants offering discount promotions",
+    "instruction_zh": "筛选提供满减活动的商家",
+    "category": "functional_grounding",
+    "bbox": [
+      28,
+      396,
+      268,
+      479
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/todo-list/todo-list_50333127-bbd5-4cda-b284-bc37a8cd70f6.png",
+    "instruction": "Enter punctuation marks, special characters.",
+    "instruction_zh": "输入标点、特殊字符。",
+    "category": "functional_grounding",
+    "bbox": [
+      12,
+      2068,
+      160,
+      2192
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/alipay/30400b11-Snipaste_2025-06-24_15-01-20.png",
+    "instruction": "Jump to the promotional products collection page",
+    "instruction_zh": "跳转至促销商品集合页",
+    "category": "functional_grounding",
+    "bbox": [
+      326,
+      1134,
+      748,
+      1261
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/airbnb/airbnb_f11ed297-7ede-40e9-bb61-28444b010385.png",
+    "instruction": "Click to edit legal name",
+    "instruction_zh": "点击编辑法定姓名",
+    "category": "functional_grounding",
+    "bbox": [
+      886,
+      728,
+      1024,
+      813
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/airbnb/airbnb_f11ed297-7ede-40e9-bb61-28444b010385.png",
+    "instruction": "Click to add a preference name",
+    "instruction_zh": "点击添加偏好名",
+    "category": "functional_grounding",
+    "bbox": [
+      888,
+      435,
+      1022,
+      513
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/bilibili/bilibili_55c5d7fd-d9ce-47f5-90a8-79dcde53aa80.png",
+    "instruction": "Change video template style",
+    "instruction_zh": "更换视频模板风格",
+    "category": "functional_grounding",
+    "bbox": [
+      46,
+      2071,
+      135,
+      2194
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-42-38.png",
+    "instruction": "Quickly find functions or commands",
+    "instruction_zh": "快速查找功能或命令",
+    "category": "functional_grounding",
+    "bbox": [
+      3194,
+      14,
+      3758,
+      61
+    ],
+    "label": "text input",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/gaode/gaode_dc374ef6-e8ce-4577-b836-6ad0b83622f1.png",
+    "instruction": "View multiple transportation routes to this attraction",
+    "instruction_zh": "查看前往该景点的多种交通路线",
+    "category": "functional_grounding",
+    "bbox": [
+      810,
+      2079,
+      1025,
+      2188
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/gaode/gaode_dc374ef6-e8ce-4577-b836-6ad0b83622f1.png",
+    "instruction": "View the attraction's location on the map and its surrounding area",
+    "instruction_zh": "查看景点在地图上的位置及周边",
+    "category": "functional_grounding",
+    "bbox": [
+      821,
+      1026,
+      887,
+      1093
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-45-14.png",
+    "instruction": "Hide grid lines",
+    "instruction_zh": "取消显示网格线",
+    "category": "functional_grounding",
+    "bbox": [
+      1415,
+      191,
+      1448,
+      224
+    ],
+    "label": "checkbox/radiobox",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/windy/windy_6e46ab9c-6482-4ba4-9c05-d0eee47eea33.png",
+    "instruction": "Save current location",
+    "instruction_zh": "收藏当前地点",
+    "category": "functional_grounding",
+    "bbox": [
+      963,
+      1717,
+      1034,
+      1777
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-47-24.png",
+    "instruction": "Left-align cell text",
+    "instruction_zh": "单元格文本左对齐",
+    "category": "functional_grounding",
+    "bbox": [
+      892,
+      217,
+      942,
+      262
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/alipay/70a6f9bb-Snipaste_2025-06-24_15-21-48.png",
+    "instruction": "View best-selling products",
+    "instruction_zh": "查看热门榜商品",
+    "category": "functional_grounding",
+    "bbox": [
+      609,
+      1729,
+      727,
+      1855
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-47-19.png",
+    "instruction": "Configure add-on",
+    "instruction_zh": "配置加载项",
+    "category": "functional_grounding",
+    "bbox": [
+      3710,
+      144,
+      3804,
+      255
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/toutiao/toutiao_9e349928-2bbb-495f-aabf-5c576089ee43.png",
+    "instruction": "Click to jump to the live stream room",
+    "instruction_zh": "点击跳转至直播间",
+    "category": "functional_grounding",
+    "bbox": [
+      690,
+      1861,
+      903,
+      1948
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/alarm/alarm_808bf6ca-a8e6-4a68-a2fa-e13ebac04fef.png",
+    "instruction": "Switch to stopwatch function",
+    "instruction_zh": "切换至秒表功能",
+    "category": "functional_grounding",
+    "bbox": [
+      471,
+      257,
+      635,
+      344
+    ],
+    "label": "tab",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/wechat-pay/wechat-pay_fb0b4208-e9af-4027-94d3-ea953057427a.png",
+    "instruction": "View the expenditure amount",
+    "instruction_zh": "查看支出金额",
+    "category": "functional_grounding",
+    "bbox": [
+      504,
+      492,
+      650,
+      567
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-41-01.png",
+    "instruction": "Display the list of recently opened files",
+    "instruction_zh": "显示最近打开的文件列表",
+    "category": "functional_grounding",
+    "bbox": [
+      243,
+      585,
+      363,
+      645
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/weather/weather_6a76a001-598c-468b-8d06-22cb02438f9a.png",
+    "instruction": "Return to the previous level",
+    "instruction_zh": "返回上一级",
+    "category": "functional_grounding",
+    "bbox": [
+      760,
+      2243,
+      820,
+      2303
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/douyin/douyin_faef3c12-1f87-4eed-a8a0-48a5a0f365b3.png",
+    "instruction": "Click to expand more options",
+    "instruction_zh": "点击展开更多操作",
+    "category": "functional_grounding",
+    "bbox": [
+      935,
+      112,
+      1038,
+      213
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-44-38.png",
+    "instruction": "Select the sum function on the left",
+    "instruction_zh": "选择左侧的求和函数",
+    "category": "functional_grounding",
+    "bbox": [
+      224,
+      226,
+      489,
+      271
+    ],
+    "label": "menu",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-42-58.png",
+    "instruction": "Split a column of text into multiple columns by a delimiter",
+    "instruction_zh": "将一列文本按分隔符拆分成多列",
+    "category": "functional_grounding",
+    "bbox": [
+      929,
+      142,
+      1014,
+      254
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-en/system-en_c576e617-d36a-410a-894d-0ce095241e47.png",
+    "instruction": "Turn off fingerprint recognition unlock feature",
+    "instruction_zh": "关闭指纹识别解锁功能",
+    "category": "functional_grounding",
+    "bbox": [
+      557,
+      979,
+      1043,
+      1361
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/bilibili/bilibili_ba12cc36-1729-4e30-af27-b1f3b555c759.png",
+    "instruction": "Enter full-screen playback",
+    "instruction_zh": "进入全屏播放",
+    "category": "functional_grounding",
+    "bbox": [
+      977,
+      599,
+      1054,
+      676
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-46-40.png",
+    "instruction": "Close the pane without inserting the icon",
+    "instruction_zh": "关闭窗格，不插入图标",
+    "category": "functional_grounding",
+    "bbox": [
+      3405,
+      2024,
+      3529,
+      2090
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-48-00.png",
+    "instruction": "View more file saving options",
+    "instruction_zh": "查看更多文件保存选项",
+    "category": "functional_grounding",
+    "bbox": [
+      1699,
+      1172,
+      1821,
+      1211
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/weibo/weibo_4eba2c7b-c2fa-4d9b-b09c-8389d879c072.png",
+    "instruction": "Click to share this post",
+    "instruction_zh": "点击转发该微博",
+    "category": "functional_grounding",
+    "bbox": [
+      154,
+      1820,
+      221,
+      1878
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-44-13.png",
+    "instruction": "Switch workbook view feature",
+    "instruction_zh": "切换工作簿视图功能",
+    "category": "functional_grounding",
+    "bbox": [
+      738,
+      82,
+      805,
+      130
+    ],
+    "label": "tab",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_440ef848-8c9e-4f53-b664-34bfcb959780.png",
+    "instruction": "Enter the guest's name",
+    "instruction_zh": "填写入住人姓名",
+    "category": "functional_grounding",
+    "bbox": [
+      284,
+      704,
+      912,
+      775
+    ],
+    "label": "text input",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_440ef848-8c9e-4f53-b664-34bfcb959780.png",
+    "instruction": "Enter phone number",
+    "instruction_zh": "填写手机号",
+    "category": "functional_grounding",
+    "bbox": [
+      473,
+      840,
+      892,
+      906
+    ],
+    "label": "text input",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/google-maps/google-maps_80a0ead6-4873-4c21-9ad4-381c09ba2191.png",
+    "instruction": "Swap start/end points",
+    "instruction_zh": "交换起点/终点",
+    "category": "functional_grounding",
+    "bbox": [
+      922,
+      269,
+      996,
+      347
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/alipay/9bcd0bfc-Snipaste_2025-06-24_15-22-41.png",
+    "instruction": "Used for searching",
+    "instruction_zh": "用于搜索",
+    "category": "functional_grounding",
+    "bbox": [
+      21,
+      265,
+      929,
+      352
+    ],
+    "label": "text input",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/alipay/4a6ea704-Snipaste_2025-06-24_15-15-17.png",
+    "instruction": "Jump to the wealth management product page",
+    "instruction_zh": "跳转至理财产品页面",
+    "category": "functional_grounding",
+    "bbox": [
+      943,
+      139,
+      1057,
+      188
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/alipay/e14debea-Snipaste_2025-06-24_15-21-33.png",
+    "instruction": "Expand more settings",
+    "instruction_zh": "展开更多设置",
+    "category": "functional_grounding",
+    "bbox": [
+      876,
+      131,
+      965,
+      196
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-45-14.png",
+    "instruction": "Set standard margins",
+    "instruction_zh": "设置常规页边距",
+    "category": "functional_grounding",
+    "bbox": [
+      290,
+      231,
+      925,
+      337
+    ],
+    "label": "menu",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/wikipedia/wikipedia_c5f826bf-52a5-4f43-810a-27cd243288e3.png",
+    "instruction": "Click to switch tabs",
+    "instruction_zh": "点击切换标签页",
+    "category": "functional_grounding",
+    "bbox": [
+      851,
+      148,
+      913,
+      205
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/alipay/e27927df-Snipaste_2025-06-24_15-16-40.png",
+    "instruction": "Jump to the detail page of this product",
+    "instruction_zh": "跳转至该产品的详情页",
+    "category": "functional_grounding",
+    "bbox": [
+      834,
+      1662,
+      1010,
+      1758
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/weibo/weibo_3a3871db-ca36-4e00-ae8c-085bfc561ac0.png",
+    "instruction": "Post Weibo content",
+    "instruction_zh": "发布微博内容",
+    "category": "functional_grounding",
+    "bbox": [
+      1187,
+      105,
+      1398,
+      217
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/podcast-player/podcast-player_b989af8c-b991-4b55-b3cd-c20e5a88a68a.png",
+    "instruction": "Display a list of podcasts categorized by topic",
+    "instruction_zh": "显示播客按主题分类的列表",
+    "category": "functional_grounding",
+    "bbox": [
+      168,
+      270,
+      642,
+      380
+    ],
+    "label": "tab",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/instagram/instagram_0fd285cd-fb68-4598-9c71-eab4fd7ccc1c.png",
+    "instruction": "Switch to short video content related to \"West Lake\"",
+    "instruction_zh": "切换至与“west lake”相关的短视频内容",
+    "category": "functional_grounding",
+    "bbox": [
+      614,
+      275,
+      770,
+      365
+    ],
+    "label": "tab",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-46-31.png",
+    "instruction": "Insert artistic text",
+    "instruction_zh": "插入艺术字",
+    "category": "functional_grounding",
+    "bbox": [
+      2223,
+      147,
+      2317,
+      255
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/spotify/spotify_528a44a3-94d0-4968-a374-612fa1c8292a.png",
+    "instruction": "Return to the Spotify homepage",
+    "instruction_zh": "返回 Spotify 主页",
+    "category": "functional_grounding",
+    "bbox": [
+      44,
+      2067,
+      174,
+      2201
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/weibo/weibo_5b47b582-f85d-4587-82a6-b14af098d24d.png",
+    "instruction": "Submit your phone number and verification code to complete login.",
+    "instruction_zh": "提交手机号和验证码，完成登录。",
+    "category": "functional_grounding",
+    "bbox": [
+      70,
+      2488,
+      1371,
+      2635
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-45-35.png",
+    "instruction": "Set page width option",
+    "instruction_zh": "设置页面宽度选项",
+    "category": "functional_grounding",
+    "bbox": [
+      1189,
+      154,
+      1366,
+      202
+    ],
+    "label": "dropdown",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-en/system-en_87a53946-4800-4d44-ad38-7dc7b6dda1f1.png",
+    "instruction": "Adjust the stroke thickness of the font",
+    "instruction_zh": "调整字体笔画粗细",
+    "category": "functional_grounding",
+    "bbox": [
+      165,
+      1986,
+      912,
+      2060
+    ],
+    "label": "slider",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/weibo/weibo_86118449-e8e0-4dff-a670-e684851ff277.png",
+    "instruction": "Expand more information about this user",
+    "instruction_zh": "展开该用户更多信息",
+    "category": "functional_grounding",
+    "bbox": [
+      1321,
+      572,
+      1405,
+      637
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/bilibili/bilibili_0f21d115-7738-4845-9b4e-497931cda322.png",
+    "instruction": "Adjust the area where subtitles appear on the video screen",
+    "instruction_zh": "调节弹幕在视频画面上显示范围",
+    "category": "functional_grounding",
+    "bbox": [
+      1643,
+      181,
+      2141,
+      220
+    ],
+    "label": "slider",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-zh/system-zh_2dddb75e-da75-4bf5-bd32-195a264bb58e.png",
+    "instruction": "Adjust the thickness of font strokes",
+    "instruction_zh": "调节字体笔画粗细",
+    "category": "functional_grounding",
+    "bbox": [
+      164,
+      1978,
+      914,
+      2049
+    ],
+    "label": "slider",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/didi/didi_78783510-aabf-4ac3-87d6-f816493da556.png",
+    "instruction": "Switch to driver-side functionality",
+    "instruction_zh": "切换至司机端功能",
+    "category": "functional_grounding",
+    "bbox": [
+      262,
+      2085,
+      386,
+      2206
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_12c1f230-a7bc-49ee-a30f-e0b1ef166dda.png",
+    "instruction": "Click to redirect to the \"Summer Heat Festival\" special event page.",
+    "instruction_zh": "点击后跳转至“夏日狂暑季”专题活动页",
+    "category": "functional_grounding",
+    "bbox": [
+      356,
+      1430,
+      723,
+      1537
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/meituan/meituan_9efeacfd-4ca4-4b56-895e-b1a0ed03b519.png",
+    "instruction": "Exit the current editing mode",
+    "instruction_zh": "退出当前编辑状态",
+    "category": "functional_grounding",
+    "bbox": [
+      930,
+      118,
+      1032,
+      185
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/alipay/e14debea-Snipaste_2025-06-24_15-21-33.png",
+    "instruction": "Jump to the Labubu rental special page",
+    "instruction_zh": "跳转至Labubu租赁专题页",
+    "category": "functional_grounding",
+    "bbox": [
+      145,
+      1507,
+      405,
+      1585
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/todo-list/todo-list_50333127-bbd5-4cda-b284-bc37a8cd70f6.png",
+    "instruction": "Show all tasks",
+    "instruction_zh": "显示所有任务",
+    "category": "functional_grounding",
+    "bbox": [
+      39,
+      125,
+      197,
+      206
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/airbnb/airbnb_5f85d2c5-04d2-4ad8-9cce-8ad58ef71526.png",
+    "instruction": "Clear filter criteria with one click",
+    "instruction_zh": "一键清除筛选条件",
+    "category": "functional_grounding",
+    "bbox": [
+      65,
+      1830,
+      1014,
+      1983
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-43-50.png",
+    "instruction": "Set to selected ratio",
+    "instruction_zh": "设置到所选比例",
+    "category": "functional_grounding",
+    "bbox": [
+      892,
+      149,
+      993,
+      273
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-45-49.png",
+    "instruction": "Set monochrome printing",
+    "instruction_zh": "设置单色打印",
+    "category": "functional_grounding",
+    "bbox": [
+      1509,
+      834,
+      1530,
+      868
+    ],
+    "label": "checkbox/radiobox",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-en/system-en_3b5de022-47f4-47ca-8bd4-7c8597806d5d.png",
+    "instruction": "Adjust system animation menu",
+    "instruction_zh": "调整系统动画菜单",
+    "category": "functional_grounding",
+    "bbox": [
+      721,
+      1635,
+      1013,
+      1722
+    ],
+    "label": "dropdown",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/qq-news/qq-news_2fc080cf-f781-411a-b601-68830e4d8db0.png",
+    "instruction": "Daily check-in",
+    "instruction_zh": "每日签到",
+    "category": "functional_grounding",
+    "bbox": [
+      761,
+      113,
+      935,
+      188
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/gaode/gaode_e7ac1823-a9c0-4a1f-a1ef-ff111c7ad53b.png",
+    "instruction": "View server",
+    "instruction_zh": "查看服务器",
+    "category": "functional_grounding",
+    "bbox": [
+      948,
+      609,
+      1053,
+      723
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/alipay/74b78f76-Snipaste_2025-06-24_15-05-04.png",
+    "instruction": "Follow the store",
+    "instruction_zh": "收藏店铺",
+    "category": "functional_grounding",
+    "bbox": [
+      979,
+      122,
+      1050,
+      185
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/eleme/eleme_1a663344-1618-4357-a86d-0eba5f9ced07.png",
+    "instruction": "Delete coffee from the shopping cart",
+    "instruction_zh": "删除购物车中的咖啡",
+    "category": "functional_grounding",
+    "bbox": [
+      974,
+      515,
+      1013,
+      561
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-en/system-en_ba4c7041-f5b2-49ad-9014-22d9c1387a31.png",
+    "instruction": "Scan to add QR code",
+    "instruction_zh": "扫描添加二维码",
+    "category": "functional_grounding",
+    "bbox": [
+      935,
+      125,
+      1018,
+      210
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  }
+]

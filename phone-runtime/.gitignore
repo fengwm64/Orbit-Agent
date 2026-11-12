@@ -1,0 +1,12 @@
+# Android 本机构建和 IDE 状态
+android/.gradle/
+android/.kotlin/
+android/**/build/
+android/local.properties
+.idea/
+*.iml
+
+# 后续主机端与采样产物
+node_modules/
+dist/
+artifacts/

@@ -1,0 +1,6582 @@
+[
+  {
+    "img_filename": "mobile/spotify/spotify_f3a1742b-f0fb-41b9-ac71-3290b4fe1ae1.png",
+    "instruction": "Find the square icon in the center at the bottom.",
+    "instruction_zh": "在底部中央找到方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      495,
+      2249,
+      579,
+      2299
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/netease-music/netease-music_23e23ed2-d90b-41bb-af02-9dfcaf31dee2.png",
+    "instruction": "Find the music note icon with lines located near the text \"More masterpieces in the classical section.\"",
+    "instruction_zh": "找到位于“更多名作，尽在古典专区”文本附近的带有线条的音乐符号图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      173,
+      1355,
+      264,
+      1435
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/rednote/rednote_b31a706a-c489-4ab0-adc6-0f7a90b28318.png",
+    "instruction": "Find the icon indicating the Wi-Fi signal in the status bar.",
+    "instruction_zh": "在状态栏中找到表示Wi-Fi信号的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      878,
+      43,
+      926,
+      82
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/qq-news/qq-news_daa01743-9417-4edd-9137-0e4b0f6ad9fa.png",
+    "instruction": "Find the Wi-Fi signal icon",
+    "instruction_zh": "找到Wi-Fi信号的图标",
+    "category": "visual_grounding",
+    "bbox": [
+      877,
+      42,
+      929,
+      83
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-44-30.png",
+    "instruction": "Find the grid icon in the lower right corner.",
+    "instruction_zh": "找到右下角网格图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      3211,
+      2116,
+      3264,
+      2157
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/google-maps/google-maps_f8d0b915-4ff0-4c16-a364-b1016b7966cf.png",
+    "instruction": "Find the return arrow icon in the lower right corner",
+    "instruction_zh": "找到右下角返回箭头图标",
+    "category": "visual_grounding",
+    "bbox": [
+      733,
+      2231,
+      838,
+      2325
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/google-maps/google-maps_f8d0b915-4ff0-4c16-a364-b1016b7966cf.png",
+    "instruction": "Find the circular icon with location pin near the bottom right corner.",
+    "instruction_zh": "找到右下角附近带有定位的圆形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      883,
+      1440,
+      1034,
+      1591
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_4652e801-727d-4c2d-bda9-fb304ccce569.png",
+    "instruction": "Find the Wi-Fi signal icon in the status bar.",
+    "instruction_zh": "在状态栏中找到Wi-Fi信号的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      875,
+      43,
+      925,
+      81
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_ba2164f1-6bef-4199-8788-05ea66187d5b.png",
+    "instruction": "Find the icon in the upper right corner that indicates the Wi-Fi signal.",
+    "instruction_zh": "找到右上角表示Wi-Fi信号的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      872,
+      35,
+      927,
+      79
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/eleme/eleme_d07395a4-bafc-4042-8dad-3b64d3f57526.png",
+    "instruction": "Find the button with the number '0' and the yellow bean icon.",
+    "instruction_zh": "找到带有数字'0'和黄色豆子图标的按钮。",
+    "category": "visual_grounding",
+    "bbox": [
+      30,
+      232,
+      185,
+      315
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-45-35.png",
+    "instruction": "Find the downward-pointing arrow in the upper-right corner.",
+    "instruction_zh": "找到右上角下拉箭头。",
+    "category": "visual_grounding",
+    "bbox": [
+      3796,
+      296,
+      3835,
+      328
+    ],
+    "label": "dropdown",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/instagram/instagram_7816ff59-cbc1-4bf1-840e-58e1214016dd.png",
+    "instruction": "Find the star and flash icons in the top toolbar.",
+    "instruction_zh": "在顶部工具栏中找到星星和闪光的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      801,
+      135,
+      925,
+      258
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/youtube/youtube_2c2ac96e-8379-486e-8828-919970dbd48e.png",
+    "instruction": "Find the icon at the bottom of the screen that represents the 'square' shape.",
+    "instruction_zh": "找到屏幕底部代表‘方形’形状的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      491,
+      2237,
+      585,
+      2315
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/wechat/wechat_c3968328-115a-424d-bc80-b71bd6c61ac6.png",
+    "instruction": "Find the icon adjacent to the left of the return arrow at the bottom.",
+    "instruction_zh": "找到底部返回箭头左侧相邻的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      502,
+      2246,
+      576,
+      2304
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-46-31.png",
+    "instruction": "Find the downward-pointing arrow adjacent to the right side of the formula bar.",
+    "instruction_zh": "找到公式栏右侧相邻的下拉箭头。",
+    "category": "visual_grounding",
+    "bbox": [
+      3792,
+      294,
+      3840,
+      329
+    ],
+    "label": "dropdown",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-42-05.png",
+    "instruction": "Find the icon next to the three dots on the top toolbar.",
+    "instruction_zh": "找到顶部工具栏上三个点旁边的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      419,
+      15,
+      457,
+      50
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/eleme/eleme_f520f550-21d1-4e26-8169-6c2f258a847b.png",
+    "instruction": "Find the square icon in the center at the bottom.",
+    "instruction_zh": "找到底部中央的正方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      494,
+      2239,
+      585,
+      2315
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/spotify/spotify_7f2a0b62-0a77-42d0-bd13-916e93350b00.png",
+    "instruction": "Find a rounded square icon in the center at the bottom.",
+    "instruction_zh": "在底部中央找到一个圆角方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      496,
+      2232,
+      577,
+      2305
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/wechat/wechat_c3968328-115a-424d-bc80-b71bd6c61ac6.png",
+    "instruction": "Find the Wi-Fi signal icon in the status bar.",
+    "instruction_zh": "在状态栏中找到Wi-Fi信号的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      870,
+      37,
+      927,
+      85
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/bilibili/bilibili_49ec0f03-6b82-4d8d-9399-55eb57909822.png",
+    "instruction": "Locate the Wi-Fi signal icon in the status bar.",
+    "instruction_zh": "找到状态栏中Wi-Fi信号图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      877,
+      45,
+      929,
+      82
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/bilibili/bilibili_49ec0f03-6b82-4d8d-9399-55eb57909822.png",
+    "instruction": "Find the icon adjacent to the left of the return arrow at the bottom.",
+    "instruction_zh": "找到底部返回箭头左侧相邻的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      493,
+      2227,
+      586,
+      2314
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/weibo/weibo_dbe39adb-fa0b-4fa4-9d12-1fb884988fa5.png",
+    "instruction": "Find the icon next to the three-dot menu in the upper-right corner of the screen.",
+    "instruction_zh": "找到屏幕右上角三点菜单旁边的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      1154,
+      120,
+      1238,
+      200
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/jd/jd_991437c4-e6b6-4129-b419-c8206ed469d5.png",
+    "instruction": "Find the icon next to the left arrow at the bottom.",
+    "instruction_zh": "找到底部左箭头旁边的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      498,
+      2239,
+      571,
+      2308
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/spotify/spotify_9da06b35-96db-4f7b-a4d7-ba3252399ab7.png",
+    "instruction": "Find the square icon at the bottom center.",
+    "instruction_zh": "找到底部中央的方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      486,
+      2238,
+      590,
+      2308
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/feizhu/feizhu_c0a626db-9f1f-4e54-9108-9690a91d5a05.png",
+    "instruction": "Find the Wi-Fi signal strength icon in the status bar.",
+    "instruction_zh": "在状态栏中找到Wi-Fi信号强度的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      874,
+      32,
+      930,
+      86
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/feizhu/feizhu_4d3fd28e-8eb8-4b9f-82e0-11b540d6788b.png",
+    "instruction": "Find the icon indicating the Wi-Fi signal in the status bar.",
+    "instruction_zh": "在状态栏中找到表示Wi-Fi信号的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      878,
+      42,
+      924,
+      84
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/taobao/taobao_602b700c-c493-437d-a5ee-232cfeddd2e7.png",
+    "instruction": "Find the Wi-Fi signal icon in the status bar.",
+    "instruction_zh": "找到状态栏中的Wi-Fi信号图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      871,
+      32,
+      932,
+      87
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/meituan/meituan_dee9904d-94f6-4412-9973-4ff0ba1f917d.png",
+    "instruction": "Find the Wi-Fi signal strength icon in the status bar.",
+    "instruction_zh": "在状态栏中找到Wi-Fi信号强度的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      878,
+      41,
+      929,
+      83
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-47-10.png",
+    "instruction": "Find the icon representing the grid layout in the lower right corner.",
+    "instruction_zh": "在右下角找到代表网格布局的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      3202,
+      2116,
+      3273,
+      2158
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/google-maps/google-maps_8f5b5a91-d39e-4d42-ba0d-1f99583b79ed.png",
+    "instruction": "Find the square icon at the center bottom.",
+    "instruction_zh": "找到底部中央的方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      491,
+      2234,
+      577,
+      2311
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/feizhu/feizhu_00c850e4-26b6-4fdc-8c4c-a27cafa3ebb0.png",
+    "instruction": "Find the orange \"Book\" button next to the \"Flight Worry-Free\" service option.",
+    "instruction_zh": "找到“飞行无忧”服务选项旁边的橙色“预订”按钮。",
+    "category": "visual_grounding",
+    "bbox": [
+      904,
+      1609,
+      1024,
+      1729
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/taobao/taobao_e0230ea9-25bf-42c0-844a-e70d6885f4ee.png",
+    "instruction": "Find the icon with a white swirl pattern inside a blue square.",
+    "instruction_zh": "找到蓝色正方形内有白色漩涡图案的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      36,
+      1024,
+      161,
+      1147
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/alarm/alarm_de1a6e81-a1e2-49f3-96d1-23ab71510fbe.png",
+    "instruction": "Find a square icon in the center at the bottom.",
+    "instruction_zh": "在底部中央找到一个方形的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      503,
+      2237,
+      573,
+      2311
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/youtube/youtube_be8d1b4d-408c-43ba-84b4-6f8cacb51ff2.png",
+    "instruction": "Find the square icon at the center bottom.",
+    "instruction_zh": "找到底部中央的方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      497,
+      2233,
+      575,
+      2308
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/gaode/gaode_3e8b0d80-80d5-498c-aab5-ccba82ced001.png",
+    "instruction": "Find the icon with a white arrow pointing to the right inside the blue square near the top of the screen.",
+    "instruction_zh": "找到屏幕顶部附近蓝色正方形内白色箭头指向右侧的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      387,
+      43,
+      425,
+      80
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/feizhu/feizhu_9d257c85-a4af-4f13-a2a0-c0561344c8e2.png",
+    "instruction": "Look for the green battery icon.",
+    "instruction_zh": "找绿色电池图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      938,
+      36,
+      1009,
+      86
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/google-maps/google-maps_d29abaef-d93d-4302-afbb-03c0d75d0878.png",
+    "instruction": "Find the icon next to the green square in the top bar.",
+    "instruction_zh": "找到顶部栏绿色方块旁边的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      379,
+      39,
+      416,
+      76
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/weibo/weibo_a0ef1a15-86bf-4013-b240-2341ac21244c.png",
+    "instruction": "Find the magnifying glass icon in the upper-left corner.",
+    "instruction_zh": "找到左上角放大镜的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      34,
+      253,
+      102,
+      329
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/uber/uber_93413b41-28ae-4286-8965-de1007beea78.png",
+    "instruction": "Find the rounded square icon in the center at the bottom of the screen.",
+    "instruction_zh": "找到屏幕底部中央圆角方形图标",
+    "category": "visual_grounding",
+    "bbox": [
+      496,
+      2239,
+      576,
+      2309
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/netease-music/netease-music_5b14a141-765d-4161-80a5-2b82b750ab3d.png",
+    "instruction": "Find the icon with three horizontal lines at the bottom.",
+    "instruction_zh": "在底部找到带有三条水平线的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      211,
+      2219,
+      371,
+      2323
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-en/system-en_129c2b02-3bd1-4400-afc0-c3f1e1b64936.png",
+    "instruction": "Find a square icon in the center at the bottom.",
+    "instruction_zh": "在底部中央找到一个方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      486,
+      2227,
+      585,
+      2313
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/gaode/gaode_d53da6d4-8172-4e05-8995-6dd514d9ed30.png",
+    "instruction": "Find the icon adjacent to the left of the return arrow at the bottom.",
+    "instruction_zh": "找到底部返回箭头左侧相邻的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      492,
+      2238,
+      575,
+      2311
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/bilibili/bilibili_a42c5369-7bbc-4adc-a536-3cb1e9966969.png",
+    "instruction": "Find the icon adjacent to the left of the return arrow in the bottom right corner.",
+    "instruction_zh": "找到底部右下角返回箭头左侧相邻的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      494,
+      2237,
+      585,
+      2312
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_8f8da98f-e5ce-4aa0-8323-d95d0a70a5ea.png",
+    "instruction": "Find the dropdown menu labeled \"Filter\" with an arrow icon.",
+    "instruction_zh": "找到“筛选”并带有箭头图标的下拉菜单。",
+    "category": "visual_grounding",
+    "bbox": [
+      1005,
+      241,
+      1055,
+      287
+    ],
+    "label": "dropdown",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/taobao/taobao_e0230ea9-25bf-42c0-844a-e70d6885f4ee.png",
+    "instruction": "Find the icon that contains a shopping basket filled with items.",
+    "instruction_zh": "找到包含一个装满物品的购物篮的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      36,
+      519,
+      158,
+      638
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/toutiao/toutiao_47458d72-cbfb-4c21-9da5-a2f7c2d06a36.png",
+    "instruction": "Find the icon next to the clock symbol in the upper right corner of the screen.",
+    "instruction_zh": "找到屏幕右上角时钟符号旁边的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      814,
+      44,
+      869,
+      81
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/spotify/spotify_b17bb2cb-d28a-4750-b9af-2645719f8704.png",
+    "instruction": "Find the square icon in the center at the bottom of the screen.",
+    "instruction_zh": "找到屏幕底部中央的方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      503,
+      2240,
+      573,
+      2303
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/rednote/rednote_11864a59-1d12-40b9-bdcf-bb94b9f34dc8.png",
+    "instruction": "Find the icon adjacent to the left of the bottom arrow.",
+    "instruction_zh": "找到底部箭头左侧相邻的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      491,
+      2232,
+      577,
+      2314
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/uber/uber_343675fc-9638-4705-b4e7-95c9e35dde68.png",
+    "instruction": "Find the icon next to the blue square in the top bar.",
+    "instruction_zh": "找到顶部栏中紧邻蓝色方块的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      335,
+      42,
+      375,
+      79
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/instagram/instagram_1926b121-4e24-4762-b87c-67b2b0877d67.png",
+    "instruction": "Find the icon next to the green square in the status bar.",
+    "instruction_zh": "找到状态栏绿色方块旁边的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      372,
+      41,
+      412,
+      82
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/qidian/qidian_3a074ba8-897d-424a-a565-a1a8bc387062.png",
+    "instruction": "Find the icon indicating the Wi-Fi signal in the status bar.",
+    "instruction_zh": "在状态栏中找到表示Wi-Fi信号的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      876,
+      40,
+      928,
+      84
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/alarm/alarm_d40ebf7e-4005-4648-a82f-3002e46782d9.png",
+    "instruction": "Find the square icon at the bottom center.",
+    "instruction_zh": "找到底部中央的方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      472,
+      2224,
+      604,
+      2322
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/toutiao/toutiao_47458d72-cbfb-4c21-9da5-a2f7c2d06a36.png",
+    "instruction": "Find the icon representing the Wi-Fi signal in the status bar.",
+    "instruction_zh": "在状态栏中找到代表Wi-Fi信号的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      876,
+      43,
+      931,
+      85
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/spotify/spotify_e3a69dd5-4e5e-43ea-849f-d7dc60678f68.png",
+    "instruction": "Find the rounded square icon at the center bottom.",
+    "instruction_zh": "找到底部中央的圆角方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      504,
+      2242,
+      570,
+      2302
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/eleme/eleme_78c25be8-3b27-4a23-ac18-b755fccc36fa.png",
+    "instruction": "Find the icon indicating Wi-Fi signal strength in the status bar.",
+    "instruction_zh": "在状态栏中找到表示Wi-Fi信号强度的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      874,
+      36,
+      931,
+      83
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/jd/jd_abf6ae15-d803-4c5a-b0b1-ed2c274bb243.png",
+    "instruction": "Find the square icon at the bottom.",
+    "instruction_zh": "找到底部的方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      483,
+      2227,
+      590,
+      2312
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/youtube/youtube_28cf5b94-f0e9-487b-bfe3-829825ffbb9e.png",
+    "instruction": "Find the 'square' icon at the bottom of the screen.",
+    "instruction_zh": "找到屏幕底部的‘方形’图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      485,
+      2231,
+      582,
+      2313
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/spotify/spotify_9918856e-0f77-4ee9-8ca3-2555e3e80973.png",
+    "instruction": "Find the icon with three horizontal lines at the bottom.",
+    "instruction_zh": "找到底部带有三条水平线的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      217,
+      2212,
+      359,
+      2328
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/airbnb/airbnb_aa95e069-3111-48b4-ac01-f2bab25444fb.png",
+    "instruction": "Find the icon that represents a rechargeable battery and has a lightning symbol.",
+    "instruction_zh": "找到表示充电电池并带有闪电符号的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      1012,
+      43,
+      1039,
+      81
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/douyin/douyin_faef3c12-1f87-4eed-a8a0-48a5a0f365b3.png",
+    "instruction": "Display the Wi-Fi icon in the status bar.",
+    "instruction_zh": "在状态栏中标注Wi-Fi图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      872,
+      41,
+      927,
+      84
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/gaode/gaode_c1c6cfeb-eb25-43f9-b84c-1339ad6a242d.png",
+    "instruction": "Find the icon next to the plus sign and the microphone symbol in the navigation bar.",
+    "instruction_zh": "找到导航栏中加号和麦克风符号旁边的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      842,
+      189,
+      891,
+      252
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/qidian/qidian_49d13cbe-237e-4952-b171-422112081759.png",
+    "instruction": "Find the Wi-Fi signal icon in the status bar.",
+    "instruction_zh": "在状态栏中找到Wi-Fi信号的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      877,
+      44,
+      928,
+      83
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/didi/didi_8656af6f-62f3-4f96-ac1e-7fb7a9b79191.png",
+    "instruction": "Find the square icon in the center at the bottom of the screen.",
+    "instruction_zh": "找到屏幕底部中央的方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      483,
+      2240,
+      583,
+      2311
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/bilibili/bilibili_9ace3bd6-a7b6-4fea-97ff-3f9c4a3fc1a7.png",
+    "instruction": "Find the square icon at the center bottom.",
+    "instruction_zh": "找到底部中央的方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      493,
+      2249,
+      583,
+      2301
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/rednote/rednote_a1b87604-3f28-4a93-b721-e84a9a6d6f83.png",
+    "instruction": "Find the icon located at the bottom square and next to the return arrow.",
+    "instruction_zh": "找到底部正方形和返回箭头旁边的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      230,
+      2236,
+      342,
+      2307
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/ebay/ebay_380ca9fb-f0ca-429a-b638-5cbb86b94eed.png",
+    "instruction": "Find the square icon at the center bottom.",
+    "instruction_zh": "找到底部中央的方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      494,
+      2239,
+      581,
+      2312
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/gaode/gaode_a0232813-06bc-409b-ba10-f823ee27ea38.png",
+    "instruction": "Find the icon indicating the Wi-Fi signal in the status bar.",
+    "instruction_zh": "在状态栏中找到表示Wi-Fi信号的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      873,
+      38,
+      929,
+      84
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-zh/system-zh_39a87c96-f262-48a8-9f89-413efcc07894.png",
+    "instruction": "Find the icon with a green lock symbol in the \"Device Security\" section.",
+    "instruction_zh": "在“设备安全”部分找到带有绿色锁符号的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      86,
+      1183,
+      153,
+      1253
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/weibo/weibo_3b2b50b4-5eba-494c-866d-e2216d359467.png",
+    "instruction": "Find the icon in the upper-right corner that indicates the network connection status.",
+    "instruction_zh": "找到右上角表示网络连接状态的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      1186,
+      47,
+      1240,
+      95
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-zh/system-zh_4e515de9-55bd-4cfc-9b7c-f8595e32cd6f.png",
+    "instruction": "Find the square icon at the center bottom.",
+    "instruction_zh": "找到底部中央的方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      496,
+      2233,
+      576,
+      2310
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/taobao/taobao_0e7f47de-3c71-4530-89e4-d90d6578dbee.png",
+    "instruction": "Find the icon adjacent to the left of the return arrow at the bottom.",
+    "instruction_zh": "找到底部返回箭头左侧相邻的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      512,
+      2243,
+      568,
+      2303
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/spotify/spotify_88af316c-a7d3-4ec2-8caa-527df8030a6e.png",
+    "instruction": "Find a clock icon with a checkmark.",
+    "instruction_zh": "找到一个带有对勾的时钟图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      693,
+      38,
+      735,
+      78
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/youtube/youtube_bcacb296-a430-465c-9615-7206eca50969.png",
+    "instruction": "Find the square icon at the center bottom of the screen.",
+    "instruction_zh": "在屏幕底部中央找到方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      487,
+      2237,
+      580,
+      2311
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/taobao/taobao_3a82e647-db01-4536-bfbb-75fbfd3b9d7c.png",
+    "instruction": "Find the icon indicating Wi-Fi signal strength in the status bar.",
+    "instruction_zh": "在状态栏中找到表示Wi-Fi信号强度的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      875,
+      43,
+      925,
+      85
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/weibo/weibo_4eba2c7b-c2fa-4d9b-b09c-8389d879c072.png",
+    "instruction": "Find the icon in the upper-right corner that represents the Wi-Fi signal.",
+    "instruction_zh": "找到右上角代表Wi-Fi信号的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      1186,
+      47,
+      1243,
+      97
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/youtube/youtube_dbbefc26-57f1-4930-b4f1-832c4394405b.png",
+    "instruction": "Find the square icon in the center at the bottom.",
+    "instruction_zh": "在底部中央找到方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      500,
+      2247,
+      583,
+      2302
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/youtube/youtube_bcacb296-a430-465c-9615-7206eca50969.png",
+    "instruction": "Find the icon located at the bottom square and next to the return arrow.",
+    "instruction_zh": "找到底部正方形和返回箭头旁边的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      244,
+      2236,
+      335,
+      2310
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/meituan/meituan_282af68f-15db-4a6e-8614-12c78e3b792f.png",
+    "instruction": "Find the icon indicating the Wi-Fi signal in the status bar.",
+    "instruction_zh": "在状态栏中找到表示Wi-Fi信号的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      877,
+      43,
+      929,
+      85
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/weibo/weibo_ffd325de-711f-4e14-98d3-f4e59b9e92a1.png",
+    "instruction": "Find the icon next to the three-dot menu in the upper right corner.",
+    "instruction_zh": "找到右上角三点菜单旁边的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      1152,
+      118,
+      1239,
+      203
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/meituan/meituan_8f3f2ccd-b38b-4401-be93-e42b276dd067.png",
+    "instruction": "Find the Wi-Fi signal icon in the status bar.",
+    "instruction_zh": "在状态栏中找到Wi-Fi信号的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      873,
+      43,
+      928,
+      84
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_2541ffca-bd44-4213-b052-9d3111180445.png",
+    "instruction": "Find the Wi-Fi signal strength icon in the top status bar.",
+    "instruction_zh": "找到顶部状态栏中Wi-Fi信号强度图标",
+    "category": "visual_grounding",
+    "bbox": [
+      872,
+      40,
+      930,
+      87
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/taobao/taobao_69c3bc41-4f4f-4b4f-91fc-90efaecef828.png",
+    "instruction": "Find the icon at the top of the status bar that represents the Wi-Fi signal.",
+    "instruction_zh": "找到状态栏顶部代表Wi-Fi信号的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      877,
+      45,
+      929,
+      81
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/taobao/taobao_69c3bc41-4f4f-4b4f-91fc-90efaecef828.png",
+    "instruction": "Find the red \"Go and Use\" button near the ¥160 coupon.",
+    "instruction_zh": "找到靠近￥160消费券的红色“去使用”按钮。",
+    "category": "visual_grounding",
+    "bbox": [
+      83,
+      1697,
+      237,
+      1748
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/gaode/gaode_d2e3d2eb-6d01-4c16-9751-fff00b3f12d5.png",
+    "instruction": "Find a rounded square icon in the center at the bottom of the screen.",
+    "instruction_zh": "在屏幕底部中央找到一个圆角方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      485,
+      2226,
+      593,
+      2315
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/pdd/pdd_90d32d29-6962-466c-8e73-cd7dbb4ff642.png",
+    "instruction": "Find the icon indicating the Wi-Fi signal in the status bar.",
+    "instruction_zh": "在状态栏中找到表示Wi-Fi信号的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      868,
+      42,
+      931,
+      86
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_f6eecfec-6e7c-4fbb-aed0-82e0122231a9.png",
+    "instruction": "Find the Wi-Fi signal strength icon in the upper right corner.",
+    "instruction_zh": "找到右上角Wi-Fi信号强度的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      877,
+      35,
+      930,
+      85
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/gaode/gaode_823238ec-3545-4c87-a5be-5c5c94a5c894.png",
+    "instruction": "Find the compass icon in the top navigation bar.",
+    "instruction_zh": "在顶部导航栏中找到指南针图标",
+    "category": "visual_grounding",
+    "bbox": [
+      378,
+      39,
+      416,
+      76
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/netease-music/netease-music_a1f65a64-1b7a-4c49-a985-e076399fead6.png",
+    "instruction": "Find the \"WiFi\" icon.",
+    "instruction_zh": "找到“WiFi”的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      870,
+      38,
+      934,
+      85
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_12c1f230-a7bc-49ee-a30f-e0b1ef166dda.png",
+    "instruction": "Find the Wi-Fi signal icon in the status bar.",
+    "instruction_zh": "在状态栏中找到Wi-Fi信号图标",
+    "category": "visual_grounding",
+    "bbox": [
+      876,
+      42,
+      926,
+      84
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_dac69812-d95a-48b8-a0b5-e19a8619737a.png",
+    "instruction": "Find the Wi-Fi signal icon in the status bar.",
+    "instruction_zh": "在状态栏中找到Wi-Fi信号图标",
+    "category": "visual_grounding",
+    "bbox": [
+      877,
+      43,
+      927,
+      83
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/wechat/wechat_f1d4a089-109a-41be-b626-6a713b951ce1.png",
+    "instruction": "Find the icon next to the bell symbol in the upper-right corner of the screen.",
+    "instruction_zh": "找到屏幕右上角铃铛符号旁边的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      856,
+      138,
+      894,
+      189
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/feizhu/feizhu_27652ffc-7467-4546-ad5a-7c9cfe921a3b.png",
+    "instruction": "Find the Wi-Fi signal icon in the status bar.",
+    "instruction_zh": "找到状态栏中的Wi-Fi信号图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      875,
+      44,
+      929,
+      88
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/didi/didi_da72d68a-c5f0-475a-bbe6-4fc361a502be.png",
+    "instruction": "Find the \"Summer Bonus\" icon with a sun and sunglasses.",
+    "instruction_zh": "找到带有太阳和墨镜的“夏日补贴”图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      59,
+      1565,
+      114,
+      1626
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/feizhu/feizhu_987b053b-7de4-482a-aa0a-0565920f2e17.png",
+    "instruction": "Find the square icon in the bottom navigation bar.",
+    "instruction_zh": "在底部导航栏中找到方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      485,
+      2226,
+      596,
+      2317
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_b6771891-71b1-43bb-84a1-5a9138b1cea2.png",
+    "instruction": "An icon that marks the Wi-Fi signal icon in the status bar.",
+    "instruction_zh": "在状态栏中标注Wi-Fi信号图标的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      876,
+      43,
+      927,
+      84
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/qq-news/qq-news_fdd9c693-d85b-4ed6-8e7c-7f2a276a10d7.png",
+    "instruction": "Find the square button icon at the bottom of the screen.",
+    "instruction_zh": "找到屏幕底部的方形按钮图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      490,
+      2241,
+      586,
+      2312
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/airbnb/airbnb_f11ed297-7ede-40e9-bb61-28444b010385.png",
+    "instruction": "Find the icon next to the green square at the top of the status bar.",
+    "instruction_zh": "找到状态栏顶部绿色方块旁边的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      381,
+      39,
+      420,
+      78
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/netease-music/netease-music_18f5cd90-a751-4ad7-ab24-e3f1bcaae1a1.png",
+    "instruction": "Find the icon with three horizontal lines at the bottom of the screen.",
+    "instruction_zh": "找到屏幕底部三条水平线图标",
+    "category": "visual_grounding",
+    "bbox": [
+      234,
+      2244,
+      338,
+      2303
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/meituan/meituan_c4e20cc4-bb89-41b3-aaf2-f0dbc5a6c3f9.png",
+    "instruction": "Find the Wi-Fi signal icon in the status bar.",
+    "instruction_zh": "找到状态栏中的Wi-Fi信号图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      874,
+      39,
+      930,
+      82
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_21b10970-faef-48b6-b03b-7ee180d02f9d.png",
+    "instruction": "Find the icon adjacent to the left of the return arrow at the bottom.",
+    "instruction_zh": "找到底部返回箭头左侧相邻的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      502,
+      2240,
+      569,
+      2305
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/qq-news/qq-news_dbaa5019-6d49-4726-9a70-96e9980a3a0b.png",
+    "instruction": "Find the Wi-Fi signal icon in the status bar.",
+    "instruction_zh": "在状态栏中找到Wi-Fi信号的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      874,
+      46,
+      930,
+      84
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/spotify/spotify_528a44a3-94d0-4968-a374-612fa1c8292a.png",
+    "instruction": "Find the rounded square icon at the bottom of the screen.",
+    "instruction_zh": "找到屏幕底部圆角方形图标",
+    "category": "visual_grounding",
+    "bbox": [
+      493,
+      2240,
+      580,
+      2315
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/jd/jd_f42e20a8-f432-497f-9658-487453ef9bf4.png",
+    "instruction": "Find the icon next to the three-dot menu in the upper-right corner.",
+    "instruction_zh": "找到右上角三点菜单旁边的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      886,
+      120,
+      946,
+      184
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/airbnb/airbnb_430ba689-1a80-48e9-82c7-d36cc9b8ce27.png",
+    "instruction": "Find a square icon with rounded corners in the center at the bottom.",
+    "instruction_zh": "在底部中央找到一个带有圆角的正方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      498,
+      2240,
+      579,
+      2311
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/spotify/spotify_786e7879-961d-4b95-aa6b-8ba178643b2c.png",
+    "instruction": "Find the square icon at the center bottom of the screen.",
+    "instruction_zh": "在屏幕底部中央找到方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      487,
+      2234,
+      583,
+      2319
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/spotify/spotify_f3a1742b-f0fb-41b9-ac71-3290b4fe1ae1.png",
+    "instruction": "Find the back arrow icon in the lower right corner.",
+    "instruction_zh": "找到右下角的返回箭头图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      749,
+      2249,
+      829,
+      2301
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-en/system-en_6ff92a18-d398-4ec6-b825-fc04b61f7674.png",
+    "instruction": "Find the icon representing the alarm clock in the upper right corner.",
+    "instruction_zh": "在右上角找到代表闹钟的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      758,
+      41,
+      803,
+      79
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/airbnb/airbnb_9c1e1966-9dde-4688-863b-f829ee902635.png",
+    "instruction": "Find the icon located adjacent to the left of the blue square icon.",
+    "instruction_zh": "找到位于蓝色方形图标左侧相邻的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      330,
+      39,
+      370,
+      79
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/gaode/gaode_1b8b39c8-acbd-4222-bace-3ee30d1a4a94.png",
+    "instruction": "Find the icon for mobile network signal strength.",
+    "instruction_zh": "找到移动网络信号强度的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      811,
+      42,
+      863,
+      79
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/instagram/instagram_456092b4-0e1e-44c6-8bec-d5906cba71e2.png",
+    "instruction": "Find a square icon with rounded corners at the center of the bottom.",
+    "instruction_zh": "在底部中央找到一个带有圆角的正方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      502,
+      2241,
+      573,
+      2309
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-46-40.png",
+    "instruction": "Find the icon with a paintbrush symbol in the toolbar.",
+    "instruction_zh": "在工具栏中找到带有画笔符号的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      146,
+      19,
+      197,
+      63
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-en/system-en_f9d29a0c-a3fb-429d-9c99-a9ffe066500a.png",
+    "instruction": "Find the icon in the upper-right corner that represents the alarm clock.",
+    "instruction_zh": "找到右上角代表闹钟图标的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      757,
+      39,
+      805,
+      81
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/uber/uber_30422d95-1ec7-4e6d-9382-c9f7ba53caf9.png",
+    "instruction": "Find the square icon in the center at the bottom of the screen.",
+    "instruction_zh": "找到屏幕底部中央的方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      485,
+      2235,
+      589,
+      2311
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/google-maps/google-maps_80a0ead6-4873-4c21-9ad4-381c09ba2191.png",
+    "instruction": "Find the back arrow icon in the lower right corner.",
+    "instruction_zh": "找到右下角的返回箭头图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      760,
+      2245,
+      812,
+      2306
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/alarm/alarm_0218710c-0b8f-4aca-a6fb-da90ec90d138.png",
+    "instruction": "Find the clock icon in the upper right corner.",
+    "instruction_zh": "在右上角找到时钟图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      761,
+      37,
+      809,
+      82
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/uber/uber_343675fc-9638-4705-b4e7-95c9e35dde68.png",
+    "instruction": "Find the back arrow icon in the lower right corner of the screen.",
+    "instruction_zh": "在屏幕右下角找到返回箭头图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      739,
+      2241,
+      845,
+      2318
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/ebay/ebay_5b07f724-198e-4372-83d8-ea7bf5354c0c.png",
+    "instruction": "Find the square icon with rounded corners at the center bottom.",
+    "instruction_zh": "找到底部中央的带有圆角的方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      503,
+      2241,
+      577,
+      2308
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/bilibili/bilibili_55c5d7fd-d9ce-47f5-90a8-79dcde53aa80.png",
+    "instruction": "Find the icon indicating \"mute original audio\" in the video editing interface.",
+    "instruction_zh": "在视频编辑界面中找到表示关闭原声的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      411,
+      1742,
+      460,
+      1785
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/uber/uber_2bad9159-4d66-4144-9386-d3af050fbae9.png",
+    "instruction": "Find the back arrow icon in the bottom right corner.",
+    "instruction_zh": "在右下角找到返回箭头图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      752,
+      2242,
+      824,
+      2312
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/uber/uber_c49e09b5-6094-4bc9-b184-bab68f250322.png",
+    "instruction": "Find the square icon with rounded corners located at the center bottom.",
+    "instruction_zh": "找到位于底部中央的带有圆角的方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      494,
+      2239,
+      576,
+      2313
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/ebay/ebay_9fb47d75-eaa9-42cc-9381-1635dfb71972.png",
+    "instruction": "Find the back arrow icon in the upper-left corner of the filter menu.",
+    "instruction_zh": "在筛选菜单左上角找到返回箭头图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      47,
+      148,
+      113,
+      208
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-zh/system-zh_7b54f77b-fd2f-46ca-82f9-52ad08047d8b.png",
+    "instruction": "Find the Wi-Fi signal strength icon in the status bar.",
+    "instruction_zh": "在状态栏中找到Wi-Fi信号强度的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      877,
+      44,
+      928,
+      83
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/uber/uber_dff7db17-07c5-4f06-8dfb-efe922f69f5d.png",
+    "instruction": "Find the icon with a gear symbol in the bottom-left corner of the map.",
+    "instruction_zh": "在地图左下角找到带有齿轮符号的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      1,
+      1443,
+      71,
+      1522
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/rednote/rednote_41812c76-d0cc-4f66-ad23-ef8a2ac193fe.png",
+    "instruction": "Find the gear icon for advanced options settings.",
+    "instruction_zh": "找到高级选项设置的齿轮图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      45,
+      1796,
+      87,
+      1840
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/meituan/meituan_21069727-203f-4e22-a7a7-431793168ca7.png",
+    "instruction": "Find the photo of the white rose bouquet and coffee cup next to the \"first milk tea bouquet of autumn\" (Liqiu).",
+    "instruction_zh": "找到'立秋的第一杯奶茶花束'旁边白色玫瑰花束和咖啡杯的照片。",
+    "category": "visual_grounding",
+    "bbox": [
+      47,
+      1244,
+      329,
+      1523
+    ],
+    "label": "image",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/toutiao/toutiao_2b9d0f1d-b845-408c-8357-e7ee5381c9d7.png",
+    "instruction": "Find the square-shaped, rounded icon in the middle of the bottom navigation bar.",
+    "instruction_zh": "找到底部导航栏中中间的方形圆角图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      486,
+      2230,
+      594,
+      2324
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/ebay/ebay_a70b82dc-6a45-4c43-b5f9-72232485f20b.png",
+    "instruction": "Find the green square icon with a white symbol inside.",
+    "instruction_zh": "找到绿色方形图标，内部有一个白色符号。",
+    "category": "visual_grounding",
+    "bbox": [
+      342,
+      44,
+      381,
+      80
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/google-maps/google-maps_2c92be7c-3213-4791-95dc-2203c9c9b505.png",
+    "instruction": "Find the icon with three horizontal lines in the bottom left corner.",
+    "instruction_zh": "在左下角找到三条水平线的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      240,
+      2228,
+      331,
+      2319
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/jd/jd_6e7657f9-98d1-48de-bc3f-922a91d5afb4.png",
+    "instruction": "Find the orange \"Add to Cart\" button.",
+    "instruction_zh": "找到“加入购物车”的橙色按钮。",
+    "category": "visual_grounding",
+    "bbox": [
+      429,
+      1361,
+      719,
+      1470
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/ebay/ebay_8f4b512e-1adb-4bfe-9087-19b9ac93e7ba.png",
+    "instruction": "Find the icon next to the green icon in the status bar.",
+    "instruction_zh": "找到状态栏绿色图标旁边的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      391,
+      40,
+      430,
+      79
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/airbnb/airbnb_4f4a0798-0da3-4e92-85d5-a54db7b3b6d3.png",
+    "instruction": "Find the square icon in the center at the bottom of the screen.",
+    "instruction_zh": "找到屏幕底部中央的方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      494,
+      2236,
+      590,
+      2318
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_12c1f230-a7bc-49ee-a30f-e0b1ef166dda.png",
+    "instruction": "Find the icon with three horizontal lines in the bottom navigation bar.",
+    "instruction_zh": "在底部导航栏中找到三条水平线的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      252,
+      2240,
+      328,
+      2308
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/qq-news/qq-news_1e761e51-bd71-4689-98f2-7dc4eb261694.png",
+    "instruction": "Find the back arrow icon in the lower right corner.",
+    "instruction_zh": "找到右下角的返回箭头图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      747,
+      2239,
+      838,
+      2306
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-40-24.png",
+    "instruction": "Find the green button labeled \"Recent.\"",
+    "instruction_zh": "找到绿色按钮“最近”。",
+    "category": "visual_grounding",
+    "bbox": [
+      242,
+      583,
+      366,
+      648
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_9f611c80-8c2b-4bcf-82aa-c875f5429e70.png",
+    "instruction": "Find a travel package image showing two people wearing traditional clothing standing in front of a traditional Chinese building with a blue sky background.",
+    "instruction_zh": "找到一张展示两位穿着传统服饰的人站在中国传统建筑前、背景为蓝天的旅游套餐图片。",
+    "category": "visual_grounding",
+    "bbox": [
+      29,
+      896,
+      325,
+      1438
+    ],
+    "label": "image",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/weibo/weibo_73041e89-292b-471b-9aea-4fdba1f65776.png",
+    "instruction": "Find the green \"Claim Now\" button in the upper right corner.",
+    "instruction_zh": "找到右上角绿色“速领”按钮。",
+    "category": "visual_grounding",
+    "bbox": [
+      1100,
+      524,
+      1354,
+      637
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/uber/uber_1301f5a0-b087-4ca6-bad7-9ec113f1ff83.png",
+    "instruction": "Find the square icon in the center at the bottom of the screen.",
+    "instruction_zh": "找到屏幕底部中央的方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      466,
+      2227,
+      614,
+      2326
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-en/system-en_109119cf-83c9-4211-b368-da3a1b696170.png",
+    "instruction": "Find the square icon at the center bottom.",
+    "instruction_zh": "找到底部中央的方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      500,
+      2250,
+      576,
+      2305
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/qidian/qidian_34ea35e0-e789-4f34-8f8f-79b8bd5b6a36.png",
+    "instruction": "Find the square icon at the bottom center.",
+    "instruction_zh": "找到底部中央的方形图标",
+    "category": "visual_grounding",
+    "bbox": [
+      502,
+      2248,
+      575,
+      2301
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/spotify/spotify_f6aaa64c-39a0-4339-a38d-29aa5c4a69b2.png",
+    "instruction": "Find the three-dot icon next to the song 'Lover' by Taylor Swift.",
+    "instruction_zh": "找到歌曲 'Lover'（Taylor Swift演唱）旁边的三个点图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      984,
+      1524,
+      1033,
+      1599
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-en/system-en_191f8b0c-662d-4e20-a1e1-00e7dae7bab9.png",
+    "instruction": "Find the square icon at the center bottom.",
+    "instruction_zh": "找到底部中央的方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      496,
+      2250,
+      578,
+      2300
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/gaode/gaode_2f0af4e9-28a2-4eab-9fc9-c4955c52eb8a.png",
+    "instruction": "Find the square icon in the center at the bottom of the screen.",
+    "instruction_zh": "找到屏幕底部中央的方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      501,
+      2246,
+      575,
+      2298
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/jd/jd_def8dafb-9f49-431a-bf2a-72dcb22b801d.png",
+    "instruction": "Find the network signal strength icon in the top status bar.",
+    "instruction_zh": "在顶部状态栏中找到网络信号强度的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      815,
+      36,
+      871,
+      82
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/youtube/youtube_7e70302b-bbb1-40e0-b530-f1fa52c8049c.png",
+    "instruction": "Find the vertical ellipsis icon next to the \"Book Now\" button.",
+    "instruction_zh": "找到“立即预订”按钮旁边的垂直省略号图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      930,
+      890,
+      956,
+      946
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/bilibili/bilibili_9ace3bd6-a7b6-4fea-97ff-3f9c4a3fc1a7.png",
+    "instruction": "Find the return arrow icon in the lower right corner.",
+    "instruction_zh": "找到右下角返回箭头的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      747,
+      2253,
+      834,
+      2301
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/taobao/taobao_a7eedb90-7fe7-4e58-88bb-4181701d6412.png",
+    "instruction": "Find the button for \"3000 Black Blue Switch Wired Keyboard.\"",
+    "instruction_zh": "找到“3000 黑色青轴 有线键盘”的按钮。",
+    "category": "visual_grounding",
+    "bbox": [
+      45,
+      1503,
+      596,
+      1589
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/youtube/youtube_7e70302b-bbb1-40e0-b530-f1fa52c8049c.png",
+    "instruction": "Find the icon with three horizontal lines on the right side of the screen.",
+    "instruction_zh": "找到屏幕右侧带有三条水平线的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      2241,
+      755,
+      2311,
+      819
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-47-24.png",
+    "instruction": "Find the butterfly icon.",
+    "instruction_zh": "找到蝴蝶图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      3686,
+      1929,
+      3787,
+      2013
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/gaode/gaode_823238ec-3545-4c87-a5be-5c5c94a5c894.png",
+    "instruction": "Find the red temple icon near the label \"Zhongtianzhu Fajing Chan Temple.\"",
+    "instruction_zh": "找到靠近“中天竺法净禅寺”标签的红色寺庙图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      486,
+      1465,
+      531,
+      1518
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/youtube/youtube_1bf2c64f-3701-4aee-bcf8-5a4b0664f1c3.png",
+    "instruction": "Find the green icon next to the blue icon in the upper-left corner of the screen.",
+    "instruction_zh": "在屏幕左上角找到紧邻蓝色图标的绿色图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      278,
+      26,
+      315,
+      63
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/pdd/pdd_f383ea9f-462e-4997-9508-6fc316b1a441.png",
+    "instruction": "Find the circular button with the Chinese character \"抢\".",
+    "instruction_zh": "找到带有汉字“抢”的圆形按钮。",
+    "category": "visual_grounding",
+    "bbox": [
+      350,
+      1177,
+      736,
+      1558
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/jd/jd_ac56223f-26b6-4f0f-9e8a-ad48bd9feef0.png",
+    "instruction": "Find the button for \"Sennheiser True Wireless 3rd Generation, White, Single Earbud.\"",
+    "instruction_zh": "找到“森海塞尔真无线三代 白色 单只”的按钮。",
+    "category": "visual_grounding",
+    "bbox": [
+      45,
+      1010,
+      561,
+      1102
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/qq-news/qq-news_daa01743-9417-4edd-9137-0e4b0f6ad9fa.png",
+    "instruction": "Find the back arrow icon in the bottom right corner.",
+    "instruction_zh": "找到右下角的返回箭头图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      740,
+      2241,
+      840,
+      2309
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/eleme/eleme_9a95edd9-2b2e-4e75-bb7c-a5695ad0c01e.png",
+    "instruction": "Find the close icon in the upper-right corner of the pop-up window.",
+    "instruction_zh": "在弹出窗口右上角找到关闭图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      985,
+      401,
+      1044,
+      462
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/qidian/qidian_9b085d86-74cc-418a-bb3b-040fe81109c8.png",
+    "instruction": "Find the back arrow icon in the upper-left corner of the screen.",
+    "instruction_zh": "在屏幕左上角找到返回箭头图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      32,
+      127,
+      60,
+      173
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_c85f9236-ed62-4534-aa12-e74d93c25821.png",
+    "instruction": "Find the blue button in the layout with an icon and the text \"Ask me anything.\"",
+    "instruction_zh": "找到布局中的蓝色按钮，上面有图标和文字“向我提问吧”。",
+    "category": "visual_grounding",
+    "bbox": [
+      382,
+      1322,
+      695,
+      1409
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/eleme/eleme_9a95edd9-2b2e-4e75-bb7c-a5695ad0c01e.png",
+    "instruction": "Find the icon indicating the HD network signal status in the upper right corner.",
+    "instruction_zh": "在右上角找到表示HD网络信号状态的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      813,
+      39,
+      868,
+      83
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/taobao/taobao_602b700c-c493-437d-a5ee-232cfeddd2e7.png",
+    "instruction": "Find the red cross icon in the lower right corner of the screen.",
+    "instruction_zh": "找到屏幕右下角的红色叉号图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      1007,
+      1999,
+      1066,
+      2060
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-en/system-en_8aaa46d7-6a0a-4b7a-93c3-f766430e7e34.png",
+    "instruction": "Find the icon with the yellow SIM card.",
+    "instruction_zh": "找到带有黄色SIM卡的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      76,
+      672,
+      148,
+      760
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/spotify/spotify_940afafe-f400-41b8-89da-499bffc5f25a.png",
+    "instruction": "Find the square icon at the center bottom.",
+    "instruction_zh": "找到底部中央的方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      504,
+      2240,
+      570,
+      2306
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/google-maps/google-maps_8f5b5a91-d39e-4d42-ba0d-1f99583b79ed.png",
+    "instruction": "Find the printer icon in the \"Send Project To\" section.",
+    "instruction_zh": "在“发送项目到”部分找到打印机图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      689,
+      756,
+      833,
+      866
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/instagram/instagram_81518912-62c6-43fb-a466-d20ff0085470.png",
+    "instruction": "Locate the (HD) network signal strength icon in the status bar.",
+    "instruction_zh": "在状态栏中找到（HD）网络信号强度图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      808,
+      41,
+      866,
+      81
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-en/system-en_109119cf-83c9-4211-b368-da3a1b696170.png",
+    "instruction": "Find the back arrow icon in the lower right corner.",
+    "instruction_zh": "找到右下角的返回箭头图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      759,
+      2250,
+      825,
+      2303
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/taobao/taobao_3d1a00db-4270-4585-8312-6c86707f06f0.png",
+    "instruction": "Find the back arrow icon in the bottom right corner.",
+    "instruction_zh": "找到右下角的返回箭头图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      751,
+      2245,
+      826,
+      2306
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/weather/weather_39984e03-d995-45ff-be80-d1db29588753.png",
+    "instruction": "Find the back arrow icon in the lower right corner of the screen.",
+    "instruction_zh": "找到屏幕右下角的返回箭头图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      745,
+      2247,
+      841,
+      2307
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/youtube/youtube_8e52557f-9225-45b7-899b-ac008554b9a4.png",
+    "instruction": "Find the circular icon with an upward diagonal arrow on the right side.",
+    "instruction_zh": "找到右侧带有斜向上箭头的圆形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      939,
+      850,
+      1057,
+      968
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/bilibili/bilibili_05941f93-a283-48a0-b09c-93252a2027ee.png",
+    "instruction": "Find the icon with three horizontal lines next to the bottom navigation bar.",
+    "instruction_zh": "找到底部导航栏旁边三条水平线的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      247,
+      2249,
+      323,
+      2300
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/weibo/weibo_a0ef1a15-86bf-4013-b240-2341ac21244c.png",
+    "instruction": "Find the icon in the bottom-right corner where the cat is holding a heart-shaped pattern.",
+    "instruction_zh": "找到右下角猫拿着心形图案的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      1229,
+      2380,
+      1325,
+      2521
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/weibo/weibo_c5f8b490-a1c3-46ae-837c-b75ac86e604a.png",
+    "instruction": "Find the Wi-Fi signal icon in the upper-right corner.",
+    "instruction_zh": "找到右上角Wi-Fi信号的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      1186,
+      49,
+      1243,
+      98
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/spotify/spotify_c25b6a90-c93e-4f06-84a0-d5bce55c5a5f.png",
+    "instruction": "Find the icon in the upper-right corner that indicates the mobile network signal strength.",
+    "instruction_zh": "找到右上角表示移动网络信号强度的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      815,
+      40,
+      868,
+      82
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/feizhu/feizhu_9d257c85-a4af-4f13-a2a0-c0561344c8e2.png",
+    "instruction": "Find the close icon in the upper-right corner of the pop-up window.",
+    "instruction_zh": "找到弹窗右上角的关闭图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      980,
+      860,
+      1041,
+      920
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-en/system-en_208e018a-6869-4908-93d9-d611bb737584.png",
+    "instruction": "Find the icon indicating mobile network signal strength in the status bar.",
+    "instruction_zh": "在状态栏中找到表示移动网络信号强度的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      810,
+      41,
+      865,
+      81
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_8f8da98f-e5ce-4aa0-8323-d95d0a70a5ea.png",
+    "instruction": "Find the back arrow icon in the lower right corner of the screen.",
+    "instruction_zh": "找到屏幕右下角的返回箭头图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      748,
+      2236,
+      839,
+      2323
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-en/system-en_f7c5142d-e236-4ec9-9cba-c66e69fb5793.png",
+    "instruction": "In the app management list, find the menu item \"Android System\" with a green icon and a size of 414MB.",
+    "instruction_zh": "在应用管理列表中找到带有绿色图标且大小为414MB的菜单项“Android System”。",
+    "category": "visual_grounding",
+    "bbox": [
+      62,
+      1420,
+      1017,
+      1604
+    ],
+    "label": "menu",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/youtube/youtube_28cf5b94-f0e9-487b-bfe3-829825ffbb9e.png",
+    "instruction": "Find images of white foam blocks being processed in a factory environment with machines and tools nearby.",
+    "instruction_zh": "找到周围有机器和工具且在工厂环境中被加工的白色泡沫块图像。",
+    "category": "visual_grounding",
+    "bbox": [
+      41,
+      1419,
+      486,
+      1656
+    ],
+    "label": "image",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/eleme/eleme_ceb0c83f-0665-4b04-a9d7-472630344f9b.png",
+    "instruction": "Find the search icon in the top navigation bar.",
+    "instruction_zh": "在顶部导航栏中找到搜索图标",
+    "category": "visual_grounding",
+    "bbox": [
+      577,
+      134,
+      648,
+      200
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/qq-news/qq-news_8dd80c8f-b76f-4b6b-ab2d-db8f98f6076a.png",
+    "instruction": "Find the icon indicating the mobile network signal strength in the status bar.",
+    "instruction_zh": "在状态栏中找到表示移动网络信号强度的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      815,
+      41,
+      866,
+      79
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_33c5be9b-8d61-4f0d-8413-246e3b2e0382.png",
+    "instruction": "Find the icon in the upper-right corner that indicates mobile network signal strength.",
+    "instruction_zh": "找到右上角表示移动网络信号强度的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      814,
+      39,
+      869,
+      81
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/google-maps/google-maps_bf54e9c6-4a47-4f32-a86d-b7aba2827538.png",
+    "instruction": "Find the purple circular icon with a white grid symbol near the center bottom of the map.",
+    "instruction_zh": "在地图底部中央附近找到带有白色网格符号的紫色圆形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      779,
+      1455,
+      851,
+      1533
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/jd/jd_de1a1da7-4015-45f0-a07e-8c2869754002.png",
+    "instruction": "Find the back arrow icon in the lower right corner.",
+    "instruction_zh": "找到右下角的返回箭头图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      737,
+      2238,
+      842,
+      2310
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-zh/system-zh_350c74f5-e137-446e-a5ae-72871acb76b4.png",
+    "instruction": "Find the green lock icon in the security settings section.",
+    "instruction_zh": "在安全设置部分找到绿色锁图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      87,
+      1181,
+      155,
+      1255
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/didi/didi_8656af6f-62f3-4f96-ac1e-7fb7a9b79191.png",
+    "instruction": "Find the back arrow icon in the lower right corner.",
+    "instruction_zh": "找到右下角的返回箭头图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      739,
+      2237,
+      836,
+      2313
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-zh/system-zh_2e537f35-b23a-4b0f-8f2d-65b37252edad.png",
+    "instruction": "Find the icon indicating mobile network signal strength in the upper-right corner of the screen.",
+    "instruction_zh": "在屏幕右上角找到表示移动网络信号强度的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      811,
+      38,
+      863,
+      76
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/ebay/ebay_a70b82dc-6a45-4c43-b5f9-72232485f20b.png",
+    "instruction": "Find the back arrow icon in the lower right corner of the screen.",
+    "instruction_zh": "找到屏幕右下角的返回箭头图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      739,
+      2244,
+      839,
+      2310
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/gaode/gaode_823238ec-3545-4c87-a5be-5c5c94a5c894.png",
+    "instruction": "Find the text \"Huyuan Cave\" adjacent to the red marker on the map.",
+    "instruction_zh": "在地图上找到紧邻红色标记的“呼猿洞”文本。",
+    "category": "visual_grounding",
+    "bbox": [
+      347,
+      1258,
+      464,
+      1308
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/meituan/meituan_84097431-35d5-4ab5-bce3-6bc9a9f9c3b8.png",
+    "instruction": "Find the magnifying glass icon with a smiley face in the bottom-left corner of the keyboard.",
+    "instruction_zh": "找到键盘左下角带笑脸的放大镜图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      10,
+      1889,
+      163,
+      2028
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/gaode/gaode_dc374ef6-e8ce-4577-b836-6ad0b83622f1.png",
+    "instruction": "Find the icon in the upper-right corner that indicates the mobile network signal strength.",
+    "instruction_zh": "找到右上角表示移动网络信号强度的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      813,
+      40,
+      869,
+      80
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/youtube/youtube_2b609309-effa-4548-ad3f-25fe1ddbf594.png",
+    "instruction": "Find the bell icon next to the subscribe button.",
+    "instruction_zh": "找到订阅按钮旁边的铃铛图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      64,
+      1235,
+      122,
+      1315
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/airbnb/airbnb_8246c728-fd23-40eb-a7e1-cf30d78f7f95.png",
+    "instruction": "Find the icon indicating mobile network signal strength in the status bar.",
+    "instruction_zh": "在状态栏中找到表示移动网络信号强度的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      813,
+      40,
+      866,
+      77
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_abe216ba-dc32-453e-b0db-1db2494f5edf.png",
+    "instruction": "Find the icon in the upper-right corner that indicates mobile network signal strength.",
+    "instruction_zh": "找到右上角表示移动网络信号强度的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      812,
+      41,
+      867,
+      82
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_3961f0ec-8b68-4b9e-87fd-c87470439167.png",
+    "instruction": "Find the icon for mobile network signal strength in the upper-right corner.",
+    "instruction_zh": "找到右上角移动网络信号强度的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      814,
+      42,
+      867,
+      78
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/didi/didi_4fe41abf-730e-4c3b-9e4c-7719dc47e933.png",
+    "instruction": "Find the text \"Airport Drop-off Point\" within the orange box.",
+    "instruction_zh": "在橙色框内找到文本“机场下车点”。",
+    "category": "visual_grounding",
+    "bbox": [
+      351,
+      701,
+      509,
+      737
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/google-maps/google-maps_032b942c-1858-470a-9139-dc0063587d8d.png",
+    "instruction": "Find the circular icon with a pin symbol in the bottom right corner of the map.",
+    "instruction_zh": "在地图右下角找到带有定位图钉符号的圆形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      878,
+      1439,
+      1036,
+      1597
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/weather/weather_e53a2ab1-9206-4f3b-ad2a-3084f35f5c43.png",
+    "instruction": "Find the \"HD\" and full signal strength icons in the status bar.",
+    "instruction_zh": "找到状态栏中“HD”和满格信号的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      813,
+      37,
+      872,
+      84
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/eleme/eleme_253562e6-12b5-4526-bacd-3e3e6461d084.png",
+    "instruction": "Find the icon indicating mobile network signal strength.",
+    "instruction_zh": "找到表示移动网络信号强度的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      814,
+      39,
+      871,
+      79
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/weather/weather_549da136-72ec-4de1-80e9-19b9900823fa.png",
+    "instruction": "Find the back arrow icon in the lower right corner of the screen.",
+    "instruction_zh": "找到屏幕右下角的返回箭头图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      746,
+      2227,
+      837,
+      2317
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/didi/didi_0bc82f91-92b0-4e78-b592-715b0cbe9505.png",
+    "instruction": "Find the back arrow icon in the lower right corner of the screen.",
+    "instruction_zh": "找到屏幕右下角的返回箭头图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      749,
+      2238,
+      835,
+      2310
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_0a9d621e-c48b-40e5-8b2d-398b53447214.png",
+    "instruction": "Find the back arrow icon in the lower right corner of the screen.",
+    "instruction_zh": "找到屏幕右下角的返回箭头图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      753,
+      2238,
+      827,
+      2308
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/didi/didi_1c85f05d-cb6a-4f3b-b0ee-d51e7666c421.png",
+    "instruction": "Find the smiley face and magnifying glass icons in the bottom-left corner of the keyboard.",
+    "instruction_zh": "键盘左下角找到笑脸和放大镜图标",
+    "category": "visual_grounding",
+    "bbox": [
+      13,
+      1889,
+      157,
+      2031
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-zh/system-zh_b1a0c048-db9c-463e-83e1-29316c10ec6c.png",
+    "instruction": "In the app management section, find the blue square icon with a white circular design inside.",
+    "instruction_zh": "在应用管理部分找到蓝色方形图标，图标内有白色圆形设计。",
+    "category": "visual_grounding",
+    "bbox": [
+      84,
+      1169,
+      193,
+      1280
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/meituan/meituan_a00e8ceb-c897-4a3d-8139-cf9b5e8cca36.png",
+    "instruction": "Find the close icon in the upper right corner.",
+    "instruction_zh": "找到右上角的关闭图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      977,
+      254,
+      1048,
+      322
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/airbnb/airbnb_356d195e-712d-464e-b785-3a897df1a602.png",
+    "instruction": "Find pictures of living room and kitchen areas marked with a heart icon in the upper right corner indicating \"Guest favorite.\"",
+    "instruction_zh": "找到“Guest favorite”带有右上角心形图标的客厅和厨房区域的图片。",
+    "category": "visual_grounding",
+    "bbox": [
+      66,
+      1331,
+      1016,
+      2049
+    ],
+    "label": "image",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/alarm/alarm_e912e790-fa71-4a6a-b500-aa6263e69391.png",
+    "instruction": "Find the icon in the upper-right corner that indicates the mobile network signal strength.",
+    "instruction_zh": "找到右上角表示移动网络信号强度的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      814,
+      43,
+      866,
+      80
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/didi/didi_01bd3640-c600-49f6-90cc-4c544bba25f9.png",
+    "instruction": "Find the close icon in the upper-right corner of the pop-up window.",
+    "instruction_zh": "找到弹窗右上角的关闭图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      961,
+      383,
+      1015,
+      438
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/jd/jd_f42e20a8-f432-497f-9658-487453ef9bf4.png",
+    "instruction": "Find the button labeled \"Messages\" with a red notification badge.",
+    "instruction_zh": "找到带有标签“消息”并带有红色通知徽章的按钮。",
+    "category": "visual_grounding",
+    "bbox": [
+      500,
+      2076,
+      594,
+      2198
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-zh/system-zh_1de81d03-5166-4a29-b51b-989dbae9ee2e.png",
+    "instruction": "Find the back arrow icon in the lower right corner.",
+    "instruction_zh": "找到右下角的返回箭头图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      760,
+      2247,
+      819,
+      2306
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/spotify/spotify_bf8762f6-6e9a-455c-b949-4063561acab7.png",
+    "instruction": "Find the square icon at the bottom.",
+    "instruction_zh": "找到底部的方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      488,
+      2232,
+      589,
+      2319
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/spotify/spotify_bf8762f6-6e9a-455c-b949-4063561acab7.png",
+    "instruction": "Find the battery charging status icon in the upper right corner.",
+    "instruction_zh": "在右上角找到电池充电状态的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      1011,
+      42,
+      1034,
+      79
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/spotify/spotify_6350397b-d073-4119-b058-608114b2ad3e.png",
+    "instruction": "Find the square icon at the center bottom.",
+    "instruction_zh": "找到底部中央的方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      494,
+      2245,
+      577,
+      2305
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-43-10.png",
+    "instruction": "Find the grid layout icon in the lower right corner.",
+    "instruction_zh": "在右下角找到网格布局的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      3201,
+      2114,
+      3276,
+      2158
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-45-06.png",
+    "instruction": "Find the icon representing the grid layout at the bottom-right corner of the Excel window.",
+    "instruction_zh": "在Excel窗口右下角找到代表网格布局的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      3205,
+      2116,
+      3277,
+      2156
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_1564fab8-2af8-48d6-8227-a4f4320945e9.png",
+    "instruction": "Find the red \"Go Save Money\" button.",
+    "instruction_zh": "找到红色“去省钱”按钮。",
+    "category": "visual_grounding",
+    "bbox": [
+      587,
+      1979,
+      760,
+      2044
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-42-44.png",
+    "instruction": "Find the icon representing the grid view button in the bottom right corner.",
+    "instruction_zh": "在右下角找到代表网格视图按钮的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      3199,
+      2114,
+      3277,
+      2158
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-43-04.png",
+    "instruction": "Find the grid layout icon in the lower right corner.",
+    "instruction_zh": "找到右下角的网格布局图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      3202,
+      2115,
+      3274,
+      2156
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/gaode/gaode_5d057d25-bfdd-4b9d-8521-a3b440c5a478.png",
+    "instruction": "Find the square icon in the center at the bottom of the screen.",
+    "instruction_zh": "找到屏幕底部中央的方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      497,
+      2239,
+      573,
+      2311
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/qidian/qidian_3a074ba8-897d-424a-a565-a1a8bc387062.png",
+    "instruction": "Find the square icon in the center at the bottom of the screen.",
+    "instruction_zh": "找到屏幕底部中央的方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      492,
+      2234,
+      586,
+      2319
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/youtube/youtube_0ae861cf-d8ed-4f7a-b51a-5d75dbfca681.png",
+    "instruction": "Find the icon representing the HD signal strength in the status bar.",
+    "instruction_zh": "在状态栏中找到代表高清信号强度的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      1925,
+      25,
+      1978,
+      62
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/youtube/youtube_1bf2c64f-3701-4aee-bcf8-5a4b0664f1c3.png",
+    "instruction": "Find the icon representing the HD signal strength.",
+    "instruction_zh": "找到代表高清信号强度的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      1925,
+      26,
+      1978,
+      63
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/instagram/instagram_cfd1be6d-6fcb-45a2-a913-b56566aba744.png",
+    "instruction": "Find the square icon with a plus sign at the bottom.",
+    "instruction_zh": "找到底部带有加号的正方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      482,
+      2098,
+      599,
+      2187
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-zh/system-zh_64f5b05c-b8f1-4e79-9d65-2953409fa0e1.png",
+    "instruction": "Find the back arrow icon in the lower right corner.",
+    "instruction_zh": "在右下角找到返回箭头图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      722,
+      2234,
+      849,
+      2312
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/spotify/spotify_940afafe-f400-41b8-89da-499bffc5f25a.png",
+    "instruction": "Find the camera icon in the upper right corner of the screen.",
+    "instruction_zh": "在屏幕右上角找到相机图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      956,
+      140,
+      1028,
+      202
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-en/system-en_87a53946-4800-4d44-ad38-7dc7b6dda1f1.png",
+    "instruction": "Find the notification/dialog box with a blue background and white text displaying \"How to adjust text size?\"",
+    "instruction_zh": "找到蓝色背景、白色文字显示“如何调整文字大小？”的通知/对话框。",
+    "category": "visual_grounding",
+    "bbox": [
+      491,
+      458,
+      1020,
+      683
+    ],
+    "label": "notification/dialog",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/uber/uber_69f03eb7-fa88-4557-b531-404872829280.png",
+    "instruction": "Find the square icon in the center at the bottom of the screen.",
+    "instruction_zh": "找到屏幕底部中央的方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      483,
+      2241,
+      581,
+      2311
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/rednote/rednote_1ca25ef2-8a57-4a47-888b-bd57e7166718.png",
+    "instruction": "Find the three horizontal lines icon in the lower left corner of the screen.",
+    "instruction_zh": "找到屏幕左下角三条水平线图标",
+    "category": "visual_grounding",
+    "bbox": [
+      243,
+      2217,
+      338,
+      2329
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/gaode/gaode_7ba208d7-fa71-4ff8-bb18-3dbd51edbc65.png",
+    "instruction": "Find the dropdown menu labeled \"Expand\" with a downward arrow.",
+    "instruction_zh": "找到“展开”并带有向下箭头的下拉菜单。",
+    "category": "visual_grounding",
+    "bbox": [
+      896,
+      444,
+      1005,
+      484
+    ],
+    "label": "dropdown",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/jd/jd_d6006922-f9f0-4528-829b-384f63eeec47.png",
+    "instruction": "Find the red \"Pay and Gift\" button at the bottom.",
+    "instruction_zh": "找到底部“付款并赠送”的红色按钮。",
+    "category": "visual_grounding",
+    "bbox": [
+      41,
+      2064,
+      1039,
+      2178
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/eleme/eleme_ed847f1a-623a-4a3d-b2a6-15c1d8ecb324.png",
+    "instruction": "Find the back arrow icon in the upper-left corner.",
+    "instruction_zh": "在左上角找到返回箭头图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      37,
+      119,
+      82,
+      180
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-zh/system-zh_6e2c327f-b8a4-4306-9f50-94d31b0adb25.png",
+    "instruction": "Find the icon with three vertical dots in the upper right corner of the screen.",
+    "instruction_zh": "找到屏幕右上角带有三个垂直点的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      947,
+      127,
+      1011,
+      197
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_21b10970-faef-48b6-b03b-7ee180d02f9d.png",
+    "instruction": "Find the orange \"Next\" button in the lower right corner.",
+    "instruction_zh": "找到右下角橙色的“下一步”按钮。",
+    "category": "visual_grounding",
+    "bbox": [
+      771,
+      2056,
+      1048,
+      2189
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-en/system-en_6ff92a18-d398-4ec6-b825-fc04b61f7674.png",
+    "instruction": "Find the square icon in the center at the bottom.",
+    "instruction_zh": "在底部中央找到方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      495,
+      2235,
+      578,
+      2315
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/bilibili/bilibili_d20f12cb-3473-4ef8-9abc-c5f18238df59.png",
+    "instruction": "Find the icon with three horizontal lines in the bottom-left corner.",
+    "instruction_zh": "找到左下角带有三条水平线的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      247,
+      2244,
+      326,
+      2307
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/didi/didi_9a2d1440-df68-4738-835c-9bcaf68264be.png",
+    "instruction": "Find the red checkmark icon next to \"Smart Recommendation\" under the \"Route Preferences\" section.",
+    "instruction_zh": "找到“路线偏好”部分下“智能推荐”旁边的红色勾选图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      928,
+      1615,
+      983,
+      1663
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/wechat-pay/wechat-pay_b67b3f62-6e7c-42c7-bcc7-b642b3a8a507.png",
+    "instruction": "Find the square icon in the center at the bottom of the screen.",
+    "instruction_zh": "找到屏幕底部中央的方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      478,
+      2211,
+      597,
+      2331
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/gaode/gaode_08ed349e-c0c4-44a3-9996-b182e1fc8610.png",
+    "instruction": "Find the icon with a square outline in the bottom navigation bar.",
+    "instruction_zh": "在底部导航栏中找到带有方形轮廓的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      487,
+      2242,
+      582,
+      2307
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/wechat-pay/wechat-pay_1856a8c5-29d3-462e-acab-5d1b8eb76d02.png",
+    "instruction": "Find the icon with three horizontal lines in the bottom navigation bar.",
+    "instruction_zh": "在底部导航栏中找到三条水平线的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      249,
+      2240,
+      321,
+      2308
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/jd/jd_991437c4-e6b6-4129-b419-c8206ed469d5.png",
+    "instruction": "Find the red \"Buy Now\" button.",
+    "instruction_zh": "找到“立即购买”的红色按钮。",
+    "category": "visual_grounding",
+    "bbox": [
+      733,
+      266,
+      1026,
+      379
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/qq-news/qq-news_843c1da7-6186-4624-87d1-9744fa0655aa.png",
+    "instruction": "Find the square icon in the center at the bottom of the screen.",
+    "instruction_zh": "找到屏幕底部中央的方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      480,
+      2238,
+      596,
+      2309
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/instagram/instagram_97316cb4-df24-4f9f-9f83-c58a5ffc7c9c.png",
+    "instruction": "Find the square icon at the center bottom.",
+    "instruction_zh": "找到底部中央的方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      500,
+      2239,
+      572,
+      2299
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/weibo/weibo_e67038d1-8b05-408d-b383-48e96f4ad39a.png",
+    "instruction": "Find the icon next to the time display on the upper left side of the screen.",
+    "instruction_zh": "找到屏幕顶部左侧时间显示旁边的那个图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      216,
+      51,
+      275,
+      99
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/instagram/instagram_b13f5018-dfc5-4de6-aa54-3bac92e82b82.png",
+    "instruction": "Find an image containing the text \"Nagasaki Kunchi Festival\" and a group of people standing in front of a colorful float.",
+    "instruction_zh": "找到包含文字“Nagasaki Kunchi Festival”以及一群人站在彩色花车前的图片。",
+    "category": "visual_grounding",
+    "bbox": [
+      724,
+      1024,
+      1077,
+      1653
+    ],
+    "label": "image",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-zh/system-zh_7b53ea09-1b58-4523-93db-9029dfbc3c53.png",
+    "instruction": "Find the Wi-Fi icon in the status bar.",
+    "instruction_zh": "在状态栏中找到Wi-Fi图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      874,
+      35,
+      929,
+      82
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/instagram/instagram_b13f5018-dfc5-4de6-aa54-3bac92e82b82.png",
+    "instruction": "Find the icon made up of three horizontal lines in the bottom-left corner of the screen.",
+    "instruction_zh": "在屏幕左下角找到三条水平线组成的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      246,
+      2239,
+      327,
+      2315
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/qidian/qidian_f153e925-85de-413d-bb14-2e7838632454.png",
+    "instruction": "Find the magnifying glass icon in the upper right corner of the screen.",
+    "instruction_zh": "在屏幕右上角找到放大镜图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      971,
+      120,
+      1034,
+      180
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/wechat-pay/wechat-pay_409d5b44-3f64-491c-9f92-7e0ae2fc1846.png",
+    "instruction": "Find the text box containing the information about settling the current bill and the time when the repayment is credited.",
+    "instruction_zh": "找到包含结清本期账单及还款到账时间提示的文字框。",
+    "category": "visual_grounding",
+    "bbox": [
+      235,
+      1243,
+      849,
+      1315
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-en/system-en_4dee98df-2ee1-4e65-82c0-0cfe5069a170.png",
+    "instruction": "Find the three vertically aligned dot icon in the upper right corner of the screen.",
+    "instruction_zh": "找到屏幕右上角三个垂直排列的点图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      956,
+      134,
+      1008,
+      204
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/google-maps/google-maps_77831bac-b66f-4187-9be8-92fa1760dd2b.png",
+    "instruction": "Find the icon made up of three horizontal lines in the bottom left corner.",
+    "instruction_zh": "在左下角找到三条水平线组成的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      242,
+      2234,
+      334,
+      2312
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/wechat-pay/wechat-pay_1856a8c5-29d3-462e-acab-5d1b8eb76d02.png",
+    "instruction": "Find the icon with a white circular outline in the upper right corner.",
+    "instruction_zh": "找到右上角白色圆形轮廓的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      923,
+      121,
+      1046,
+      210
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/eleme/eleme_1887c11c-7300-47d1-8814-4026745c2964.png",
+    "instruction": "Find the square icon in the center at the bottom of the screen.",
+    "instruction_zh": "找到屏幕底部中央的方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      494,
+      2239,
+      595,
+      2309
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/gaode/gaode_3907495a-1c4e-4e32-8f5d-939d09084661.png",
+    "instruction": "Find the square icon in the middle of the bottom navigation bar.",
+    "instruction_zh": "找到底部导航栏中间的方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      496,
+      2241,
+      580,
+      2314
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/didi/didi_0bc82f91-92b0-4e78-b592-715b0cbe9505.png",
+    "instruction": "Find the clock icon next to the text \"Today 19:15\".",
+    "instruction_zh": "找到文本“今天 19:15”旁边的时钟图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      108,
+      750,
+      147,
+      788
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/spotify/spotify_940afafe-f400-41b8-89da-499bffc5f25a.png",
+    "instruction": "Click the \"Live Events\" button with the purple background.",
+    "instruction_zh": "点击紫色背景的“Live Events”按钮。",
+    "category": "visual_grounding",
+    "bbox": [
+      563,
+      883,
+      1035,
+      1091
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/meituan/meituan_622ec197-1c36-4939-9bf1-733408b94ae1.png",
+    "instruction": "Select the checkbox next to the green ticket image in the shopping cart.",
+    "instruction_zh": "选择购物车中绿色门票图片旁边的复选框。",
+    "category": "visual_grounding",
+    "bbox": [
+      58,
+      448,
+      112,
+      502
+    ],
+    "label": "checkbox/radiobox",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/gaode/gaode_d8d8e4f6-b85b-4d92-a45d-5729e5c8e019.png",
+    "instruction": "Find an image of a character with a colored background and braided hairstyle.",
+    "instruction_zh": "找到带有彩色背景和辫子发型的人物图像。",
+    "category": "visual_grounding",
+    "bbox": [
+      540,
+      1373,
+      754,
+      1589
+    ],
+    "label": "image",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/eleme/eleme_c4ba38ea-07cf-403f-a3b8-df62a1b4ea9f.png",
+    "instruction": "Find the back arrow icon in the upper-left corner of the screen.",
+    "instruction_zh": "在屏幕左上角找到返回箭头图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      34,
+      116,
+      86,
+      185
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/ebay/ebay_1b14978a-2bc0-4f28-a4f4-49e1a76d4ec1.png",
+    "instruction": "Find the \"Search in Description\" toggle switch in black and gray.",
+    "instruction_zh": "找到'Search in Description'黑色和灰色切换开关。",
+    "category": "visual_grounding",
+    "bbox": [
+      915,
+      1804,
+      1005,
+      1861
+    ],
+    "label": "toggle switch",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-en/system-en_4ffef54c-a22b-47e2-af4b-3f378ebdbe31.png",
+    "instruction": "Find the back arrow icon in the lower right corner.",
+    "instruction_zh": "找到右下角返回箭头图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      756,
+      2239,
+      822,
+      2308
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/airbnb/airbnb_8246c728-fd23-40eb-a7e1-cf30d78f7f95.png",
+    "instruction": "Find the back arrow icon in the lower right corner.",
+    "instruction_zh": "找到右下角的返回箭头图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      746,
+      2235,
+      834,
+      2304
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-en/system-en_3b5de022-47f4-47ca-8bd4-7c8597806d5d.png",
+    "instruction": "Find the back arrow icon in the lower right corner.",
+    "instruction_zh": "找到右下角的返回箭头图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      752,
+      2247,
+      827,
+      2306
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/instagram/instagram_57f472e8-798e-4645-abb8-3b683f334d2d.png",
+    "instruction": "Find the icon representing the post grid layout in the top navigation bar.",
+    "instruction_zh": "在顶部导航栏中找到表示帖子网格布局的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      151,
+      277,
+      208,
+      343
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-zh/system-zh_c0e5fe0f-fd65-40b6-a423-e4b3ac41a988.png",
+    "instruction": "Find the circular icon next to \"Bluetooth Device Unlock.\"",
+    "instruction_zh": "找到“蓝牙设备解锁”旁边的圆形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      60,
+      771,
+      116,
+      833
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-zh/system-zh_aed6c479-f410-4303-8171-033b3418d5a7.png",
+    "instruction": "Find the mobile network signal strength icon in the upper right corner.",
+    "instruction_zh": "找到右上角移动网络信号强度的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      810,
+      40,
+      866,
+      79
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/qidian/qidian_70562f86-a262-42d6-a95d-9ce19ed5b548.png",
+    "instruction": "Find the icon with three horizontal lines.",
+    "instruction_zh": "找到三条水平线的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      253,
+      2233,
+      332,
+      2312
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/gaode/gaode_f6137942-e267-47a0-9b1b-0bf689ddd221.png",
+    "instruction": "Find the back arrow icon in the navigation settings interface.",
+    "instruction_zh": "在导航设置界面中找到返回箭头图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      46,
+      118,
+      110,
+      189
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/wechat/wechat_0ef0bbb0-d0a6-4126-8a91-f233b7569483.png",
+    "instruction": "In the visual interface, locate the image of an electronic circuit board containing red and black wires.",
+    "instruction_zh": "在视觉界面中找到包含红色和黑色电线的电子电路板图像。",
+    "category": "visual_grounding",
+    "bbox": [
+      83,
+      494,
+      379,
+      790
+    ],
+    "label": "image",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/feizhu/feizhu_987b053b-7de4-482a-aa0a-0565920f2e17.png",
+    "instruction": "Find the icon with three horizontal dots in the upper right corner.",
+    "instruction_zh": "找到右上角三个水平点的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      955,
+      123,
+      1048,
+      213
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-42-58.png",
+    "instruction": "Find the funnel icon in the toolbar that represents the \"Filter\" function.",
+    "instruction_zh": "在工具栏中找到代表“筛选”功能的漏斗图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      680,
+      143,
+      742,
+      217
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/spotify/spotify_7f2a0b62-0a77-42d0-bd13-916e93350b00.png",
+    "instruction": "Find the back arrow icon in the lower right corner of the screen.",
+    "instruction_zh": "找到屏幕右下角的返回箭头图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      750,
+      2232,
+      822,
+      2306
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/qq-news/qq-news_1e761e51-bd71-4689-98f2-7dc4eb261694.png",
+    "instruction": "Find the square icon at the bottom center.",
+    "instruction_zh": "找到底部中央的方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      487,
+      2237,
+      591,
+      2306
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/wechat-pay/wechat-pay_22cc7b25-2362-4ff8-ad3f-21c4ddf24c09.png",
+    "instruction": "Find the circular icon with a white dot in the upper-right corner.",
+    "instruction_zh": "找到右上角带有白色圆点的圆形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      927,
+      124,
+      1055,
+      207
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/airbnb/airbnb_98caf9f0-1440-4c0f-9069-40293eac4377.png",
+    "instruction": "Find the icon with three horizontal lines in the lower-left corner of the screen.",
+    "instruction_zh": "在屏幕左下角找到带有三条水平线的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      243,
+      2236,
+      339,
+      2314
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/wechat-pay/wechat-pay_dd63209a-4a96-41f9-8847-a96fbee9063f.png",
+    "instruction": "Find the square icon at the center bottom.",
+    "instruction_zh": "找到底部中央的方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      504,
+      2242,
+      572,
+      2305
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/gaode/gaode_3e8b0d80-80d5-498c-aab5-ccba82ced001.png",
+    "instruction": "Find the checkbox for \"Phone Speaker Announcement.\"",
+    "instruction_zh": "找到“手机扬声器播报”的复选框。",
+    "category": "visual_grounding",
+    "bbox": [
+      918,
+      773,
+      987,
+      842
+    ],
+    "label": "checkbox/radiobox",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/didi/didi_c8eeb850-b66d-4e38-8a07-08b31e09baa9.png",
+    "instruction": "Find the button with the text \"Go to claim\" and an arrow icon.",
+    "instruction_zh": "找到带有文字“去领取”和箭头图标的按钮。",
+    "category": "visual_grounding",
+    "bbox": [
+      874,
+      606,
+      1078,
+      660
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-en/system-en_109119cf-83c9-4211-b368-da3a1b696170.png",
+    "instruction": "Find the icon with a lightning symbol in the upper right corner of the screen.",
+    "instruction_zh": "找到屏幕右上角带有闪电符号的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      1010,
+      38,
+      1047,
+      85
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-zh/system-zh_3bbed97b-54ea-4ff7-8499-280c5ebc485e.png",
+    "instruction": "Find the square icon in the center at the bottom of the screen.",
+    "instruction_zh": "找到屏幕底部中央的方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      503,
+      2237,
+      578,
+      2300
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-en/system-en_393d5805-ce19-4043-b7ab-dee1ecca899f.png",
+    "instruction": "Find the back arrow icon in the upper-left corner of the screen.",
+    "instruction_zh": "在屏幕左上角找到返回箭头图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      68,
+      139,
+      142,
+      205
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/eleme/eleme_e9a536fa-9814-4b9b-990f-e36ac13fe3b5.png",
+    "instruction": "Find the back arrow icon in the upper-left corner.",
+    "instruction_zh": "找到左上角返回箭头图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      35,
+      134,
+      89,
+      198
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/rednote/rednote_a1b87604-3f28-4a93-b721-e84a9a6d6f83.png",
+    "instruction": "Find the icon with a sparkling star next to the username.",
+    "instruction_zh": "找到用户名称旁边带有闪闪发光星星的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      354,
+      135,
+      415,
+      194
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/airbnb/airbnb_e0048b5a-6d94-473c-99cf-b525c8900864.png",
+    "instruction": "Find the square icon at the center bottom.",
+    "instruction_zh": "找到底部中央的方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      487,
+      2234,
+      589,
+      2310
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/netease-music/netease-music_cb3d203b-c7ae-4c18-96bb-7e6937ff1dab.png",
+    "instruction": "Find the square icon at the bottom center.",
+    "instruction_zh": "找到底部中央的方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      492,
+      2244,
+      583,
+      2303
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/meituan/meituan_fffbe6e5-a809-4660-a502-d285e29a5ba0.png",
+    "instruction": "Find the circular icon with an exclamation mark near the top of the screen.",
+    "instruction_zh": "找到屏幕顶部附近圆形和感叹号图标",
+    "category": "visual_grounding",
+    "bbox": [
+      365,
+      42,
+      437,
+      99
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/yahoo-finance/yahoo-finance_48a0bf2b-2734-4aa0-b4d0-e7ab347e0f58.png",
+    "instruction": "Find the square icon at the center bottom of the screen.",
+    "instruction_zh": "在屏幕底部中央找到方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      488,
+      2239,
+      590,
+      2315
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/netease-music/netease-music_7b1106fe-6217-4c05-8f8c-6d083eac2c7a.png",
+    "instruction": "Find the red \"+ Follow\" button.",
+    "instruction_zh": "找到红色的“+关注”按钮。",
+    "category": "visual_grounding",
+    "bbox": [
+      869,
+      419,
+      1037,
+      486
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/taobao/taobao_34a427e6-f10d-4851-a09a-a89c35bbef68.png",
+    "instruction": "Find the 'Super 88 Starting from 8.8% off' button with red text and border.",
+    "instruction_zh": "找到带有红色文字和边框的'超级88 8.8折起'按钮。",
+    "category": "visual_grounding",
+    "bbox": [
+      26,
+      322,
+      1056,
+      406
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/airbnb/airbnb_c27bfa3f-32bc-4160-b89a-f29dc930532c.png",
+    "instruction": "Find the icon indicating Wi-Fi signal strength in the status bar.",
+    "instruction_zh": "在状态栏中找到表示Wi-Fi信号强度的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      877,
+      43,
+      929,
+      83
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/uber/uber_343675fc-9638-4705-b4e7-95c9e35dde68.png",
+    "instruction": "Find the icon with three horizontal lines in the bottom left corner.",
+    "instruction_zh": "在左下角找到三条水平线的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      239,
+      2241,
+      344,
+      2315
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/alarm/alarm_d40ebf7e-4005-4648-a82f-3002e46782d9.png",
+    "instruction": "Find the Wi-Fi icon in the status bar.",
+    "instruction_zh": "在状态栏中找到Wi-Fi图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      876,
+      42,
+      930,
+      84
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/airbnb/airbnb_8b2a0e44-858b-4882-954a-f4ea207855b0.png",
+    "instruction": "Find the heart-shaped icon in the upper right corner.",
+    "instruction_zh": "在右上角找到心形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      946,
+      121,
+      1038,
+      214
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/google-maps/google-maps_8ecdd1c0-0b2c-4607-a7ad-3d1ce78517bf.png",
+    "instruction": "Find a rounded square icon near the center bottom of the screen.",
+    "instruction_zh": "找到屏幕底部中央附近的一个圆角方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      481,
+      2221,
+      596,
+      2323
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/uber/uber_1301f5a0-b087-4ca6-bad7-9ec113f1ff83.png",
+    "instruction": "Find the back arrow icon in the lower right corner.",
+    "instruction_zh": "找到右下角的返回箭头图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      713,
+      2227,
+      865,
+      2326
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/feizhu/feizhu_051a0967-ccff-4df1-aa67-11b33ce77889.png",
+    "instruction": "Find the 'HD' mobile network signal strength icon",
+    "instruction_zh": "找到'HD移动网络信号强度图标",
+    "category": "visual_grounding",
+    "bbox": [
+      814,
+      39,
+      867,
+      77
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/wechat/wechat_ce982273-481b-462d-91a2-8d1666f36ff8.png",
+    "instruction": "Find the back arrow icon in the lower right corner.",
+    "instruction_zh": "找到右下角的返回箭头图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      737,
+      2223,
+      839,
+      2323
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/qq-news/qq-news_ffb80998-2b04-4383-980e-6623c4b191ac.png",
+    "instruction": "Find the icon with three horizontal dots in the upper-right corner of the screen.",
+    "instruction_zh": "找到屏幕右上角带有三个水平点的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      957,
+      135,
+      1038,
+      188
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/didi/didi_49913c46-aabf-4677-930d-be6b88b759fe.png",
+    "instruction": "Find the orange \"Reserve 1 model\" button on the screen.",
+    "instruction_zh": "找到屏幕上橙色的“预约1个车型”按钮。",
+    "category": "visual_grounding",
+    "bbox": [
+      657,
+      2055,
+      1048,
+      2199
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/google-maps/google-maps_df77b57c-00bc-4894-bd9e-87c5ac846cd7.png",
+    "instruction": "Find the gray and inactive \"Ferry\" toggle switch.",
+    "instruction_zh": "找到灰色且未激活的“渡轮”切换开关。",
+    "category": "visual_grounding",
+    "bbox": [
+      903,
+      2083,
+      995,
+      2144
+    ],
+    "label": "toggle switch",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/eleme/eleme_41740d05-46a5-4bef-9a7a-91c902cc7d1d.png",
+    "instruction": "Find the toggle switch with a blue background and a white circle on the right side.",
+    "instruction_zh": "找到背景为蓝色且右侧有白色圆圈的切换开关。",
+    "category": "visual_grounding",
+    "bbox": [
+      896,
+      795,
+      1038,
+      885
+    ],
+    "label": "toggle switch",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-en/system-en_393d5805-ce19-4043-b7ab-dee1ecca899f.png",
+    "instruction": "Find the square icon at the center bottom.",
+    "instruction_zh": "找到底部中央的方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      495,
+      2232,
+      585,
+      2316
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/toutiao/toutiao_58c82187-fd37-40c6-a34d-526c629cfb40.png",
+    "instruction": "Find the square icon at the center bottom.",
+    "instruction_zh": "找到底部中央的方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      495,
+      2243,
+      581,
+      2304
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/qq-news/qq-news_005d0026-2157-4ecb-b601-c7e70e78ef33.png",
+    "instruction": "Find the icon with three horizontal dots in the upper right corner.",
+    "instruction_zh": "找到右上角带有三个水平点的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      960,
+      124,
+      1035,
+      194
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/google-maps/google-maps_b983b8cc-166c-4db0-ab4c-474072e8c126.png",
+    "instruction": "Find the icon with three horizontal lines in the bottom left corner.",
+    "instruction_zh": "在左下角找到三条水平线的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      242,
+      2234,
+      335,
+      2316
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-en/system-en_ba4c7041-f5b2-49ad-9014-22d9c1387a31.png",
+    "instruction": "Find the back arrow icon in the lower right corner of the screen.",
+    "instruction_zh": "找到屏幕右下角的返回箭头图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      744,
+      2242,
+      837,
+      2310
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/spotify/spotify_528a44a3-94d0-4968-a374-612fa1c8292a.png",
+    "instruction": "Find the icon with three horizontal lines at the bottom of the screen.",
+    "instruction_zh": "找到屏幕底部三条水平线图标",
+    "category": "visual_grounding",
+    "bbox": [
+      243,
+      2238,
+      336,
+      2315
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-47-10.png",
+    "instruction": "Select the airplane icon in the panel.",
+    "instruction_zh": "选择面板中的飞机图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      3326,
+      762,
+      3393,
+      840
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/spotify/spotify_fe4dc0b3-7f85-4473-a1c8-a736dc89c2f3.png",
+    "instruction": "Find the icon with three horizontal lines in the bottom-left corner.",
+    "instruction_zh": "在左下角找到带有三条水平线的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      238,
+      2248,
+      335,
+      2300
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_1be9e486-768c-430b-aa34-26922b1b3631.png",
+    "instruction": "Find the square icon in the center at the bottom of the screen.",
+    "instruction_zh": "找到屏幕底部中央的方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      492,
+      2229,
+      578,
+      2320
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/airbnb/airbnb_b0d26d3a-99b7-450b-b853-c37b55d718e3.png",
+    "instruction": "Find the icon with three horizontal lines in the bottom left corner.",
+    "instruction_zh": "在左下角找到三条水平线的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      241,
+      2230,
+      336,
+      2321
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-en/system-en_1739a1c3-76a0-4dde-ab76-ac6262478cf1.png",
+    "instruction": "Find the blue switch next to \"Share\".",
+    "instruction_zh": "找到“Share”旁边的蓝色开关。",
+    "category": "visual_grounding",
+    "bbox": [
+      866,
+      1381,
+      1001,
+      1459
+    ],
+    "label": "toggle switch",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/feizhu/feizhu_ef04881a-95e9-436b-8f7a-4ad84ca7904c.png",
+    "instruction": "Find the dropdown arrow icon next to \"Sanya.\"",
+    "instruction_zh": "找到“三亚”旁边的下拉箭头图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      209,
+      955,
+      246,
+      987
+    ],
+    "label": "dropdown",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/douyin/douyin_541cec99-e820-4480-8a08-e2ff3a5fdfc7.png",
+    "instruction": "Find the circular arrow icon.",
+    "instruction_zh": "找到圆形箭头图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      949,
+      125,
+      1032,
+      194
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/google-wallet/google-wallet_0eb8fe4a-4ae7-4d36-b191-a23a99f77897.png",
+    "instruction": "Find a square icon with an exclamation mark in the upper right corner.",
+    "instruction_zh": "在右上角找到一个带有感叹号的方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      977,
+      146,
+      1047,
+      204
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/google-maps/google-maps_1e0bc792-e17e-4229-be6b-dfc04e91bd72.png",
+    "instruction": "Find the back arrow icon in the lower right corner.",
+    "instruction_zh": "找到右下角的返回箭头图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      736,
+      2223,
+      839,
+      2324
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/meituan/meituan_dee9904d-94f6-4412-9973-4ff0ba1f917d.png",
+    "instruction": "Find the back arrow icon in the upper-left corner.",
+    "instruction_zh": "在左上角找到返回箭头图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      38,
+      116,
+      82,
+      180
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/wechat-pay/wechat-pay_dd63209a-4a96-41f9-8847-a96fbee9063f.png",
+    "instruction": "Find the white circular outline icon in the upper right corner.",
+    "instruction_zh": "找到右上角白色圆形轮廓图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      918,
+      121,
+      1053,
+      212
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/meituan/meituan_21d602f7-5a6d-4760-8eae-eddc94fe7dc3.png",
+    "instruction": "Find the Wi-Fi signal strength icon in the status bar.",
+    "instruction_zh": "在状态栏中找到Wi-Fi信号强度的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      876,
+      39,
+      931,
+      85
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/google-maps/google-maps_36f03b30-1e38-4e36-9973-c5b1b8379ee9.png",
+    "instruction": "Find the blue icon at the top that looks like a suitcase.",
+    "instruction_zh": "找到顶部蓝色类似行李箱形状的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      670,
+      165,
+      760,
+      254
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/gaode/gaode_62ce31bc-5320-45b5-b76f-b3957f983f27.png",
+    "instruction": "Find the back arrow icon in the bottom right corner of the screen.",
+    "instruction_zh": "在屏幕右下角找到返回箭头图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      750,
+      2232,
+      833,
+      2323
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/yahoo-finance/yahoo-finance_e0e6b116-c8e3-47b7-b639-83aff545e5fb.png",
+    "instruction": "Find the icon with three horizontal lines in the bottom left corner.",
+    "instruction_zh": "在左下角找到三条水平线的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      243,
+      2240,
+      332,
+      2310
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_440ef848-8c9e-4f53-b664-34bfcb959780.png",
+    "instruction": "Find the square icon at the center bottom.",
+    "instruction_zh": "找到底部中央的方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      486,
+      2231,
+      584,
+      2320
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-en/system-en_a7a28b4b-28dd-48c8-b8d5-d2c75d742c3e.png",
+    "instruction": "Find the return arrow icon in the lower right corner.",
+    "instruction_zh": "找到右下角返回箭头的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      766,
+      2232,
+      827,
+      2307
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/douyin/douyin_faef3c12-1f87-4eed-a8a0-48a5a0f365b3.png",
+    "instruction": "Find the \"+ Follow\" button with a red background and white text.",
+    "instruction_zh": "找到红色背景、白色文字的“+关注”按钮。",
+    "category": "visual_grounding",
+    "bbox": [
+      40,
+      1340,
+      919,
+      1449
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_82d9e01f-3d9c-4ab4-a3d9-0b7d4995946c.png",
+    "instruction": "Find the shopping cart icon in the lower right corner of the screen.",
+    "instruction_zh": "在屏幕右下角找到购物车图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      908,
+      1949,
+      1027,
+      2061
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/ebay/ebay_c99dc1a8-10b6-4537-a5c1-61026a6b0014.png",
+    "instruction": "Find the back arrow icon in the upper-left corner of the screen.",
+    "instruction_zh": "在屏幕左上角找到返回箭头图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      48,
+      142,
+      114,
+      211
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/yahoo-finance/yahoo-finance_493fb85b-7078-4f76-98a5-715fc3695c7e.png",
+    "instruction": "Find the bell icon in the \"Other Alerts\" section.",
+    "instruction_zh": "在“其他警报”部分找到铃铛图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      53,
+      1657,
+      144,
+      1749
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/yahoo-finance/yahoo-finance_bf88d3d4-7c3c-4563-9e9e-96075c526292.png",
+    "instruction": "Find the square icon at the center bottom.",
+    "instruction_zh": "找到底部中央的方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      503,
+      2244,
+      578,
+      2311
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/instagram/instagram_598585f0-198d-41b9-a5e9-b7995a98adeb.png",
+    "instruction": "Find the icon with three horizontal lines in the bottom left corner.",
+    "instruction_zh": "在左下角找到三条水平线的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      238,
+      2245,
+      337,
+      2304
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-zh/system-zh_8869fd93-51d3-431a-b353-2709dac6a259.png",
+    "instruction": "Find the return arrow icon in the lower right corner.",
+    "instruction_zh": "找到右下角返回箭头的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      736,
+      2242,
+      840,
+      2309
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/pdd/pdd_43f86a31-b117-46fc-88de-2f6d4c391d40.png",
+    "instruction": "Find the back arrow icon in the lower right corner of the screen.",
+    "instruction_zh": "找到屏幕右下角的返回箭头图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      746,
+      2233,
+      834,
+      2319
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/uber/uber_dff7db17-07c5-4f06-8dfb-efe922f69f5d.png",
+    "instruction": "Find the square icon in the center at the bottom of the screen.",
+    "instruction_zh": "找到屏幕底部中央的方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      492,
+      2233,
+      581,
+      2315
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/wechat/wechat_6d9a499a-f1f1-40b4-919c-df8947245083.png",
+    "instruction": "Find a photo that includes a landscape with mountains and a lake.",
+    "instruction_zh": "找到包含山和湖风景的照片。",
+    "category": "visual_grounding",
+    "bbox": [
+      655,
+      243,
+      796,
+      387
+    ],
+    "label": "image",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/google-wallet/google-wallet_885ad581-0c60-4dea-9e48-16f659a20c2a.png",
+    "instruction": "Find the alarm clock icon in the top status bar.",
+    "instruction_zh": "在顶部状态栏中找到闹钟图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      691,
+      37,
+      743,
+      79
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/google-maps/google-maps_2c92be7c-3213-4791-95dc-2203c9c9b505.png",
+    "instruction": "Find the white circular icon with a red question mark.",
+    "instruction_zh": "找到带有红色问号的白色圆形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      883,
+      1262,
+      1032,
+      1427
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/bilibili/bilibili_04356daf-fa59-4217-83bd-cc752f18f18f.png",
+    "instruction": "Find the icon representing the Wi-Fi signal in the status bar.",
+    "instruction_zh": "在状态栏中找到代表Wi-Fi信号的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      870,
+      29,
+      929,
+      90
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/alarm/alarm_0218710c-0b8f-4aca-a6fb-da90ec90d138.png",
+    "instruction": "Find the icon with a checkmark and three horizontal lines in the upper-right corner.",
+    "instruction_zh": "找到右上角带有对勾和三条横线的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      942,
+      136,
+      1018,
+      202
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/instagram/instagram_ef9636cf-fdf4-411c-abc9-e184ebd61fdf.png",
+    "instruction": "Find the icon for (HD) network signal strength.",
+    "instruction_zh": "找到（HD）网络信号强度的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      813,
+      37,
+      869,
+      84
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/wechat-pay/wechat-pay_4d01d5bd-679c-44f3-ae9e-1d06723bf3a0.png",
+    "instruction": "Find the back arrow icon in the upper left corner.",
+    "instruction_zh": "在左上角找到返回箭头图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      23,
+      121,
+      99,
+      206
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/airbnb/airbnb_38a2efdb-9cd1-4878-8b2b-438ac4de4784.png",
+    "instruction": "Find the alarm clock icon in the top status bar.",
+    "instruction_zh": "在顶部状态栏中找到闹钟图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      694,
+      35,
+      738,
+      77
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/google-maps/google-maps_77831bac-b66f-4187-9be8-92fa1760dd2b.png",
+    "instruction": "Find the square icon in the center at the bottom of the screen.",
+    "instruction_zh": "找到屏幕底部中央的方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      489,
+      2234,
+      584,
+      2312
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/jd/jd_0f39e2c2-bcc2-4bf9-8502-f9bb6bf0b5d1.png",
+    "instruction": "Locate the Wi-Fi signal icon in the status bar.",
+    "instruction_zh": "找到状态栏中的Wi-Fi信号图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      875,
+      43,
+      929,
+      84
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-en/system-en_4ffef54c-a22b-47e2-af4b-3f378ebdbe31.png",
+    "instruction": "Find the square icon in the center at the bottom.",
+    "instruction_zh": "在底部中央找到方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      501,
+      2240,
+      571,
+      2309
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_3961f0ec-8b68-4b9e-87fd-c87470439167.png",
+    "instruction": "Find the shopping cart icon in the bottom right corner.",
+    "instruction_zh": "在右下角找到购物车图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      905,
+      1943,
+      1027,
+      2064
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-zh/system-zh_2dddb75e-da75-4bf5-bd32-195a264bb58e.png",
+    "instruction": "Find the square icon with rounded corners in the center at the bottom.",
+    "instruction_zh": "在底部中央找到带有圆角的正方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      493,
+      2236,
+      578,
+      2302
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_f6eecfec-6e7c-4fbb-aed0-82e0122231a9.png",
+    "instruction": "Find the icon with three horizontal lines in the bottom navigation bar.",
+    "instruction_zh": "在底部导航栏中找到三条水平线的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      261,
+      2246,
+      323,
+      2306
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/taobao/taobao_3d1a00db-4270-4585-8312-6c86707f06f0.png",
+    "instruction": "Find the shopping cart icon in the upper right corner.",
+    "instruction_zh": "在右上角找到购物车图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      878,
+      116,
+      952,
+      181
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/yahoo-finance/yahoo-finance_48d3a7cd-2b20-42b9-91e7-e9e51df3e1e6.png",
+    "instruction": "Find the bell icon in the upper right corner of the screen.",
+    "instruction_zh": "在屏幕右上角找到铃铛图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      900,
+      107,
+      1038,
+      248
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/instagram/instagram_b13f5018-dfc5-4de6-aa54-3bac92e82b82.png",
+    "instruction": "Find the menu icon made up of three dots in the upper right corner.",
+    "instruction_zh": "在右上角找到三个点组成的菜单图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      965,
+      137,
+      1017,
+      202
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-en/system-en_ba4c7041-f5b2-49ad-9014-22d9c1387a31.png",
+    "instruction": "Find the icon indicating Wi-Fi signal strength in the status bar.",
+    "instruction_zh": "在状态栏中找到表示Wi-Fi信号强度的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      878,
+      41,
+      928,
+      85
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/netease-music/netease-music_a1f65a64-1b7a-4c49-a985-e076399fead6.png",
+    "instruction": "Find the square icon at the bottom center.",
+    "instruction_zh": "找到底部中央的方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      486,
+      2241,
+      582,
+      2302
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/yahoo-finance/yahoo-finance_19e02f36-43eb-4443-9a47-0c3e8417f455.png",
+    "instruction": "Find the square icon at the bottom center.",
+    "instruction_zh": "找到底部中央的方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      496,
+      2237,
+      575,
+      2312
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/wechat-pay/wechat-pay_d0a8426b-2290-4a37-8063-cdf89082f783.png",
+    "instruction": "Find the square icon at the center bottom.",
+    "instruction_zh": "找到底部中央的方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      479,
+      2224,
+      583,
+      2324
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_4652e801-727d-4c2d-bda9-fb304ccce569.png",
+    "instruction": "Find the icon in the top status bar that indicates the cellular network signal strength.",
+    "instruction_zh": "找到顶部状态栏中表示移动网络信号强度的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      812,
+      41,
+      863,
+      77
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/youtube/youtube_28cf5b94-f0e9-487b-bfe3-829825ffbb9e.png",
+    "instruction": "Find the back arrow icon in the bottom right corner.",
+    "instruction_zh": "在右下角找到返回箭头图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      743,
+      2233,
+      841,
+      2313
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/bilibili/bilibili_8c9a915e-d6ca-47aa-a82e-158732a26100.png",
+    "instruction": "Find the \"Charge\" button with the lightning bolt icon.",
+    "instruction_zh": "找到带有闪电图标的“充电”按钮。",
+    "category": "visual_grounding",
+    "bbox": [
+      631,
+      1036,
+      834,
+      1107
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/meituan/meituan_c4e20cc4-bb89-41b3-aaf2-f0dbc5a6c3f9.png",
+    "instruction": "Find the gear icon in the upper-right corner of the screen.",
+    "instruction_zh": "找到屏幕右上角的齿轮图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      954,
+      146,
+      1005,
+      199
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/weather/weather_6a76a001-598c-468b-8d06-22cb02438f9a.png",
+    "instruction": "Find the plus icon in the upper-left corner of the screen.",
+    "instruction_zh": "在屏幕左上角找到加号图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      39,
+      124,
+      127,
+      201
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/meituan/meituan_a00e8ceb-c897-4a3d-8139-cf9b5e8cca36.png",
+    "instruction": "Find the back arrow icon in the upper-left corner of the screen.",
+    "instruction_zh": "在屏幕左上角找到返回箭头图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      27,
+      116,
+      72,
+      192
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/meituan/meituan_fee6be13-d34d-44e0-8a9d-c755b75aa585.png",
+    "instruction": "Find the square icon at the center bottom.",
+    "instruction_zh": "找到底部中央的方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      482,
+      2241,
+      595,
+      2311
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/airbnb/airbnb_ceb34f00-8f68-4737-b5d3-500dbe9f8779.png",
+    "instruction": "Find the three horizontal lines icon in the bottom left corner of the screen.",
+    "instruction_zh": "找到屏幕左下角三条水平线图标",
+    "category": "visual_grounding",
+    "bbox": [
+      234,
+      2239,
+      341,
+      2308
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/alarm/alarm_704b4d66-ec98-47c1-a079-e210987c0650.png",
+    "instruction": "Find the icon with three vertical dots in the upper-right corner.",
+    "instruction_zh": "找到右上角带有三个垂直点的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      958,
+      139,
+      1005,
+      198
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/spotify/spotify_02544aeb-55c0-4f9f-9d2f-a7f9cc5cf6ca.png",
+    "instruction": "Find the back arrow icon in the lower right corner.",
+    "instruction_zh": "找到右下角的返回箭头图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      752,
+      2240,
+      834,
+      2312
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-en/system-en_45817bbb-2470-418a-a24d-01f37f610742.png",
+    "instruction": "Find the menu icon made up of three dots in the upper right corner.",
+    "instruction_zh": "在右上角找到三个点组成的菜单图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      953,
+      133,
+      1011,
+      210
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/jd/jd_d8176745-6dda-44bf-a287-dc330bb27686.png",
+    "instruction": "Find the alarm clock icon in the upper right corner.",
+    "instruction_zh": "在右上角找到闹钟图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      761,
+      40,
+      804,
+      81
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/wechat-pay/wechat-pay_1856a8c5-29d3-462e-acab-5d1b8eb76d02.png",
+    "instruction": "Find the rounded square icon at the bottom center.",
+    "instruction_zh": "找到底部中央的圆角方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      504,
+      2240,
+      570,
+      2310
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/netease-music/netease-music_a53a2db9-9cb0-471b-a114-a2e3ef7ce8ff.png",
+    "instruction": "Find the magnifying glass icon in the upper right corner of the screen.",
+    "instruction_zh": "在屏幕右上角找到放大镜图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      860,
+      129,
+      928,
+      194
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/instagram/instagram_0fd285cd-fb68-4598-9c71-eab4fd7ccc1c.png",
+    "instruction": "Find the back arrow icon in the upper-left corner of the screen.",
+    "instruction_zh": "在屏幕左上角找到返回箭头图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      44,
+      145,
+      109,
+      193
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/ebay/ebay_080f06a2-de79-40cf-a6a3-35cd121cc1b9.png",
+    "instruction": "Find the shopping cart icon in the upper right corner of the screen.",
+    "instruction_zh": "在屏幕右上角找到购物车图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      955,
+      124,
+      1066,
+      229
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-en/system-en_3b5de022-47f4-47ca-8bd4-7c8597806d5d.png",
+    "instruction": "Find the icon with three horizontal lines in the bottom-left corner.",
+    "instruction_zh": "在左下角找到带有三条水平线的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      249,
+      2248,
+      334,
+      2309
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/alarm/alarm_f1687ad4-32e8-42cc-8f1a-8983f40b9def.png",
+    "instruction": "Find the square icon at the bottom center.",
+    "instruction_zh": "找到底部中央的方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      499,
+      2241,
+      582,
+      2312
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/weibo/weibo_0121fc1e-f064-4fa0-ad01-22d96bb48fec.png",
+    "instruction": "Find the gear icon in the upper right corner.",
+    "instruction_zh": "找到右上角的齿轮图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      1296,
+      207,
+      1372,
+      287
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/ebay/ebay_380ca9fb-f0ca-429a-b638-5cbb86b94eed.png",
+    "instruction": "Find the back arrow icon in the lower right corner of the screen.",
+    "instruction_zh": "找到屏幕右下角的返回箭头图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      750,
+      2237,
+      835,
+      2315
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/feizhu/feizhu_23de145d-ce44-4443-8ae8-bdd7e52e32b7.png",
+    "instruction": "Find the square icon at the center bottom.",
+    "instruction_zh": "找到底部中央的方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      505,
+      2244,
+      572,
+      2303
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_e6c71f8b-5ebc-46ac-b48f-e6a0b567a366.png",
+    "instruction": "Find the icon with three vertical dots in the upper-right corner.",
+    "instruction_zh": "找到右上角带有三个垂直点的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      967,
+      107,
+      1058,
+      197
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/wechat/wechat_ce982273-481b-462d-91a2-8d1666f36ff8.png",
+    "instruction": "Find the photo of the smiling baby in yellow clothes at the bottom left corner.",
+    "instruction_zh": "找到左下角穿着黄色衣服微笑婴儿的照片。",
+    "category": "visual_grounding",
+    "bbox": [
+      57,
+      2081,
+      164,
+      2187
+    ],
+    "label": "image",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/yahoo-finance/yahoo-finance_3b900890-7dbd-4d76-95b1-e6eefea7f39a.png",
+    "instruction": "Find the magnifying glass icon next to the text 'AAPL'.",
+    "instruction_zh": "找到文本 'AAPL' 旁边的放大镜图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      178,
+      142,
+      228,
+      192
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/wechat-pay/wechat-pay_93c81428-d0ad-4f43-9ca8-46730a1f8930.png",
+    "instruction": "Find the icon with a back arrow in the bottom right corner.",
+    "instruction_zh": "找到右下角带有返回箭头的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      737,
+      2230,
+      843,
+      2328
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/meituan/meituan_a4d6c0f2-bf5c-4926-b2d6-bdb5917b4324.png",
+    "instruction": "Find the square icon in the center at the bottom of the screen.",
+    "instruction_zh": "在屏幕底部中央找到正方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      494,
+      2239,
+      585,
+      2309
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/instagram/instagram_7816ff59-cbc1-4bf1-840e-58e1214016dd.png",
+    "instruction": "Find the icon with three vertical dots in the upper-right corner of the screen.",
+    "instruction_zh": "找到屏幕右上角带有三个垂直点的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      940,
+      128,
+      1058,
+      250
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/google-maps/google-maps_77831bac-b66f-4187-9be8-92fa1760dd2b.png",
+    "instruction": "Find the \"Save\" button with the bookmark icon.",
+    "instruction_zh": "找到带有书签图标的“Save”按钮。",
+    "category": "visual_grounding",
+    "bbox": [
+      475,
+      484,
+      749,
+      604
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/google-wallet/google-wallet_46900154-84d2-4439-8a00-f9959b3b9360.png",
+    "instruction": "Find the square icon in the center at the bottom of the screen.",
+    "instruction_zh": "在屏幕底部中央找到方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      502,
+      2242,
+      573,
+      2304
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/google-maps/google-maps_d9829494-a4a1-4cab-9728-9b635d587d52.png",
+    "instruction": "Find the \"Directions\" button with a green background and white text.",
+    "instruction_zh": "找到绿色背景、白色文字的“Directions”按钮。",
+    "category": "visual_grounding",
+    "bbox": [
+      43,
+      753,
+      454,
+      860
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/yahoo-finance/yahoo-finance_48a0bf2b-2734-4aa0-b4d0-e7ab347e0f58.png",
+    "instruction": "Find the yellow star-shaped icon near the upper right corner of the screen.",
+    "instruction_zh": "找到屏幕右上角附近的黄色星形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      735,
+      138,
+      788,
+      194
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-en/system-en_208e018a-6869-4908-93d9-d611bb737584.png",
+    "instruction": "Find the emoji icon next to the time display at the top.",
+    "instruction_zh": "找到顶部时间显示旁边的表情图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      339,
+      44,
+      381,
+      79
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/airbnb/airbnb_c27bfa3f-32bc-4160-b89a-f29dc930532c.png",
+    "instruction": "Find the back arrow icon in the upper-left corner of the screen.",
+    "instruction_zh": "在屏幕左上角找到返回箭头图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      87,
+      175,
+      145,
+      223
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/weibo/weibo_ff4fb6b6-461f-44cf-9178-62e560df307a.png",
+    "instruction": "Find the text within the red box regarding the practical benefits of using reinforcement learning (RL) when fine-tuning large models.",
+    "instruction_zh": "在红色框内找到关于在大模型微调时使用强化学习（RL）的实际好处的文本。",
+    "category": "visual_grounding",
+    "bbox": [
+      31,
+      2152,
+      1372,
+      2287
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/airbnb/airbnb_aa95e069-3111-48b4-ac01-f2bab25444fb.png",
+    "instruction": "Find the icon indicating Wi-Fi signal strength in the status bar.",
+    "instruction_zh": "在状态栏中找到表示Wi-Fi信号强度的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      877,
+      45,
+      929,
+      84
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/alarm/alarm_0218710c-0b8f-4aca-a6fb-da90ec90d138.png",
+    "instruction": "Find the back arrow icon in the lower right corner.",
+    "instruction_zh": "找到右下角的返回箭头图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      757,
+      2233,
+      824,
+      2314
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/wechat-pay/wechat-pay_409d5b44-3f64-491c-9f92-7e0ae2fc1846.png",
+    "instruction": "Find the icon with an 'X' in the upper right corner.",
+    "instruction_zh": "找到右上角带有'X'的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      951,
+      508,
+      1015,
+      571
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/jd/jd_b1b32280-9ba2-452b-aae0-934e294d47d2.png",
+    "instruction": "Find the square icon with an 'i' symbol located near the number protection text.",
+    "instruction_zh": "找到位于号码保护文字附近的带有'i'图标的方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      639,
+      1821,
+      679,
+      1857
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/didi/didi_01bd3640-c600-49f6-90cc-4c544bba25f9.png",
+    "instruction": "Find the square icon in the center at the bottom of the screen.",
+    "instruction_zh": "找到屏幕底部中央的方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      493,
+      2233,
+      579,
+      2314
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/wechat/wechat_5f80ed84-6a25-45e7-a81d-c44de7c55610.png",
+    "instruction": "Find the three-dot icon in the upper right corner of the chat interface.",
+    "instruction_zh": "找到聊天界面右上角三个点图标",
+    "category": "visual_grounding",
+    "bbox": [
+      980,
+      133,
+      1042,
+      169
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/yahoo-finance/yahoo-finance_19e02f36-43eb-4443-9a47-0c3e8417f455.png",
+    "instruction": "Find the icon with three horizontal lines in the bottom-left corner.",
+    "instruction_zh": "找到左下角带有三条水平线的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      246,
+      2238,
+      324,
+      2313
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/yahoo-finance/yahoo-finance_5be2fa93-2b2a-46ed-89bf-3f2531285322.png",
+    "instruction": "Find the red text '-0.30%' in the image.",
+    "instruction_zh": "在图像中找到红色文本'-0.30%'",
+    "category": "visual_grounding",
+    "bbox": [
+      741,
+      535,
+      924,
+      592
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/qidian/qidian_f153e925-85de-413d-bb14-2e7838632454.png",
+    "instruction": "Find the square icon in the center at the bottom of the screen.",
+    "instruction_zh": "找到屏幕底部中央的方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      484,
+      2234,
+      595,
+      2322
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/weibo/weibo_73041e89-292b-471b-9aea-4fdba1f65776.png",
+    "instruction": "Find the gear icon in the upper right corner.",
+    "instruction_zh": "在右上角找到齿轮图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      1285,
+      114,
+      1362,
+      190
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/netease-music/netease-music_5b14a141-765d-4161-80a5-2b82b750ab3d.png",
+    "instruction": "Find the icon with three vertical dots next to the song 'Supra (model)'.",
+    "instruction_zh": "找到歌曲 'Supra (车型)' 旁边三个垂直点图标的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      991,
+      1381,
+      1030,
+      1454
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/google-maps/google-maps_df77b57c-00bc-4894-bd9e-87c5ac846cd7.png",
+    "instruction": "Find the menu icon made up of three dots in the upper-right corner of the navigation bar.",
+    "instruction_zh": "在导航栏右上角找到三个点组成的菜单图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      925,
+      136,
+      998,
+      218
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/feizhu/feizhu_3172cb2a-841a-43d7-bb13-f4854467ffac.png",
+    "instruction": "Find a picture of a hotel room with \"Youzhu Hui,\" a green bed, and white curtains.",
+    "instruction_zh": "找到一张有“优住会”，有绿色床和白色窗帘的酒店房间图片。",
+    "category": "visual_grounding",
+    "bbox": [
+      23,
+      1410,
+      350,
+      1828
+    ],
+    "label": "image",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/instagram/instagram_d0b8ed54-730c-4818-9f4d-5013ec1702dc.png",
+    "instruction": "Find the blue \"Continue\" button.",
+    "instruction_zh": "找到“Continue”的蓝色按钮。",
+    "category": "visual_grounding",
+    "bbox": [
+      129,
+      1861,
+      948,
+      1986
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/jd/jd_dd5dae82-cd85-4e10-bfe1-6bdc482421fc.png",
+    "instruction": "Locate the red plus sign icon near the rainbow-colored battery product description.",
+    "instruction_zh": "找到彩虹色电池产品描述附近的红色加号图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      947,
+      1623,
+      1004,
+      1682
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_0a9d621e-c48b-40e5-8b2d-398b53447214.png",
+    "instruction": "Find the icon with three horizontal lines in the bottom navigation bar.",
+    "instruction_zh": "在底部导航栏中找到三条水平线的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      251,
+      2239,
+      329,
+      2310
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/google-maps/google-maps_f8d0b915-4ff0-4c16-a364-b1016b7966cf.png",
+    "instruction": "Find a rounded square icon at the bottom.",
+    "instruction_zh": "在底部找到一个圆角方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      482,
+      2231,
+      587,
+      2325
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/youtube/youtube_0ae861cf-d8ed-4f7a-b51a-5d75dbfca681.png",
+    "instruction": "Find the back arrow icon in the upper right corner.",
+    "instruction_zh": "在右上角找到返回箭头图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      2241,
+      243,
+      2317,
+      330
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/uber/uber_466864b7-55cb-4235-844c-0790241e564a.png",
+    "instruction": "Find the icon with a green background and a white chat bubble in the status bar.",
+    "instruction_zh": "在状态栏中找到绿色背景带有白色聊天气泡的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      385,
+      44,
+      421,
+      79
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/gaode/gaode_2f0af4e9-28a2-4eab-9fc9-c4955c52eb8a.png",
+    "instruction": "Find the back arrow icon in the bottom right corner.",
+    "instruction_zh": "在右下角找到返回箭头图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      754,
+      2248,
+      822,
+      2299
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/eleme/eleme_c229f0b2-1556-4822-a70f-5b3a83c089c4.png",
+    "instruction": "Find the heart icon with a plus sign.",
+    "instruction_zh": "找到带有加号的心形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      819,
+      132,
+      887,
+      191
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_62c0bee9-910f-491c-b130-f048f7343b60.png",
+    "instruction": "Find the square icon at the bottom center.",
+    "instruction_zh": "找到底部中央的方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      494,
+      2231,
+      581,
+      2314
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/gaode/gaode_dc374ef6-e8ce-4577-b836-6ad0b83622f1.png",
+    "instruction": "Find the back arrow icon in the upper-left corner.",
+    "instruction_zh": "在左上角找到返回箭头图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      57,
+      121,
+      108,
+      180
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/instagram/instagram_d82bb3a9-0990-4fe1-8cd7-90e183e9bba7.png",
+    "instruction": "Find the icon with three horizontal lines in the bottom left corner.",
+    "instruction_zh": "在左下角找到三条水平线的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      249,
+      2249,
+      331,
+      2302
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/weather/weather_e746cdcf-e249-49cd-9603-42c60fea4c9f.png",
+    "instruction": "Find the blue switch located near the abnormal weather alert text.",
+    "instruction_zh": "找到位于异常天气提醒文本附近的蓝色开关。",
+    "category": "visual_grounding",
+    "bbox": [
+      859,
+      1158,
+      1001,
+      1233
+    ],
+    "label": "toggle switch",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/uber/uber_30422d95-1ec7-4e6d-9382-c9f7ba53caf9.png",
+    "instruction": "Find the back arrow icon in the lower right corner of the screen.",
+    "instruction_zh": "找到屏幕右下角的返回箭头图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      745,
+      2235,
+      839,
+      2311
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/qq-news/qq-news_4d8ca14e-d263-408a-b405-d24494953c19.png",
+    "instruction": "Find the star-shaped \"Favorite\" icon in the sharing options menu.",
+    "instruction_zh": "在分享选项菜单中找到“收藏”的星形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      44,
+      1308,
+      187,
+      1442
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/ebay/ebay_3fbd9b89-5360-4624-be2e-93f233f98010.png",
+    "instruction": "Find the back arrow icon in the upper-left corner of the screen.",
+    "instruction_zh": "在屏幕左上角找到返回箭头图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      45,
+      143,
+      115,
+      211
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/spotify/spotify_b17bb2cb-d28a-4750-b9af-2645719f8704.png",
+    "instruction": "Find the \"Charts\" image with a purple background that contains the text \"Top Songs Global\".",
+    "instruction_zh": "找到紫色背景并包含“Top Songs Global”文字的“Charts”图像。",
+    "category": "visual_grounding",
+    "bbox": [
+      558,
+      1388,
+      1040,
+      1673
+    ],
+    "label": "image",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/netease-music/netease-music_101990d3-3460-4a76-a3bc-0101a8eaa62a.png",
+    "instruction": "Find the back arrow icon in the lower right corner of the screen.",
+    "instruction_zh": "找到屏幕右下角的返回箭头图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      752,
+      2242,
+      824,
+      2309
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/spotify/spotify_937148f8-26b0-4e7b-a724-898019704749.png",
+    "instruction": "Find the back arrow icon in the lower right corner.",
+    "instruction_zh": "找到右下角的返回箭头图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      738,
+      2234,
+      837,
+      2315
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/spotify/spotify_9da06b35-96db-4f7b-a4d7-ba3252399ab7.png",
+    "instruction": "Select the podcast titled 'The Mel Robbins Podcast' with a yellow background.",
+    "instruction_zh": "选择标题为'The Mel Robbins Podcast'且背景为黄色的播客。",
+    "category": "visual_grounding",
+    "bbox": [
+      71,
+      1188,
+      352,
+      1464
+    ],
+    "label": "image",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/qq-news/qq-news_1e761e51-bd71-4689-98f2-7dc4eb261694.png",
+    "instruction": "Find the icon with three vertical dots in the upper right corner.",
+    "instruction_zh": "找到右上角带有三个垂直点的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      970,
+      128,
+      1028,
+      190
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/weibo/weibo_5f9129ee-326d-4233-8be4-33fb12c546ae.png",
+    "instruction": "Find the icon with a smiley face in the toolbar above the keyboard.",
+    "instruction_zh": "在键盘上方工具栏中找到带有笑脸图标的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      1038,
+      1822,
+      1122,
+      1906
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/youtube/youtube_bcacb296-a430-465c-9615-7206eca50969.png",
+    "instruction": "Find the icon with a clock shape and a blue dot.",
+    "instruction_zh": "找到带有时钟形状和蓝色圆点的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      926,
+      1059,
+      1036,
+      1148
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/eleme/eleme_023958af-169e-4375-a1bb-517c419cf805.png",
+    "instruction": "Find the back arrow icon in the bottom right corner of the screen.",
+    "instruction_zh": "找到屏幕右下角的返回箭头图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      740,
+      2225,
+      842,
+      2320
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/meituan/meituan_622ec197-1c36-4939-9bf1-733408b94ae1.png",
+    "instruction": "Find the image with a cartoon character and text saying \"ticket\" on the shopping cart page.",
+    "instruction_zh": "在购物车界面中找到带有卡通角色和文字门票的图片。",
+    "category": "visual_grounding",
+    "bbox": [
+      131,
+      352,
+      373,
+      592
+    ],
+    "label": "image",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/taobao/taobao_1ba89fac-cc2b-4ae4-8c76-e01976591847.png",
+    "instruction": "Find the icon in the top-right corner with a green background and a white chat bubble.",
+    "instruction_zh": "找到右上角绿色背景带有白色聊天气泡的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      773,
+      115,
+      842,
+      185
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/google-maps/google-maps_ce2d1ea9-266f-4add-b4ed-affe1dd27653.png",
+    "instruction": "Find the icon made up of three horizontal lines in the bottom-left corner of the screen.",
+    "instruction_zh": "在屏幕左下角找到三条水平线组成的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      253,
+      2239,
+      327,
+      2307
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/uber/uber_b03d8b79-8b24-4349-8b8c-f44c08844c21.png",
+    "instruction": "Find the icon indicating mobile network signal strength in the top status bar.",
+    "instruction_zh": "在顶部状态栏中找到表示移动网络信号强度的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      812,
+      41,
+      863,
+      80
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/airbnb/airbnb_97b1612f-5557-458f-a8e5-2a63755f33b5.png",
+    "instruction": "Find the back arrow icon in the lower right corner.",
+    "instruction_zh": "找到右下角的返回箭头图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      753,
+      2238,
+      833,
+      2313
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/uber/uber_dff7db17-07c5-4f06-8dfb-efe922f69f5d.png",
+    "instruction": "Find the menu icon with three horizontal lines in the lower-left corner of the screen.",
+    "instruction_zh": "在屏幕左下角找到带有三条水平线的菜单图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      239,
+      2231,
+      334,
+      2314
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/qq-news/qq-news_69027dab-0067-4599-ac74-9bcfdfa582d5.png",
+    "instruction": "Find the back arrow icon in the lower right corner of the screen.",
+    "instruction_zh": "找到屏幕右下角的返回箭头图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      733,
+      2242,
+      843,
+      2312
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/douyin/douyin_cd85f636-64f8-48f5-ae05-ae41f5501220.png",
+    "instruction": "Find the back arrow icon in the lower right corner.",
+    "instruction_zh": "找到右下角的返回箭头图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      739,
+      2243,
+      845,
+      2311
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/meituan/meituan_d012de07-8829-47a5-a0fe-bf778aba99fe.png",
+    "instruction": "Find a picture of a blue cup labeled \"Bo Ya Jue Xian,\" with a green background and priced at ¥18.4.",
+    "instruction_zh": "找到蓝色杯子上标有“伯牙绝弦”的图片，背景为绿色，价格为?18.4。",
+    "category": "visual_grounding",
+    "bbox": [
+      47,
+      570,
+      377,
+      897
+    ],
+    "label": "image",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_62c0bee9-910f-491c-b130-f048f7343b60.png",
+    "instruction": "Find the icon made up of three horizontal lines in the lower-left corner of the screen.",
+    "instruction_zh": "在屏幕左下角找到三条水平线组成的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      242,
+      2226,
+      332,
+      2314
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/gaode/gaode_d56039bf-5c1e-45f8-9383-4d10e46da801.png",
+    "instruction": "Find the green shoe-shaped icon in the bottom navigation bar.",
+    "instruction_zh": "在底部导航栏中找到绿色鞋形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      92,
+      2088,
+      207,
+      2206
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/youtube/youtube_58a6c519-7d9c-426a-b6e2-f026bd455701.png",
+    "instruction": "Find the alarm clock icon.",
+    "instruction_zh": "找到闹钟的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      690,
+      39,
+      740,
+      83
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/google-wallet/google-wallet_97ca718c-33f4-4e44-b50f-629ab960fe7c.png",
+    "instruction": "Find the battery icon in the status bar at the top right corner.",
+    "instruction_zh": "在右上角的状态栏中找到电池图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      935,
+      43,
+      1006,
+      77
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-en/system-en_87a53946-4800-4d44-ad38-7dc7b6dda1f1.png",
+    "instruction": "Find the icon representing the alarm clock in the status bar.",
+    "instruction_zh": "在状态栏中找到表示闹钟的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      759,
+      38,
+      808,
+      81
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/rednote/rednote_865d2586-d972-40ea-bcae-a11d04f77f42.png",
+    "instruction": "Find the icon with three horizontal lines at the bottom of the screen.",
+    "instruction_zh": "找到屏幕底部三条水平线图标",
+    "category": "visual_grounding",
+    "bbox": [
+      256,
+      2246,
+      324,
+      2309
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/qidian/qidian_63642a1f-da6a-47ae-bff9-57ea9864978e.png",
+    "instruction": "Find the icon with three vertical dots in the upper right corner.",
+    "instruction_zh": "找到右上角三个垂直点的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      960,
+      111,
+      1038,
+      192
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/instagram/instagram_57f472e8-798e-4645-abb8-3b683f334d2d.png",
+    "instruction": "Find photos of the fireworks festival blooming around the tower on the Sumida River in Tokyo.",
+    "instruction_zh": "找到东京隅田川在塔周围绽放的烟花节照片。",
+    "category": "visual_grounding",
+    "bbox": [
+      3,
+      1340,
+      358,
+      1816
+    ],
+    "label": "image",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/feizhu/feizhu_5de753f6-4730-401b-9043-1acb2b197c95.png",
+    "instruction": "Find the icon with three vertical dots in the upper right corner.",
+    "instruction_zh": "找到右上角带有三个垂直点的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      988,
+      115,
+      1055,
+      180
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/qidian/qidian_3688953d-bdfd-4c05-818a-82a8d3032381.png",
+    "instruction": "Find the icon with a square shape in the bottom navigation bar.",
+    "instruction_zh": "在底部导航栏中找到方形图标的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      496,
+      2237,
+      580,
+      2312
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/wechat/wechat_6d9a499a-f1f1-40b4-919c-df8947245083.png",
+    "instruction": "Find the icon with a plus sign in the bottom-right corner of the grid layout.",
+    "instruction_zh": "找到网格布局右下角带有加号的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      844,
+      960,
+      980,
+      1091
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-en/system-en_ba4c7041-f5b2-49ad-9014-22d9c1387a31.png",
+    "instruction": "Find the icon with three horizontal lines in the bottom left corner of the screen.",
+    "instruction_zh": "在屏幕左下角找到三条水平线的图标",
+    "category": "visual_grounding",
+    "bbox": [
+      245,
+      2245,
+      337,
+      2304
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/spotify/spotify_f6aaa64c-39a0-4339-a38d-29aa5c4a69b2.png",
+    "instruction": "Find the green play button on the right side of the screen, next to the shuffle icon.",
+    "instruction_zh": "找到屏幕右侧，紧邻随机播放图标的绿色播放按钮。",
+    "category": "visual_grounding",
+    "bbox": [
+      906,
+      1274,
+      1043,
+      1414
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/wechat-pay/wechat-pay_dd63209a-4a96-41f9-8847-a96fbee9063f.png",
+    "instruction": "Find the icon with three horizontal lines in the bottom-left corner of the screen.",
+    "instruction_zh": "在屏幕左下角找到三条水平线的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      252,
+      2241,
+      325,
+      2309
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/instagram/instagram_1926b121-4e24-4762-b87c-67b2b0877d67.png",
+    "instruction": "Find the back arrow icon in the lower right corner of the screen.",
+    "instruction_zh": "在屏幕右下角找到返回箭头图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      735,
+      2247,
+      833,
+      2303
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-en/system-en_87a53946-4800-4d44-ad38-7dc7b6dda1f1.png",
+    "instruction": "Find the square icon in the center at the bottom of the screen.",
+    "instruction_zh": "找到屏幕底部中央的方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      488,
+      2230,
+      584,
+      2312
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/feizhu/feizhu_cacefbfc-376b-4eec-b54c-97a6ed416659.png",
+    "instruction": "Find the icon representing a child in the lower right corner of the screen.",
+    "instruction_zh": "找到屏幕右下角代表儿童的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      1007,
+      1700,
+      1056,
+      1744
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_1564fab8-2af8-48d6-8227-a4f4320945e9.png",
+    "instruction": "Find the mobile network signal strength icon in the upper right corner.",
+    "instruction_zh": "在右上角找到移动网络信号强度的图标",
+    "category": "visual_grounding",
+    "bbox": [
+      809,
+      39,
+      865,
+      77
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/jd/jd_d6006922-f9f0-4528-829b-384f63eeec47.png",
+    "instruction": "Locate the icon indicating mobile network signal strength in the top status bar.",
+    "instruction_zh": "在顶部状态栏中找到表示移动网络信号强度的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      809,
+      37,
+      866,
+      77
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-46-22.png",
+    "instruction": "Find the icon that looks like a multi-petaled flower.",
+    "instruction_zh": "找到像多瓣花朵的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      1498,
+      933,
+      1560,
+      996
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/eleme/eleme_f2469078-75c0-4da7-9c62-e2c43ebf571d.png",
+    "instruction": "Find the icon with a back arrow in the lower right corner.",
+    "instruction_zh": "找到右下角带有返回箭头的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      747,
+      2231,
+      828,
+      2315
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-en/system-en_4dee98df-2ee1-4e65-82c0-0cfe5069a170.png",
+    "instruction": "Find the alarm clock icon in the upper right corner.",
+    "instruction_zh": "在右上角找到闹钟的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      760,
+      39,
+      804,
+      80
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_37bdb713-ca9d-4454-9309-e007e6d757fe.png",
+    "instruction": "Find the square icon in the center at the bottom.",
+    "instruction_zh": "找到底部中央方形图标",
+    "category": "visual_grounding",
+    "bbox": [
+      501,
+      2240,
+      575,
+      2309
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/airbnb/airbnb_5f85d2c5-04d2-4ad8-9cce-8ad58ef71526.png",
+    "instruction": "Find the Wi-Fi signal icon in the status bar.",
+    "instruction_zh": "在状态栏中找到Wi-Fi信号的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      875,
+      45,
+      926,
+      82
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/airbnb/airbnb_8aeeeaee-3daf-491c-b2c4-02e6b767c0b8.png",
+    "instruction": "Find the lightning bolt symbol icon",
+    "instruction_zh": "找到闪电符号的图标",
+    "category": "visual_grounding",
+    "bbox": [
+      1010,
+      41,
+      1035,
+      78
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/eleme/eleme_fce81834-f106-4f3f-a43c-9db7594f3a88.png",
+    "instruction": "Find the back arrow icon in the lower right corner.",
+    "instruction_zh": "找到右下角的返回箭头图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      741,
+      2227,
+      833,
+      2319
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_67a81ec5-641d-47dd-95bb-acd08b3926ae.png",
+    "instruction": "Find the icon with a clock in the upper-right corner.",
+    "instruction_zh": "找到右上角带有闹钟的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      757,
+      31,
+      805,
+      78
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-en/system-en_251dd08a-b343-488c-a3db-c65cb3b9116d.png",
+    "instruction": "Find the \"Alarm\" icon in the status bar.",
+    "instruction_zh": "在状态栏中找到“闹钟”的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      758,
+      38,
+      810,
+      82
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/wechat-pay/wechat-pay_5bf69424-03ef-43c1-a425-c7c49a939adc.png",
+    "instruction": "Find the icon representing a clock with a checkmark.",
+    "instruction_zh": "找到表示带有对勾的时钟图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      764,
+      43,
+      806,
+      79
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/eleme/eleme_69d35df5-dc49-4242-ac54-654657a70682.png",
+    "instruction": "Find the square icon at the center bottom.",
+    "instruction_zh": "找到底部中央的方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      495,
+      2235,
+      593,
+      2324
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/google-maps/google-maps_d29abaef-d93d-4302-afbb-03c0d75d0878.png",
+    "instruction": "Find a square icon with rounded corners at the center bottom.",
+    "instruction_zh": "在底部中央找到一个带有圆角的方形图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      477,
+      2227,
+      593,
+      2317
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/spotify/spotify_9918856e-0f77-4ee9-8ca3-2555e3e80973.png",
+    "instruction": "Find a clock icon with a checkmark.",
+    "instruction_zh": "找到一个带有对勾的时钟图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      693,
+      38,
+      735,
+      77
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/youtube/youtube_c9522bce-e3d3-473a-aeae-842b7e3b4515.png",
+    "instruction": "Find the three-dot icon next to the \"Robotrix\" video title.",
+    "instruction_zh": "找到“Robotrix”视频标题旁边的三个点图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      984,
+      866,
+      1022,
+      926
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/ebay/ebay_9fb47d75-eaa9-42cc-9381-1635dfb71972.png",
+    "instruction": "Find the icon in the lower right corner that represents the back arrow.",
+    "instruction_zh": "找到右下角表示返回箭头的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      748,
+      2241,
+      833,
+      2315
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_377ed2f8-99f2-486e-8d6a-9888f2f55e82.png",
+    "instruction": "Find the back arrow icon in the upper left corner.",
+    "instruction_zh": "在左上角找到返回箭头图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      35,
+      127,
+      81,
+      187
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/pdd/pdd_90d32d29-6962-466c-8e73-cd7dbb4ff642.png",
+    "instruction": "Find the clock icon in the upper right corner.",
+    "instruction_zh": "在右上角找到时钟图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      761,
+      42,
+      803,
+      81
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/weather/weather_6a76a001-598c-468b-8d06-22cb02438f9a.png",
+    "instruction": "Find the icon indicating mobile network signal strength in the status bar.",
+    "instruction_zh": "在状态栏中找到表示移动网络信号强度的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      815,
+      42,
+      869,
+      80
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-zh/system-zh_a31f2815-d647-470c-b9ec-16b4565f0433.png",
+    "instruction": "Find the icon with a clock in the upper right corner.",
+    "instruction_zh": "在右上角找到带有时钟的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      764,
+      40,
+      803,
+      78
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_b6771891-71b1-43bb-84a1-5a9138b1cea2.png",
+    "instruction": "Find an icon in the bottom navigation bar that is square-shaped with a hollow center.",
+    "instruction_zh": "在底部导航栏中找到一个方形且中心为空心的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      496,
+      2228,
+      581,
+      2316
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/meituan/meituan_a00e8ceb-c897-4a3d-8139-cf9b5e8cca36.png",
+    "instruction": "Find the timer or clock icon in the upper right corner of the screen.",
+    "instruction_zh": "在屏幕右上角找到计时器或时钟图标",
+    "category": "visual_grounding",
+    "bbox": [
+      763,
+      42,
+      805,
+      79
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/jd/jd_f42e20a8-f432-497f-9658-487453ef9bf4.png",
+    "instruction": "Find the alarm clock icon in the upper right corner.",
+    "instruction_zh": "找到右上角闹钟图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      764,
+      37,
+      807,
+      78
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/wechat/wechat_f1d4a089-109a-41be-b626-6a713b951ce1.png",
+    "instruction": "Find the icon with three horizontal lines in the bottom-left corner.",
+    "instruction_zh": "在左下角找到带有三条水平线的图标。",
+    "category": "visual_grounding",
+    "bbox": [
+      232,
+      2223,
+      341,
+      2328
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  }
+]

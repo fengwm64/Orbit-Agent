@@ -1,0 +1,179 @@
+import assert from 'node:assert/strict';
+import { createServer, type RequestListener, type ServerResponse } from 'node:http';
+import { test } from 'node:test';
+import { createOrbitSession } from '../src/agent/create-session.js';
+import { runTask } from '../src/tasks/run-task.js';
+import { rollDiceTool } from '../src/tools/roll-dice.js';
+import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
+import { PhoneClient } from '@orbit/phone-host';
+import { createPhoneRuntime } from '../src/agent/phone-runtime.js';
+
+// 用本地 Responses SSE 服务测试真实 Pi 循环，不调用外部模型或读取 .env。
+async function withAgent(handler: RequestListener, run: (agent: Awaited<ReturnType<typeof createOrbitSession>>) => Promise<void>, tools: ToolDefinition[] = [rollDiceTool]) {
+  const server = createServer(handler);
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  assert(address && typeof address !== 'string');
+  let agent: Awaited<ReturnType<typeof createOrbitSession>> | undefined;
+  try {
+    agent = await createOrbitSession({
+      apiKey: 'local-test-key', baseUrl: `http://127.0.0.1:${address.port}/v1`,
+      modelId: 'gpt-6-luna',
+    }, tools);
+    await run(agent);
+  } finally {
+    try {
+      await agent?.dispose();
+    } finally {
+      server.closeAllConnections();
+      await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+    }
+  }
+}
+
+function complete(response: ServerResponse, item: Record<string, unknown>) {
+  response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+  for (const event of [
+    { type: 'response.output_item.done', output_index: 0, item },
+    { type: 'response.completed', response: { id: 'resp_test', status: 'completed', output: [item] } },
+  ]) {
+    response.write(`data: ${JSON.stringify(event)}\n\n`);
+  }
+  response.end();
+}
+
+test('Pi 执行工具并将真实结果送入下一轮模型请求', { timeout: 10000 }, async () => {
+  const requests: Record<string, any>[] = [];
+  const events: string[] = [];
+  const affinityIds: unknown[] = [];
+  let returnedValue: number | undefined;
+  await withAgent((request, response) => {
+    let body = '';
+    request.on('data', chunk => { body += chunk; });
+    request.on('end', () => {
+      const input = JSON.parse(body);
+      requests.push(input);
+      affinityIds.push(request.headers['session-id']);
+      if (requests.length === 1) {
+        complete(response, {
+          type: 'function_call', id: 'fc_test', call_id: 'call_test',
+          name: 'roll_dice', arguments: '{"sides":20}', status: 'completed',
+        });
+      } else {
+        const result = input.input.find((item: { type: string }) => item.type === 'function_call_output');
+        returnedValue = JSON.parse(result.output).value;
+        complete(response, {
+          type: 'message', id: 'msg_test', role: 'assistant', status: 'completed',
+          content: [{ type: 'output_text', text: `结果是 ${returnedValue}。`, annotations: [] }],
+        });
+      }
+    });
+  }, async ({ session }) => {
+    assert.deepEqual(session.getActiveToolNames(), ['roll_dice']);
+    const result = await runTask(session, '掷一次二十面骰子', new AbortController().signal, event => events.push(event));
+    assert.equal(result.turns, 2);
+    assert.equal(result.toolCalls, 1);
+    assert.equal(requests.length, 2);
+    assert.deepEqual(affinityIds, [session.sessionId, session.sessionId]);
+    assert(requests.every(request => request.prompt_cache_key === session.sessionId));
+    assert(requests.every(request => request.max_output_tokens === 128000));
+    assert(Number.isInteger(returnedValue) && returnedValue! >= 1 && returnedValue! <= 20);
+    assert.equal(result.finalText, `结果是 ${returnedValue}。`);
+    assert.deepEqual(events.filter(event => event.startsWith('tool_execution')), ['tool_execution_start', 'tool_execution_end']);
+    assert.equal(events.at(-1), 'task_completed');
+  });
+});
+
+test('模型 HTTP 错误让任务失败，且不自动重试', { timeout: 10000 }, async () => {
+  let requests = 0;
+  const events: string[] = [];
+  await withAgent((_request, response) => {
+    requests += 1;
+    response.writeHead(401, { 'Content-Type': 'application/json' });
+    response.end(JSON.stringify({ error: { message: 'test unauthorized', type: 'authentication_error' } }));
+  }, async ({ session }) => {
+    await assert.rejects(runTask(session, '你好', new AbortController().signal, event => events.push(event)), /401|unauthorized/);
+    assert.equal(requests, 1);
+    assert(events.includes('task_failed'));
+    assert(!events.includes('task_completed'));
+  });
+});
+
+test('模型请求进行中可以取消，任务不会被报告为完成', { timeout: 10000 }, async () => {
+  const controller = new AbortController();
+  const events: string[] = [];
+  await withAgent((_request, _response) => {
+    controller.abort(new Error('测试取消'));
+  }, async ({ session }) => {
+    await assert.rejects(runTask(session, '你好', controller.signal, event => events.push(event)), /测试取消/);
+    assert(events.includes('task_cancelled'));
+    assert(!events.includes('task_completed'));
+  });
+});
+
+test('会话亲和跨用户轮次稳定，新任务独立；缓存用量进入事件而非请求正文', { timeout: 10000 }, async () => {
+  const sessions: string[] = [];
+  for (let index = 0; index < 2; index++) {
+    const headers: unknown[] = [];
+    const payloads: Record<string, any>[] = [];
+    const events: { event: string; fields?: Record<string, unknown> }[] = [];
+    await withAgent((request, response) => {
+      let body = '';
+      request.on('data', chunk => { body += chunk; });
+      request.on('end', () => {
+        headers.push(request.headers['session-id']);
+        payloads.push(JSON.parse(body));
+        response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+        response.end(`data: ${JSON.stringify({ type: 'response.completed', response: {
+          id: 'resp_affinity', status: 'completed',
+          output: [{ type: 'message', id: 'msg_affinity', role: 'assistant', status: 'completed',
+            content: [{ type: 'output_text', text: 'OK', annotations: [] }] }],
+          usage: { input_tokens: 1500, output_tokens: 2, total_tokens: 1502,
+            input_tokens_details: { cached_tokens: 1024 } },
+        } })}\n\n`);
+      });
+    }, async ({ session }) => {
+      sessions.push(session.sessionId);
+      for (const prompt of ['你好', '再继续一轮']) {
+        await runTask(session, prompt, new AbortController().signal, (event, fields) => events.push({ event, fields }));
+      }
+      assert.deepEqual(headers, [session.sessionId, session.sessionId]);
+      assert(payloads.every(payload => payload.prompt_cache_key === session.sessionId));
+      assert(payloads.every(payload => payload.client_metadata === undefined && payload.usage === undefined));
+      const messages = events.filter(event => event.event === 'assistant_message');
+      assert.equal(messages.length, 2);
+      for (const message of messages) assert.equal(typeof message.fields?.durationMs, 'number');
+      for (const message of messages) assert.deepEqual(message.fields?.usage, {
+        input: 476, output: 2, cacheRead: 1024, cacheWrite: 0, totalTokens: 1502,
+      });
+    });
+  }
+  assert.notEqual(sessions[0], sessions[1]);
+});
+
+test('phone runtime exposes app navigation without package-scope tools', async () => {
+  const paths: string[] = [];
+  const server = createServer((request, response) => {
+    paths.push(request.url ?? '');
+    response.writeHead(200, { 'Content-Type': 'application/json' });
+    const value = request.url === '/health' ? { status: 'ok' } : request.url === '/capabilities'
+      ? { accessibility: { connected: true }, capabilities: ['post_action_observation', 'stable_capture', 'input_text'] }
+      : { error: 'unexpected_request' };
+    response.end(JSON.stringify({ protocolVersion: 1, sessionEpoch: 'process', ...value }));
+  });
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address(); assert(address && typeof address !== 'string');
+  try {
+    const url = `http://127.0.0.1:${address.port}`;
+    const runtime = await createPhoneRuntime(new PhoneClient(url, 1000));
+    const names = runtime.tools.map(tool => tool.name);
+    assert(names.includes('phone_apps'));
+    assert(names.includes('phone_open_app'));
+    assert(!names.includes('phone_app_scope'));
+    assert(!names.includes('phone_allow_window'));
+    assert.deepEqual(paths, ['/health', '/capabilities']);
+  } finally {
+    server.closeAllConnections();
+    await new Promise<void>(resolve => server.close(() => resolve()));
+  }
+});

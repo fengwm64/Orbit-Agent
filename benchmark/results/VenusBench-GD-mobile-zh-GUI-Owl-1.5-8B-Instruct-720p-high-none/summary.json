@@ -1,0 +1,78 @@
+{
+  "circuit_open": false,
+  "timings_seconds": {
+    "image_prepare_seconds": {
+      "n": 1097,
+      "mean": 0.06199270738377393,
+      "p50": 0.044,
+      "p95": 0.129
+    },
+    "api_seconds": {
+      "n": 1097,
+      "mean": 47.2776645396536,
+      "p50": 43.88,
+      "p95": 102.77
+    },
+    "duration_seconds": {
+      "n": 1097,
+      "mean": 47.342014585232455,
+      "p50": 43.98,
+      "p95": 102.81
+    }
+  },
+  "reasoning_effort": "none",
+  "detail": "high",
+  "max_output_tokens": 4096,
+  "model": "GUI-Owl-1.5-8B-Instruct",
+  "subset": "mobile metadata language=zh; Chinese instructions",
+  "image_policy": "PNG max edge 1280, max pixels 921600, no upscaling, detail high",
+  "total": 1097,
+  "completed": 1097,
+  "categories": {
+    "element_grounding": {
+      "total": 334,
+      "completed": 334,
+      "valid": 310,
+      "correct": 193,
+      "errors": 0,
+      "invalid": 24,
+      "accuracy_including_failures": 0.5778443113772455
+    },
+    "visual_grounding": {
+      "total": 292,
+      "completed": 292,
+      "valid": 281,
+      "correct": 107,
+      "errors": 0,
+      "invalid": 11,
+      "accuracy_including_failures": 0.3664383561643836
+    },
+    "spatial_grounding": {
+      "total": 210,
+      "completed": 210,
+      "valid": 198,
+      "correct": 65,
+      "errors": 0,
+      "invalid": 12,
+      "accuracy_including_failures": 0.30952380952380953
+    },
+    "reason_grounding": {
+      "total": 120,
+      "completed": 120,
+      "valid": 111,
+      "correct": 25,
+      "errors": 0,
+      "invalid": 9,
+      "accuracy_including_failures": 0.20833333333333334
+    },
+    "functional_grounding": {
+      "total": 141,
+      "completed": 141,
+      "valid": 133,
+      "correct": 45,
+      "errors": 0,
+      "invalid": 8,
+      "accuracy_including_failures": 0.3191489361702128
+    }
+  }
+}

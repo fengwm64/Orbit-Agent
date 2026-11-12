@@ -1,0 +1,32 @@
+{
+  "name": "@orbit/phone-host",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./transport": {
+      "types": "./src/transport/adb.d.mts",
+      "import": "./src/transport/adb.mjs"
+    },
+    "./video": {
+      "types": "./src/mirror/video-stream.d.mts",
+      "import": "./src/mirror/video-stream.mjs"
+    },
+    ".": {
+      "types": "./src/client/phone-client.d.mts",
+      "import": "./src/client/phone-client.mjs"
+    }
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "connect": "node src/connect.mjs",
+    "status": "node src/status.mjs",
+    "observe": "node src/observe.mjs",
+    "screenshot": "node src/screenshot.mjs",
+    "test": "node --test test/*.test.mjs",
+    "update": "node src/update.mjs",
+    "mirror": "node src/mirror.mjs"
+  }
+}

@@ -1,0 +1,98 @@
+package dev.orbit.phone.observation
+
+import dev.orbit.phone.device.WindowIdentity
+import dev.orbit.phone.screenshot.*
+import org.junit.Assert.*
+import org.junit.Test
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+
+class JointCaptureTest {
+    private val screen = ScreenGeometry(144, 256, 0)
+    private val window = WindowIdentity(1, "test", screen)
+    private fun uptime() = System.nanoTime() / 1_000_000
+    private fun tree(text: String = "same"): Observation {
+        val data = NodeData("Text", "id", text, null, Bounds(0, 0, 10, 10), true, true,
+            true, false, false, false, false, false)
+        return Observation("tree", 1, 0, "now", 1,
+            TreeCapture(1, "test", screen, NodeTree(listOf(ObservedNode("n", null, data)), 1, false)))
+    }
+    private fun image(id: Int = 0) = CapturedScreenshot("image-$id", "now", uptime(), 1, 1,
+        ImageSize(144, 256), 0, ImageSize(72, 128), byteArrayOf(id.toByte()), window)
+    private fun capture(tree: () -> Observation = { this.tree() }, image: () -> CapturedScreenshot = {
+        Thread.sleep(2); this.image()
+    }, scroll: () -> Long = { 0 }, visual: (CapturedScreenshot) -> VisualEvidence = {
+        VisualEvidence(screen, IntArray(144 * 256))
+    }, budget: Long = 450, afterGesture: Boolean = false): JointCaptureResult {
+        val workers = Executors.newSingleThreadExecutor()
+        try {
+            return JointCapture(workers, { window }, { 1 }, { ObservationRevision(0, 0, 0, 0) },
+                { scroll() }, { tree() }, { image() }, { 0 }, 20, visual).capture(budget, afterGesture = afterGesture)
+        } finally { workers.shutdownNow() }
+    }
+
+    @Test fun bothBranchesStartConcurrentlyAndRequireThreeSamples() {
+        val entered = CountDownLatch(2)
+        val result = capture(tree = {
+            entered.countDown()
+            check(entered.await(200, TimeUnit.MILLISECONDS))
+            tree()
+        }, image = {
+            entered.countDown()
+            check(entered.await(200, TimeUnit.MILLISECONDS))
+            Thread.sleep(2)
+            image()
+        })
+        assertEquals("paired_verified", result.consistency)
+        assertEquals("stable", result.stability)
+        assertEquals(3, result.attempts)
+    }
+
+    @Test fun singleSourceIsExplicitAndStillRequiresStability() {
+        val result = capture(image = { throw ScreenshotFailure("screenshot_secure_content", 403, "protected") })
+        assertEquals("accessibility_only", result.sourceMode)
+        assertEquals("single_source", result.consistency)
+        assertEquals("stable", result.stability)
+        assertEquals("screenshot_secure_content", result.screenshot.code)
+    }
+
+    @Test fun sameGeometryWithChangedTextNeverPublishesPair() {
+        val reads = AtomicInteger()
+        val result = capture(tree = { tree(reads.incrementAndGet().toString()) })
+        assertEquals("inconsistent", result.consistency)
+        assertEquals("unsettled", result.stability)
+    }
+
+    @Test fun scrollEventsPreventPublishingEvenWithIdenticalPixels() {
+        val events = AtomicInteger()
+        val result = capture(scroll = { events.incrementAndGet().toLong() })
+        assertEquals("unsettled", result.stability)
+    }
+
+    @Test fun localAnimationLeavesStableControlsOutsideItsRegion() {
+        val frames = AtomicInteger()
+        val result = capture(image = { Thread.sleep(2); image(frames.incrementAndGet()) }, visual = { frame ->
+            val pixels = IntArray(144 * 256)
+            if (frame.png[0] % 2 != 0) for (y in 80..159) for (x in 24..95) pixels[y * 144 + x] = 0xffffff
+            VisualEvidence(screen, pixels)
+        })
+        assertEquals("partially_stable", result.stability)
+        assertTrue(result.dynamicRegions.any { it.overlaps(Bounds(40, 100, 60, 120)) })
+        assertTrue(result.dynamicRegions.none { it.overlaps(Bounds(0, 0, 20, 30)) })
+    }
+    @Test fun screenshotOnlyGestureCannotPassWithFixedHeaderAboveMovingContent() {
+        val frames = AtomicInteger()
+        val result = capture(tree = { throw ObservationFailure("no_active_window", "empty tree") },
+            image = { image(frames.incrementAndGet()) }, afterGesture = true, visual = { frame ->
+                val pixels = IntArray(144 * 256)
+                if (frame.png[0] % 2 != 0) for (y in 48 until 256) for (x in 0 until 144) pixels[y * 144 + x] = 0xffffff
+                VisualEvidence(screen, pixels)
+            })
+        assertEquals("screenshot_only", result.sourceMode)
+        assertEquals("unsettled", result.stability)
+        assertTrue(result.sampleReasons.contains("motion_or_context_reset"))
+    }
+
+}

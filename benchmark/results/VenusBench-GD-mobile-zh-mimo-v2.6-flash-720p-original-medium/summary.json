@@ -1,0 +1,78 @@
+{
+  "circuit_open": false,
+  "timings_seconds": {
+    "image_prepare_seconds": {
+      "n": 1097,
+      "mean": 0.053044667274384685,
+      "p50": 0.04,
+      "p95": 0.112
+    },
+    "api_seconds": {
+      "n": 1097,
+      "mean": 17.954620783956244,
+      "p50": 15.428,
+      "p95": 35.679
+    },
+    "duration_seconds": {
+      "n": 1097,
+      "mean": 18.009416590701914,
+      "p50": 15.47,
+      "p95": 35.7
+    }
+  },
+  "reasoning_effort": "medium",
+  "detail": "original",
+  "max_output_tokens": 4096,
+  "model": "mimo-v2.6-flash",
+  "subset": "mobile metadata language=zh; Chinese instructions",
+  "image_policy": "PNG max edge 1280, max pixels 921600, no upscaling, detail original",
+  "total": 1097,
+  "completed": 1097,
+  "categories": {
+    "element_grounding": {
+      "total": 334,
+      "completed": 334,
+      "valid": 297,
+      "correct": 118,
+      "errors": 0,
+      "invalid": 37,
+      "accuracy_including_failures": 0.3532934131736527
+    },
+    "visual_grounding": {
+      "total": 292,
+      "completed": 292,
+      "valid": 238,
+      "correct": 103,
+      "errors": 0,
+      "invalid": 54,
+      "accuracy_including_failures": 0.3527397260273973
+    },
+    "spatial_grounding": {
+      "total": 210,
+      "completed": 210,
+      "valid": 180,
+      "correct": 62,
+      "errors": 0,
+      "invalid": 30,
+      "accuracy_including_failures": 0.29523809523809524
+    },
+    "reason_grounding": {
+      "total": 120,
+      "completed": 120,
+      "valid": 106,
+      "correct": 56,
+      "errors": 0,
+      "invalid": 14,
+      "accuracy_including_failures": 0.4666666666666667
+    },
+    "functional_grounding": {
+      "total": 141,
+      "completed": 141,
+      "valid": 117,
+      "correct": 48,
+      "errors": 0,
+      "invalid": 24,
+      "accuracy_including_failures": 0.3404255319148936
+    }
+  }
+}

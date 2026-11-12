@@ -1,0 +1,396 @@
+{
+  "status": "ok",
+  "result": {
+    "summary": "小红书发现页，顶部显示状态栏、主导航与内容分类；主体为双列笔记流，底部为应用导航栏。右侧笔记上方有一个悬浮贴纸遮挡部分内容。",
+    "components": [
+      {
+        "label": "14:38",
+        "bounds": {
+          "left": 31,
+          "top": 39,
+          "right": 87,
+          "bottom": 77
+        },
+        "clickable": false,
+        "editable": false,
+        "scrollable": false
+      },
+      {
+        "label": "VPN 4.00 KB/s 4G 5G Wi-Fi 100",
+        "bounds": {
+          "left": 618,
+          "top": 39,
+          "right": 1023,
+          "bottom": 81
+        },
+        "clickable": false,
+        "editable": false,
+        "scrollable": false
+      },
+      {
+        "label": "菜单",
+        "bounds": {
+          "left": 27,
+          "top": 126,
+          "right": 135,
+          "bottom": 234
+        },
+        "nodeId": "n92",
+        "clickable": true,
+        "editable": false,
+        "scrollable": false
+      },
+      {
+        "label": "关注",
+        "bounds": {
+          "left": 234,
+          "top": 132,
+          "right": 438,
+          "bottom": 228
+        },
+        "nodeId": "n95",
+        "clickable": true,
+        "editable": false,
+        "scrollable": false
+      },
+      {
+        "label": "发现",
+        "bounds": {
+          "left": 438,
+          "top": 132,
+          "right": 642,
+          "bottom": 228
+        },
+        "nodeId": "n97",
+        "clickable": true,
+        "editable": false,
+        "scrollable": false
+      },
+      {
+        "label": "同城",
+        "bounds": {
+          "left": 642,
+          "top": 132,
+          "right": 846,
+          "bottom": 228
+        },
+        "nodeId": "n99",
+        "clickable": true,
+        "editable": false,
+        "scrollable": false
+      },
+      {
+        "label": "搜索",
+        "bounds": {
+          "left": 939,
+          "top": 120,
+          "right": 1059,
+          "bottom": 240
+        },
+        "nodeId": "n101",
+        "clickable": true,
+        "editable": false,
+        "scrollable": false
+      },
+      {
+        "label": "推荐",
+        "bounds": {
+          "left": 0,
+          "top": 246,
+          "right": 158,
+          "bottom": 366
+        },
+        "nodeId": "n18",
+        "clickable": true,
+        "editable": false,
+        "scrollable": false
+      },
+      {
+        "label": "RED视频",
+        "bounds": {
+          "left": 158,
+          "top": 246,
+          "right": 402,
+          "bottom": 366
+        },
+        "nodeId": "n21",
+        "clickable": true,
+        "editable": false,
+        "scrollable": false
+      },
+      {
+        "label": "直播",
+        "bounds": {
+          "left": 402,
+          "top": 246,
+          "right": 560,
+          "bottom": 366
+        },
+        "nodeId": "n24",
+        "clickable": true,
+        "editable": false,
+        "scrollable": false
+      },
+      {
+        "label": "热点",
+        "bounds": {
+          "left": 560,
+          "top": 246,
+          "right": 718,
+          "bottom": 366
+        },
+        "nodeId": "n27",
+        "clickable": true,
+        "editable": false,
+        "scrollable": false
+      },
+      {
+        "label": "短剧",
+        "bounds": {
+          "left": 718,
+          "top": 246,
+          "right": 876,
+          "bottom": 366
+        },
+        "nodeId": "n30",
+        "clickable": true,
+        "editable": false,
+        "scrollable": false
+      },
+      {
+        "label": "足球",
+        "bounds": {
+          "left": 876,
+          "top": 246,
+          "right": 990,
+          "bottom": 366
+        },
+        "nodeId": "n33",
+        "clickable": true,
+        "editable": false,
+        "scrollable": false
+      },
+      {
+        "label": "分类展开图标",
+        "bounds": {
+          "left": 996,
+          "top": 282,
+          "right": 1044,
+          "bottom": 330
+        },
+        "nodeId": "n37",
+        "clickable": true,
+        "editable": false,
+        "scrollable": false
+      },
+      {
+        "label": "求问广州市的美食推荐",
+        "bounds": {
+          "left": 15,
+          "top": 366,
+          "right": 533,
+          "bottom": 1056
+        },
+        "clickable": false,
+        "editable": false,
+        "scrollable": false
+      },
+      {
+        "label": "不要广！！十一月下旬会去",
+        "bounds": {
+          "left": 15,
+          "top": 1080,
+          "right": 502,
+          "bottom": 1225
+        },
+        "clickable": false,
+        "editable": false,
+        "scrollable": false
+      },
+      {
+        "label": "声嘶力竭捂住马甲，85赞",
+        "bounds": {
+          "left": 15,
+          "top": 1225,
+          "right": 521,
+          "bottom": 1342
+        },
+        "nodeId": "n49",
+        "clickable": true,
+        "editable": false,
+        "scrollable": false
+      },
+      {
+        "label": "笔记 老黄这事儿其实早在去年10月份董事会就传达了还被总裁简报披露。现在才大量转出来， 来自拾叁厘米NBnews 306赞",
+        "bounds": {
+          "left": 547,
+          "top": 366,
+          "right": 1065,
+          "bottom": 1041
+        },
+        "nodeId": "n55",
+        "clickable": true,
+        "editable": false,
+        "scrollable": false
+      },
+      {
+        "label": "看不懂但震撼",
+        "bounds": {
+          "left": 15,
+          "top": 1357,
+          "right": 533,
+          "bottom": 2047
+        },
+        "clickable": false,
+        "editable": false,
+        "scrollable": false
+      },
+      {
+        "label": "hjgfg，1364赞",
+        "bounds": {
+          "left": 15,
+          "top": 2143,
+          "right": 521,
+          "bottom": 2260
+        },
+        "nodeId": "n71",
+        "clickable": true,
+        "editable": false,
+        "scrollable": false
+      },
+      {
+        "label": "锐评一下 一座城市：佛山",
+        "bounds": {
+          "left": 547,
+          "top": 1056,
+          "right": 1065,
+          "bottom": 1746
+        },
+        "clickable": false,
+        "editable": false,
+        "scrollable": false
+      },
+      {
+        "label": "锐评一下一座城市：佛山，来自小红薯620057C7，118赞",
+        "bounds": {
+          "left": 547,
+          "top": 1915,
+          "right": 1053,
+          "bottom": 2032
+        },
+        "nodeId": "n82",
+        "clickable": true,
+        "editable": false,
+        "scrollable": false
+      },
+      {
+        "label": "浅蓝色天空图片，底部可见一根细长杆状物",
+        "bounds": {
+          "left": 547,
+          "top": 2047,
+          "right": 1065,
+          "bottom": 2273
+        },
+        "clickable": false,
+        "editable": false,
+        "scrollable": false
+      },
+      {
+        "label": "关闭浮标",
+        "bounds": {
+          "left": 975,
+          "top": 1718,
+          "right": 1032,
+          "bottom": 1790
+        },
+        "nodeId": "n109",
+        "clickable": true,
+        "editable": false,
+        "scrollable": false
+      },
+      {
+        "label": "首页",
+        "bounds": {
+          "left": 0,
+          "top": 2273,
+          "right": 216,
+          "bottom": 2408
+        },
+        "nodeId": "n111",
+        "clickable": true,
+        "editable": false,
+        "scrollable": false
+      },
+      {
+        "label": "市集",
+        "bounds": {
+          "left": 216,
+          "top": 2273,
+          "right": 432,
+          "bottom": 2408
+        },
+        "nodeId": "n113",
+        "clickable": true,
+        "editable": false,
+        "scrollable": false
+      },
+      {
+        "label": "发布",
+        "bounds": {
+          "left": 432,
+          "top": 2273,
+          "right": 648,
+          "bottom": 2408
+        },
+        "nodeId": "n115",
+        "clickable": true,
+        "editable": false,
+        "scrollable": false
+      },
+      {
+        "label": "消息，1条未读",
+        "bounds": {
+          "left": 648,
+          "top": 2273,
+          "right": 864,
+          "bottom": 2408
+        },
+        "nodeId": "n117",
+        "clickable": true,
+        "editable": false,
+        "scrollable": false
+      },
+      {
+        "label": "我",
+        "bounds": {
+          "left": 864,
+          "top": 2273,
+          "right": 1080,
+          "bottom": 2408
+        },
+        "nodeId": "n121",
+        "clickable": true,
+        "editable": false,
+        "scrollable": false
+      }
+    ],
+    "model": "gpt-6-luna",
+    "durationMs": 33976.37912499999,
+    "attempts": 1,
+    "usage": {
+      "input": 9325,
+      "output": 1436,
+      "cacheRead": 4224,
+      "cacheWrite": 0,
+      "reasoning": 0,
+      "totalTokens": 14985,
+      "cost": {
+        "input": 0.0009325000000000001,
+        "output": 0.000718,
+        "cacheRead": 0.00004224,
+        "cacheWrite": 0,
+        "total": 0.00169274
+      }
+    }
+  }
+}

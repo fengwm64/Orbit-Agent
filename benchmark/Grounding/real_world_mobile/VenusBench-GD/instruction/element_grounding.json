@@ -1,0 +1,6456 @@
+[
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-46-16.png",
+    "instruction": "Locate the text input box in cell A1.",
+    "instruction_zh": "找到A1单元格文本输入框。",
+    "category": "element_grounding",
+    "bbox": [
+      44,
+      388,
+      175,
+      418
+    ],
+    "label": "text input",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-46-16.png",
+    "instruction": "Locate the text input box in cell C5.",
+    "instruction_zh": "找到C5单元格文本输入框。",
+    "category": "element_grounding",
+    "bbox": [
+      303,
+      515,
+      433,
+      544
+    ],
+    "label": "text input",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/netease-music/netease-music_23e23ed2-d90b-41bb-af02-9dfcaf31dee2.png",
+    "instruction": "Switch the song playlist order",
+    "instruction_zh": "切换歌曲播放列表顺序",
+    "category": "element_grounding",
+    "bbox": [
+      74,
+      1893,
+      139,
+      1953
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/uber/uber_7395c67d-19fb-43e0-86bf-e68972d5fcf2.png",
+    "instruction": "Find the LINE Pay icon.",
+    "instruction_zh": "找到LINE Pay的图标。",
+    "category": "element_grounding",
+    "bbox": [
+      51,
+      1096,
+      127,
+      1171
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/pdd/pdd_fc5affcf-efdc-4d0c-b875-a5dde3a7b7d0.png",
+    "instruction": "Find the text \"customer service\".",
+    "instruction_zh": "找到文本“客服”。",
+    "category": "element_grounding",
+    "bbox": [
+      279,
+      2145,
+      363,
+      2194
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/qq-news/qq-news_ff2d3975-beb4-46d9-836f-527897cad747.png",
+    "instruction": "Find the \"Vision\" button.",
+    "instruction_zh": "找到“眼界”按钮。",
+    "category": "element_grounding",
+    "bbox": [
+      811,
+      936,
+      1025,
+      1042
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-43-10.png",
+    "instruction": "Find the checkbox for \"Edit Bar.\"",
+    "instruction_zh": "找到“编辑栏”的复选框。",
+    "category": "element_grounding",
+    "bbox": [
+      369,
+      238,
+      401,
+      265
+    ],
+    "label": "checkbox/radiobox",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/pdd/pdd_c766c27b-4909-44b6-ab40-b977a30bc6b3.png",
+    "instruction": "Find the 'X' button.",
+    "instruction_zh": "找到'X'按钮。",
+    "category": "element_grounding",
+    "bbox": [
+      278,
+      1888,
+      375,
+      2028
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/pdd/pdd_c766c27b-4909-44b6-ab40-b977a30bc6b3.png",
+    "instruction": "Find the button labeled \"符\".",
+    "instruction_zh": "找到标有“符”的按钮。",
+    "category": "element_grounding",
+    "bbox": [
+      8,
+      2052,
+      159,
+      2196
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/weibo/weibo_3a3871db-ca36-4e00-ae8c-085bfc561ac0.png",
+    "instruction": "Find the 'X' button on the keyboard.",
+    "instruction_zh": "找到键盘上 'X' 按钮。",
+    "category": "element_grounding",
+    "bbox": [
+      372,
+      2533,
+      495,
+      2704
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/gaode/gaode_1b8b39c8-acbd-4222-bace-3ee30d1a4a94.png",
+    "instruction": "Find the text \"Xixi National Wetland Park\".",
+    "instruction_zh": "找到文本“西溪国家湿地公园”。",
+    "category": "element_grounding",
+    "bbox": [
+      166,
+      2053,
+      482,
+      2100
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/google-maps/google-maps_36f03b30-1e38-4e36-9973-c5b1b8379ee9.png",
+    "instruction": "Find the text \"Directory\".",
+    "instruction_zh": "找到文本“Directory”。",
+    "category": "element_grounding",
+    "bbox": [
+      44,
+      931,
+      310,
+      999
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/weibo/weibo_d50f7dfa-309c-4bdc-94c0-15dc434d19e3.png",
+    "instruction": "Find the text element \"You'll never guess what happened—you just won't guess it.\"",
+    "instruction_zh": "找到“您猜怎么着您猜不着”的文本元素。",
+    "category": "element_grounding",
+    "bbox": [
+      215,
+      799,
+      617,
+      852
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/didi/didi_6582ff0f-485e-4e83-acda-cc7d178c5d2b.png",
+    "instruction": "Find the text containing the message confirming the waiver of the exclusive new customer offer of 10 yuan.",
+    "instruction_zh": "找到包含确认放弃新客专属优惠10元消息的文本。",
+    "category": "element_grounding",
+    "bbox": [
+      52,
+      230,
+      995,
+      404
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/yahoo-finance/yahoo-finance_fc99ce84-73af-4003-8d12-5100f7d4ecbe.png",
+    "instruction": "Find the \"Home\" tab.",
+    "instruction_zh": "找到“主页”标签。",
+    "category": "element_grounding",
+    "bbox": [
+      97,
+      2143,
+      189,
+      2173
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-45-06.png",
+    "instruction": "Find the checkbox near \"View.\"",
+    "instruction_zh": "找到靠近“查看”的复选框。",
+    "category": "element_grounding",
+    "bbox": [
+      1415,
+      194,
+      1445,
+      225
+    ],
+    "label": "checkbox/radiobox",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/wechat-pay/wechat-pay_22cc7b25-2362-4ff8-ad3f-21c4ddf24c09.png",
+    "instruction": "Find the text that says \"Agree and continue.\"",
+    "instruction_zh": "找到“同意并继续”的文字。",
+    "category": "element_grounding",
+    "bbox": [
+      48,
+      1712,
+      1015,
+      1818
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/alarm/alarm_704b4d66-ec98-47c1-a079-e210987c0650.png",
+    "instruction": "Find the \"Timer\" tab.",
+    "instruction_zh": "找到“计时”的标签页。",
+    "category": "element_grounding",
+    "bbox": [
+      657,
+      253,
+      859,
+      349
+    ],
+    "label": "tab",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/wechat-pay/wechat-pay_93c81428-d0ad-4f43-9ca8-46730a1f8930.png",
+    "instruction": "Find the menu item for the \"Change\" section in the wallet.",
+    "instruction_zh": "找到钱包部分“零钱”的菜单项。",
+    "category": "element_grounding",
+    "bbox": [
+      12,
+      257,
+      1062,
+      413
+    ],
+    "label": "menu",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/qidian/qidian_9b085d86-74cc-418a-bb3b-040fe81109c8.png",
+    "instruction": "Find the \"Fantasy\" tab.",
+    "instruction_zh": "找到“奇幻”的标签页。",
+    "category": "element_grounding",
+    "bbox": [
+      448,
+      120,
+      554,
+      180
+    ],
+    "label": "tab",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/ebay/ebay_1b14978a-2bc0-4f28-a4f4-49e1a76d4ec1.png",
+    "instruction": "Find \"Sale Items\" in the filter options.",
+    "instruction_zh": "在筛选选项中找到“Sale Items”。",
+    "category": "element_grounding",
+    "bbox": [
+      215,
+      1496,
+      492,
+      1553
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/wechat-pay/wechat-pay_22cc7b25-2362-4ff8-ad3f-21c4ddf24c09.png",
+    "instruction": "Find the 'Current+' icon.",
+    "instruction_zh": "找到'活期+'的图标。",
+    "category": "element_grounding",
+    "bbox": [
+      102,
+      619,
+      177,
+      700
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/qidian/qidian_9b085d86-74cc-418a-bb3b-040fe81109c8.png",
+    "instruction": "Find the text \"Hetero Inn\".",
+    "instruction_zh": "找到文本“异度旅社”。",
+    "category": "element_grounding",
+    "bbox": [
+      392,
+      1204,
+      628,
+      1253
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/alarm/alarm_808bf6ca-a8e6-4a68-a2fa-e13ebac04fef.png",
+    "instruction": "Find the text \"Tehran\".",
+    "instruction_zh": "找到文本“德黑兰”。",
+    "category": "element_grounding",
+    "bbox": [
+      233,
+      1575,
+      448,
+      1648
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/alarm/alarm_808bf6ca-a8e6-4a68-a2fa-e13ebac04fef.png",
+    "instruction": "Find the text displaying \"3:36 PM\".",
+    "instruction_zh": "找到显“下午3:36”的文本。",
+    "category": "element_grounding",
+    "bbox": [
+      176,
+      41,
+      330,
+      80
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/bilibili/bilibili_d20f12cb-3473-4ef8-9abc-c5f18238df59.png",
+    "instruction": "Select the \"Anime\" button located in the first row of the grid under the \"All Partitions\" section.",
+    "instruction_zh": "选择位于“全部分区”部分第一行网格中的“番剧”按钮。",
+    "category": "element_grounding",
+    "bbox": [
+      44,
+      632,
+      273,
+      890
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-46-40.png",
+    "instruction": "Find the text \"2-D Bar Chart\" in the chart selection menu of the Excel interface.",
+    "instruction_zh": "在Excel界面的图表选择菜单中找到文本“二维条形图”。",
+    "category": "element_grounding",
+    "bbox": [
+      1061,
+      724,
+      1189,
+      757
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/qidian/qidian_caf25bfb-5dd3-4804-9210-f3f0fdba7e8e.png",
+    "instruction": "Click the button labeled 'X'.",
+    "instruction_zh": "点击标有'X'的按钮。",
+    "category": "element_grounding",
+    "bbox": [
+      278,
+      1891,
+      375,
+      2026
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/bilibili/bilibili_dfcd2dbd-99a4-4447-bcd2-7155303d9dad.png",
+    "instruction": "Find the icon indicating the current number of viewers.",
+    "instruction_zh": "找到表示当前观看人数的图标。",
+    "category": "element_grounding",
+    "bbox": [
+      170,
+      176,
+      220,
+      228
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/bilibili/bilibili_dfcd2dbd-99a4-4447-bcd2-7155303d9dad.png",
+    "instruction": "Find the icon with the text \"Dan\".",
+    "instruction_zh": "找到带有文字“弹”的图标。",
+    "category": "element_grounding",
+    "bbox": [
+      236,
+      981,
+      298,
+      1041
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/feizhu/feizhu_45848a36-bcbe-4030-a0ba-619b9f19fbbb.png",
+    "instruction": "Find the \"Double Bed Room\" button.",
+    "instruction_zh": "找到“大床房”按钮。",
+    "category": "element_grounding",
+    "bbox": [
+      31,
+      743,
+      259,
+      856
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/gaode/gaode_15b64b97-c39d-4f2e-9b6f-c8d2e49b444c.png",
+    "instruction": "Find the icon with the text \"Amap.\"",
+    "instruction_zh": "找到带有文字“高德地图”的图标。",
+    "category": "element_grounding",
+    "bbox": [
+      31,
+      1414,
+      79,
+      1463
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/feizhu/feizhu_76d656d5-b395-43d4-ab21-bda359b3a832.png",
+    "instruction": "Find the text \"car ticket.\"",
+    "instruction_zh": "找到文本“汽车票”。",
+    "category": "element_grounding",
+    "bbox": [
+      678,
+      799,
+      778,
+      837
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/weibo/weibo_5f9129ee-326d-4233-8be4-33fb12c546ae.png",
+    "instruction": "Press the 'X' button on the keyboard.",
+    "instruction_zh": "选择键盘上的 'X' 按钮。",
+    "category": "element_grounding",
+    "bbox": [
+      367,
+      2533,
+      492,
+      2706
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-45-14.png",
+    "instruction": "Select the menu item 'Width' from the dropdown list.",
+    "instruction_zh": "选择下拉列表中'宽'的菜单项。",
+    "category": "element_grounding",
+    "bbox": [
+      291,
+      345,
+      926,
+      451
+    ],
+    "label": "menu",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/feizhu/feizhu_76d656d5-b395-43d4-ab21-bda359b3a832.png",
+    "instruction": "Find the text \"group tour\".",
+    "instruction_zh": "找到文本“跟团游”。",
+    "category": "element_grounding",
+    "bbox": [
+      489,
+      800,
+      590,
+      833
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/bilibili/bilibili_e1f05db1-080c-4fc1-9548-fbb44fcc7c93.png",
+    "instruction": "Find the \"Moments\" button.",
+    "instruction_zh": "找到“朋友圈”按钮。",
+    "category": "element_grounding",
+    "bbox": [
+      208,
+      791,
+      335,
+      974
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-42-05.png",
+    "instruction": "Find the font color dropdown menu in the toolbar.",
+    "instruction_zh": "在工具栏中找到字体颜色的下拉菜单。",
+    "category": "element_grounding",
+    "bbox": [
+      718,
+      164,
+      742,
+      207
+    ],
+    "label": "dropdown",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-42-05.png",
+    "instruction": "Find the font size dropdown menu in the toolbar.",
+    "instruction_zh": "在工具栏中找到字体大小的下拉菜单。",
+    "category": "element_grounding",
+    "bbox": [
+      712,
+      103,
+      741,
+      136
+    ],
+    "label": "dropdown",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/feizhu/feizhu_76d656d5-b395-43d4-ab21-bda359b3a832.png",
+    "instruction": "Find the \"Tickets\" icon.",
+    "instruction_zh": "找到“门票”的图标。",
+    "category": "element_grounding",
+    "bbox": [
+      885,
+      726,
+      951,
+      781
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/gaode/gaode_fb8b9fab-2185-4e5e-b8e6-f08437e194f1.png",
+    "instruction": "Find the text \"there is KFC\".",
+    "instruction_zh": "找到文本“有肯德基”。",
+    "category": "element_grounding",
+    "bbox": [
+      285,
+      1961,
+      425,
+      2006
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_67a81ec5-641d-47dd-95bb-acd08b3926ae.png",
+    "instruction": "Find the text \"Itinerary\".",
+    "instruction_zh": "找到文本“行程安排”。",
+    "category": "element_grounding",
+    "bbox": [
+      34,
+      498,
+      259,
+      570
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/google-maps/google-maps_b983b8cc-166c-4db0-ab4c-474072e8c126.png",
+    "instruction": "Find the text \"Fudomae\".",
+    "instruction_zh": "找到文本“不動前”。",
+    "category": "element_grounding",
+    "bbox": [
+      210,
+      981,
+      343,
+      1027
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/google-maps/google-maps_b9203506-1b05-42cb-b7aa-a4b0462701a5.png",
+    "instruction": "Find the icon used to change the map type settings.",
+    "instruction_zh": "找到用于更改地图类型设置的图标。",
+    "category": "element_grounding",
+    "bbox": [
+      927,
+      423,
+      1040,
+      536
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/bilibili/bilibili_ba12cc36-1729-4e30-af27-b1f3b555c759.png",
+    "instruction": "Find the \"Profile\" tab.",
+    "instruction_zh": "找到“简介”的标签页。",
+    "category": "element_grounding",
+    "bbox": [
+      6,
+      896,
+      163,
+      990
+    ],
+    "label": "tab",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/jd/jd_6cced397-c943-4b81-b02f-8cdd26bd4cad.png",
+    "instruction": "Find the icon with the text 'HD' in the status bar.",
+    "instruction_zh": "在状态栏中找到带有文本 'HD' 的图标。",
+    "category": "element_grounding",
+    "bbox": [
+      815,
+      41,
+      867,
+      80
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/feizhu/feizhu_00c850e4-26b6-4fdc-8c4c-a27cafa3ebb0.png",
+    "instruction": "Find the text \"60% off airport transfer coupon\".",
+    "instruction_zh": "找到文本“接送机6折券”。",
+    "category": "element_grounding",
+    "bbox": [
+      108,
+      1456,
+      303,
+      1493
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/google-maps/google-maps_b983b8cc-166c-4db0-ab4c-474072e8c126.png",
+    "instruction": "Find the text \"Tamachi\".",
+    "instruction_zh": "找到“田町”文本。",
+    "category": "element_grounding",
+    "bbox": [
+      653,
+      696,
+      740,
+      739
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/taobao/taobao_a205d607-6ece-4716-8989-0de8a15d21cf.png",
+    "instruction": "Find the icon indicating the battery charging status in the status bar.",
+    "instruction_zh": "在状态栏中找到表示电池充电状态的图标。",
+    "category": "element_grounding",
+    "bbox": [
+      1016,
+      42,
+      1036,
+      82
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/pdd/pdd_d4a8c4c5-905e-4bbd-aa42-1cd4d5c0a9ed.png",
+    "instruction": "Find the button for \"Fu\".",
+    "instruction_zh": "找到“符”的按钮。",
+    "category": "element_grounding",
+    "bbox": [
+      12,
+      2053,
+      159,
+      2189
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/bilibili/bilibili_e1f05db1-080c-4fc1-9548-fbb44fcc7c93.png",
+    "instruction": "Find the text \"Getting paid with merit points and sitting here.\"",
+    "instruction_zh": "找到文本“拿功德顶工资呢搁这儿”。",
+    "category": "element_grounding",
+    "bbox": [
+      147,
+      396,
+      597,
+      444
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/alarm/alarm_de1a6e81-a1e2-49f3-96d1-23ab71510fbe.png",
+    "instruction": "Find the \"Timer\" tab.",
+    "instruction_zh": "找到“计时”的标签页。",
+    "category": "element_grounding",
+    "bbox": [
+      669,
+      257,
+      829,
+      350
+    ],
+    "label": "tab",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/uber/uber_30422d95-1ec7-4e6d-9382-c9f7ba53caf9.png",
+    "instruction": "Find the icon that allows you to set a location on the map.",
+    "instruction_zh": "找到允许你在地图上设置位置的图标。",
+    "category": "element_grounding",
+    "bbox": [
+      23,
+      1075,
+      127,
+      1177
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/uber/uber_30422d95-1ec7-4e6d-9382-c9f7ba53caf9.png",
+    "instruction": "Find the icon that allows you to search for destinations in different cities.",
+    "instruction_zh": "找到允许你在不同城市搜索目的地的图标。",
+    "category": "element_grounding",
+    "bbox": [
+      26,
+      908,
+      126,
+      1009
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/google-maps/google-maps_314d2494-8e63-4fe6-a1d3-5f593a08590b.png",
+    "instruction": "Find the text \"Meguro Ward.\"",
+    "instruction_zh": "找到“目黑区”文本。",
+    "category": "element_grounding",
+    "bbox": [
+      205,
+      938,
+      349,
+      1015
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_67a81ec5-641d-47dd-95bb-acd08b3926ae.png",
+    "instruction": "Find the text \"breakfast, lunch, and dinner at your own expense\" in the itinerary.",
+    "instruction_zh": "找到行程安排中“早餐、午餐和晚餐自理”文本",
+    "category": "element_grounding",
+    "bbox": [
+      264,
+      835,
+      646,
+      885
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/uber/uber_343675fc-9638-4705-b4e7-95c9e35dde68.png",
+    "instruction": "Return to the phone's home screen",
+    "instruction_zh": "返回手机桌面",
+    "category": "element_grounding",
+    "bbox": [
+      489,
+      2242,
+      591,
+      2316
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/rednote/rednote_4c02c91f-0aea-4349-8a71-336dae5beae0.png",
+    "instruction": "Find the text \"Permission Usage Instructions\".",
+    "instruction_zh": "找到文本“权限使用说明”。",
+    "category": "element_grounding",
+    "bbox": [
+      117,
+      182,
+      443,
+      263
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/rednote/rednote_0ff8a801-ff8d-47f6-94ff-2f2bd21736ad.png",
+    "instruction": "Find the text \"how much\" in the comment section.",
+    "instruction_zh": "在评论区找到文本“多少钱”。",
+    "category": "element_grounding",
+    "bbox": [
+      148,
+      1974,
+      306,
+      2033
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-43-50.png",
+    "instruction": "Find the text input box in cell A1.",
+    "instruction_zh": "找到A1单元格中的文本输入框。",
+    "category": "element_grounding",
+    "bbox": [
+      44,
+      385,
+      175,
+      421
+    ],
+    "label": "text input",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/instagram/instagram_1926b121-4e24-4762-b87c-67b2b0877d67.png",
+    "instruction": "Find the dropdown menu for 'Rece...'.",
+    "instruction_zh": "找到'Rece...'的下拉菜单。",
+    "category": "element_grounding",
+    "bbox": [
+      288,
+      565,
+      336,
+      609
+    ],
+    "label": "dropdown",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-en/system-en_393d5805-ce19-4043-b7ab-dee1ecca899f.png",
+    "instruction": "Find the text indicating that screen time for the shopping category is \"1 hour 42 minutes.\"",
+    "instruction_zh": "找到表示购物类别屏幕时间为“1小时42分钟”的文本。",
+    "category": "element_grounding",
+    "bbox": [
+      702,
+      1109,
+      1008,
+      1175
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_67a81ec5-641d-47dd-95bb-acd08b3926ae.png",
+    "instruction": "Find a picture showing a monument and flags in the center of Tiananmen Square.",
+    "instruction_zh": "找到显示天安门广场中央有纪念碑和旗帜的图片。",
+    "category": "element_grounding",
+    "bbox": [
+      620,
+      1441,
+      968,
+      1675
+    ],
+    "label": "image",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-zh/system-zh_aed6c479-f410-4303-8171-033b3418d5a7.png",
+    "instruction": "Find the icon indicating that the device is charging.",
+    "instruction_zh": "找到表示设备正在充电的图标。",
+    "category": "element_grounding",
+    "bbox": [
+      1011,
+      40,
+      1034,
+      80
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/gaode/gaode_ac5d2e78-4a10-4e87-b4a9-3b3703e4aa02.png",
+    "instruction": "Find the text \"Layers\".",
+    "instruction_zh": "找到文本“图层”。",
+    "category": "element_grounding",
+    "bbox": [
+      56,
+      781,
+      165,
+      837
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/google-maps/google-maps_54168dbd-1a8e-4037-b7a9-6a4e4101fe31.png",
+    "instruction": "Find the text \"Shinagawa\".",
+    "instruction_zh": "找到文本“品川”。",
+    "category": "element_grounding",
+    "bbox": [
+      897,
+      539,
+      979,
+      583
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/google-maps/google-maps_38896009-7bd6-4c86-9f87-8b854862dd8a.png",
+    "instruction": "Find the icon indicating an 11-minute walk.",
+    "instruction_zh": "找到表示步行11分钟的图标。",
+    "category": "element_grounding",
+    "bbox": [
+      804,
+      161,
+      887,
+      251
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/uber/uber_93413b41-28ae-4286-8965-de1007beea78.png",
+    "instruction": "Select the 'LINE Pay' icon.",
+    "instruction_zh": "选择 'LINE Pay' 的图标。",
+    "category": "element_grounding",
+    "bbox": [
+      42,
+      1097,
+      135,
+      1165
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/jd/jd_d8176745-6dda-44bf-a287-dc330bb27686.png",
+    "instruction": "Find the \"Recommended\" tab in the navigation bar.",
+    "instruction_zh": "在导航栏中找到“推荐”的标签页。",
+    "category": "element_grounding",
+    "bbox": [
+      25,
+      777,
+      129,
+      846
+    ],
+    "label": "tab",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/gaode/gaode_5739c972-9ec2-4aa8-bce1-0ace56775e27.png",
+    "instruction": "Find the text \"charge\".",
+    "instruction_zh": "找到文本“收费”。",
+    "category": "element_grounding",
+    "bbox": [
+      26,
+      916,
+      94,
+      953
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/google-maps/google-maps_38896009-7bd6-4c86-9f87-8b854862dd8a.png",
+    "instruction": "Find the icon indicating a 11-minute walk (750 meters).",
+    "instruction_zh": "找到表示步行11分钟（750米）的图标。",
+    "category": "element_grounding",
+    "bbox": [
+      67,
+      1354,
+      107,
+      1414
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/bilibili/bilibili_a42c5369-7bbc-4adc-a536-3cb1e9966969.png",
+    "instruction": "Label the text \"Enable Push Notifications\" in the image.",
+    "instruction_zh": "在图像中标注文本“打开推送通知”。",
+    "category": "element_grounding",
+    "bbox": [
+      404,
+      1725,
+      669,
+      1779
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/eleme/eleme_69d35df5-dc49-4242-ac54-654657a70682.png",
+    "instruction": "Find the \"Daily Cash Rewards\" button.",
+    "instruction_zh": "找到“天天爆红包”的按钮。",
+    "category": "element_grounding",
+    "bbox": [
+      31,
+      1022,
+      245,
+      1086
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/eleme/eleme_69d35df5-dc49-4242-ac54-654657a70682.png",
+    "instruction": "Find the drop-down menu for \"Ant Space A.\"",
+    "instruction_zh": "找到“蚂蚁A空间”的下拉菜单。",
+    "category": "element_grounding",
+    "bbox": [
+      999,
+      124,
+      1041,
+      164
+    ],
+    "label": "dropdown",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/gaode/gaode_206607b8-5ca4-47da-bd31-82b6500a1163.png",
+    "instruction": "Find the 'X' button.",
+    "instruction_zh": "找到按钮'X'。",
+    "category": "element_grounding",
+    "bbox": [
+      278,
+      1890,
+      372,
+      2031
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/google-maps/google-maps_bf54e9c6-4a47-4f32-a86d-b7aba2827538.png",
+    "instruction": "Find the text \"Sousui Shrine\" on the map.",
+    "instruction_zh": "在地图上找到文本“走水神社”",
+    "category": "element_grounding",
+    "bbox": [
+      556,
+      883,
+      728,
+      936
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/gaode/gaode_a6610e26-7fb1-4639-b066-427ab064d377.png",
+    "instruction": "Find the text \"Navigation View\".",
+    "instruction_zh": "找到文本“导航视角”。",
+    "category": "element_grounding",
+    "bbox": [
+      55,
+      1591,
+      251,
+      1646
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/gaode/gaode_18facb70-aed6-4fc3-bce4-7b885e39c9e5.png",
+    "instruction": "Find the current location icon on the map interface.",
+    "instruction_zh": "在地图界面中找到当前位置图标",
+    "category": "element_grounding",
+    "bbox": [
+      944,
+      957,
+      1057,
+      1069
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/airbnb/airbnb_ef6e592f-910a-4c93-9754-f0c599e9753f.png",
+    "instruction": "Find the text 'are vetted for quality'.",
+    "instruction_zh": "找到文本 'are vetted for quality' 。",
+    "category": "element_grounding",
+    "bbox": [
+      168,
+      1528,
+      916,
+      1613
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/google-maps/google-maps_bf54e9c6-4a47-4f32-a86d-b7aba2827538.png",
+    "instruction": "Find the text \"Yokosuka Museum of Art\" on the map.",
+    "instruction_zh": "在地图上找到文本“横須賀美術館”",
+    "category": "element_grounding",
+    "bbox": [
+      638,
+      1225,
+      896,
+      1276
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/gaode/gaode_2f0af4e9-28a2-4eab-9fc9-c4955c52eb8a.png",
+    "instruction": "Find the text \"273 kilometers from the starting point\".",
+    "instruction_zh": "找到文本“距起点273公里”。",
+    "category": "element_grounding",
+    "bbox": [
+      53,
+      2132,
+      279,
+      2173
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/meituan/meituan_fffbe6e5-a809-4660-a502-d285e29a5ba0.png",
+    "instruction": "Find the text \"movie show.\"",
+    "instruction_zh": "找到文本“电影演出”。",
+    "category": "element_grounding",
+    "bbox": [
+      931,
+      858,
+      1128,
+      905
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/wechat/wechat_1e01f60e-bf6a-4ebc-b486-44e2d7f520bd.png",
+    "instruction": "Find the message notification toggle in the settings menu.",
+    "instruction_zh": "在设置菜单中找到消息通知的开关。",
+    "category": "element_grounding",
+    "bbox": [
+      866,
+      295,
+      1030,
+      395
+    ],
+    "label": "toggle switch",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/gaode/gaode_206607b8-5ca4-47da-bd31-82b6500a1163.png",
+    "instruction": "Find the icon in the keyboard area used to clear the input field.",
+    "instruction_zh": "找到键盘区域中用于清除输入字段的图标。",
+    "category": "element_grounding",
+    "bbox": [
+      916,
+      1892,
+      1070,
+      2028
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/wechat/wechat_0ef0bbb0-d0a6-4126-8a91-f233b7569483.png",
+    "instruction": "Find the text box with \"Thoughts in this moment...\"",
+    "instruction_zh": "找到“这一刻的想法...”的文本框。",
+    "category": "element_grounding",
+    "bbox": [
+      79,
+      281,
+      401,
+      341
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/qidian/qidian_f153e925-85de-413d-bb14-2e7838632454.png",
+    "instruction": "Find the \"Signature\" button.",
+    "instruction_zh": "找到“书帖”按钮。",
+    "category": "element_grounding",
+    "bbox": [
+      495,
+      925,
+      629,
+      992
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/yahoo-finance/yahoo-finance_80b5a8ba-bf9d-416b-a569-6c5fcad8f52d.png",
+    "instruction": "Find the \"Sign In or Sign Up\" icon.",
+    "instruction_zh": "找到“Sign In or Sign Up”的图标。",
+    "category": "element_grounding",
+    "bbox": [
+      247,
+      346,
+      328,
+      422
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/ebay/ebay_9fb47d75-eaa9-42cc-9381-1635dfb71972.png",
+    "instruction": "Find the \"Returns Accepted\" toggle switch in the filter options.",
+    "instruction_zh": "在筛选选项中找到“Returns Accepted”的切换开关。",
+    "category": "element_grounding",
+    "bbox": [
+      913,
+      1701,
+      1008,
+      1763
+    ],
+    "label": "toggle switch",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/feizhu/feizhu_6f14364e-e7ce-40e4-a1ca-c0e539720c60.png",
+    "instruction": "Find the dropdown menu for the price/rating filter option.",
+    "instruction_zh": "找到价格/星级筛选选项的下拉菜单。",
+    "category": "element_grounding",
+    "bbox": [
+      726,
+      246,
+      768,
+      276
+    ],
+    "label": "dropdown",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/qidian/qidian_c67772c8-25a4-47e1-8fee-ec4c684f102a.png",
+    "instruction": "Find the text \"A Mortal's Journey to Immortality.\"",
+    "instruction_zh": "找到文本“凡人修仙传”。",
+    "category": "element_grounding",
+    "bbox": [
+      114,
+      1468,
+      330,
+      1517
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/eleme/eleme_e04e1e04-a8f8-4aea-98df-576218886599.png",
+    "instruction": "Find the text \"Flower Gifts\".",
+    "instruction_zh": "找到文本“鲜花礼品”。",
+    "category": "element_grounding",
+    "bbox": [
+      468,
+      747,
+      613,
+      787
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/uber/uber_dff7db17-07c5-4f06-8dfb-efe922f69f5d.png",
+    "instruction": "Find the text \"Gudang\" on the map.",
+    "instruction_zh": "在地图上找到文本“古荡”。",
+    "category": "element_grounding",
+    "bbox": [
+      399,
+      560,
+      474,
+      598
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/wechat-pay/wechat-pay_9b19c57e-a773-43dc-9c15-4aff136f6c00.png",
+    "instruction": "Find the text element \"Get to Know Spare Change in 1 Minute\".",
+    "instruction_zh": "找到文本元素“1分钟认识零钱通”。",
+    "category": "element_grounding",
+    "bbox": [
+      391,
+      1499,
+      768,
+      1554
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/taobao/taobao_b57e25b0-691a-48fb-a5d0-d0b2e98b5659.png",
+    "instruction": "Find the text \"Transaction Successful\" in the image.",
+    "instruction_zh": "在图片中找到文本“交易成功”",
+    "category": "element_grounding",
+    "bbox": [
+      869,
+      1101,
+      1033,
+      1152
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/rednote/rednote_a1b87604-3f28-4a93-b721-e84a9a6d6f83.png",
+    "instruction": "Find the text \"Message Friend\" in the sharing options menu.",
+    "instruction_zh": "在分享选项菜单中找到文本“私信好友”。",
+    "category": "element_grounding",
+    "bbox": [
+      46,
+      1790,
+      217,
+      1837
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-zh/system-zh_c0e5fe0f-fd65-40b6-a423-e4b3ac41a988.png",
+    "instruction": "Find the 'X' button on the keyboard.",
+    "instruction_zh": "找到键盘上'X'按钮。",
+    "category": "element_grounding",
+    "bbox": [
+      277,
+      1888,
+      377,
+      2029
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-zh/system-zh_2e537f35-b23a-4b0f-8f2d-65b37252edad.png",
+    "instruction": "Find the \"Screen Brightness\" icon.",
+    "instruction_zh": "找到“屏幕亮度”的图标。",
+    "category": "element_grounding",
+    "bbox": [
+      74,
+      529,
+      146,
+      597
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/airbnb/airbnb_38a2efdb-9cd1-4878-8b2b-438ac4de4784.png",
+    "instruction": "Find the text 'Login' in the login section.",
+    "instruction_zh": "在登录部分找到文本 'Login'。",
+    "category": "element_grounding",
+    "bbox": [
+      65,
+      688,
+      280,
+      779
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-48-00.png",
+    "instruction": "Locate the text input box for the \"Search icon.\"",
+    "instruction_zh": "找到“搜索图标”的文本输入框。",
+    "category": "element_grounding",
+    "bbox": [
+      3310,
+      549,
+      3734,
+      612
+    ],
+    "label": "text input",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/qidian/qidian_c67772c8-25a4-47e1-8fee-ec4c684f102a.png",
+    "instruction": "Find the text \"Lao Shi Ren.\"",
+    "instruction_zh": "找到文本“捞尸人”。",
+    "category": "element_grounding",
+    "bbox": [
+      119,
+      1171,
+      243,
+      1213
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/gaode/gaode_a0232813-06bc-409b-ba10-f823ee27ea38.png",
+    "instruction": "Find the icon representing the switch input field in the navigation app interface.",
+    "instruction_zh": "在导航应用界面中找到表示切换输入字段的图标。",
+    "category": "element_grounding",
+    "bbox": [
+      833,
+      182,
+      900,
+      254
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_377ed2f8-99f2-486e-8d6a-9888f2f55e82.png",
+    "instruction": "Find the checkbox for \"Alipay Payment.\"",
+    "instruction_zh": "找到“支付宝支付”的复选框。",
+    "category": "element_grounding",
+    "bbox": [
+      950,
+      1372,
+      1000,
+      1423
+    ],
+    "label": "checkbox/radiobox",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/feizhu/feizhu_815f29d5-8d6c-45a3-9fd2-4f47f8109553.png",
+    "instruction": "Find the text \"Accommodation Type\".",
+    "instruction_zh": "找到文本“住宿类型”。",
+    "category": "element_grounding",
+    "bbox": [
+      288,
+      679,
+      427,
+      720
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/airbnb/airbnb_8b2a0e44-858b-4882-954a-f4ea207855b0.png",
+    "instruction": "Find the text describing the property's detailed information.",
+    "instruction_zh": "找到描述房产详细信息的文字。",
+    "category": "element_grounding",
+    "bbox": [
+      62,
+      1352,
+      1016,
+      1562
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/weibo/weibo_2bf65acd-d70e-4d23-9509-3d3bb6f5688f.png",
+    "instruction": "Find the text \"Weibo needs to access your location.\"",
+    "instruction_zh": "找到文本“‘微博’需要获取您的位置”。",
+    "category": "element_grounding",
+    "bbox": [
+      97,
+      341,
+      620,
+      398
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/gaode/gaode_eb86bdee-b34d-463e-8616-874055daab5b.png",
+    "instruction": "Find the icon with the text \"Lingyin Temple - Hall of Five Hundred Arhats\".",
+    "instruction_zh": "找到带有文字“灵隐寺-五百罗汉堂”的图标。",
+    "category": "element_grounding",
+    "bbox": [
+      296,
+      1180,
+      339,
+      1232
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/meituan/meituan_8f3f2ccd-b38b-4401-be93-e42b276dd067.png",
+    "instruction": "Find the \"Additional Discount Offers\" checkbox",
+    "instruction_zh": "找到额外折扣优惠复选框",
+    "category": "element_grounding",
+    "bbox": [
+      958,
+      1967,
+      1015,
+      2019
+    ],
+    "label": "checkbox/radiobox",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/didi/didi_0974a80d-95bf-45df-80c4-9692832bfe8d.png",
+    "instruction": "Find the text \"Custom Skin\".",
+    "instruction_zh": "找到文本“个性皮肤”。",
+    "category": "element_grounding",
+    "bbox": [
+      471,
+      1597,
+      612,
+      1636
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-42-30.png",
+    "instruction": "In the Excel interface toolbar, find the icon for \"Charts.\"",
+    "instruction_zh": "在Excel界面工具栏中找到“图标”的图标。",
+    "category": "element_grounding",
+    "bbox": [
+      666,
+      151,
+      732,
+      214
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/weibo/weibo_63f444db-1b43-463f-8359-ed9d0bf78fd6.png",
+    "instruction": "Find the text \"Cambodia·Phnom Penh\" in the location list.",
+    "instruction_zh": "在位置列表中找到文本“柬埔寨·金边”。",
+    "category": "element_grounding",
+    "bbox": [
+      20,
+      740,
+      317,
+      814
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/weibo/weibo_63f444db-1b43-463f-8359-ed9d0bf78fd6.png",
+    "instruction": "Find the text \"Phnom Penh, the capital of Cambodia\".",
+    "instruction_zh": "找到“柬埔寨首都金边”的文本。",
+    "category": "element_grounding",
+    "bbox": [
+      26,
+      851,
+      447,
+      933
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/google-wallet/google-wallet_f74421d3-8a3c-4e9a-acb2-559d8871bd8c.png",
+    "instruction": "Find the icon for Albany Transit System in the list of transportation agencies.",
+    "instruction_zh": "在交通机构列表中找到Albany Transit System的图标。",
+    "category": "element_grounding",
+    "bbox": [
+      64,
+      824,
+      199,
+      954
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/gaode/gaode_a0232813-06bc-409b-ba10-f823ee27ea38.png",
+    "instruction": "Find the icon representing the Amap logo.",
+    "instruction_zh": "找到代表高德地图标志图标。",
+    "category": "element_grounding",
+    "bbox": [
+      306,
+      1557,
+      353,
+      1601
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-42-58.png",
+    "instruction": "Find the \"Learn more\" link in the pop-up message box.",
+    "instruction_zh": "在弹出的消息框中找到“了解详细信息”的链接。",
+    "category": "element_grounding",
+    "bbox": [
+      57,
+      541,
+      232,
+      577
+    ],
+    "label": "link",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-zh/system-zh_4e515de9-55bd-4cfc-9b7c-f8595e32cd6f.png",
+    "instruction": "Find the \"Timer\" tab.",
+    "instruction_zh": "找到“计时”的标签页。",
+    "category": "element_grounding",
+    "bbox": [
+      673,
+      257,
+      829,
+      340
+    ],
+    "label": "tab",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-zh/system-zh_e1050ce3-8057-4ff0-8280-9ac7cf237737.png",
+    "instruction": "Find the icon indicating the battery charge status in the status bar.",
+    "instruction_zh": "在状态栏中找到表示电池充电状态的图标。",
+    "category": "element_grounding",
+    "bbox": [
+      1015,
+      44,
+      1034,
+      77
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/weibo/weibo_63f444db-1b43-463f-8359-ed9d0bf78fd6.png",
+    "instruction": "Select the menu item \"Royal Palace of Phnom Penh.\"",
+    "instruction_zh": "选择菜单项“金边皇宫”。",
+    "category": "element_grounding",
+    "bbox": [
+      31,
+      2303,
+      1393,
+      2493
+    ],
+    "label": "menu",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/ebay/ebay_d6a3868d-2b8a-4c1e-839f-2308b929c968.png",
+    "instruction": "Select the \"Best Match\" option in the sorting menu.",
+    "instruction_zh": "在排序菜单中选择“最佳匹配”选项。",
+    "category": "element_grounding",
+    "bbox": [
+      58,
+      1333,
+      118,
+      1391
+    ],
+    "label": "menu",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-zh/system-zh_7f8e398a-b45d-48e6-bbb6-f7d349a4e8b0.png",
+    "instruction": "Find the \"Timer\" tab.",
+    "instruction_zh": "找到“计时”的标签页。",
+    "category": "element_grounding",
+    "bbox": [
+      662,
+      253,
+      846,
+      346
+    ],
+    "label": "tab",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/eleme/eleme_1887c11c-7300-47d1-8814-4026745c2964.png",
+    "instruction": "Find the battery status icon in the settings page.",
+    "instruction_zh": "在设置页面中找到电池状态的图标。",
+    "category": "element_grounding",
+    "bbox": [
+      1013,
+      38,
+      1037,
+      79
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/weibo/weibo_63f444db-1b43-463f-8359-ed9d0bf78fd6.png",
+    "instruction": "Find the text \"21m · Phnom Penh Cambodia Royal Palace and Silver Pagoda\"",
+    "instruction_zh": "找到“21m · 金边柬埔寨王宫和银殿”的文本",
+    "category": "element_grounding",
+    "bbox": [
+      26,
+      1158,
+      575,
+      1234
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/ebay/ebay_d6a3868d-2b8a-4c1e-839f-2308b929c968.png",
+    "instruction": "Select the \"Newly Listed\" checkbox in the sorting options.",
+    "instruction_zh": "选择排序选项中的“Newly Listed”复选框。",
+    "category": "element_grounding",
+    "bbox": [
+      55,
+      1949,
+      116,
+      2008
+    ],
+    "label": "checkbox/radiobox",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_440ef848-8c9e-4f53-b664-34bfcb959780.png",
+    "instruction": "Find the text \"coupon\".",
+    "instruction_zh": "找到文本“优惠券”。",
+    "category": "element_grounding",
+    "bbox": [
+      84,
+      1243,
+      211,
+      1294
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/taobao/taobao_b094f6bc-b312-4c36-8254-7acb44df2523.png",
+    "instruction": "Find the battery icon in the status bar.",
+    "instruction_zh": "在状态栏中找到电池图标。",
+    "category": "element_grounding",
+    "bbox": [
+      1013,
+      44,
+      1036,
+      79
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/eleme/eleme_023958af-169e-4375-a1bb-517c419cf805.png",
+    "instruction": "Locate the phone number field.",
+    "instruction_zh": "找到手机号码字段。",
+    "category": "element_grounding",
+    "bbox": [
+      77,
+      1093,
+      240,
+      1160
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-47-24.png",
+    "instruction": "Locate the text input box for the \"Search icon.\"",
+    "instruction_zh": "找到“搜索图标”的文本输入框。",
+    "category": "element_grounding",
+    "bbox": [
+      3312,
+      551,
+      3735,
+      609
+    ],
+    "label": "text input",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/instagram/instagram_78094e02-7de9-4f02-9629-de2e5f4a2d33.png",
+    "instruction": "Find the icon for regularly syncing contacts.",
+    "instruction_zh": "找到定期同步联系人的图标。",
+    "category": "element_grounding",
+    "bbox": [
+      75,
+      1494,
+      160,
+      1573
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/bilibili/bilibili_8c9a915e-d6ca-47aa-a82e-158732a26100.png",
+    "instruction": "Find the text \"dislike\".",
+    "instruction_zh": "找到文本“不喜欢”。",
+    "category": "element_grounding",
+    "bbox": [
+      289,
+      1549,
+      379,
+      1580
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/meituan/meituan_a4d6c0f2-bf5c-4926-b2d6-bdb5917b4324.png",
+    "instruction": "Find the \"View More Recommendations\" dropdown box.",
+    "instruction_zh": "找到“查看更多推荐”下拉框。",
+    "category": "element_grounding",
+    "bbox": [
+      630,
+      1583,
+      660,
+      1615
+    ],
+    "label": "dropdown",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/bilibili/bilibili_0f21d115-7738-4845-9b4e-497931cda322.png",
+    "instruction": "Find the \"View More\" dropdown menu.",
+    "instruction_zh": "找到“查看更多”的下拉菜单。",
+    "category": "element_grounding",
+    "bbox": [
+      2252,
+      49,
+      2303,
+      92
+    ],
+    "label": "dropdown",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/bilibili/bilibili_0f21d115-7738-4845-9b4e-497931cda322.png",
+    "instruction": "Find the \"More\" button.",
+    "instruction_zh": "找到“较多”的按钮。",
+    "category": "element_grounding",
+    "bbox": [
+      1948,
+      291,
+      2096,
+      356
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/bilibili/bilibili_0f21d115-7738-4845-9b4e-497931cda322.png",
+    "instruction": "Find the text \"No comments?\"",
+    "instruction_zh": "找到文本“没有弹幕吗”。",
+    "category": "element_grounding",
+    "bbox": [
+      582,
+      143,
+      887,
+      229
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/toutiao/toutiao_ce357a17-d78a-4991-a8ea-4dc96bf7a339.png",
+    "instruction": "Find the \"Top Stories\" button in the search filter options.",
+    "instruction_zh": "在搜索筛选选项中找到“头条内容”的按钮。",
+    "category": "element_grounding",
+    "bbox": [
+      493,
+      383,
+      679,
+      454
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/meituan/meituan_21d602f7-5a6d-4760-8eae-eddc94fe7dc3.png",
+    "instruction": "Find the \"Less Sugar\" button.",
+    "instruction_zh": "找到“微糖”的按钮。",
+    "category": "element_grounding",
+    "bbox": [
+      563,
+      1052,
+      699,
+      1157
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-zh/system-zh_1de81d03-5166-4a29-b51b-989dbae9ee2e.png",
+    "instruction": "Find the text \"Floating Ball\" in the settings menu.",
+    "instruction_zh": "在设置菜单中找到文本“悬浮球”。",
+    "category": "element_grounding",
+    "bbox": [
+      85,
+      1393,
+      295,
+      1471
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/google-wallet/google-wallet_97ca718c-33f4-4e44-b50f-629ab960fe7c.png",
+    "instruction": "Find the dropdown menu that allows you to switch accounts.",
+    "instruction_zh": "找到允许您切换账户的下拉菜单。",
+    "category": "element_grounding",
+    "bbox": [
+      925,
+      546,
+      991,
+      616
+    ],
+    "label": "dropdown",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_b6771891-71b1-43bb-84a1-5a9138b1cea2.png",
+    "instruction": "Find the text \"Family Fun Hotel\".",
+    "instruction_zh": "找到文本“亲子乐园酒店”。",
+    "category": "element_grounding",
+    "bbox": [
+      560,
+      1285,
+      751,
+      1329
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_12c1f230-a7bc-49ee-a30f-e0b1ef166dda.png",
+    "instruction": "Find the icon with the text 'HD' in the status bar.",
+    "instruction_zh": "在状态栏中找到带有文本 'HD' 的图标。",
+    "category": "element_grounding",
+    "bbox": [
+      814,
+      41,
+      867,
+      79
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/didi/didi_4fe41abf-730e-4c3b-9e4c-7719dc47e933.png",
+    "instruction": "Find the button for \"Hangzhou Xiaoshan International Airport - Terminal T3\".",
+    "instruction_zh": "找到“杭州萧山国际机场-T3航站楼”的按钮。",
+    "category": "element_grounding",
+    "bbox": [
+      39,
+      1666,
+      1035,
+      1804
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/alarm/alarm_d4301d93-8707-40c0-ba7a-c60633dd28cc.png",
+    "instruction": "Find the text formatting options icon in the keyboard interface.",
+    "instruction_zh": "在键盘界面中找到文本格式化选项图标",
+    "category": "element_grounding",
+    "bbox": [
+      241,
+      1456,
+      311,
+      1506
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/meituan/meituan_2b956d75-8459-4994-a61c-1a1ab08ce42b.png",
+    "instruction": "Find the text \"Ba Wang Cha Ji (Zichuang Business Center Store)\" in the image.",
+    "instruction_zh": "找到图片中“霸王茶姬（紫创商务中心店）”的文字",
+    "category": "element_grounding",
+    "bbox": [
+      209,
+      1258,
+      726,
+      1308
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/rednote/rednote_00e1e103-2da7-4f94-8c9b-a68cdd4ef831.png",
+    "instruction": "Find the text \"Welcome to Xiaohongshu!\"",
+    "instruction_zh": "找到文本“欢迎使用小红书!”。",
+    "category": "element_grounding",
+    "bbox": [
+      311,
+      1088,
+      629,
+      1130
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-zh/system-zh_1de81d03-5166-4a29-b51b-989dbae9ee2e.png",
+    "instruction": "Find the \"Date and Time\" text.",
+    "instruction_zh": "找到“日期和时间”文本。",
+    "category": "element_grounding",
+    "bbox": [
+      81,
+      526,
+      427,
+      604
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/meituan/meituan_9efeacfd-4ca4-4b56-895e-b1a0ed03b519.png",
+    "instruction": "Find \"Personal Training Monthly Package [Quarterly Card]\" in the shopping cart.",
+    "instruction_zh": "找到购物车中的“私教包月正式课【季卡】”。",
+    "category": "element_grounding",
+    "bbox": [
+      395,
+      788,
+      860,
+      838
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_82d9e01f-3d9c-4ab4-a3d9-0b7d4995946c.png",
+    "instruction": "Find the text \"Accommodation Type\".",
+    "instruction_zh": "找到文本“住宿类型”。",
+    "category": "element_grounding",
+    "bbox": [
+      305,
+      820,
+      471,
+      868
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/taobao/taobao_34a427e6-f10d-4851-a09a-a89c35bbef68.png",
+    "instruction": "Find the text \"Back to Home Page\".",
+    "instruction_zh": "找到文本“回到首页”。",
+    "category": "element_grounding",
+    "bbox": [
+      224,
+      1736,
+      358,
+      1773
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/eleme/eleme_c045d022-42bf-422f-bd51-aa4b10cc2789.png",
+    "instruction": "Find the \"convenience store\" icon",
+    "instruction_zh": "找到“便利店”的图标",
+    "category": "element_grounding",
+    "bbox": [
+      254,
+      365,
+      409,
+      515
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/feizhu/feizhu_23de145d-ce44-4443-8ae8-bdd7e52e32b7.png",
+    "instruction": "Find the \"No Show\" tab.",
+    "instruction_zh": "找到“未出行”的标签页。",
+    "category": "element_grounding",
+    "bbox": [
+      461,
+      251,
+      627,
+      319
+    ],
+    "label": "tab",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/instagram/instagram_0fd285cd-fb68-4598-9c71-eab4fd7ccc1c.png",
+    "instruction": "Find the text 'westlake_ecoresort'.",
+    "instruction_zh": "找到文本 'westlake_ecoresort'。",
+    "category": "element_grounding",
+    "bbox": [
+      247,
+      977,
+      735,
+      1035
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/rednote/rednote_b31a706a-c489-4ab0-adc6-0f7a90b28318.png",
+    "instruction": "Find the text \"Flick your forehead~\".",
+    "instruction_zh": "找到文本“弹你脑瓜崩~”。",
+    "category": "element_grounding",
+    "bbox": [
+      36,
+      1823,
+      343,
+      1896
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/pdd/pdd_760238b1-331c-432e-97ad-90450e516623.png",
+    "instruction": "Find the text \"Pending Receipt\".",
+    "instruction_zh": "找到文本“待收货”。",
+    "category": "element_grounding",
+    "bbox": [
+      689,
+      609,
+      831,
+      681
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/qidian/qidian_69a9b073-7961-4991-a347-1971e6b75b5a.png",
+    "instruction": "Find the text \"May the zither and lute be played in peace through the years.\"",
+    "instruction_zh": "找到文本“愿琴瑟在御岁月静好”。",
+    "category": "element_grounding",
+    "bbox": [
+      168,
+      1640,
+      523,
+      1693
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/qq-news/qq-news_daa01743-9417-4edd-9137-0e4b0f6ad9fa.png",
+    "instruction": "Find the \"Key Points\" tab.",
+    "instruction_zh": "找到“要闻”的标签页。",
+    "category": "element_grounding",
+    "bbox": [
+      166,
+      212,
+      291,
+      302
+    ],
+    "label": "tab",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-41-01.png",
+    "instruction": "Find the text 'Microsoft'.",
+    "instruction_zh": "找到文本 'Microsoft'。",
+    "category": "element_grounding",
+    "bbox": [
+      1723,
+      685,
+      1885,
+      720
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-41-21.png",
+    "instruction": "Find the \"Blank Workbook\" template",
+    "instruction_zh": "找到“空白工作簿”模板",
+    "category": "element_grounding",
+    "bbox": [
+      262,
+      175,
+      641,
+      470
+    ],
+    "label": "image",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/didi/didi_38de85c0-cc67-4900-9031-e40b7cf4d95d.png",
+    "instruction": "Find the text \"taxi\".",
+    "instruction_zh": "找到文本“出租车”。",
+    "category": "element_grounding",
+    "bbox": [
+      359,
+      530,
+      465,
+      573
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/jd/jd_6f3caa3b-96fc-42e0-98ec-b47f822527a8.png",
+    "instruction": "Find the \"Go to Spin the Wheel\" button.",
+    "instruction_zh": "找到“去抽奖”的按钮。",
+    "category": "element_grounding",
+    "bbox": [
+      891,
+      615,
+      1016,
+      680
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/pdd/pdd_c95f795d-c17f-4774-a1fc-4ab3779ed13d.png",
+    "instruction": "Find the text \"Weeber Japanese hex key wrench\".",
+    "instruction_zh": "找到文本“内六角扳手Weeber日本威”。",
+    "category": "element_grounding",
+    "bbox": [
+      567,
+      1586,
+      1041,
+      1637
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/wechat/wechat_6d9a499a-f1f1-40b4-919c-df8947245083.png",
+    "instruction": "Find the text \"Ma Doudou\".",
+    "instruction_zh": "找到文本“马豆豆”。",
+    "category": "element_grounding",
+    "bbox": [
+      121,
+      1109,
+      210,
+      1142
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-45-21.png",
+    "instruction": "Find the text \"Workbook1\".",
+    "instruction_zh": "找到文本“工作簿1”。",
+    "category": "element_grounding",
+    "bbox": [
+      1862,
+      13,
+      1976,
+      59
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/didi/didi_38de85c0-cc67-4900-9031-e40b7cf4d95d.png",
+    "instruction": "Find the text \"Authorization Management\"",
+    "instruction_zh": "找到文本“授权管理”",
+    "category": "element_grounding",
+    "bbox": [
+      344,
+      1308,
+      479,
+      1347
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/toutiao/toutiao_58c82187-fd37-40c6-a34d-526c629cfb40.png",
+    "instruction": "Find the text \"Automatically enable reading mode\".",
+    "instruction_zh": "找到文本“自动开启阅读模式”。",
+    "category": "element_grounding",
+    "bbox": [
+      48,
+      1545,
+      495,
+      1603
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/didi/didi_38de85c0-cc67-4900-9031-e40b7cf4d95d.png",
+    "instruction": "Find the text \"Billing History\".",
+    "instruction_zh": "找到“开票历史”的文本。",
+    "category": "element_grounding",
+    "bbox": [
+      87,
+      1141,
+      229,
+      1182
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/google-maps/google-maps_36f03b30-1e38-4e36-9973-c5b1b8379ee9.png",
+    "instruction": "Find the text \"Shinagawa Prince Hotel\" in the application interface directory section.",
+    "instruction_zh": "找到应用程序界面目录部分的文本“Shinagawa Prince Hotel”。",
+    "category": "element_grounding",
+    "bbox": [
+      49,
+      1839,
+      789,
+      1917
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/didi/didi_38de85c0-cc67-4900-9031-e40b7cf4d95d.png",
+    "instruction": "Find the text \"ride-hailing service.\"",
+    "instruction_zh": "找到文本“网约车”。",
+    "category": "element_grounding",
+    "bbox": [
+      103,
+      532,
+      210,
+      573
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/feizhu/feizhu_aa594344-f824-49b6-9316-0d8c0081b747.png",
+    "instruction": "Locate the text element reading \"?1269 and up\" in the list of flight options.",
+    "instruction_zh": "找到航班选项列表中“?1269起”的文本元素。",
+    "category": "element_grounding",
+    "bbox": [
+      324,
+      1553,
+      504,
+      1609
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/instagram/instagram_7816ff59-cbc1-4bf1-840e-58e1214016dd.png",
+    "instruction": "Find the avatar sticker icon in the toolbar.",
+    "instruction_zh": "在工具栏中找到头像贴纸的图标。",
+    "category": "element_grounding",
+    "bbox": [
+      664,
+      132,
+      790,
+      255
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/instagram/instagram_7816ff59-cbc1-4bf1-840e-58e1214016dd.png",
+    "instruction": "Find an image of a restaurant menu board.",
+    "instruction_zh": "找到餐厅菜单板的图像。",
+    "category": "element_grounding",
+    "bbox": [
+      0,
+      639,
+      1079,
+      1459
+    ],
+    "label": "image",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/feizhu/feizhu_45848a36-bcbe-4030-a0ba-619b9f19fbbb.png",
+    "instruction": "Find the button for \"twin room.\"",
+    "instruction_zh": "找到“双床房”的按钮。",
+    "category": "element_grounding",
+    "bbox": [
+      293,
+      739,
+      528,
+      856
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/feizhu/feizhu_5de753f6-4730-401b-9043-1acb2b197c95.png",
+    "instruction": "Find the text \"Courtyard by Marriott Hangzhou Wulin\".",
+    "instruction_zh": "找到文本“杭州武林万怡酒店”。",
+    "category": "element_grounding",
+    "bbox": [
+      446,
+      1862,
+      801,
+      1918
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/wechat/wechat_fb305691-35f9-41f8-ab02-73d7380ea713.png",
+    "instruction": "Find the text \"西韩Vin\" next to the link in the chat.",
+    "instruction_zh": "在聊天中找到链接旁边的文本“西韩Vin”。",
+    "category": "element_grounding",
+    "bbox": [
+      155,
+      977,
+      259,
+      1014
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/taobao/taobao_602b700c-c493-437d-a5ee-232cfeddd2e7.png",
+    "instruction": "Find the notification showing \"2 coupons worth 160 yuan\", a countdown timer, and a \"Go and Use\" button.",
+    "instruction_zh": "找到显示“2张消费券共160元”、倒计时和“去使用”按钮的通知。",
+    "category": "element_grounding",
+    "bbox": [
+      106,
+      588,
+      973,
+      1620
+    ],
+    "label": "notification/dialog",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-44-48.png",
+    "instruction": "Find the text \"Formula Generator\".",
+    "instruction_zh": "找到文本“公式生成器”。",
+    "category": "element_grounding",
+    "bbox": [
+      3269,
+      351,
+      3418,
+      387
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/feizhu/feizhu_4d3fd28e-8eb8-4b9f-82e0-11b540d6788b.png",
+    "instruction": "Find the text \"Great Value Benefits\".",
+    "instruction_zh": "找到文本“超值福利”。",
+    "category": "element_grounding",
+    "bbox": [
+      50,
+      1744,
+      197,
+      1807
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/feizhu/feizhu_76d656d5-b395-43d4-ab21-bda359b3a832.png",
+    "instruction": "Find the text \"borrow money/instalment\".",
+    "instruction_zh": "找到文本“借钱/分期”。",
+    "category": "element_grounding",
+    "bbox": [
+      472,
+      963,
+      610,
+      995
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/feizhu/feizhu_76d656d5-b395-43d4-ab21-bda359b3a832.png",
+    "instruction": "Find the text \"Ride-hailing/Carpool\".",
+    "instruction_zh": "找到文本“接送/顺风车”。",
+    "category": "element_grounding",
+    "bbox": [
+      267,
+      803,
+      433,
+      834
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/google-maps/google-maps_8f5b5a91-d39e-4d42-ba0d-1f99583b79ed.png",
+    "instruction": "Find the text \"Xianyu Search\" in the sharing options menu.",
+    "instruction_zh": "在分享选项菜单中找到文本“闲鱼搜索”。",
+    "category": "element_grounding",
+    "bbox": [
+      323,
+      1776,
+      501,
+      1829
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/pdd/pdd_d4a8c4c5-905e-4bbd-aa42-1cd4d5c0a9ed.png",
+    "instruction": "Find the \"Products\" dropdown menu in the search interface.",
+    "instruction_zh": "在搜索界面中找到“商品”下拉菜单",
+    "category": "element_grounding",
+    "bbox": [
+      119,
+      111,
+      271,
+      210
+    ],
+    "label": "dropdown",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/feizhu/feizhu_76d656d5-b395-43d4-ab21-bda359b3a832.png",
+    "instruction": "Find the text \"car rental\".",
+    "instruction_zh": "找到文本“租车”。",
+    "category": "element_grounding",
+    "bbox": [
+      695,
+      634,
+      762,
+      669
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/ebay/ebay_c99dc1a8-10b6-4537-a5c1-61026a6b0014.png",
+    "instruction": "Find the text \"Add payment method\" in the payment section.",
+    "instruction_zh": "在付款部分找到文本“添加结账方式”。",
+    "category": "element_grounding",
+    "bbox": [
+      152,
+      319,
+      890,
+      378
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/rednote/rednote_4c02c91f-0aea-4349-8a71-336dae5beae0.png",
+    "instruction": "Find the text that indicates whether Xiaohongshu is allowed to send notifications.",
+    "instruction_zh": "找到是否允许小红书发送通知的文本",
+    "category": "element_grounding",
+    "bbox": [
+      261,
+      1374,
+      1145,
+      1459
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-45-49.png",
+    "instruction": "Find the text \"Workbook1\".",
+    "instruction_zh": "找到文本“工作簿1”。",
+    "category": "element_grounding",
+    "bbox": [
+      1858,
+      22,
+      1990,
+      57
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-42-51.png",
+    "instruction": "Find the text \"Workbook1\".",
+    "instruction_zh": "找到文本“工作簿1”。",
+    "category": "element_grounding",
+    "bbox": [
+      1873,
+      14,
+      1971,
+      57
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/taobao/taobao_fd531be9-8e4b-4710-b1af-ef23a325565e.png",
+    "instruction": "Find the icon with the words \"Tmall\".",
+    "instruction_zh": "找到“天猫”文字的图标。",
+    "category": "element_grounding",
+    "bbox": [
+      42,
+      458,
+      91,
+      497
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/netease-music/netease-music_5b14a141-765d-4161-80a5-2b82b750ab3d.png",
+    "instruction": "Find the text \"Bach's Air on the G String (Orchestral...)\".",
+    "instruction_zh": "找到文本“巴赫G弦上的咏叹调 (Orchestral...)”。",
+    "category": "element_grounding",
+    "bbox": [
+      179,
+      2094,
+      761,
+      2145
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/spotify/spotify_e3a69dd5-4e5e-43ea-849f-d7dc60678f68.png",
+    "instruction": "Find the text 'SMS'.",
+    "instruction_zh": "找到文本'SMS'。",
+    "category": "element_grounding",
+    "bbox": [
+      286,
+      2061,
+      401,
+      2111
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/toutiao/toutiao_bf53bb34-09fc-4703-a462-222ee1f365f7.png",
+    "instruction": "Find the text \"Night Mode\".",
+    "instruction_zh": "找到文本“夜间模式”。",
+    "category": "element_grounding",
+    "bbox": [
+      439,
+      1895,
+      585,
+      1935
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/qidian/qidian_3688953d-bdfd-4c05-818a-82a8d3032381.png",
+    "instruction": "Find the text \"Download\".",
+    "instruction_zh": "找到文本“下载”。",
+    "category": "element_grounding",
+    "bbox": [
+      889,
+      1242,
+      956,
+      1280
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/gaode/gaode_fefa4b9d-afdb-4885-be08-e4e288b360aa.png",
+    "instruction": "Find the text \"Hangzhou Xixi MixC\".",
+    "instruction_zh": "找到文本“杭州西溪印象城”。",
+    "category": "element_grounding",
+    "bbox": [
+      326,
+      1619,
+      637,
+      1669
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/jd/jd_abf6ae15-d803-4c5a-b0b1-ed2c274bb243.png",
+    "instruction": "Find the text \"Vanward JD.com Self-operated Flagship Store\".",
+    "instruction_zh": "找到文本“万和京东自营旗舰店”。",
+    "category": "element_grounding",
+    "bbox": [
+      199,
+      1123,
+      583,
+      1172
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/qq-news/qq-news_4d8ca14e-d263-408a-b405-d24494953c19.png",
+    "instruction": "Find the text \"Night Mode\".",
+    "instruction_zh": "找到文本“夜间模式”。",
+    "category": "element_grounding",
+    "bbox": [
+      413,
+      1454,
+      568,
+      1503
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-44-13.png",
+    "instruction": "Find the text input box in cell A1 of the spreadsheet.",
+    "instruction_zh": "在电子表格中找到A1单元格中的文本输入框。",
+    "category": "element_grounding",
+    "bbox": [
+      42,
+      386,
+      175,
+      417
+    ],
+    "label": "text input",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/pdd/pdd_d82c06d2-2faa-48d7-9ba9-dc29ae713452.png",
+    "instruction": "Find the text \"Lowest price online? 17.8\".",
+    "instruction_zh": "找到文本“全网低价 ?17.8”。",
+    "category": "element_grounding",
+    "bbox": [
+      517,
+      1484,
+      726,
+      1521
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/jd/jd_abf6ae15-d803-4c5a-b0b1-ed2c274bb243.png",
+    "instruction": "Find the text \"Recommended for you\".",
+    "instruction_zh": "找到文本“为你推荐”。",
+    "category": "element_grounding",
+    "bbox": [
+      209,
+      1388,
+      355,
+      1433
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/gaode/gaode_2f0af4e9-28a2-4eab-9fc9-c4955c52eb8a.png",
+    "instruction": "Find the text \"Wuhan\".",
+    "instruction_zh": "找到文本“武汉”。",
+    "category": "element_grounding",
+    "bbox": [
+      123,
+      1414,
+      204,
+      1457
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/weibo/weibo_ff4fb6b6-461f-44cf-9178-62e560df307a.png",
+    "instruction": "Find the text block discussing the core use of reinforcement learning data in AI model training, especially mentioning its role in enhancing interactive capabilities, performance in specialized tasks, and adaptability.",
+    "instruction_zh": "找到讨论强化学习数据在AI模型训练中的核心用途的文本块，特别是提到其在提升交互能力、专业任务表现和适应性方面的作用。",
+    "category": "element_grounding",
+    "bbox": [
+      43,
+      761,
+      1380,
+      1006
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/meituan/meituan_a8de5b28-75c2-42dd-a02a-d0ce676bc2b1.png",
+    "instruction": "Locate the text element \"【Autumn Cup】Imperial Watermelon\".",
+    "instruction_zh": "找到文本元素“【秋一杯】霸气西瓜”。",
+    "category": "element_grounding",
+    "bbox": [
+      71,
+      1212,
+      540,
+      1296
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/gaode/gaode_41a49ed1-de6a-42b2-879c-81b8a9dad464.png",
+    "instruction": "Find the menu item in the menu labeled \"Xixi National Wetland Park\" with the address \"No. 518 Tianmu Mountain Road, Xihu District.\"",
+    "instruction_zh": "在菜单中找到“西溪国家湿地公园”且地址为“西湖区天目山路518号”的菜单项。",
+    "category": "element_grounding",
+    "bbox": [
+      33,
+      1133,
+      1053,
+      1256
+    ],
+    "label": "menu",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_ae32494a-76a0-4872-8397-2089749cd953.png",
+    "instruction": "Find the label for Friday in the calendar.",
+    "instruction_zh": "找到日历中星期五的标签。",
+    "category": "element_grounding",
+    "bbox": [
+      830,
+      544,
+      865,
+      581
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/uber/uber_dff7db17-07c5-4f06-8dfb-efe922f69f5d.png",
+    "instruction": "Find the text \"West Lake.\"",
+    "instruction_zh": "找到“西湖”文本。",
+    "category": "element_grounding",
+    "bbox": [
+      839,
+      1206,
+      938,
+      1256
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/uber/uber_dff7db17-07c5-4f06-8dfb-efe922f69f5d.png",
+    "instruction": "Find the text \"Xihu District\".",
+    "instruction_zh": "找到文本“西湖区”。",
+    "category": "element_grounding",
+    "bbox": [
+      584,
+      864,
+      695,
+      902
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/jd/jd_def8dafb-9f49-431a-bf2a-72dcb22b801d.png",
+    "instruction": "Find the text for \"Shake on the Home Page.\"",
+    "instruction_zh": "找到“首页摇一摇”的文本。",
+    "category": "element_grounding",
+    "bbox": [
+      22,
+      961,
+      238,
+      1016
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/bilibili/bilibili_af509dcf-7e84-4522-b5b9-d3d0fbbdbacc.png",
+    "instruction": "Find the \"Popular\" tab in the navigation bar.",
+    "instruction_zh": "在导航栏中找到“热门”标签页。",
+    "category": "element_grounding",
+    "bbox": [
+      324,
+      257,
+      456,
+      329
+    ],
+    "label": "tab",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/wechat/wechat_5f80ed84-6a25-45e7-a81d-c44de7c55610.png",
+    "instruction": "Find the notification/dialog box in the chat interface that says, \"There are rules now—no eating strong-smelling food.\"",
+    "instruction_zh": "在聊天界面中找到“这个现在有规定了，味道大的不准吃”的通知/对话框。",
+    "category": "element_grounding",
+    "bbox": [
+      154,
+      1034,
+      898,
+      1138
+    ],
+    "label": "notification/dialog",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/netease-music/netease-music_18f5cd90-a751-4ad7-ab24-e3f1bcaae1a1.png",
+    "instruction": "Find the text \"playlist\".",
+    "instruction_zh": "找到文本“歌单”。",
+    "category": "element_grounding",
+    "bbox": [
+      153,
+      126,
+      287,
+      196
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-42-58.png",
+    "instruction": "Find the \"Text to Columns\" icon in the Excel toolbar.",
+    "instruction_zh": "在Excel工具栏中找到“分列”的图标。",
+    "category": "element_grounding",
+    "bbox": [
+      935,
+      143,
+      1010,
+      210
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/qidian/qidian_f25a0a22-03d5-4933-bebf-46805e66a64e.png",
+    "instruction": "Find the text \"'Clang!'\"",
+    "instruction_zh": "找到文本“‘咣当！’”。",
+    "category": "element_grounding",
+    "bbox": [
+      164,
+      1499,
+      371,
+      1562
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/didi/didi_49913c46-aabf-4677-930d-be6b88b759fe.png",
+    "instruction": "Find the text label \"six-seat luxury car\" in the image.",
+    "instruction_zh": "在图片中找到文本标签“六座豪华车”。",
+    "category": "element_grounding",
+    "bbox": [
+      197,
+      1744,
+      378,
+      1783
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_ae4de921-b58f-4c26-b0fb-8e03e9ba9f4d.png",
+    "instruction": "Find the icon representing user profile or account settings.",
+    "instruction_zh": "找到代表用户资料或账户设置的图标。",
+    "category": "element_grounding",
+    "bbox": [
+      883,
+      113,
+      938,
+      177
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/gaode/gaode_a0232813-06bc-409b-ba10-f823ee27ea38.png",
+    "instruction": "Find the text \"Feilai Peak\".",
+    "instruction_zh": "找到文本“飞来峰”。",
+    "category": "element_grounding",
+    "bbox": [
+      805,
+      1403,
+      932,
+      1450
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/didi/didi_78783510-aabf-4ac3-87d6-f816493da556.png",
+    "instruction": "Find the text \"Perlier Building\".",
+    "instruction_zh": "找到文本“珀莱雅大厦”。",
+    "category": "element_grounding",
+    "bbox": [
+      398,
+      244,
+      554,
+      278
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/taobao/taobao_3a82e647-db01-4536-bfbb-75fbfd3b9d7c.png",
+    "instruction": "Find the text \"Free shipping\".",
+    "instruction_zh": "找到文本“包邮”。",
+    "category": "element_grounding",
+    "bbox": [
+      752,
+      2099,
+      818,
+      2136
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/jd/jd_6e7657f9-98d1-48de-bc3f-922a91d5afb4.png",
+    "instruction": "Find the text \"400-meter transmission.\"",
+    "instruction_zh": "找到文本“400 米传输”。",
+    "category": "element_grounding",
+    "bbox": [
+      90,
+      1999,
+      224,
+      2032
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_440ef848-8c9e-4f53-b664-34bfcb959780.png",
+    "instruction": "Find the text \"Earn points when checking out.\"",
+    "instruction_zh": "找到文本“离店赚积分”。",
+    "category": "element_grounding",
+    "bbox": [
+      80,
+      1359,
+      295,
+      1411
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/meituan/meituan_7837ffaa-3681-4adf-9289-5ab2919dd6b9.png",
+    "instruction": "Find the \"Food Delivery\" tab.",
+    "instruction_zh": "找到“外卖配送”的标签页。",
+    "category": "element_grounding",
+    "bbox": [
+      0,
+      285,
+      549,
+      427
+    ],
+    "label": "tab",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/ebay/ebay_72eb48ca-8fae-4c5f-bf48-c9de69784993.png",
+    "instruction": "Find the text \"Luxury Accessories\" in the category options on the eBay homepage.",
+    "instruction_zh": "在eBay首页的分类选项中找到文本“Luxury Accessories”。",
+    "category": "element_grounding",
+    "bbox": [
+      387,
+      1356,
+      694,
+      1497
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/didi/didi_a3e724f1-401d-4a18-ad6d-637a3d7dff9e.png",
+    "instruction": "Find the text \"Driver accepts order.\"",
+    "instruction_zh": "找到文本“司机接单”。",
+    "category": "element_grounding",
+    "bbox": [
+      276,
+      2007,
+      406,
+      2045
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/feizhu/feizhu_815f29d5-8d6c-45a3-9fd2-4f47f8109553.png",
+    "instruction": "Find the text \"Type/Topic\".",
+    "instruction_zh": "找到文本“类型/主题”。",
+    "category": "element_grounding",
+    "bbox": [
+      291,
+      597,
+      478,
+      644
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/didi/didi_a3e724f1-401d-4a18-ad6d-637a3d7dff9e.png",
+    "instruction": "Find the text \"Pick up and depart\".",
+    "instruction_zh": "找到文本“接驾出发”。",
+    "category": "element_grounding",
+    "bbox": [
+      661,
+      2006,
+      789,
+      2046
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/didi/didi_a3e724f1-401d-4a18-ad6d-637a3d7dff9e.png",
+    "instruction": "Find the text \"Communication itinerary\".",
+    "instruction_zh": "找到文本“沟通行程”。",
+    "category": "element_grounding",
+    "bbox": [
+      469,
+      2005,
+      601,
+      2046
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/didi/didi_4fe41abf-730e-4c3b-9e4c-7719dc47e933.png",
+    "instruction": "Find the text \"Grandma's house.\"",
+    "instruction_zh": "找到文本“外婆家”。",
+    "category": "element_grounding",
+    "bbox": [
+      790,
+      500,
+      877,
+      534
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/didi/didi_4fe41abf-730e-4c3b-9e4c-7719dc47e933.png",
+    "instruction": "Find the text \"4 Rideshare Pick-up and Drop-off Area (Walking Navigation).\"",
+    "instruction_zh": "找到“4网约车上下客区 (步行导航)”的文本。",
+    "category": "element_grounding",
+    "bbox": [
+      237,
+      1105,
+      452,
+      1171
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-zh/system-zh_64f5b05c-b8f1-4e79-9d65-2953409fa0e1.png",
+    "instruction": "Find the tab \"Haptics\".",
+    "instruction_zh": "找到标签页“触感”。",
+    "category": "element_grounding",
+    "bbox": [
+      358,
+      259,
+      628,
+      414
+    ],
+    "label": "tab",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/meituan/meituan_282af68f-15db-4a6e-8614-12c78e3b792f.png",
+    "instruction": "Find the text \"Ophthalmology / Eyeglass Prescription.\"",
+    "instruction_zh": "找到文本“眼科/配镜”。",
+    "category": "element_grounding",
+    "bbox": [
+      603,
+      1300,
+      752,
+      1339
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-zh/system-zh_64f5b05c-b8f1-4e79-9d65-2953409fa0e1.png",
+    "instruction": "Find the tab labeled \"Sound\".",
+    "instruction_zh": "找到标签为“声音”的标签页。",
+    "category": "element_grounding",
+    "bbox": [
+      63,
+      258,
+      337,
+      416
+    ],
+    "label": "tab",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/pdd/pdd_db17bcfa-1a63-4aaa-978f-9d1389e34a3c.png",
+    "instruction": "Found the product \"Polymer Smooth Dental Floss Pick No. 1\".",
+    "instruction_zh": "找到商品“高分子细滑牙线棒一”。",
+    "category": "element_grounding",
+    "bbox": [
+      359,
+      1933,
+      753,
+      1988
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/meituan/meituan_a4d6c0f2-bf5c-4926-b2d6-bdb5917b4324.png",
+    "instruction": "Find the text \"Total Discount.\"",
+    "instruction_zh": "找到文本“优惠共减”。",
+    "category": "element_grounding",
+    "bbox": [
+      55,
+      960,
+      213,
+      1005
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/qq-news/qq-news_fdd9c693-d85b-4ed6-8e7c-7f2a276a10d7.png",
+    "instruction": "Find the text \"Night Mode\".",
+    "instruction_zh": "找到文本“夜间模式”。",
+    "category": "element_grounding",
+    "bbox": [
+      424,
+      1985,
+      566,
+      2025
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/meituan/meituan_ec703c02-91f3-4f18-bb98-4291967a4fdf.png",
+    "instruction": "Find the text \"price\" in the filter options.",
+    "instruction_zh": "在筛选选项中找到文本“价格”。",
+    "category": "element_grounding",
+    "bbox": [
+      284,
+      686,
+      401,
+      753
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/meituan/meituan_282af68f-15db-4a6e-8614-12c78e3b792f.png",
+    "instruction": "Find the text \"Find a hospital\".",
+    "instruction_zh": "找到文本“找医院”。",
+    "category": "element_grounding",
+    "bbox": [
+      264,
+      1297,
+      366,
+      1337
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/netease-music/netease-music_a1f65a64-1b7a-4c49-a985-e076399fead6.png",
+    "instruction": "Find the text \"Curated Playlist\".",
+    "instruction_zh": "找到文本“甄选歌单”。",
+    "category": "element_grounding",
+    "bbox": [
+      41,
+      1006,
+      219,
+      1054
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/rednote/rednote_89d1eaa4-6070-4de7-9064-9bdfa857c699.png",
+    "instruction": "Find \"Spear King\" in my following list in China.",
+    "instruction_zh": "在我的关注中国呢找到“长矛大王”",
+    "category": "element_grounding",
+    "bbox": [
+      205,
+      1989,
+      436,
+      2050
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/qq-news/qq-news_005d0026-2157-4ecb-b601-c7e70e78ef33.png",
+    "instruction": "Find the \"In Use\" button in the font selection area.",
+    "instruction_zh": "找到字体选择区域中“使用中”按钮",
+    "category": "element_grounding",
+    "bbox": [
+      44,
+      1326,
+      331,
+      1613
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/jd/jd_f42e20a8-f432-497f-9658-487453ef9bf4.png",
+    "instruction": "Find the text \"Automatically closes after 1 second.\"",
+    "instruction_zh": "找到文本“1秒后自动关闭”。",
+    "category": "element_grounding",
+    "bbox": [
+      432,
+      1627,
+      655,
+      1666
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-45-42.png",
+    "instruction": "Locate the \"Fit to\" checkbox in the Page Setup dialog box.",
+    "instruction_zh": "在页面设置对话框中找到“调整为”的复选框",
+    "category": "element_grounding",
+    "bbox": [
+      1510,
+      775,
+      1541,
+      803
+    ],
+    "label": "checkbox/radiobox",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/airbnb/airbnb_f11ed297-7ede-40e9-bb61-28444b010385.png",
+    "instruction": "Find the label 'Email' in the personal information section.",
+    "instruction_zh": "在个人信息部分找到标签 'Email'。",
+    "category": "element_grounding",
+    "bbox": [
+      64,
+      1420,
+      214,
+      1474
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/jd/jd_39530a20-aced-4b37-b8b3-9b33604764b1.png",
+    "instruction": "Find the link labeled \"Voice Messages\" in the privacy settings section.",
+    "instruction_zh": "在隐私设置部分找到标记为“语音信息”的链接。",
+    "category": "element_grounding",
+    "bbox": [
+      436,
+      830,
+      630,
+      868
+    ],
+    "label": "link",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/toutiao/toutiao_1b964022-ef36-4e05-900a-15ad371f92b0.png",
+    "instruction": "Find the toggle switch to enable or disable private search mode.",
+    "instruction_zh": "找到启用或禁用无痕搜索模式的切换开关。",
+    "category": "element_grounding",
+    "bbox": [
+      894,
+      2085,
+      1034,
+      2169
+    ],
+    "label": "toggle switch",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-43-50.png",
+    "instruction": "Find the \"Drawing\" tab in the ribbon menu.",
+    "instruction_zh": "找到功能区菜单中的“绘图”标签页。",
+    "category": "element_grounding",
+    "bbox": [
+      198,
+      77,
+      286,
+      134
+    ],
+    "label": "tab",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/uber/uber_343675fc-9638-4705-b4e7-95c9e35dde68.png",
+    "instruction": "Find the second text input box in the sequence of four input fields.",
+    "instruction_zh": "找到四个输入框序列中的第二个文本输入框。",
+    "category": "element_grounding",
+    "bbox": [
+      191,
+      769,
+      332,
+      934
+    ],
+    "label": "text input",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/spotify/spotify_f6aaa64c-39a0-4339-a38d-29aa5c4a69b2.png",
+    "instruction": "Find the text 'FINNEAS'.",
+    "instruction_zh": "找到文本'FINNEAS'。",
+    "category": "element_grounding",
+    "bbox": [
+      179,
+      1968,
+      398,
+      2025
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-45-49.png",
+    "instruction": "Select the \"Gridlines\" checkbox in the Print options section of the Page Setup dialog box.",
+    "instruction_zh": "选择页面设置对话框中打印选项部分“网格线”的复选框。",
+    "category": "element_grounding",
+    "bbox": [
+      1500,
+      789,
+      1535,
+      823
+    ],
+    "label": "checkbox/radiobox",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-45-49.png",
+    "instruction": "Select the checkbox for the \"Draft Quality\" print option.",
+    "instruction_zh": "选择打印选项部分“草稿质量”的复选框。",
+    "category": "element_grounding",
+    "bbox": [
+      1502,
+      881,
+      1534,
+      911
+    ],
+    "label": "checkbox/radiobox",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/meituan/meituan_fffbe6e5-a809-4660-a502-d285e29a5ba0.png",
+    "instruction": "Find the text \"Enable Location Services\" in the pop-up dialog box.",
+    "instruction_zh": "在弹出对话框中找到文本“开启定位服务”。",
+    "category": "element_grounding",
+    "bbox": [
+      554,
+      1408,
+      883,
+      1468
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/rednote/rednote_c5ac2646-d36f-4bd8-9246-a964724e0a32.png",
+    "instruction": "Find the text '31' adjacent to the speech bubble icon.",
+    "instruction_zh": "找到与对话气泡图标相邻的文本 '31'。",
+    "category": "element_grounding",
+    "bbox": [
+      992,
+      2112,
+      1037,
+      2154
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/rednote/rednote_7ab6f053-9629-4e6b-b921-120ff713ccdd.png",
+    "instruction": "Find the text \"Community Content Notifications.\"",
+    "instruction_zh": "找到“社区内容通知”文本。",
+    "category": "element_grounding",
+    "bbox": [
+      82,
+      1673,
+      346,
+      1711
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-46-02.png",
+    "instruction": "Find the 'Sheet5' tab in the spreadsheet interface.",
+    "instruction_zh": "在电子表格界面中找到'Sheet5'的标签页。",
+    "category": "element_grounding",
+    "bbox": [
+      756,
+      2062,
+      903,
+      2114
+    ],
+    "label": "tab",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-47-24.png",
+    "instruction": "Find the 'Sheet15' tab in the spreadsheet interface.",
+    "instruction_zh": "电子表格界面中找到'Sheet15'的标签页。",
+    "category": "element_grounding",
+    "bbox": [
+      2370,
+      2061,
+      2534,
+      2107
+    ],
+    "label": "tab",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/rednote/rednote_89d1eaa4-6070-4de7-9064-9bdfa857c699.png",
+    "instruction": "Find the text of \"don't argue with fools.\"",
+    "instruction_zh": "找到“不与傻瓜论短长”的文本。",
+    "category": "element_grounding",
+    "bbox": [
+      207,
+      2061,
+      503,
+      2107
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/meituan/meituan_ec703c02-91f3-4f18-bb98-4291967a4fdf.png",
+    "instruction": "Find the \"Open\" button under the \"Business Status\" section.",
+    "instruction_zh": "找到“营业状态”部分下的“营业中”按钮",
+    "category": "element_grounding",
+    "bbox": [
+      548,
+      1103,
+      782,
+      1206
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_21b10970-faef-48b6-b03b-7ee180d02f9d.png",
+    "instruction": "Locate the notification/dialog element displaying the user's booked travel package information, including the number of people and the number of days prior to booking.",
+    "instruction_zh": "找到显示用户预订旅游套餐信息的通知/对话框元素，包括人数和预订前的天数。",
+    "category": "element_grounding",
+    "bbox": [
+      43,
+      1758,
+      1033,
+      1894
+    ],
+    "label": "notification/dialog",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/didi/didi_1c85f05d-cb6a-4f3b-b0ee-d51e7666c421.png",
+    "instruction": "Find the 'G' key on the keyboard.",
+    "instruction_zh": "找到键盘上'G' 按钮",
+    "category": "element_grounding",
+    "bbox": [
+      495,
+      1727,
+      588,
+      1862
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/airbnb/airbnb_c27bfa3f-32bc-4160-b89a-f29dc930532c.png",
+    "instruction": "Find the text \"Classically beautiful photos by Deanna\".",
+    "instruction_zh": "找到文本“Classically beautiful photos by Deanna”。",
+    "category": "element_grounding",
+    "bbox": [
+      65,
+      1101,
+      924,
+      1246
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/airbnb/airbnb_8e863ab7-4927-409d-9e31-38af4fb69ef4.png",
+    "instruction": "Find the text 'Lake Tahoe' in the suggested destinations section.",
+    "instruction_zh": "在建议目的地部分找到文本 'Lake Tahoe'。",
+    "category": "element_grounding",
+    "bbox": [
+      288,
+      1033,
+      602,
+      1097
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/weibo/weibo_1e578ad5-c279-4d18-b75b-85060abfe423.png",
+    "instruction": "Find the text that reads: \"6.243 million followers, Lu Han, born on April 20, 1990, in Beijing...\"",
+    "instruction_zh": "找到“624.3万粉丝 鹿晗，1990年4月20日出生于北京...”的文字。",
+    "category": "element_grounding",
+    "bbox": [
+      481,
+      752,
+      1391,
+      819
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/douyin/douyin_541cec99-e820-4480-8a08-e2ff3a5fdfc7.png",
+    "instruction": "Find the text \"Flashlight\".",
+    "instruction_zh": "找到“闪光灯”文本。",
+    "category": "element_grounding",
+    "bbox": [
+      930,
+      389,
+      1048,
+      428
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/google-maps/google-maps_1e0bc792-e17e-4229-be6b-dfc04e91bd72.png",
+    "instruction": "Find the text 'Tokyo, Japan'.",
+    "instruction_zh": "找到文本'Tokyo, Japan'。",
+    "category": "element_grounding",
+    "bbox": [
+      217,
+      1228,
+      557,
+      1292
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/yahoo-finance/yahoo-finance_3c7d813d-1298-4f30-8753-2a7985aaa128.png",
+    "instruction": "Click the \"Add Symbol\" option in the menu.",
+    "instruction_zh": "点击菜单中的“添加符号”选项。",
+    "category": "element_grounding",
+    "bbox": [
+      175,
+      1128,
+      863,
+      1260
+    ],
+    "label": "menu",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/jd/jd_6f3caa3b-96fc-42e0-98ec-b47f822527a8.png",
+    "instruction": "Find the \"Pending Review\" icon.",
+    "instruction_zh": "找到“待评价”的图标。",
+    "category": "element_grounding",
+    "bbox": [
+      625,
+      895,
+      681,
+      951
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/alarm/alarm_704b4d66-ec98-47c1-a079-e210987c0650.png",
+    "instruction": "Find the text \"3:36 PM\".",
+    "instruction_zh": "找到文本“下午3:36”。",
+    "category": "element_grounding",
+    "bbox": [
+      179,
+      39,
+      334,
+      80
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/airbnb/airbnb_63f4d692-e20e-4401-86a4-c8db6b0c445e.png",
+    "instruction": "Find the text mentioning availability of rooms at Lake Tahoe this weekend.",
+    "instruction_zh": "找到提及本周末在南太浩湖有空房的文字。",
+    "category": "element_grounding",
+    "bbox": [
+      68,
+      523,
+      917,
+      672
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/airbnb/airbnb_63f4d692-e20e-4401-86a4-c8db6b0c445e.png",
+    "instruction": "Find the text showing the room prices and ratings for South Lake Tahoe.",
+    "instruction_zh": "找到显示南太浩湖房间价格和评分的文字。",
+    "category": "element_grounding",
+    "bbox": [
+      72,
+      1442,
+      580,
+      1499
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/bilibili/bilibili_48a78af7-7f91-4c9f-af66-094608dea511.png",
+    "instruction": "Find the text \"Motorcycle taxi driver Master Xu\".",
+    "instruction_zh": "找到文本“摩的司机徐师傅”。",
+    "category": "element_grounding",
+    "bbox": [
+      194,
+      818,
+      469,
+      860
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/google-maps/google-maps_8ecdd1c0-0b2c-4607-a7ad-3d1ce78517bf.png",
+    "instruction": "Find the text \"Tokyo Skytree\".",
+    "instruction_zh": "找到文本“东京天空树”。",
+    "category": "element_grounding",
+    "bbox": [
+      216,
+      1648,
+      530,
+      1716
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/bilibili/bilibili_05941f93-a283-48a0-b09c-93252a2027ee.png",
+    "instruction": "Find the text: \"Tian Xiwei joins the performance at the Peace Elite Annual Gala, delivering a stunning stage presence.\"",
+    "instruction_zh": "找到文本“田曦薇助阵演出和平精英年度盛典，舞台绝美”。",
+    "category": "element_grounding",
+    "bbox": [
+      32,
+      974,
+      819,
+      1022
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/pdd/pdd_d4a8c4c5-905e-4bbd-aa42-1cd4d5c0a9ed.png",
+    "instruction": "Find the 'V' button.",
+    "instruction_zh": "找到按钮 'V' 。",
+    "category": "element_grounding",
+    "bbox": [
+      495,
+      1894,
+      585,
+      2026
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/youtube/youtube_8e52557f-9225-45b7-899b-ac008554b9a4.png",
+    "instruction": "Find the icon representing sports content in the category list.",
+    "instruction_zh": "在类别列表中找到代表体育内容的图标。",
+    "category": "element_grounding",
+    "bbox": [
+      53,
+      1299,
+      110,
+      1358
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/pdd/pdd_d4a8c4c5-905e-4bbd-aa42-1cd4d5c0a9ed.png",
+    "instruction": "Find the 'X' key on the keyboard.",
+    "instruction_zh": "找到键盘上'X'的按钮。",
+    "category": "element_grounding",
+    "bbox": [
+      278,
+      1892,
+      374,
+      2028
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/feizhu/feizhu_3172cb2a-841a-43d7-bb13-f4854467ffac.png",
+    "instruction": "Find the text \"250 meters straight from Tianmuli.\"",
+    "instruction_zh": "找到“距天目里直线250米”的文本。",
+    "category": "element_grounding",
+    "bbox": [
+      369,
+      1556,
+      676,
+      1597
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/uber/uber_343675fc-9638-4705-b4e7-95c9e35dde68.png",
+    "instruction": "Find the text input field for entering the first digit of the 4-digit verification code.",
+    "instruction_zh": "找到用于输入4位验证码第一个数字的文本输入框。",
+    "category": "element_grounding",
+    "bbox": [
+      43,
+      766,
+      176,
+      932
+    ],
+    "label": "text input",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/rednote/rednote_4c02c91f-0aea-4349-8a71-336dae5beae0.png",
+    "instruction": "Find the text \"your life interest community\" in the image.",
+    "instruction_zh": "在图像中找到文本“你的生活兴趣社区”",
+    "category": "element_grounding",
+    "bbox": [
+      455,
+      1088,
+      974,
+      1138
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_8f8da98f-e5ce-4aa0-8323-d95d0a70a5ea.png",
+    "instruction": "Select the button for \"Golden Diamond Hotel.\"",
+    "instruction_zh": "选择“金钻酒店”的按钮。",
+    "category": "element_grounding",
+    "bbox": [
+      378,
+      1219,
+      705,
+      1351
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/youtube/youtube_d5f2b76f-991b-4c93-8019-c4547c42c3e1.png",
+    "instruction": "Find the text 'Timer'.",
+    "instruction_zh": "找到'Timer'的文字。",
+    "category": "element_grounding",
+    "bbox": [
+      39,
+      1109,
+      267,
+      1186
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_1be9e486-768c-430b-aa34-26922b1b3631.png",
+    "instruction": "Find the text \"Welcome Fruit Points Exchange\".",
+    "instruction_zh": "找到文本“欢迎水果 积分兑”。",
+    "category": "element_grounding",
+    "bbox": [
+      543,
+      1392,
+      689,
+      1478
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/gaode/gaode_4b317f29-37ba-4ae9-922e-168c3935ce9f.png",
+    "instruction": "Find the toggle switch for \"Avoid Restricted Areas.\"",
+    "instruction_zh": "找到“避开限行”的切换开关。",
+    "category": "element_grounding",
+    "bbox": [
+      878,
+      1314,
+      1021,
+      1401
+    ],
+    "label": "toggle switch",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/wechat-pay/wechat-pay_c1fc2308-3656-4dc0-95ca-521cb70c07b3.png",
+    "instruction": "Find the text \"My WeChat Pay Score\".",
+    "instruction_zh": "找到文本“我的微信支付分”。",
+    "category": "element_grounding",
+    "bbox": [
+      358,
+      239,
+      721,
+      286
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/spotify/spotify_02544aeb-55c0-4f9f-9d2f-a7f9cc5cf6ca.png",
+    "instruction": "Find the text \"Downloads\".",
+    "instruction_zh": "找到文本“Downloads”。",
+    "category": "element_grounding",
+    "bbox": [
+      39,
+      337,
+      441,
+      417
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/uber/uber_93413b41-28ae-4286-8965-de1007beea78.png",
+    "instruction": "Find the text \"Credit or Debit Card\" in the payment options section.",
+    "instruction_zh": "在支付选项部分找到文本“Credit or Debit Card”。",
+    "category": "element_grounding",
+    "bbox": [
+      176,
+      568,
+      756,
+      624
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-en/system-en_129c2b02-3bd1-4400-afc0-c3f1e1b64936.png",
+    "instruction": "Find the button for the number '4' on the calculator.",
+    "instruction_zh": "找到计算器上数字'4'的按钮。",
+    "category": "element_grounding",
+    "bbox": [
+      251,
+      1704,
+      426,
+      1822
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/spotify/spotify_02544aeb-55c0-4f9f-9d2f-a7f9cc5cf6ca.png",
+    "instruction": "Find the text \"Mark as finished\" in the settings menu.",
+    "instruction_zh": "在设置菜单中找到“Mark as finished”文本。",
+    "category": "element_grounding",
+    "bbox": [
+      29,
+      1290,
+      507,
+      1375
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/gaode/gaode_5739c972-9ec2-4aa8-bce1-0ace56775e27.png",
+    "instruction": "Find the text \"lane\" in the image.",
+    "instruction_zh": "在图片中找到文本“车道”。",
+    "category": "element_grounding",
+    "bbox": [
+      27,
+      738,
+      95,
+      775
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/spotify/spotify_b17bb2cb-d28a-4750-b9af-2645719f8704.png",
+    "instruction": "Find the \"Coming Soon\" category.",
+    "instruction_zh": "找到“即将推出”类别。",
+    "category": "element_grounding",
+    "bbox": [
+      560,
+      420,
+      1039,
+      707
+    ],
+    "label": "image",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/spotify/spotify_9918856e-0f77-4ee9-8ca3-2555e3e80973.png",
+    "instruction": "Find the currently playing song in the playback queue.",
+    "instruction_zh": "在播放队列中找到正在播放的歌曲。",
+    "category": "element_grounding",
+    "bbox": [
+      2,
+      1172,
+      1078,
+      1352
+    ],
+    "label": "menu",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/spotify/spotify_8c785137-ad80-44b0-ad5f-c471f64f1aeb.png",
+    "instruction": "Find the text of the 'Shawn Ryan Show'.",
+    "instruction_zh": "找到'Shawn Ryan Show'的文字。",
+    "category": "element_grounding",
+    "bbox": [
+      388,
+      438,
+      900,
+      636
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/wechat/wechat_ce982273-481b-462d-91a2-8d1666f36ff8.png",
+    "instruction": "Find the text asking for feedback on the advertisement.",
+    "instruction_zh": "找到询问广告反馈的文本。",
+    "category": "element_grounding",
+    "bbox": [
+      226,
+      472,
+      792,
+      550
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/instagram/instagram_d0b8ed54-730c-4818-9f4d-5013ec1702dc.png",
+    "instruction": "Find the text 'left off setting up your account.'",
+    "instruction_zh": "找到文本 'left off setting up your account.'。",
+    "category": "element_grounding",
+    "bbox": [
+      129,
+      1687,
+      918,
+      1749
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/rednote/rednote_7ab6f053-9629-4e6b-b921-120ff713ccdd.png",
+    "instruction": "Find the text \"Like and Save\".",
+    "instruction_zh": "找到文字“赞和收藏”。",
+    "category": "element_grounding",
+    "bbox": [
+      85,
+      656,
+      308,
+      711
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/ebay/ebay_5b07f724-198e-4372-83d8-ea7bf5354c0c.png",
+    "instruction": "Find the text \"Pay with Alipay\" in the page advertisement section.",
+    "instruction_zh": "在页面广告部分找到文本“Pay with Alipay”。",
+    "category": "element_grounding",
+    "bbox": [
+      103,
+      1510,
+      514,
+      1571
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/meituan/meituan_6cb68fa4-8709-4ecd-8cac-c9ae2637181a.png",
+    "instruction": "Select the checkbox for \"Oceanwide Le Di Port.\"",
+    "instruction_zh": "选择“远洋乐堤港”的复选框。",
+    "category": "element_grounding",
+    "bbox": [
+      1016,
+      1045,
+      1063,
+      1094
+    ],
+    "label": "checkbox/radiobox",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/rednote/rednote_7ab6f053-9629-4e6b-b921-120ff713ccdd.png",
+    "instruction": "Find the '@' icon.",
+    "instruction_zh": "找到 '@' 图标。",
+    "category": "element_grounding",
+    "bbox": [
+      78,
+      1080,
+      136,
+      1135
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/qq-news/qq-news_8dd80c8f-b76f-4b6b-ab2d-db8f98f6076a.png",
+    "instruction": "Find the text block explaining the reason why Tencent News requests location permission.",
+    "instruction_zh": "找到解释腾讯新闻请求位置权限原因的文本块。",
+    "category": "element_grounding",
+    "bbox": [
+      63,
+      228,
+      996,
+      516
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/weibo/weibo_a5a23561-e7cc-4f4e-8380-23921f66749a.png",
+    "instruction": "Find the text \"Hujihua's traditional method makes oil more flavorful.\"",
+    "instruction_zh": "找到文本“胡姬花古法更笨油更香”。",
+    "category": "element_grounding",
+    "bbox": [
+      387,
+      2873,
+      1017,
+      2934
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/douyin/douyin_cd85f636-64f8-48f5-ae05-ae41f5501220.png",
+    "instruction": "Find the text \"At this moment, another computer B arrived\" in the image.",
+    "instruction_zh": "找到图片中“这个时候又来了一台电脑b”文本",
+    "category": "element_grounding",
+    "bbox": [
+      353,
+      1219,
+      724,
+      1261
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/meituan/meituan_21069727-203f-4e22-a7a7-431793168ca7.png",
+    "instruction": "Find the text: \"Autumn's First Milk Tea - 9 Pink Roses Bouquet Milk Tea King Tea (Bawang Cha Ji) Princess Note: Autumn...\"",
+    "instruction_zh": "找到文本“秋天的第一杯奶茶花-9朵粉玫瑰鲜花花束奶茶霸王茶姬备注口味秋天的...”。",
+    "category": "element_grounding",
+    "bbox": [
+      349,
+      2020,
+      1020,
+      2126
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-zh/system-zh_c0e5fe0f-fd65-40b6-a423-e4b3ac41a988.png",
+    "instruction": "Find the 'V' key on the keyboard.",
+    "instruction_zh": "找到键盘上 'V' 的按钮。",
+    "category": "element_grounding",
+    "bbox": [
+      487,
+      1893,
+      591,
+      2025
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/airbnb/airbnb_4f4a0798-0da3-4e92-85d5-a54db7b3b6d3.png",
+    "instruction": "Find the text \"Morning\" in the filter options.",
+    "instruction_zh": "在筛选选项中找到文本“Morning”",
+    "category": "element_grounding",
+    "bbox": [
+      63,
+      1838,
+      291,
+      1900
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/meituan/meituan_21d602f7-5a6d-4760-8eae-eddc94fe7dc3.png",
+    "instruction": "Find the \"Regular Sugar\" button in the sweetness options.",
+    "instruction_zh": "找到甜度选项中的“标准糖”按钮",
+    "category": "element_grounding",
+    "bbox": [
+      89,
+      1053,
+      232,
+      1159
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/google-wallet/google-wallet_f74421d3-8a3c-4e9a-acb2-559d8871bd8c.png",
+    "instruction": "Find the text \"Albany Transit System\" in the transportation agency options.",
+    "instruction_zh": "在交通机构选项中找到文本“Albany Transit System”。",
+    "category": "element_grounding",
+    "bbox": [
+      265,
+      914,
+      824,
+      973
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/airbnb/airbnb_6ae61d1b-b579-49bf-b34e-4b7ea2ce7f7b.png",
+    "instruction": "Find the text \"Duration\" in the filter section.",
+    "instruction_zh": "在筛选器部分找到文本“Duration”。",
+    "category": "element_grounding",
+    "bbox": [
+      64,
+      978,
+      313,
+      1035
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/spotify/spotify_528a44a3-94d0-4968-a374-612fa1c8292a.png",
+    "instruction": "Find the text \"#228 David Rutherford -\" in the layout of the podcast episode list.",
+    "instruction_zh": "在播客节目列表的布局中找到文本“#228 David Rutherford -”。",
+    "category": "element_grounding",
+    "bbox": [
+      207,
+      543,
+      903,
+      603
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/alarm/alarm_d4301d93-8707-40c0-ba7a-c60633dd28cc.png",
+    "instruction": "Find the 'I' button on the keyboard.",
+    "instruction_zh": "找到键盘上'I'按钮",
+    "category": "element_grounding",
+    "bbox": [
+      758,
+      1561,
+      855,
+      1703
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/spotify/spotify_76622621-f597-4e7c-af61-1187efdb5852.png",
+    "instruction": "Find text explaining how Spotify's code is used to share content and how to scan it using a mobile phone.",
+    "instruction_zh": "找到解释Spotify代码如何用于分享内容以及如何用手机扫描的文本。",
+    "category": "element_grounding",
+    "bbox": [
+      201,
+      1109,
+      880,
+      1441
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/rednote/rednote_00e1e103-2da7-4f94-8c9b-a68cdd4ef831.png",
+    "instruction": "Find the link to \"Privacy Policy\" in the pop-up text content.",
+    "instruction_zh": "在弹窗文本内容中找到“隐私政策”的链接。",
+    "category": "element_grounding",
+    "bbox": [
+      839,
+      1160,
+      1052,
+      1205
+    ],
+    "label": "link",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/rednote/rednote_865d2586-d972-40ea-bcae-a11d04f77f42.png",
+    "instruction": "Find the menu item \"Add Widget.\"",
+    "instruction_zh": "找到“添加小组件”的菜单项。",
+    "category": "element_grounding",
+    "bbox": [
+      37,
+      1331,
+      1043,
+      1452
+    ],
+    "label": "menu",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/youtube/youtube_1bf2c64f-3701-4aee-bcf8-5a4b0664f1c3.png",
+    "instruction": "Find the \"Help and Feedback\" icon.",
+    "instruction_zh": "找到“帮助和反馈”的图标。",
+    "category": "element_grounding",
+    "bbox": [
+      689,
+      774,
+      749,
+      838
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-43-50.png",
+    "instruction": "Select the \"Title\" checkbox in the toolbar.",
+    "instruction_zh": "选择工具栏中“标题”复选框。",
+    "category": "element_grounding",
+    "bbox": [
+      494,
+      146,
+      526,
+      180
+    ],
+    "label": "checkbox/radiobox",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/toutiao/toutiao_47458d72-cbfb-4c21-9da5-a2f7c2d06a36.png",
+    "instruction": "Find the \"Videos\" tab in the navigation bar.",
+    "instruction_zh": "在导航栏中找到“视频”标签页",
+    "category": "element_grounding",
+    "bbox": [
+      679,
+      231,
+      820,
+      330
+    ],
+    "label": "tab",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-45-49.png",
+    "instruction": "Select the \"Print in Grayscale\" checkbox in the Print Options section.",
+    "instruction_zh": "选择打印选项区域中“单色打印”的复选框",
+    "category": "element_grounding",
+    "bbox": [
+      1501,
+      839,
+      1535,
+      865
+    ],
+    "label": "checkbox/radiobox",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/meituan/meituan_6cb68fa4-8709-4ecd-8cac-c9ae2637181a.png",
+    "instruction": "Select the checkbox for \"West Lake Cultural Square.\"",
+    "instruction_zh": "选择“西湖文化广场”的复选框。",
+    "category": "element_grounding",
+    "bbox": [
+      1016,
+      1162,
+      1063,
+      1210
+    ],
+    "label": "checkbox/radiobox",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/meituan/meituan_282af68f-15db-4a6e-8614-12c78e3b792f.png",
+    "instruction": "Find the text \"Commonly used for relieving summer heat.\"",
+    "instruction_zh": "找到文本“祛暑常用”。",
+    "category": "element_grounding",
+    "bbox": [
+      790,
+      1060,
+      924,
+      1098
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-en/system-en_87a53946-4800-4d44-ad38-7dc7b6dda1f1.png",
+    "instruction": "Find the slider for adjusting font weight in the font settings.",
+    "instruction_zh": "在字体设置中找到用于调整字体粗细的滑块。",
+    "category": "element_grounding",
+    "bbox": [
+      162,
+      1974,
+      914,
+      2058
+    ],
+    "label": "slider",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/yahoo-finance/yahoo-finance_5be2fa93-2b2a-46ed-89bf-3f2531285322.png",
+    "instruction": "Find the text 'Reuters ? 54m ago' in the image.",
+    "instruction_zh": "在图像中找到文本'Reuters ? 54m ago'",
+    "category": "element_grounding",
+    "bbox": [
+      45,
+      1877,
+      438,
+      1934
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/eleme/eleme_e9a536fa-9814-4b9b-990f-e36ac13fe3b5.png",
+    "instruction": "Find the button labeled \"Red packet available after selecting address.\"",
+    "instruction_zh": "找到“选择地址后可选红包”的按钮。",
+    "category": "element_grounding",
+    "bbox": [
+      644,
+      1340,
+      1013,
+      1397
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/jd/jd_ac56223f-26b6-4f0f-9e8a-ad48bd9feef0.png",
+    "instruction": "Find the text \"version\"",
+    "instruction_zh": "找到文本“版本”",
+    "category": "element_grounding",
+    "bbox": [
+      41,
+      1836,
+      124,
+      1883
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-zh/system-zh_cb484dfe-4ef4-4039-86e0-bf027a4b81d3.png",
+    "instruction": "Find the 'WLAN' option in the settings menu.",
+    "instruction_zh": "在设置菜单中找到 'WLAN' 选项。",
+    "category": "element_grounding",
+    "bbox": [
+      58,
+      798,
+      1020,
+      949
+    ],
+    "label": "menu",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/youtube/youtube_be8d1b4d-408c-43ba-84b4-6f8cacb51ff2.png",
+    "instruction": "Find the text \"11:40 AM\".",
+    "instruction_zh": "找到文本“11:40 AM”。",
+    "category": "element_grounding",
+    "bbox": [
+      177,
+      41,
+      342,
+      78
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_4652e801-727d-4c2d-bda9-fb304ccce569.png",
+    "instruction": "Locate the \"with children\" checkbox in the flight booking section.",
+    "instruction_zh": "找到机票预订部分“带儿童”的复选框。",
+    "category": "element_grounding",
+    "bbox": [
+      646,
+      1075,
+      688,
+      1114
+    ],
+    "label": "checkbox/radiobox",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/rednote/rednote_1ca25ef2-8a57-4a47-888b-bd57e7166718.png",
+    "instruction": "Select the text \"That means visiting large factories more often.\"",
+    "instruction_zh": "选择文本“那就是多去大厂”。",
+    "category": "element_grounding",
+    "bbox": [
+      419,
+      524,
+      654,
+      562
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/didi/didi_c8eeb850-b66d-4e38-8a07-08b31e09baa9.png",
+    "instruction": "Find the text \"4:12 PM\".",
+    "instruction_zh": "找到文本“下午4:12”。",
+    "category": "element_grounding",
+    "bbox": [
+      172,
+      36,
+      327,
+      83
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/rednote/rednote_ebed2380-ff81-43a5-800f-70bc93ca0449.png",
+    "instruction": "Find the text \"A referee known as 'Nine-Headed Body' gains 200,000 followers in one day.\"",
+    "instruction_zh": "找到文本“九头身裁判一天涨粉20万”。",
+    "category": "element_grounding",
+    "bbox": [
+      55,
+      1661,
+      691,
+      1735
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/yahoo-finance/yahoo-finance_19e02f36-43eb-4443-9a47-0c3e8417f455.png",
+    "instruction": "Find the text '11:29 AM'.",
+    "instruction_zh": "找到 '11:29 AM' 文本。",
+    "category": "element_grounding",
+    "bbox": [
+      172,
+      40,
+      335,
+      82
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-en/system-en_100f1192-0c61-4363-81dd-48ccbd638dd8.png",
+    "instruction": "Find the text \"COLOR SCHEME\".",
+    "instruction_zh": "找到文本“COLOR SCHEME”。",
+    "category": "element_grounding",
+    "bbox": [
+      80,
+      499,
+      475,
+      548
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/alarm/alarm_d4301d93-8707-40c0-ba7a-c60633dd28cc.png",
+    "instruction": "Find the 'R' button on the keyboard.",
+    "instruction_zh": "找到键盘上'R'按钮。",
+    "category": "element_grounding",
+    "bbox": [
+      328,
+      1560,
+      426,
+      1699
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/weibo/weibo_dbe39adb-fa0b-4fa4-9d12-1fb884988fa5.png",
+    "instruction": "Find the text \"her popular content\".",
+    "instruction_zh": "找到文本“她的热门内容”。",
+    "category": "element_grounding",
+    "bbox": [
+      40,
+      989,
+      340,
+      1049
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/google-maps/google-maps_d9829494-a4a1-4cab-9728-9b635d587d52.png",
+    "instruction": "Find the \"Call\" button with the phone icon.",
+    "instruction_zh": "找到带有电话图标的“Call”按钮。",
+    "category": "element_grounding",
+    "bbox": [
+      474,
+      755,
+      721,
+      863
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/youtube/youtube_34c2f29a-a529-4130-89b5-2995ec59c8eb.png",
+    "instruction": "Find an image showing the process of producing instant noodles in a metal tray.",
+    "instruction_zh": "找到显示金属托盘中方便面生产过程的图片。",
+    "category": "element_grounding",
+    "bbox": [
+      43,
+      1466,
+      480,
+      1711
+    ],
+    "label": "image",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/jd/jd_ac56223f-26b6-4f0f-9e8a-ad48bd9feef0.png",
+    "instruction": "Find the button for \"Sennheiser True Wireless 3rd Generation, Black, Single Earbud.\"",
+    "instruction_zh": "找到“森海塞尔真无线三代 黑色 单只”的按钮。",
+    "category": "element_grounding",
+    "bbox": [
+      42,
+      789,
+      559,
+      879
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/qidian/qidian_4d05d068-7b79-473c-bb4e-daf5c456db86.png",
+    "instruction": "Find the text of '15:49'",
+    "instruction_zh": "找到'15:49'的文本",
+    "category": "element_grounding",
+    "bbox": [
+      868,
+      2245,
+      950,
+      2288
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/spotify/spotify_8c785137-ad80-44b0-ad5f-c471f64f1aeb.png",
+    "instruction": "Find the text 'FINNEAS'.",
+    "instruction_zh": "找到文本 'FINNEAS'。",
+    "category": "element_grounding",
+    "bbox": [
+      180,
+      1970,
+      397,
+      2024
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/yahoo-finance/yahoo-finance_82075f3f-7cd2-4036-a90b-7564d13a5edb.png",
+    "instruction": "Find the text 'Apple Inc.'",
+    "instruction_zh": "找到文本 'Apple Inc.'。",
+    "category": "element_grounding",
+    "bbox": [
+      71,
+      834,
+      332,
+      895
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/weibo/weibo_3a3871db-ca36-4e00-ae8c-085bfc561ac0.png",
+    "instruction": "Find the button 'q'.",
+    "instruction_zh": "找到按钮 'q' 。",
+    "category": "element_grounding",
+    "bbox": [
+      13,
+      2120,
+      139,
+      2293
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/wechat-pay/wechat-pay_c1fc2308-3656-4dc0-95ca-521cb70c07b3.png",
+    "instruction": "Find the text \"Paid on time\" in the service usage record section.",
+    "instruction_zh": "在服务使用记录部分找到文本“按时支付”。",
+    "category": "element_grounding",
+    "bbox": [
+      134,
+      1467,
+      309,
+      1514
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/bilibili/bilibili_48a78af7-7f91-4c9f-af66-094608dea511.png",
+    "instruction": "Find the text \"Chèchí YEN\" in the follow list.",
+    "instruction_zh": "在关注列表中找到文本“掣驰YEN”。",
+    "category": "element_grounding",
+    "bbox": [
+      193,
+      1008,
+      355,
+      1054
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/ebay/ebay_41583691-61a6-4a88-9069-fb472966de6b.png",
+    "instruction": "Find the icon indicating the VPN connection in the status bar.",
+    "instruction_zh": "在状态栏中找到表示VPN连接的图标。",
+    "category": "element_grounding",
+    "bbox": [
+      747,
+      43,
+      802,
+      78
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/google-wallet/google-wallet_97ca718c-33f4-4e44-b50f-629ab960fe7c.png",
+    "instruction": "Find the 'Your data in Wallet' menu item in the options list.",
+    "instruction_zh": "在选项列表中找到 'Your data in Wallet' 菜单项",
+    "category": "element_grounding",
+    "bbox": [
+      75,
+      1527,
+      1010,
+      1638
+    ],
+    "label": "menu",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_ccc063d1-0d83-4c9b-8982-342363331406.png",
+    "instruction": "Find the \"08-15 Friday\" tab.",
+    "instruction_zh": "找到“08-15 周五”标签页。",
+    "category": "element_grounding",
+    "bbox": [
+      561,
+      347,
+      708,
+      439
+    ],
+    "label": "tab",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/didi/didi_0bc82f91-92b0-4e78-b592-715b0cbe9505.png",
+    "instruction": "Find the text \"4:00 PM\".",
+    "instruction_zh": "找到文本“下午4:00”。",
+    "category": "element_grounding",
+    "bbox": [
+      172,
+      30,
+      334,
+      84
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-en/system-en_05524f13-9691-441d-a158-a08561adf935.png",
+    "instruction": "Find the text \"Charged today\" in the battery usage section.",
+    "instruction_zh": "在电池使用部分找到文本“Charged today”。",
+    "category": "element_grounding",
+    "bbox": [
+      602,
+      799,
+      861,
+      834
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/spotify/spotify_8c785137-ad80-44b0-ad5f-c471f64f1aeb.png",
+    "instruction": "Find the \"Following\" button.",
+    "instruction_zh": "找到“Following”按钮。",
+    "category": "element_grounding",
+    "bbox": [
+      174,
+      988,
+      493,
+      1108
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/airbnb/airbnb_c7ad4af3-77c4-4ebc-9f97-0def07889aba.png",
+    "instruction": "Find the text \"Language offered\" in the filter options.",
+    "instruction_zh": "在筛选选项中找到文本“Language offered”。",
+    "category": "element_grounding",
+    "bbox": [
+      61,
+      1638,
+      588,
+      1717
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/weibo/weibo_3a3871db-ca36-4e00-ae8c-085bfc561ac0.png",
+    "instruction": "Find the button for the letter 'm' on the keyboard.",
+    "instruction_zh": "找到键盘上字母'm'的按钮。",
+    "category": "element_grounding",
+    "bbox": [
+      1080,
+      2532,
+      1211,
+      2706
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-zh/system-zh_a31f2815-d647-470c-b9ec-16b4565f0433.png",
+    "instruction": "Find the '9' button on the calculator.",
+    "instruction_zh": "找到计算器上'9'按钮",
+    "category": "element_grounding",
+    "bbox": [
+      651,
+      1547,
+      817,
+      1662
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_102f44b7-d157-4bbe-9df3-0aaae50febc8.png",
+    "instruction": "Find the \"Room Type\" tab.",
+    "instruction_zh": "找到“房型”标签。",
+    "category": "element_grounding",
+    "bbox": [
+      47,
+      237,
+      211,
+      319
+    ],
+    "label": "tab",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/google-maps/google-maps_80a0ead6-4873-4c21-9ad4-381c09ba2191.png",
+    "instruction": "Select the \"Arrival\" tab.",
+    "instruction_zh": "选择“到达”标签页。",
+    "category": "element_grounding",
+    "bbox": [
+      444,
+      477,
+      677,
+      616
+    ],
+    "label": "tab",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/weibo/weibo_b6c1647a-0169-423e-bafd-b43d05ffdb54.png",
+    "instruction": "Find the text \"Hottest IP Collection\".",
+    "instruction_zh": "找到文本“最热IP集合”。",
+    "category": "element_grounding",
+    "bbox": [
+      35,
+      2103,
+      296,
+      2194
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/gaode/gaode_206607b8-5ca4-47da-bd31-82b6500a1163.png",
+    "instruction": "Click the 'I' button.",
+    "instruction_zh": "点击按钮'I'。",
+    "category": "element_grounding",
+    "bbox": [
+      759,
+      1564,
+      849,
+      1696
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/qidian/qidian_34ea35e0-e789-4f34-8f8f-79b8bd5b6a36.png",
+    "instruction": "Find text stating that sensitive permissions such as access to the camera, phone, and location are not enabled by default, and that users have the right to refuse or revoke such authorizations.",
+    "instruction_zh": "找到描述摄像头、电话、位置等敏感权限均不会默认开启，用户有权拒绝或取消这类授权的文字。",
+    "category": "element_grounding",
+    "bbox": [
+      204,
+      1239,
+      856,
+      1330
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/qidian/qidian_caf25bfb-5dd3-4804-9210-f3f0fdba7e8e.png",
+    "instruction": "Find the button \"E\"",
+    "instruction_zh": "找到按钮“E”",
+    "category": "element_grounding",
+    "bbox": [
+      224,
+      1562,
+      321,
+      1698
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/airbnb/airbnb_8e863ab7-4927-409d-9e31-38af4fb69ef4.png",
+    "instruction": "Select the \"Experiences\" tab.",
+    "instruction_zh": "选择“Experiences”标签页。",
+    "category": "element_grounding",
+    "bbox": [
+      430,
+      118,
+      658,
+      310
+    ],
+    "label": "tab",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/netease-music/netease-music_7e4c7ebd-0a26-451c-93ba-77d9c8af7368.png",
+    "instruction": "Find the button for \"Renew for ¥1.\"",
+    "instruction_zh": "找到“￥1续费”的按钮。",
+    "category": "element_grounding",
+    "bbox": [
+      636,
+      293,
+      821,
+      385
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/douyin/douyin_1d0fee2f-3476-40e1-b15c-eff335282999.png",
+    "instruction": "Find the \"Live Streaming Rankings\" tab.",
+    "instruction_zh": "找到“直播榜”的标签页。",
+    "category": "element_grounding",
+    "bbox": [
+      761,
+      821,
+      978,
+      906
+    ],
+    "label": "tab",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/youtube/youtube_e2a689f0-5c32-4a46-86d6-39a946d87508.png",
+    "instruction": "Select the 'SHORTS' tab.",
+    "instruction_zh": "选择'SHORTS'标签。",
+    "category": "element_grounding",
+    "bbox": [
+      399,
+      251,
+      652,
+      343
+    ],
+    "label": "tab",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/gaode/gaode_799798bb-dd3c-4dc9-9de9-7042eb766d24.png",
+    "instruction": "Find the \"electronic eye\" button.",
+    "instruction_zh": "找到“电子眼”的按钮。",
+    "category": "element_grounding",
+    "bbox": [
+      949,
+      1346,
+      1052,
+      1461
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/google-maps/google-maps_d9829494-a4a1-4cab-9728-9b635d587d52.png",
+    "instruction": "Find the text \"Shopping mall\".",
+    "instruction_zh": "找到文本“Shopping mall”。",
+    "category": "element_grounding",
+    "bbox": [
+      41,
+      596,
+      417,
+      662
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/google-maps/google-maps_d29abaef-d93d-4302-afbb-03c0d75d0878.png",
+    "instruction": "Find the text \"More filters\".",
+    "instruction_zh": "找到文本“More filters”。",
+    "category": "element_grounding",
+    "bbox": [
+      44,
+      815,
+      352,
+      867
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/airbnb/airbnb_c7ad4af3-77c4-4ebc-9f97-0def07889aba.png",
+    "instruction": "Select the text '4h+' from the duration filter options.",
+    "instruction_zh": "选择持续时间筛选选项中的文本'4h+'。",
+    "category": "element_grounding",
+    "bbox": [
+      928,
+      559,
+      1020,
+      616
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/yahoo-finance/yahoo-finance_3b900890-7dbd-4d76-95b1-e6eefea7f39a.png",
+    "instruction": "Find the text '233.01'.",
+    "instruction_zh": "找到文本 '233.01' 。",
+    "category": "element_grounding",
+    "bbox": [
+      900,
+      1136,
+      1041,
+      1183
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-45-06.png",
+    "instruction": "Find the \"View\" tab in the Excel ribbon.",
+    "instruction_zh": "在Excel功能区中找到“视图”标签页。",
+    "category": "element_grounding",
+    "bbox": [
+      723,
+      78,
+      824,
+      130
+    ],
+    "label": "tab",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-zh/system-zh_e1050ce3-8057-4ff0-8280-9ac7cf237737.png",
+    "instruction": "Find the text \"Eye Protection Mode\".",
+    "instruction_zh": "找到文本“护眼模式”。",
+    "category": "element_grounding",
+    "bbox": [
+      76,
+      1974,
+      363,
+      2056
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_102f44b7-d157-4bbe-9df3-0aaae50febc8.png",
+    "instruction": "Locate the text block describing the room specifications, including \"1 extra-large bed, 2 meters\", \"accommodates 2 people\", \"23–26 m²\", and mentioning that some rooms have windows which are sealed.",
+    "instruction_zh": "找到描述房间规格的文字块，包括“1张2米特大床”、“2人入住”、“23-26m?”，并提到部分有窗且为封闭窗。",
+    "category": "element_grounding",
+    "bbox": [
+      315,
+      689,
+      833,
+      801
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-45-27.png",
+    "instruction": "Find the \"Page Layout\" tab in the Excel ribbon.",
+    "instruction_zh": "找到Excel功能区中的“页面布局”标签页。",
+    "category": "element_grounding",
+    "bbox": [
+      282,
+      79,
+      428,
+      123
+    ],
+    "label": "tab",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/spotify/spotify_c854810f-d0e8-483b-a228-25635be92597.png",
+    "instruction": "Find the text 'Gary Lightbody'.",
+    "instruction_zh": "找到文本 'Gary Lightbody'。",
+    "category": "element_grounding",
+    "bbox": [
+      748,
+      992,
+      987,
+      1111
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_c85f9236-ed62-4534-aa12-e74d93c25821.png",
+    "instruction": "Find the 'W' button.",
+    "instruction_zh": "找到'W'按钮。",
+    "category": "element_grounding",
+    "bbox": [
+      118,
+      1561,
+      214,
+      1700
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/google-maps/google-maps_b983b8cc-166c-4db0-ab4c-474072e8c126.png",
+    "instruction": "Find the \"Save\" button.",
+    "instruction_zh": "找到“保存”按钮。",
+    "category": "element_grounding",
+    "bbox": [
+      76,
+      2079,
+      350,
+      2193
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/instagram/instagram_598585f0-198d-41b9-a5e9-b7995a98adeb.png",
+    "instruction": "Find pictures of the \"Sumidagawa Fireworks Festival\" featuring fireworks and the tower.",
+    "instruction_zh": "找到“sumidagawa firework festival”烟花和塔的图片。",
+    "category": "element_grounding",
+    "bbox": [
+      2,
+      1341,
+      355,
+      1819
+    ],
+    "label": "image",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/ebay/ebay_1b14978a-2bc0-4f28-a4f4-49e1a76d4ec1.png",
+    "instruction": "Find the text \"Completed Items\".",
+    "instruction_zh": "找到文本“Completed Items”。",
+    "category": "element_grounding",
+    "bbox": [
+      216,
+      1191,
+      673,
+      1245
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-en/system-en_109119cf-83c9-4211-b368-da3a1b696170.png",
+    "instruction": "Find the text \"DISPLAYED ITEMS\".",
+    "instruction_zh": "找到文本“DISPLAYED ITEMS”。",
+    "category": "element_grounding",
+    "bbox": [
+      62,
+      1455,
+      509,
+      1522
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/jd/jd_b1b32280-9ba2-452b-aae0-934e294d47d2.png",
+    "instruction": "Select the checkbox for a discount of $1.27 on this order.",
+    "instruction_zh": "选择本单立减?1.27的复选框。",
+    "category": "element_grounding",
+    "bbox": [
+      961,
+      809,
+      1019,
+      866
+    ],
+    "label": "checkbox/radiobox",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/gaode/gaode_eb86bdee-b34d-463e-8616-874055daab5b.png",
+    "instruction": "Find the text \"Feilai Peak\".",
+    "instruction_zh": "找到文本“飞来峰”。",
+    "category": "element_grounding",
+    "bbox": [
+      316,
+      1642,
+      450,
+      1686
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/netease-music/netease-music_18f5cd90-a751-4ad7-ab24-e3f1bcaae1a1.png",
+    "instruction": "Find the download icon.",
+    "instruction_zh": "找到下载图标。",
+    "category": "element_grounding",
+    "bbox": [
+      873,
+      907,
+      922,
+      964
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/qidian/qidian_9b085d86-74cc-418a-bb3b-040fe81109c8.png",
+    "instruction": "Find the text \"Recommend based on personal reading preferences.\"",
+    "instruction_zh": "找到文本“根据个人阅读偏好推荐”。",
+    "category": "element_grounding",
+    "bbox": [
+      243,
+      266,
+      635,
+      305
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/instagram/instagram_ebd59fdc-ce3d-4963-b6f3-851cfd2d4fa8.png",
+    "instruction": "Find the text '47.4K posts'.",
+    "instruction_zh": "找到文本 '47.4K posts'。",
+    "category": "element_grounding",
+    "bbox": [
+      251,
+      1491,
+      531,
+      1552
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/feizhu/feizhu_c0a626db-9f1f-4e54-9108-9690a91d5a05.png",
+    "instruction": "Find the \"Inn/B&B\" tab.",
+    "instruction_zh": "找到“客栈/民宿”的标签。",
+    "category": "element_grounding",
+    "bbox": [
+      286,
+      318,
+      472,
+      395
+    ],
+    "label": "tab",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/eleme/eleme_ed847f1a-623a-4a3d-b2a6-15c1d8ecb324.png",
+    "instruction": "Find the 'H' key on the keyboard.",
+    "instruction_zh": "找到键盘上'H'的按钮。",
+    "category": "element_grounding",
+    "bbox": [
+      597,
+      1723,
+      694,
+      1864
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/eleme/eleme_eb5c66b1-e5ee-4694-a96b-f5811c5282a3.png",
+    "instruction": "Find the \"Similar Businesses\" button.",
+    "instruction_zh": "找到“相似商家”按钮。",
+    "category": "element_grounding",
+    "bbox": [
+      514,
+      792,
+      752,
+      887
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/youtube/youtube_58a6c519-7d9c-426a-b6e2-f026bd455701.png",
+    "instruction": "Find the text 'Trump, Zelensky meet to talk Russia-Ukraine...'",
+    "instruction_zh": "找到文本 'Trump, Zelensky meet to talk Russia-Ukrain...'。",
+    "category": "element_grounding",
+    "bbox": [
+      28,
+      620,
+      1026,
+      676
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/weibo/weibo_f311d234-26fa-4e57-b1c4-12037dda56b6.png",
+    "instruction": "Find the text \"Chaos at McDonald's in Japan\" in the image.",
+    "instruction_zh": "在图像中找到文本“日本麦当劳乱象”",
+    "category": "element_grounding",
+    "bbox": [
+      770,
+      467,
+      1180,
+      537
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/meituan/meituan_a00e8ceb-c897-4a3d-8139-cf9b5e8cca36.png",
+    "instruction": "Find the \"Medication Combination\" tab.",
+    "instruction_zh": "找到“用药组合”的标签页。",
+    "category": "element_grounding",
+    "bbox": [
+      303,
+      1457,
+      504,
+      1546
+    ],
+    "label": "tab",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-zh/system-zh_3bbed97b-54ea-4ff7-8499-280c5ebc485e.png",
+    "instruction": "Select the checkbox next to the 7:50 AM alarm.",
+    "instruction_zh": "选择07:50上午闹钟旁边的复选框。",
+    "category": "element_grounding",
+    "bbox": [
+      925,
+      760,
+      994,
+      830
+    ],
+    "label": "checkbox/radiobox",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/spotify/spotify_f3a1742b-f0fb-41b9-ac71-3290b4fe1ae1.png",
+    "instruction": "Find the icon that indicates skipping to the next song.",
+    "instruction_zh": "找到表示跳到下一首歌曲的图标。",
+    "category": "element_grounding",
+    "bbox": [
+      735,
+      1784,
+      803,
+      1853
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/bilibili/bilibili_db8412bc-c914-4e21-90df-60f46115c4fb.png",
+    "instruction": "Locate the text \"38:57/1:37:09\" in the video player interface.",
+    "instruction_zh": "在视频播放器界面中找到“38:57/1:37:09”的文本。",
+    "category": "element_grounding",
+    "bbox": [
+      615,
+      622,
+      800,
+      652
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/feizhu/feizhu_b6297a0a-4b5c-457d-8b5a-40914d9261ae.png",
+    "instruction": "Find the text \"Ho Chi Minh City\".",
+    "instruction_zh": "找到文本“胡志明市”。",
+    "category": "element_grounding",
+    "bbox": [
+      255,
+      1168,
+      427,
+      1218
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/rednote/rednote_b31a706a-c489-4ab0-adc6-0f7a90b28318.png",
+    "instruction": "Find the text \"Ages 20-35+: How to Choose a Face Cream? One Article to Understand It All and Avoid Mistakes.\"",
+    "instruction_zh": "找到文本“20-35岁+如何选面霜？一篇看懂不踩雷”。",
+    "category": "element_grounding",
+    "bbox": [
+      569,
+      1889,
+      1041,
+      2027
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/ebay/ebay_5b07f724-198e-4372-83d8-ea7bf5354c0c.png",
+    "instruction": "Find the text \"11:48 AM\" in the status bar at the top.",
+    "instruction_zh": "在顶部的状态栏中找到“11:48 AM”的文字。",
+    "category": "element_grounding",
+    "bbox": [
+      178,
+      46,
+      340,
+      78
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/bilibili/bilibili_04356daf-fa59-4217-83bd-cc752f18f18f.png",
+    "instruction": "Find the \"Documentary\" icon.",
+    "instruction_zh": "找到“纪录片”的图标。",
+    "category": "element_grounding",
+    "bbox": [
+      618,
+      669,
+      712,
+      763
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/ebay/ebay_84865b01-8232-43fc-b8b8-5c0c3148c4fa.png",
+    "instruction": "Find the icon representing the message or chat function on the product details page.",
+    "instruction_zh": "在商品详情页面中找到代表消息或聊天功能的图标。",
+    "category": "element_grounding",
+    "bbox": [
+      927,
+      580,
+      1039,
+      685
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-46-16.png",
+    "instruction": "Select the 'Sheet8' tab.",
+    "instruction_zh": "选择'Sheet8'标签页。",
+    "category": "element_grounding",
+    "bbox": [
+      1231,
+      2067,
+      1380,
+      2111
+    ],
+    "label": "tab",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-45-21.png",
+    "instruction": "Find the \"Start\" tab",
+    "instruction_zh": "找到“开始”的标签页",
+    "category": "element_grounding",
+    "bbox": [
+      20,
+      83,
+      75,
+      125
+    ],
+    "label": "tab",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/spotify/spotify_b17bb2cb-d28a-4750-b9af-2645719f8704.png",
+    "instruction": "Find the pause icon in the music playback control bar.",
+    "instruction_zh": "在音乐播放控制栏找到暂停图标。",
+    "category": "element_grounding",
+    "bbox": [
+      949,
+      1927,
+      1012,
+      1995
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/ebay/ebay_3aae5573-dfce-4cfa-a896-7f5108f89527.png",
+    "instruction": "Find the text \"Lockable Filters\".",
+    "instruction_zh": "找到文本“Lockable Filters”。",
+    "category": "element_grounding",
+    "bbox": [
+      219,
+      1006,
+      630,
+      1051
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/airbnb/airbnb_c7ad4af3-77c4-4ebc-9f97-0def07889aba.png",
+    "instruction": "Find the text '1.5h' in the duration filter options.",
+    "instruction_zh": "在时长筛选选项中找到文本 '1.5h'。",
+    "category": "element_grounding",
+    "bbox": [
+      488,
+      563,
+      588,
+      612
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/airbnb/airbnb_f11ed297-7ede-40e9-bb61-28444b010385.png",
+    "instruction": "Find the text 'Mailing address' in the personal information section.",
+    "instruction_zh": "在个人信息部分找到文本 'Mailing address'。",
+    "category": "element_grounding",
+    "bbox": [
+      63,
+      2010,
+      489,
+      2078
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-en/system-en_251dd08a-b343-488c-a3db-c65cb3b9116d.png",
+    "instruction": "Find the text 'Show carrier when device is locked' in the status bar settings.",
+    "instruction_zh": "在状态栏设置中找到文本 'Show carrier when device is locked'。",
+    "category": "element_grounding",
+    "bbox": [
+      68,
+      1182,
+      722,
+      1357
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/uber/uber_2bad9159-4d66-4144-9386-d3af050fbae9.png",
+    "instruction": "Find the icon that indicates mobile network signal strength and displays \"HD\".",
+    "instruction_zh": "找到表示移动网络信号强度并显示“HD”的图标。",
+    "category": "element_grounding",
+    "bbox": [
+      809,
+      41,
+      865,
+      81
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-en/system-en_1739a1c3-76a0-4dde-ab76-ac6262478cf1.png",
+    "instruction": "Find the toggle switch for Alipay notifications and.",
+    "instruction_zh": "找到Alipay通知的切换开关并。",
+    "category": "element_grounding",
+    "bbox": [
+      863,
+      2014,
+      1001,
+      2089
+    ],
+    "label": "toggle switch",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/gaode/gaode_206607b8-5ca4-47da-bd31-82b6500a1163.png",
+    "instruction": "Find the 'N' key on the keyboard.",
+    "instruction_zh": "找到键盘上 'N' 的按钮。",
+    "category": "element_grounding",
+    "bbox": [
+      706,
+      1891,
+      802,
+      2027
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/youtube/youtube_3d5775b8-9c44-4742-b97f-3a6bc740a504.png",
+    "instruction": "Find the text 'king proc...' in the video description section of the interface.",
+    "instruction_zh": "在界面的视频描述部分找到'king proc...'的文字。",
+    "category": "element_grounding",
+    "bbox": [
+      151,
+      1247,
+      451,
+      1308
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/meituan/meituan_282af68f-15db-4a6e-8614-12c78e3b792f.png",
+    "instruction": "Find the icon for \"ibuprofen\" in the children's medication section.",
+    "instruction_zh": "找到儿童用药部分中“布洛芬”的图标。",
+    "category": "element_grounding",
+    "bbox": [
+      242,
+      899,
+      388,
+      1045
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-43-10.png",
+    "instruction": "Find the \"Page Layout\" tab.",
+    "instruction_zh": "找到“页面布局”的标签页。",
+    "category": "element_grounding",
+    "bbox": [
+      295,
+      82,
+      420,
+      126
+    ],
+    "label": "tab",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/instagram/instagram_57f472e8-798e-4645-abb8-3b683f334d2d.png",
+    "instruction": "Find the 'All' menu item in the notification settings dropdown menu.",
+    "instruction_zh": "在通知设置下拉菜单中找到 'All' 的菜单项。",
+    "category": "element_grounding",
+    "bbox": [
+      348,
+      689,
+      1061,
+      763
+    ],
+    "label": "menu",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/pdd/pdd_c766c27b-4909-44b6-ab40-b977a30bc6b3.png",
+    "instruction": "Find the 'W' button.",
+    "instruction_zh": "找到 'W' 按钮。",
+    "category": "element_grounding",
+    "bbox": [
+      116,
+      1563,
+      210,
+      1698
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-48-00.png",
+    "instruction": "Find the \"Icons\" tab.",
+    "instruction_zh": "找到“图标”标签页。",
+    "category": "element_grounding",
+    "bbox": [
+      3423,
+      445,
+      3484,
+      517
+    ],
+    "label": "tab",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/spotify/spotify_c854810f-d0e8-483b-a228-25635be92597.png",
+    "instruction": "Find the text 'FINNEAS'.",
+    "instruction_zh": "找到文本 'FINNEAS'。",
+    "category": "element_grounding",
+    "bbox": [
+      765,
+      1480,
+      974,
+      1524
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-zh/system-zh_64f5b05c-b8f1-4e79-9d65-2953409fa0e1.png",
+    "instruction": "Locate the text block describing the tactile design of natural materials, emphasizing authentic touch and organic texture, to bring a multidimensional sensory experience to the system.",
+    "instruction_zh": "定位描述自然材质触感设计的文本块，强调真实触碰和有机触感，为系统带来多维感官体验。",
+    "category": "element_grounding",
+    "bbox": [
+      72,
+      1278,
+      939,
+      1494
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/gaode/gaode_15b7c106-74b7-4964-9374-0424abdb3f73.png",
+    "instruction": "Find the \"Voice Package\" button in the recommendation section of Amap.",
+    "instruction_zh": "在高德推荐部分找到“语音包”的按钮。",
+    "category": "element_grounding",
+    "bbox": [
+      481,
+      1047,
+      599,
+      1218
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-zh/system-zh_a31f2815-d647-470c-b9ec-16b4565f0433.png",
+    "instruction": "Find the 'lg' button on the calculator.",
+    "instruction_zh": "在计算器中找到'lg'的按钮。",
+    "category": "element_grounding",
+    "bbox": [
+      254,
+      1216,
+      411,
+      1345
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_ae32494a-76a0-4872-8397-2089749cd953.png",
+    "instruction": "Find the text \"day\" in the calendar header.",
+    "instruction_zh": "找到日历标题栏中“日”文本。",
+    "category": "element_grounding",
+    "bbox": [
+      61,
+      543,
+      94,
+      580
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/rednote/rednote_89d1eaa4-6070-4de7-9064-9bdfa857c699.png",
+    "instruction": "Find the \"Mutual Following\" tab in the interface.",
+    "instruction_zh": "在界面中找到“互相关注”的标签页。",
+    "category": "element_grounding",
+    "bbox": [
+      272,
+      112,
+      444,
+      182
+    ],
+    "label": "tab",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/airbnb/airbnb_8e863ab7-4927-409d-9e31-38af4fb69ef4.png",
+    "instruction": "Find the text \"Nearby\" in the suggested destinations section.",
+    "instruction_zh": "在建议目的地部分找到文本“Nearby”。",
+    "category": "element_grounding",
+    "bbox": [
+      285,
+      830,
+      505,
+      899
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/airbnb/airbnb_ceb34f00-8f68-4737-b5d3-500dbe9f8779.png",
+    "instruction": "Find the text \"1:00 – 2:30 PM\".",
+    "instruction_zh": "找到文本“1:00 – 2:30 PM”。",
+    "category": "element_grounding",
+    "bbox": [
+      132,
+      1464,
+      520,
+      1525
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-zh/system-zh_c0e5fe0f-fd65-40b6-a423-e4b3ac41a988.png",
+    "instruction": "Find the search text input box for 'Bluetooth'.",
+    "instruction_zh": "找到'蓝牙'的搜索文本输入框。",
+    "category": "element_grounding",
+    "bbox": [
+      66,
+      102,
+      848,
+      236
+    ],
+    "label": "text input",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/qq-news/qq-news_e94303f0-55f8-4885-8254-2bdd5ae6b985.png",
+    "instruction": "Find the text block containing Tencent News that supports multiple font choices to enhance the reading experience.",
+    "instruction_zh": "找到包含腾讯新闻支持多种字体选择以丰富阅读体验的文字块。",
+    "category": "element_grounding",
+    "bbox": [
+      87,
+      340,
+      632,
+      543
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/bilibili/bilibili_a42c5369-7bbc-4adc-a536-3cb1e9966969.png",
+    "instruction": "Find the \"Film & TV\" tab in the navigation bar.",
+    "instruction_zh": "在导航栏中找到标签“影视”。",
+    "category": "element_grounding",
+    "bbox": [
+      605,
+      249,
+      755,
+      332
+    ],
+    "label": "tab",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/douyin/douyin_541cec99-e820-4480-8a08-e2ff3a5fdfc7.png",
+    "instruction": "Find the \"Settings\" text.",
+    "instruction_zh": "找到“设置”文本。",
+    "category": "element_grounding",
+    "bbox": [
+      952,
+      567,
+      1032,
+      608
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-45-42.png",
+    "instruction": "In the Page Setup dialog box, select the \"Portrait\" checkbox.",
+    "instruction_zh": "在页面设置对话框中选择“纵向”的复选框。",
+    "category": "element_grounding",
+    "bbox": [
+      1707,
+      516,
+      1740,
+      548
+    ],
+    "label": "checkbox/radiobox",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/ebay/ebay_380ca9fb-f0ca-429a-b638-5cbb86b94eed.png",
+    "instruction": "Find the 'Auction' button in the filter options.",
+    "instruction_zh": "找到过滤选项中的'Auction'按钮。",
+    "category": "element_grounding",
+    "bbox": [
+      572,
+      575,
+      838,
+      666
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/meituan/meituan_ec703c02-91f3-4f18-bb98-4291967a4fdf.png",
+    "instruction": "Find the drop-down menu for \"Ant A Space.\"",
+    "instruction_zh": "找到“蚂蚁A空间”的下拉菜单。",
+    "category": "element_grounding",
+    "bbox": [
+      74,
+      355,
+      284,
+      396
+    ],
+    "label": "dropdown",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/qq-news/qq-news_e94303f0-55f8-4885-8254-2bdd5ae6b985.png",
+    "instruction": "Find the toggle switch for \"font size optimization.\"",
+    "instruction_zh": "找到“字号优化”的切换开关。",
+    "category": "element_grounding",
+    "bbox": [
+      780,
+      1232,
+      881,
+      1293
+    ],
+    "label": "toggle switch",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/ebay/ebay_3b5a1403-7650-47b4-8fb0-7e7a2b11b910.png",
+    "instruction": "Find the \"Deals\" button with the lightning icon.",
+    "instruction_zh": "找到带有闪电图标的“Deals”按钮。",
+    "category": "element_grounding",
+    "bbox": [
+      705,
+      462,
+      991,
+      549
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/rednote/rednote_ebed2380-ff81-43a5-800f-70bc93ca0449.png",
+    "instruction": "Find the text \"Zhao Lusi, your soldier is kneading dough.\"",
+    "instruction_zh": "找到文本“赵露思你的兵正在和面中”。",
+    "category": "element_grounding",
+    "bbox": [
+      53,
+      1755,
+      704,
+      1831
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/spotify/spotify_e8b99c97-fdcf-4118-8c46-13f6d2ee7530.png",
+    "instruction": "Find the text 'You'll Be in My Heart' in the playlist.",
+    "instruction_zh": "在播放列表中找到文本 'You'll Be in My Heart' 。",
+    "category": "element_grounding",
+    "bbox": [
+      205,
+      923,
+      759,
+      1001
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/weibo/weibo_b6c1647a-0169-423e-bafd-b43d05ffdb54.png",
+    "instruction": "Find the text \"Taobaisensei\" in the hierarchical structure of the interface.",
+    "instruction_zh": "在界面的层级结构中找到文本“陶白白Sensei”。",
+    "category": "element_grounding",
+    "bbox": [
+      289,
+      891,
+      628,
+      951
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/netease-music/netease-music_8ead1020-c342-434d-a5a9-f5d8af3f231a.png",
+    "instruction": "Find the \"Sleep Aid\" button.",
+    "instruction_zh": "找到“助眠”的按钮。",
+    "category": "element_grounding",
+    "bbox": [
+      380,
+      496,
+      697,
+      601
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/airbnb/airbnb_8e863ab7-4927-409d-9e31-38af4fb69ef4.png",
+    "instruction": "Find the text 'For sights like Balboa Park' in the suggested destinations section.",
+    "instruction_zh": "在建议目的地部分找到文本 'For sights like Balboa Park'。",
+    "category": "element_grounding",
+    "bbox": [
+      294,
+      1311,
+      959,
+      1374
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/weather/weather_e746cdcf-e249-49cd-9603-42c60fea4c9f.png",
+    "instruction": "Find the text describing morning and evening weather alerts, which mentions receiving weather notifications at around 7:00 and 19:00.",
+    "instruction_zh": "找到描述早晚天气提醒的文字，其中提到会在大约7:00和19:00收到天气推送。",
+    "category": "element_grounding",
+    "bbox": [
+      75,
+      531,
+      799,
+      664
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_440ef848-8c9e-4f53-b664-34bfcb959780.png",
+    "instruction": "Find the icon to add a guest in the booking form.",
+    "instruction_zh": "找到预订表单中添加住客的图标。",
+    "category": "element_grounding",
+    "bbox": [
+      944,
+      702,
+      1001,
+      759
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-41-36.png",
+    "instruction": "Find the \"Recent\" button.",
+    "instruction_zh": "找到“最近”的按钮。",
+    "category": "element_grounding",
+    "bbox": [
+      22,
+      629,
+      162,
+      756
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/didi/didi_45e45f1a-4df6-4754-82a9-cb8d816c4d6a.png",
+    "instruction": "Find the button labeled \"West Gate 1\" with a selection rate of 3%.",
+    "instruction_zh": "找到“西1门”且选择率为3%的按钮。",
+    "category": "element_grounding",
+    "bbox": [
+      584,
+      835,
+      1024,
+      918
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/google-maps/google-maps_529849ad-6714-4875-bdf0-4258cb038040.png",
+    "instruction": "Find the 'Modes' dropdown menu in the public transportation options.",
+    "instruction_zh": "在公共交通选项中找到'Modes'的下拉菜单。",
+    "category": "element_grounding",
+    "bbox": [
+      651,
+      457,
+      933,
+      548
+    ],
+    "label": "dropdown",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/spotify/spotify_7f2a0b62-0a77-42d0-bd13-916e93350b00.png",
+    "instruction": "Find the text 'Taylor Swift Mix'.",
+    "instruction_zh": "找到文本'Taylor Swift Mix'。",
+    "category": "element_grounding",
+    "bbox": [
+      351,
+      190,
+      728,
+      240
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/gaode/gaode_62ce31bc-5320-45b5-b76f-b3957f983f27.png",
+    "instruction": "Find the toggle switch used to enable visual impairment mode.",
+    "instruction_zh": "找到用于启用视觉障碍模式的切换开关。",
+    "category": "element_grounding",
+    "bbox": [
+      890,
+      1134,
+      1025,
+      1210
+    ],
+    "label": "toggle switch",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/taobao/taobao_4b4d43b5-d05b-494b-86ed-5d01a256cbf4.png",
+    "instruction": "Find the button that says \"Enjoy a coupon for 70 off on purchases of 700 or more.\"",
+    "instruction_zh": "找到“可享满700减70消费券”的按钮。",
+    "category": "element_grounding",
+    "bbox": [
+      394,
+      637,
+      1057,
+      707
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/jd/jd_f591bdfb-826b-4d30-a759-4970281e34b6.png",
+    "instruction": "Find the key on the keyboard labeled 'Q'.",
+    "instruction_zh": "找到键盘上标有'Q'的按钮。",
+    "category": "element_grounding",
+    "bbox": [
+      12,
+      1565,
+      103,
+      1695
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/feizhu/feizhu_5de753f6-4730-401b-9043-1acb2b197c95.png",
+    "instruction": "Find the \"Reset\" button in the interface.",
+    "instruction_zh": "找到界面中“重置”按钮",
+    "category": "element_grounding",
+    "bbox": [
+      33,
+      1684,
+      525,
+      1804
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/xiechen/xiechen_ccc063d1-0d83-4c9b-8982-342363331406.png",
+    "instruction": "Find the tab labeled \"08-14 Thursday\"",
+    "instruction_zh": "找到“08-14 周四”的标签页",
+    "category": "element_grounding",
+    "bbox": [
+      175,
+      345,
+      333,
+      440
+    ],
+    "label": "tab",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/gaode/gaode_da8e2cec-7e40-47c1-9c62-30b8db1bc67d.png",
+    "instruction": "Find the text \"5:05 PM\" in the image",
+    "instruction_zh": "在图片中找到文本“下午5:05”",
+    "category": "element_grounding",
+    "bbox": [
+      171,
+      37,
+      331,
+      76
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/google-maps/google-maps_77831bac-b66f-4187-9be8-92fa1760dd2b.png",
+    "instruction": "Find the text 'Suggest an edit'.",
+    "instruction_zh": "找到文本 'Suggest an edit'。",
+    "category": "element_grounding",
+    "bbox": [
+      202,
+      1294,
+      604,
+      1357
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/meituan/meituan_26b642f2-7d90-4345-9bc8-394859df2e5e.png",
+    "instruction": "Find the \"Stay and Get Food Delivery Coupons\" button.",
+    "instruction_zh": "找到“住就送外卖券”按钮。",
+    "category": "element_grounding",
+    "bbox": [
+      637,
+      564,
+      849,
+      640
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-en/system-en_3b5de022-47f4-47ca-8bd4-7c8597806d5d.png",
+    "instruction": "Find the icon indicating that the device is charging.",
+    "instruction_zh": "找到表示设备正在充电的图标。",
+    "category": "element_grounding",
+    "bbox": [
+      1012,
+      35,
+      1035,
+      83
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-42-58.png",
+    "instruction": "Find the text \"Ready\" in the lower-left corner.",
+    "instruction_zh": "在左下角找到文本“就绪”。",
+    "category": "element_grounding",
+    "bbox": [
+      43,
+      2122,
+      97,
+      2156
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/meituan/meituan_84097431-35d5-4ab5-bce3-6bc9a9f9c3b8.png",
+    "instruction": "Find button 'B'.",
+    "instruction_zh": "找到按钮'B'。",
+    "category": "element_grounding",
+    "bbox": [
+      600,
+      1891,
+      688,
+      2024
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/qq-news/qq-news_8dd80c8f-b76f-4b6b-ab2d-db8f98f6076a.png",
+    "instruction": "Find the button labeled \"Travel Restriction Number\" with today's restricted numbers \"3 and 7\".",
+    "instruction_zh": "找到标有“出行限号”以及今日限行号码“3和7”的按钮。",
+    "category": "element_grounding",
+    "bbox": [
+      41,
+      652,
+      274,
+      812
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/ebay/ebay_de86ed67-6448-4885-b8e6-508bb4785193.png",
+    "instruction": "Find the text \"Cherry Electrical MX Silent\".",
+    "instruction_zh": "找到文本“Cherry Electrical MX Silent”。",
+    "category": "element_grounding",
+    "bbox": [
+      40,
+      1148,
+      950,
+      1222
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/uber/uber_7395c67d-19fb-43e0-86bf-e68972d5fcf2.png",
+    "instruction": "Find the battery charging icon.",
+    "instruction_zh": "找到电池充电图标。",
+    "category": "element_grounding",
+    "bbox": [
+      1011,
+      44,
+      1032,
+      78
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/ebay/ebay_d6a3868d-2b8a-4c1e-839f-2308b929c968.png",
+    "instruction": "Select the \"Ending Soon\" checkbox.",
+    "instruction_zh": "选择“即将结束”的复选框。",
+    "category": "element_grounding",
+    "bbox": [
+      58,
+      1796,
+      117,
+      1851
+    ],
+    "label": "checkbox/radiobox",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/gaode/gaode_a6610e26-7fb1-4639-b066-427ab064d377.png",
+    "instruction": "Find the text \"Screen Orientation\".",
+    "instruction_zh": "找到文本“屏幕方向”。",
+    "category": "element_grounding",
+    "bbox": [
+      57,
+      1416,
+      254,
+      1473
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/gaode/gaode_206607b8-5ca4-47da-bd31-82b6500a1163.png",
+    "instruction": "Find the 'R' key on the keyboard.",
+    "instruction_zh": "找到键盘上'R'的按钮。",
+    "category": "element_grounding",
+    "bbox": [
+      328,
+      1560,
+      426,
+      1702
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-en/system-en_3b5de022-47f4-47ca-8bd4-7c8597806d5d.png",
+    "instruction": "Find the 'Home screen' menu item.",
+    "instruction_zh": "找到 'Home screen' 菜单项。",
+    "category": "element_grounding",
+    "bbox": [
+      56,
+      753,
+      1054,
+      928
+    ],
+    "label": "menu",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/airbnb/airbnb_63f4d692-e20e-4401-86a4-c8db6b0c445e.png",
+    "instruction": "Find pictures of rooms in South Lake Tahoe.",
+    "instruction_zh": "找到南太浩湖房间的图片。",
+    "category": "element_grounding",
+    "bbox": [
+      63,
+      723,
+      731,
+      1349
+    ],
+    "label": "image",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/system-en/system-en_191f8b0c-662d-4e20-a1e1-00e7dae7bab9.png",
+    "instruction": "Find the text \"Daily screen time limit\".",
+    "instruction_zh": "找到文本“Daily screen time limit”。",
+    "category": "element_grounding",
+    "bbox": [
+      78,
+      1726,
+      836,
+      1803
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/taobao/taobao_602b700c-c493-437d-a5ee-232cfeddd2e7.png",
+    "instruction": "Find the \"Search\" button.",
+    "instruction_zh": "找到“搜索”按钮。",
+    "category": "element_grounding",
+    "bbox": [
+      848,
+      200,
+      1046,
+      288
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/gaode/gaode_206607b8-5ca4-47da-bd31-82b6500a1163.png",
+    "instruction": "Find the 'Y' button.",
+    "instruction_zh": "找到 'Y' 按钮。",
+    "category": "element_grounding",
+    "bbox": [
+      545,
+      1563,
+      638,
+      1697
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/taobao/taobao_2916da7a-be8a-44a8-9ec9-2648abf6aebf.png",
+    "instruction": "Find the mobile network signal strength icon in the status bar.",
+    "instruction_zh": "在状态栏中找到移动网络信号强度的图标。",
+    "category": "element_grounding",
+    "bbox": [
+      810,
+      41,
+      865,
+      83
+    ],
+    "label": "icon",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/eleme/eleme_41740d05-46a5-4bef-9a7a-91c902cc7d1d.png",
+    "instruction": "Find the text \"Ele.me internal banner notification\".",
+    "instruction_zh": "找到文本“饿了么内横幅通知”。",
+    "category": "element_grounding",
+    "bbox": [
+      41,
+      800,
+      540,
+      872
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/feizhu/feizhu_00c850e4-26b6-4fdc-8c4c-a27cafa3ebb0.png",
+    "instruction": "Find the text \"Car rental capped with 80 yuan off coupon\".",
+    "instruction_zh": "找到文本“租车封顶减80元券”。",
+    "category": "element_grounding",
+    "bbox": [
+      113,
+      1068,
+      394,
+      1102
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/excel/Snipaste_2025-05-16_12-45-42.png",
+    "instruction": "Find the text \"Page Height\" in the Page Setup dialog box.",
+    "instruction_zh": "在页面设置对话框中找到文本“页高”。",
+    "category": "element_grounding",
+    "bbox": [
+      2057,
+      771,
+      2108,
+      804
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/qidian/qidian_cf992a28-37ba-448b-9d33-ce404daac77f.png",
+    "instruction": "Find the text of \"Bi Yu's Void.\"",
+    "instruction_zh": "找到“辟宇的空”的文本。",
+    "category": "element_grounding",
+    "bbox": [
+      147,
+      1379,
+      304,
+      1425
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/feizhu/feizhu_6f14364e-e7ce-40e4-a1ca-c0e539720c60.png",
+    "instruction": "Find the text \"Location extremely convenient, embracing the beauty of West Lake\" in the image.",
+    "instruction_zh": "在图片中找到文本“位置超级便利，拥抱西湖的美”",
+    "category": "element_grounding",
+    "bbox": [
+      453,
+      1940,
+      904,
+      1984
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/jd/jd_8d7ba035-5ae6-4e8b-b27e-906d49a20840.png",
+    "instruction": "Find the text \"Submarine Official Flagship Store\".",
+    "instruction_zh": "找到文本“潜水艇官方旗舰店”。",
+    "category": "element_grounding",
+    "bbox": [
+      210,
+      1610,
+      538,
+      1656
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/alarm/alarm_d4301d93-8707-40c0-ba7a-c60633dd28cc.png",
+    "instruction": "Find the \"OK\" button.",
+    "instruction_zh": "找到“确定”的按钮。",
+    "category": "element_grounding",
+    "bbox": [
+      556,
+      1196,
+      1000,
+      1342
+    ],
+    "label": "button",
+    "data_type": "bbox"
+  },
+  {
+    "img_filename": "mobile/spotify/spotify_6350397b-d073-4119-b058-608114b2ad3e.png",
+    "instruction": "Find the text 'FINNEAS' in the list of artists in the library section.",
+    "instruction_zh": "在图书馆部分的艺术家列表中找到文本 'FINNEAS'。",
+    "category": "element_grounding",
+    "bbox": [
+      249,
+      1639,
+      511,
+      1691
+    ],
+    "label": "text/tag",
+    "data_type": "bbox"
+  }
+]

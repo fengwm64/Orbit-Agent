@@ -1,0 +1,65 @@
+import type { AgentSessionEvent } from '@earendil-works/pi-coding-agent';
+import { toolObservation } from '../diagnostics/tool-observation.js';
+
+export type EventWriter = (event: string, fields?: Record<string, unknown>) => void;
+export interface SessionEventOptions { streamText?: boolean; includeObservations?: boolean }
+
+/** JSON Lines 便于观察顺序；不输出配置、请求头或完整 SDK 事件。 */
+export function createEventWriter(secrets: string[] = []): EventWriter {
+  return (event, fields = {}) => {
+    if (event === 'model_request') return; // 原始请求供查看器/显式录制使用，不倾倒到终端。
+    let line = JSON.stringify({ timestamp: new Date().toISOString(), event, ...fields });
+    for (const secret of secrets) {
+      if (secret) line = line.split(secret).join('[REDACTED]');
+    }
+    console.info(line);
+  };
+}
+
+/** 订阅仅呈现事件；启动循环的是 session.prompt。 */
+export function writeSessionEvent(event: AgentSessionEvent, write: EventWriter, options: SessionEventOptions = {}): void {
+  switch (event.type) {
+    case 'agent_start':
+    case 'turn_start':
+      write(event.type);
+      break;
+    case 'tool_execution_start':
+      write(event.type, { toolCallId: event.toolCallId, tool: event.toolName, args: event.args });
+      break;
+    case 'tool_execution_end':
+      write(event.type, {
+        toolCallId: event.toolCallId, tool: event.toolName,
+        isError: event.isError, durationMs: event.durationMs,
+        result: event.result.details?.summary ?? event.result.content,
+        ...(options.includeObservations ? { observation: toolObservation(event.result) } : {}),
+      });
+      break;
+    case 'tool_execution_update':
+      write(event.type, { toolCallId: event.toolCallId, tool: event.toolName,
+        result: event.partialResult?.details?.summary ?? event.partialResult?.content });
+      break;
+    case 'message_update':
+      if (options.streamText && event.assistantMessageEvent.type === 'text_delta') {
+        write('assistant_delta', { messageId: String(event.message.timestamp), delta: event.assistantMessageEvent.delta });
+      }
+      break;
+    case 'message_end':
+      if (event.message.role === 'assistant') {
+        const text = event.message.content.filter(part => part.type === 'text').map(part => part.text).join('');
+        const { input, output, cacheRead, cacheWrite, totalTokens } = event.message.usage;
+        write('assistant_message', { messageId: String(event.message.timestamp), model: event.message.model, text, stopReason: event.message.stopReason, durationMs: event.message.durationMs,
+          usage: { input, output, cacheRead, cacheWrite, totalTokens },
+        });
+      }
+      break;
+    case 'turn_end':
+      write(event.type, { toolResults: event.toolResults.length });
+      break;
+    case 'agent_end':
+      write(event.type, { willRetry: event.willRetry });
+      break;
+    case 'agent_settled':
+      write(event.type, { aborted: event.aborted });
+      break;
+  }
+}

@@ -1,0 +1,78 @@
+{
+  "circuit_open": false,
+  "timings_seconds": {
+    "image_prepare_seconds": {
+      "n": 1097,
+      "mean": 0.05692798541476755,
+      "p50": 0.037,
+      "p95": 0.132
+    },
+    "api_seconds": {
+      "n": 1097,
+      "mean": 14.95191704649043,
+      "p50": 12.076,
+      "p95": 31.579
+    },
+    "duration_seconds": {
+      "n": 1097,
+      "mean": 15.01102096627165,
+      "p50": 12.12,
+      "p95": 31.65
+    }
+  },
+  "reasoning_effort": "max",
+  "detail": "high",
+  "max_output_tokens": 16384,
+  "model": "glm-5.3-flash",
+  "subset": "mobile metadata language=zh; Chinese instructions",
+  "image_policy": "PNG max edge 1280, max pixels 921600, no upscaling, detail high",
+  "total": 1097,
+  "completed": 1097,
+  "categories": {
+    "element_grounding": {
+      "total": 334,
+      "completed": 334,
+      "valid": 334,
+      "correct": 289,
+      "errors": 0,
+      "invalid": 0,
+      "accuracy_including_failures": 0.8652694610778443
+    },
+    "visual_grounding": {
+      "total": 292,
+      "completed": 292,
+      "valid": 292,
+      "correct": 246,
+      "errors": 0,
+      "invalid": 0,
+      "accuracy_including_failures": 0.8424657534246576
+    },
+    "spatial_grounding": {
+      "total": 210,
+      "completed": 210,
+      "valid": 210,
+      "correct": 174,
+      "errors": 0,
+      "invalid": 0,
+      "accuracy_including_failures": 0.8285714285714286
+    },
+    "reason_grounding": {
+      "total": 120,
+      "completed": 120,
+      "valid": 120,
+      "correct": 108,
+      "errors": 0,
+      "invalid": 0,
+      "accuracy_including_failures": 0.9
+    },
+    "functional_grounding": {
+      "total": 141,
+      "completed": 141,
+      "valid": 141,
+      "correct": 105,
+      "errors": 0,
+      "invalid": 0,
+      "accuracy_including_failures": 0.7446808510638298
+    }
+  }
+}
