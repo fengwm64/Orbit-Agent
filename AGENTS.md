@@ -66,6 +66,21 @@ flowchart TB
 - 更新代码需要重载时，先检查运行任务，保存需要的会话/请求记录，再停止旧实例并在同端口重启；不得以保留会话为由持续增加服务。
 - 启动前后检查本项目监听端口和进程；不得停止与本项目无关的服务。
 
+## 手机端 APK 更新（一键脚本）
+
+**凡是 Android / Kotlin 改动需要装机，一律使用现成的一键脚本，不要手写 `gradlew` + `adb install` + `am start` 拼装流程。** 手机端 `RuntimeService` 是 `exported=false` 的前台服务，重装 APK 后会被杀且命令行无权拉起；只有脚本会自动完成「启动电脑连接」并核验就绪，手工流程会留下 RPC 不可达的半成品状态。
+
+```sh
+# 在项目根目录执行：构建 → 安装 → 打开 App → 恢复电脑连接 → 核验 HTTP 与无障碍
+npm --prefix phone-runtime/host run update
+```
+
+- 入口：`phone-runtime/host/src/update.mjs`；完整 SOP：`phone-runtime/docs/update-apk.md`；端口、超时与安装器按钮适配：`phone-runtime/host/src/deploy/config.json`。
+- 脚本覆盖：选择唯一授权设备、Gradle 构建 Debug APK（macOS 未设 `JAVA_HOME` 时自动定位 JDK17）、建立/复用 `adb forward 8765`、非流式安装并只确认 Orbit 的安装提示、启动 MainActivity、必要时自动点击「启动电脑连接」、轮询 `phone.status()` 直到 HTTP 与无障碍均就绪、清理手机临时 UI 文件。
+- 常用参数：`--serial <序列号>`（多设备，或设 `ANDROID_SERIAL`）、`--skip-build`（复用已构建 APK）、`--apk <路径>`（安装指定 APK，不构建）。
+- 脚本不做：启用 USB 安装/权限、修改无障碍开关、安装超时后自动重发、签名不匹配时卸载或清数据；这些情况会明确报错，需人工在手机上处理。
+- 装机后单独确认状态：`npm --prefix phone-runtime/host run status -- http://127.0.0.1:8765 5000`。
+
 ## 代码演进规范
 
 - 代码保持简洁、清晰、优雅和模块化，职责边界明确，避免重复和不必要的抽象。
