@@ -15,6 +15,7 @@ import { systemPrompt } from './system-prompt.js';
 import { withSessionAffinity } from './session-affinity.js';
 import { type ContextStrategy } from './context/config.js';
 import { projectContext } from './context/project.js';
+import { jsonObject } from './context/evidence.js';
 import { ModelInputDiagnostics } from '../diagnostics/model-input.js';
 import type { EventWriter } from './events.js';
 
@@ -74,20 +75,17 @@ export async function createOrbitSession(config: AppConfig, tools: ToolDefinitio
       settingsManager: settings,
     });
 
-    const stream = diagnostics.wrap(withSessionAffinity(session.agent.streamFunction));
-    session.agent.streamFunction = (model, context, streamOptions) => stream(model, context, {
-      ...streamOptions, onPayload: async (payload, providerModel) => {
-        const body = await streamOptions?.onPayload?.(payload, providerModel) ?? payload;
-        if (model.api === 'openai-responses') originalImageDetail(body);
-        return body;
-      },
-    });
+    // SDK 原生 onPayload 扩展点：由 agent-loop 作为 streamFn 的 options 传入，无需覆盖 streamFunction。
+    session.agent.onPayload = payload => {
+      if (model.api === 'openai-responses') originalImageDetail(payload);
+      return payload;
+    };
+    session.agent.streamFunction = diagnostics.wrap(withSessionAffinity(session.agent.streamFunction));
 
     const previousFinish = session.agent.finishTurn;
     session.agent.finishTurn = async (turn, signal) => {
-      const failure = turn.toolResults.flatMap(result => result.content).find(part => part.type === 'text' && (() => {
-        try { return JSON.parse(part.text).stopTask === true; } catch { return false; }
-      })());
+      const failure = turn.toolResults.flatMap(result => result.content)
+        .find(part => part.type === 'text' && jsonObject(part.text)?.stopTask === true);
       if (failure?.type === 'text') throw new Error(`观察失败，任务已停止；不要重做动作。${failure.text}`);
       return await previousFinish?.(turn, signal) || undefined;
     };
