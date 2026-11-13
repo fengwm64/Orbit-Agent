@@ -96,7 +96,7 @@ CLI 输出为 JSON Lines，每行一个带时间戳的事件。重点看 `turn_s
 
 动作类工具统一要求 `observationId`，结果附带 `afterObservation`；`phone_apps` 不改变屏幕，无需观察 ID。工具入口与执行边界见 [工具模块](src/tools/README.md) 和 [统一观察](src/phone-observation/README.md)。不加载全局 Skills、扩展或内置文件/Shell 工具。
 
-截图按 `backend/harness.config.json` 的 image 上限（长边 1568、总像素 1.15MP）计算最大适配尺寸，经 PiAgent SDK 原生缩放后以 PNG Base64 发送，从不放大，`detail` 为 `original`。模型用 `phone_observe` 返回的 `image.width/height` 坐标系给 `phone_tap` 传坐标，后端映射到设备截图像素，模型不做换算。上下文投影每次请求只保留最新一张观察截图，暂不开启上下文压缩。
+手机端截图按 720P 预算（`screenshot_max_edge=1280`、`screenshot_max_pixels=921600`）缩放并输出 PNG，后端原样以 PNG Base64 发送（`detail: original`），不做二次缩放。模型用 `phone_observe` 返回的 `image.width/height` 坐标系给 `phone_tap` 传坐标，后端原样透传给设备，手机端按 `imageToScreen` 映射回原始屏幕；模型不做换算。上下文投影每次请求只保留最新一张观察截图，暂不开启上下文压缩。
 
 `phone_observe` 向 Agent 返回当前截图；每次采集的无障碍树只进入诊断记录。动作后返回截图观察，仍需核验用户目标。工作台会话保存在内存。
 
