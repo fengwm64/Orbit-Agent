@@ -19,7 +19,7 @@ export function describeContext(messages: ContextMessages) {
   const roles: Record<string, number> = {};
   const images: Record<string, unknown>[] = [];
   let textBytes = 0;
-  let taskTargets = evidence.task?.targets.length ?? 0;
+  const taskTargets = evidence.task?.targets.length ?? 0;
   const latestTree = evidence.trees.at(-1)?.observation;
   for (const [index, message] of messages.entries()) {
     roles[message.role] = (roles[message.role] ?? 0) + 1;
@@ -29,8 +29,6 @@ export function describeContext(messages: ContextMessages) {
     for (const part of content) {
       if (part.type === 'text') {
         textBytes += Buffer.byteLength(part.text, 'utf8');
-        const value = jsonObject(part.text);
-        if (value?.kind === 'runtime_gui_context' && 'task' in value) taskTargets = (value.task as { targets?: unknown[] } | null)?.targets?.length ?? 0;
       } else if (part.type === 'image') {
         const source = evidence.images.find(image => image.messageIndex === index);
         images.push({ messageIndex: index, toolStep: source?.toolStep, callId: source?.callId,

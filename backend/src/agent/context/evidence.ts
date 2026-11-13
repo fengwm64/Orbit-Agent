@@ -80,12 +80,11 @@ export function collectEvidence(messages: ContextMessages) {
         if (messageIndex > taskBoundary) task = lastTask;
       }
     }
-    if (message.toolName === 'phone_screenshot' || values.some(value => value.kind === 'screenshot')) {
+    // 截图由 phone_observe 或动作工具的 afterObservation 一并返回，按模型可见的 image 部分识别。
+    if (message.content.some(part => part.type === 'image')) {
       latestScreenshotIndex = messageIndex;
-      if (!message.isError && message.content.some(part => part.type === 'image')) {
-        images.push({ messageIndex, toolStep, actionStep, callId: message.toolCallId,
-          metadata: values.find(value => value.kind === 'screenshot') as unknown as ScreenshotMetadata | undefined });
-      }
+      if (!message.isError) images.push({ messageIndex, toolStep, actionStep, callId: message.toolCallId,
+        metadata: values.find(value => typeof value.snapshotId === 'string') as unknown as ScreenshotMetadata | undefined });
     }
   }
   return { actions, trees, images, task, lastTask, taskBoundary, latestScreenshotIndex, actionStep, toolStep };

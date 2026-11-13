@@ -2,8 +2,8 @@ import type { ImageContent, TextContent } from '@earendil-works/pi-ai';
 import type { ContextPolicy } from './config.js';
 import { jsonObject, type ContextMessages } from './evidence.js';
 
-const changesScreen = new Set(['phone_click', 'phone_tap', 'phone_swipe', 'phone_drag',
-  'phone_input_text', 'phone_key', 'phone_open_app', 'agent_wait']);
+const changesScreen = new Set(['phone_observe', 'phone_tap', 'phone_swipe', 'phone_drag',
+  'phone_input_text', 'phone_key', 'phone_open_app']);
 const isObservation = (value: Record<string, unknown> | undefined) => value?.kind === 'phone_observation' ||
   Array.isArray(value?.nodes) || value?.kind === 'screenshot';
 const placeholder = { kind: 'observation_placeholder', message: '该观察已被替换；仅完整观察代表最新状态。' };
@@ -19,7 +19,7 @@ export function projectContext(messages: ContextMessages, _policy?: ContextPolic
   for (const [index, message] of messages.entries()) {
     if (message.role === 'user') { current = -1; continue; }
     if (message.role !== 'toolResult') continue;
-    if (changesScreen.has(message.toolName) || message.toolName === 'phone_observe') current = -1;
+    if (changesScreen.has(message.toolName)) current = -1;
     for (const part of message.content) {
       const value = part.type === 'text' ? jsonObject(part.text) : undefined;
       const after = value?.afterObservation as Record<string, unknown> | undefined;
@@ -35,8 +35,6 @@ export function projectContext(messages: ContextMessages, _policy?: ContextPolic
       if (part.type !== 'text') return [part];
       const value = jsonObject(part.text);
       if (!value) return [part];
-      if (value.kind === 'phone_ui_page') return [{ type: 'text', text: JSON.stringify({ kind: 'ui_page_removed' }) }];
-      if (value.kind === 'runtime_gui_context') return [];
       if (value.kind === 'task_state' && index !== latestTask) return [{ type: 'text', text: JSON.stringify({ kind: 'superseded_task_state' }) }];
       if (index === current) {
         if (value.kind === 'phone_observation')

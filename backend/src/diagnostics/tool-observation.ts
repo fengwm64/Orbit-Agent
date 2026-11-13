@@ -1,4 +1,5 @@
 import type { PhoneObservation, FusedCapture } from '@orbit/phone-host';
+import { jsonObject } from '../agent/context/evidence.js';
 
 export type DisplayObservation = PhoneObservation & {
   fusion?: { summary: string; sourceMode: string; consistency: string; stability: string; sources: Record<string, string> };
@@ -9,10 +10,9 @@ export type DisplayObservation = PhoneObservation & {
 
 /** 只从工具诊断详情读取结构与原文；模型工具结果仅包含截图。 */
 export function toolObservation(result: { content: { type: string; text?: string }[]; details?: unknown }): DisplayObservation | undefined {
-  const summary = (result.details as { summary?: Record<string, unknown> } | undefined)?.summary;
-  const candidates = [summary, ...result.content.filter(part => part.type === 'text' && part.text).map(part => {
-    try { return JSON.parse(part.text!); } catch { return undefined; }
-  })];
+  const summary = (result.details as { summary?: Record<string, any> } | undefined)?.summary;
+  const candidates: (Record<string, any> | undefined)[] = [summary,
+    ...result.content.filter(part => part.type === 'text' && part.text).map(part => jsonObject(part.text!))];
   for (const value of candidates) {
     const observation = value?.kind === 'phone_observation' || Array.isArray(value?.nodes) ? value : value?.afterObservation;
     if (observation?.kind === 'phone_observation' && Array.isArray(observation.components)) {
