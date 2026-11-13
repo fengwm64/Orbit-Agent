@@ -12,6 +12,7 @@ phone-runtime/host/.cache/
 traces/
 screenshots/
 eval-results/
+artifacts/
 docs/model-probe.raw.json
 benchmark/**/*.png
 benchmark/**/*.jpg
@@ -20,7 +21,7 @@ benchmark/**/*.jpg
 *.class
 *.pyc
 
-# 第三方参考仓库（自带 .git，不属于本项目源码，保留在磁盘但不入库）
+# 第三方参考仓库：整目录不入库（各自带 .git，不属于本项目源码；仅保留在磁盘）
 reference/
 archive/pi-wiki/
 
