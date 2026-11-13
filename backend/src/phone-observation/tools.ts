@@ -19,7 +19,7 @@ export function createUnifiedPhoneTools(phone: PhoneActionQueue, observations: O
       description: '手势类型：tap 普通点击（默认）、long_press 长按、double_tap 双击。',
     })) }, { additionalProperties: false });
   const tap: ToolDefinition<typeof tapParameters> = { name: 'phone_tap', label: '点击坐标', executionMode: 'sequential',
-    description: '在最新观察的截图上按你看到的图片像素坐标执行普通点击、长按或双击。x/y 使用 phone_observe 返回的 image.width/height 坐标系，宿主负责映射到设备坐标，模型不要自行换算、缩放或按屏幕尺寸重算；kind 省略时为 tap。设备派发前会复查目标区域，返回动作结果和 afterObservation。',
+    description: '在最新观察的截图上按你看到的图片像素坐标执行普通点击、长按或双击。x/y 使用 phone_observe 返回的 image.width/height 坐标系，后端原样透传，手机端负责映射回原始屏幕，模型不要自行换算、缩放或按屏幕尺寸重算；kind 省略时为 tap。设备派发前会复查目标区域，返回动作结果和 afterObservation。',
     parameters: tapParameters, async execute(requestId, params, signal) {
       const result = await observations.tap(requestId, params.observationId, params.x, params.y, params.kind ?? 'tap', signal);
       return { content: [{ type: 'text', text: JSON.stringify(result) }], isError: result.status === 'rejected', details: { summary: result } };
@@ -74,9 +74,9 @@ export function createUnifiedPhoneTools(phone: PhoneActionQueue, observations: O
 }
 
 export function observationResult(captured: Awaited<ReturnType<ObservationRuntime['observe']>>) {
-  const { raw, modelImage } = captured;
-  const image = modelImage ? [{
-    type: 'image' as const, mimeType: 'image/png', data: modelImage.base64,
+  const { raw } = captured;
+  const image = raw.screenshot ? [{
+    type: 'image' as const, mimeType: 'image/png', data: Buffer.from(raw.screenshot.data).toString('base64'),
   }] : [];
   return { content: [{ type: 'text' as const, text: JSON.stringify(modelObservation(captured.observation)) }, ...image], details: {
     summary: captured.observation,

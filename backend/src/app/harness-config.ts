@@ -3,7 +3,6 @@ import { readFileSync } from 'node:fs';
 interface RawConfig {
   wait?: { maxDurationMs?: unknown };
   observation?: { timeoutMs?: unknown };
-  image?: { maxLongEdge?: unknown; maxPixels?: unknown };
 }
 
 function positiveInteger(value: unknown, key: string): number {
@@ -18,8 +17,4 @@ const raw: RawConfig = JSON.parse(readFileSync(new URL('../../harness.config.jso
 export const harnessConfig = {
   wait: { maxDurationMs: positiveInteger(raw.wait?.maxDurationMs, 'wait.maxDurationMs') },
   observation: { timeoutMs: positiveInteger(raw.observation?.timeoutMs, 'observation.timeoutMs') },
-  image: {
-    maxLongEdge: positiveInteger(raw.image?.maxLongEdge, 'image.maxLongEdge'),
-    maxPixels: positiveInteger(raw.image?.maxPixels, 'image.maxPixels'),
-  },
 };

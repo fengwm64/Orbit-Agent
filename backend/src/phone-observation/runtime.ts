@@ -1,6 +1,5 @@
 import type { PhoneClient, PhoneObservation, PhoneScreenshot, FusedCapture, CaptureOptions, TapKind } from '@orbit/phone-host';
 import type { PhoneActionQueue } from '../devices/phone-action-queue.js';
-import { fitModelImage } from './image-fit.js';
 
 type Bounds = { left: number; top: number; right: number; bottom: number };
 export interface Component { id: string; label: string; bounds: Bounds; clickable: boolean; editable: boolean; scrollable: boolean; actionable: boolean; password: boolean; reason?: string }
@@ -9,7 +8,7 @@ export interface UnifiedObservation {
   summary: string; sourceMode: FusedCapture['sourceMode']; consistency: FusedCapture['consistency'];
   stability: FusedCapture['stability']; dynamicRegions: Bounds[]; unknownRegions: Bounds[]; sourceErrors: FusedCapture['errors']; sources: { accessibility: 'available' | 'unavailable'; screenshot: 'available' | 'unavailable' };
   screen: { width: number; height: number; rotation: number };
-  /** 模型实际收到的截图尺寸；phone_tap 的坐标使用此坐标系。 */
+  /** 手机端给回的截图像素尺寸；模型与 phone_tap 共用此坐标系。 */
   image: { width: number; height: number };
   components: Component[];
 }
@@ -52,8 +51,6 @@ export class ObservationRuntime {
         clickable, editable, scrollable, actionable: clickable || editable || scrollable, password: component.password,
         ...(dynamic ? { reason: 'dynamic_region' } : !fresh ? { reason: 'observation_read_only' } : {}) };
     });
-    operation.throwIfAborted();
-    const modelImage = screenshot ? await fitModelImage(screenshot.data, screenshot.metadata.image) : undefined;
     const observation: UnifiedObservation = {
       kind: 'phone_observation', observationId: capture.captureId, capturedAt: source.capturedAt, actionable: Boolean(actionImage?.metadata.actionable),
       app: { packageName: source.packageName ?? null, appName: source.appName ?? null },
@@ -64,11 +61,11 @@ export class ObservationRuntime {
       sourceErrors: capture.errors,
       sources: { accessibility: tree ? 'available' : 'unavailable', screenshot: screenshot ? 'available' : 'unavailable' },
       screen: source.screen,
-      image: modelImage ? { width: modelImage.width, height: modelImage.height } : { width: 0, height: 0 },
+      image: screenshot ? { ...screenshot.metadata.image } : { width: 0, height: 0 },
       components,
     };
     this.frame = { observation, tree: actionTree, screenshot: actionImage };
-    return { observation, raw: capture, modelImage };
+    return { observation, raw: capture };
   }
   private current(id: string) {
     if (!this.frame || this.frame.observation.observationId !== id) throw new ObservationActionError('observation_required', '请取得新的统一观察。');
@@ -83,16 +80,15 @@ export class ObservationRuntime {
   appPackage(observationId: string) { return this.current(observationId).observation.app.packageName; }
   async tap(requestId: string, observationId: string, x: number, y: number, kind: TapKind, signal?: AbortSignal) {
     const frame = this.current(observationId);
-    const metadata = frame.screenshot?.metadata;
-    if (!metadata?.actionable) throw new ObservationActionError('observation_read_only', '坐标点击需要可操作截图。');
-    const model = frame.observation.image;
-    if (!model.width || !model.height) throw new ObservationActionError('point_out_of_bounds', '当前观察没有可用截图。');
-    if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0 || x >= model.width || y >= model.height)
+    const snapshot = frame.screenshot?.metadata;
+    if (!snapshot?.actionable) throw new ObservationActionError('observation_read_only', '坐标点击需要可操作截图。');
+    const image = frame.observation.image;
+    if (!image.width || !image.height) throw new ObservationActionError('point_out_of_bounds', '当前观察没有可用截图。');
+    if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0 || x >= image.width || y >= image.height)
       throw new ObservationActionError('point_out_of_bounds', '点击坐标超出观察截图范围。');
     this.reset();
-    // 模型按它看到的图片尺寸给坐标；宿主按设备截图比例映射，模型不做任何换算。
-    return this.phone.tap({ requestId, snapshotId: metadata.snapshotId,
-      x: x * (metadata.image.width / model.width), y: y * (metadata.image.height / model.height), kind }, signal);
+    // TapRequest 的 x/y 即设备截图像素：模型按同一张图给坐标，后端原样透传，手机端按 imageToScreen 映射回原始屏幕。
+    return this.phone.tap({ requestId, snapshotId: snapshot.snapshotId, x, y, kind }, signal);
   }
   async input(requestId: string, observationId: string, text: string, mode: 'insert' | 'replace', signal?: AbortSignal) {
     const frame = this.current(observationId), tree = frame.tree;
