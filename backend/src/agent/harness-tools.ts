@@ -1,10 +1,9 @@
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
-import { readFileSync } from 'node:fs';
+import { harnessConfig } from '../app/harness-config.js';
 import { createAgentWaitTool } from '../tools/agent-wait.js';
 
 export function createHarnessTools(afterWait?: (signal?: AbortSignal) => ReturnType<ToolDefinition['execute']>) {
-  const config = JSON.parse(readFileSync(new URL('../../harness.config.json', import.meta.url), 'utf8'));
-  const wait = createAgentWaitTool(config.wait);
+  const wait = createAgentWaitTool(harnessConfig.wait);
   if (!afterWait) return [wait];
   return [{ ...wait, async execute(...args: Parameters<typeof wait.execute>) {
     const result = await wait.execute(...args);

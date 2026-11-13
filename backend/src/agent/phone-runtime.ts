@@ -4,6 +4,7 @@ import type { AppLauncher } from '../devices/app-launcher.js';
 import { ObservationRuntime } from '../phone-observation/runtime.js';
 import { createUnifiedPhoneTools } from '../phone-observation/tools.js';
 import { taskStateTool } from '../tools/task-state.js';
+import { harnessConfig } from '../app/harness-config.js';
 
 /** 每个任务独立的设备动作队列与观察快照。 */
 export async function createPhoneRuntime(client: PhoneClient, options: { appLauncher?: AppLauncher } = {}) {
@@ -11,7 +12,7 @@ export async function createPhoneRuntime(client: PhoneClient, options: { appLaun
   if (!status.capabilities.accessibility.connected) throw new Error('请先在手机上启用 Orbit Phone 无障碍服务。');
   if (!status.capabilities.capabilities.includes('stable_capture')) throw new Error('手机端需要升级以支持稳定性验证观察，请运行设备更新脚本。');
   const phone = new PhoneActionQueue(client, options.appLauncher, 'fused');
-  const observations = new ObservationRuntime(client, phone, 7000, status.capabilities.capabilities.includes('input_text'));
+  const observations = new ObservationRuntime(client, phone, harnessConfig.observation.timeoutMs, status.capabilities.capabilities.includes('input_text'));
   const tools = [...createUnifiedPhoneTools(phone, observations), taskStateTool];
   return {
     reset: () => observations.reset(),

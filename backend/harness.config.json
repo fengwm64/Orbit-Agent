@@ -1,3 +1,4 @@
 {
-  "wait": { "maxDurationMs": 300000 }
+  "wait": { "maxDurationMs": 300000 },
+  "observation": { "timeoutMs": 7000 }
 }

@@ -4,9 +4,10 @@ import { waitForTimer } from '../runtime/timer.js';
 
 export function createAgentWaitTool(policy: { maxDurationMs: number }): ToolDefinition {
   if (!Number.isSafeInteger(policy.maxDurationMs) || policy.maxDurationMs < 1) throw new Error('等待时长上限必须为正整数毫秒。');
+  const limitSeconds = policy.maxDurationMs / 1000;
   return {
     name: 'agent_wait', label: '定时等待', executionMode: 'sequential',
-    description: '让 harness 等待指定时长（上限 300 秒），到时返回工具结果并恢复 Agent 思考。适用于等待应用下载、页面加载或稍后再检查；等待期间不轮询模型，不占用手机。手机会话下唤醒结果附带一次新观察；用户停止任务会取消计时。计时结束不代表目标已就绪，按唤醒时的新观察核验。',
+    description: `让 harness 等待指定时长（上限 ${limitSeconds} 秒），到时返回工具结果并恢复 Agent 思考。适用于等待应用下载、页面加载或稍后再检查；等待期间不轮询模型，不占用手机。手机会话下唤醒结果附带一次新观察；用户停止任务会取消计时。计时结束不代表目标已就绪，按唤醒时的新观察核验。`,
     parameters: Type.Object({
       durationMs: Type.Integer({ minimum: 1, maximum: policy.maxDurationMs, description: '本次等待时长，毫秒。' }),
       reason: Type.String({ minLength: 1, description: '为什么等待，以及到时准备检查什么。' }),
