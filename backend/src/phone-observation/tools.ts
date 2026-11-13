@@ -1,20 +1,11 @@
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
-import { Type, type TSchema } from 'typebox';
+import { Type } from 'typebox';
 import type { PhoneActionQueue } from '../devices/phone-action-queue.js';
 import { createPhoneActionTools } from '../tools/phone-actions.js';
 import { createPhoneAppTools } from '../tools/phone-apps.js';
+import { observationId as id } from '../tools/phone-tool-schema.js';
 import { ObservationRuntime, ObservationActionError } from './runtime.js';
 
-const id = Type.String({ minLength: 1,
-  description: '最新 actionable=true 观察的 ID；坐标、输入和底层诊断快照只对该观察有效。' });
-type Parameters = { observationId: string; text: string; mode: 'insert' | 'replace'; [key: string]: unknown };
-const descriptions: Record<string, string> = {
-  phone_input_text: '先用 phone_tap 点击输入框，并取得输入框已聚焦的新观察，再按 observationId 提交文字；宿主核验当前唯一焦点是可编辑、已聚焦且非密码的输入框。insert 按当前光标或选区插入；replace 先全选并替换，传空字符串可清空。不会自动聚焦、搜索、发送或按回车，这些动作用 phone_key 明确执行。返回截图后观察。',
-  phone_swipe: '根据可操作观察执行一次滑动，用于滚动、翻页或横向切换。起终点为整个屏幕的 0..1 比例坐标，不是图片像素；durationMs 是移动时长。完成后根据 afterObservation 核验；completed 不保证内容已变化。',
-  phone_drag: '根据可操作观察执行按住后连续拖拽，用于移动对象、调整滑块等。起终点为整个屏幕的 0..1 比例坐标；holdMs 为移动前按住时长，durationMs 为移动时长。两阶段中间不抬手；完成后根据 afterObservation 核验。',
-  phone_key: '执行一次系统导航或输入法动作并取得后观察。BACK 返回或关闭键盘/弹窗；HOME 回桌面；RECENTS 打开最近任务；ENTER 发送回车；SEARCH、SEND、DONE 在当前输入框执行搜索、发送或完成。每次只执行一次，结果未知时先核验，不盲目重复。',
-  phone_open_app: '启动指定 packageName 的应用，通常先用 phone_apps 查找准确包名。返回后观察与 navigation 核验结果；completed 只表示启动请求已提交，不保证最终停留在目标应用。',
-};
 const actions = new Set(['phone_tap', 'phone_input_text', 'phone_key', 'phone_open_app', 'phone_swipe', 'phone_drag']);
 
 export function createUnifiedPhoneTools(phone: PhoneActionQueue, observations: ObservationRuntime): ToolDefinition[] {
@@ -33,27 +24,8 @@ export function createUnifiedPhoneTools(phone: PhoneActionQueue, observations: O
       const result = await observations.tap(requestId, params.observationId, params.x, params.y, params.kind ?? 'tap', signal);
       return { content: [{ type: 'text', text: JSON.stringify(result) }], isError: result.status === 'rejected', details: { summary: result } };
     } };
-  const lowLevel = [...createPhoneActionTools(phone), ...createPhoneAppTools(phone)];
-  const translated = lowLevel.map((tool): ToolDefinition => {
-    const properties = { ...(tool.parameters as { properties: Record<string, unknown> }).properties };
-    const usesSnapshot = 'snapshotId' in properties;
-    if (usesSnapshot) { delete properties.snapshotId; properties.observationId = id; }
-    if (tool.name === 'phone_input_text') delete properties.nodeId;
-    return { ...tool, description: descriptions[tool.name] ?? tool.description,
-      parameters: Type.Object(properties as Record<string, TSchema>),
-      async execute(requestId, input, signal, update, context) {
-        const params = input as Parameters;
-        if (tool.name === 'phone_input_text') {
-          const result = await observations.input(requestId, params.observationId, params.text, params.mode, signal);
-          return { content: [{ type: 'text', text: JSON.stringify(result) }], isError: result.status === 'rejected', details: { summary: result } };
-        }
-        const { observationId, ...rest } = params;
-        const args = usesSnapshot ? { ...rest, snapshotId: observations.snapshot(observationId) } : rest;
-        if (actions.has(tool.name)) observations.reset();
-        return tool.execute(requestId, args, signal, update, context);
-      } };
-  });
-  return [observe, tap, ...translated].map(tool => ({ ...tool,
+  const actionTools = [...createPhoneActionTools(phone, observations), ...createPhoneAppTools(phone, observations)];
+  return [observe, tap, ...actionTools].map(tool => ({ ...tool,
     async execute(requestId, params, signal, update, context) {
       const afterGesture = ['phone_swipe', 'phone_drag'].includes(tool.name);
       const navigation = ['phone_key', 'phone_open_app'].includes(tool.name);

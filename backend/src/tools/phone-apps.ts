@@ -1,18 +1,20 @@
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { Type } from 'typebox';
 import type { PhoneActionQueue } from '../devices/phone-action-queue.js';
+import type { ObservationRuntime } from '../phone-observation/runtime.js';
 import { actionContent } from './phone-action-result.js';
+import { observationId } from './phone-tool-schema.js';
 
-export function createPhoneAppTools(phone: PhoneActionQueue): ToolDefinition[] {
+export function createPhoneAppTools(phone: PhoneActionQueue, observations: ObservationRuntime): ToolDefinition[] {
   const appsParameters = Type.Object({ query: Type.Optional(Type.String({ description: '按显示名称或包名筛选；省略时列出可启动应用。' })) }, { additionalProperties: false });
   const launchParameters = Type.Object({
-    snapshotId: Type.String({ minLength: 1, description: '最近截图观察的可操作快照。' }),
+    observationId,
     packageName: Type.String({ minLength: 1, description: 'phone_apps 返回的确切应用包名。' }),
   }, { additionalProperties: false });
   return [
     {
       name: 'phone_apps', label: '查找手机应用', executionMode: 'sequential', parameters: appsParameters,
-      description: '读取设备可启动应用的显示名称和包名。不会启动应用。',
+      description: '读取设备可启动应用的显示名称和包名。不会启动应用，不改变屏幕，因此不需要 observationId，也不产生后观察。',
       async execute(_id, { query }, signal) {
         const directory = await phone.apps(signal);
         const needle = query?.trim().toLocaleLowerCase();
@@ -22,9 +24,11 @@ export function createPhoneAppTools(phone: PhoneActionQueue): ToolDefinition[] {
     } satisfies ToolDefinition<typeof appsParameters>,
     {
       name: 'phone_open_app', label: '打开手机应用', executionMode: 'sequential', parameters: launchParameters,
-      description: '通过系统启动入口打开 phone_apps 返回的确切 packageName。完成后以截图观察确认当前界面；启动请求完成不保证应用已经显示。',
-      async execute(requestId, parameters, signal) {
-        return actionContent(await phone.openApp({ requestId, ...parameters }, signal));
+      description: '启动指定 packageName 的应用，通常先用 phone_apps 查找准确包名。需传 observationId 绑定最新观察。返回后观察与 navigation 核验结果；completed 只表示启动请求已提交，不保证最终停留在目标应用。',
+      async execute(requestId, { observationId: id, packageName }, signal) {
+        const snapshotId = observations.snapshot(id);
+        observations.reset();
+        return actionContent(await phone.openApp({ requestId, snapshotId, packageName }, signal));
       },
     } satisfies ToolDefinition<typeof launchParameters>,
   ];
