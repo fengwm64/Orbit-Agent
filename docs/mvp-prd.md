@@ -489,11 +489,7 @@ questions: {
 ### 6.8 MCP
 
 - **接入外部服务**（P1）：通过 `@earendil-works/pi-mcp` 读取 `mcp.json`，把每个 MCP 工具包装成 `AgentTool` 交给 Concierge 使用。
-- **对外暴露 phone-mcp**（P1）：一个 stdio 模式的 MCP Server，提供以下工具：
-  - `phone_observe`：返回紧凑的节点树；
-  - `phone_screenshot`：返回图片；
-  - `phone_act`：执行单个动作，执行前同样经过 Sentinel 审查；
-  - `phone_task`：交给 Operator 完成整个任务。
+- **对外暴露 phone-mcp**（P1）：一个 stdio 模式的 MCP Server。对外工具直接复用现有 8 个手机工具的语义与参数（`phone_observe` 返回截图与统一观察，动作类工具统一要求 `observationId` 并附带后观察），不另起一套并行命名；执行前同样经过 Sentinel 审查。
 
   这样 Claude Code 或 pi CLI 都能直接驱动手机，**很适合做演示**。
 

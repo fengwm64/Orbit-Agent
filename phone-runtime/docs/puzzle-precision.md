@@ -1,6 +1,6 @@
 # 本地滑块拼图精度测试
 
-入口：Orbit Phone → 打开滑块精度测试。它是完全离线的开发测试页，使用 Canvas 绘图，不下载图片、不引入 SDK、不访问网络。实际操作仍走现有 phone_screenshot / phone_swipe / phone_observe。
+入口：Orbit Phone → 打开滑块精度测试。它是完全离线的开发测试页，使用 Canvas 绘图，不下载图片、不引入 SDK、不访问网络。实际操作仍走现有 `phone_observe` / `phone_tap` / `phone_swipe` / `phone_drag`。
 
 ## 关卡设计
 

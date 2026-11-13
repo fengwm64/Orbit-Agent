@@ -28,7 +28,7 @@ GET /screenshot 返回 image/jpeg 二进制，X-Orbit-Metadata 头中是紧凑 J
 
 imageToScreen 的 scaleX=screen.width/image.width，scaleY=screen.height/image.height；全显示器捕获的两种坐标原点均在左上角。图片坐标不能直接用于屏幕操作，也不能作为节点 ID。
 
-截图错误：429 限流（retryAfterMs、Retry-After），504 超时，409 旋转变化，503 权限/服务/编码不可用；系统返回保护错误时为 403。所有结果 no-store，无占位图片或自动重试。详情见 [截图说明](../docs/screenshot.md)。
+截图错误：429 限流（retryAfterMs、Retry-After），504 超时，409 旋转变化，503 权限/服务/编码不可用；系统返回保护错误时为 403。所有结果 no-store，无占位图片或自动重试。详情见 [设备截图能力](../docs/screenshot.md)。
 
 响应为 UTF-8 JSON，Cache-Control: no-store。未知路径返回 404，不支持的方法返回 405；错误体含 error 字符串。协议不兼容或两次响应的进程标识不同则客户端报错，超时不自动重试。
 

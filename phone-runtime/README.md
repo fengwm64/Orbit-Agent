@@ -57,7 +57,7 @@ npm run screenshot -- http://127.0.0.1:8765 5000 ../artifacts/screen.jpg
 
 连接服务独立于无障碍开关，App 和通知均有停止入口；强制停止 App 后 HTTP 不再可用。
 
-详见 [动作工具](docs/actions.md)、[协议](protocol/README.md)、[MVP 1](docs/mvp-1.md)、[MVP 2](docs/mvp-2.md)、[截图](docs/screenshot.md)、[MVP 路线](docs/mvp-plan.md)和[架构](docs/architecture.md)。
+详见 [动作工具](docs/actions.md)、[协议](protocol/README.md)、[MVP 1](docs/mvp-1.md)、[MVP 2](docs/mvp-2.md)、[设备截图](docs/screenshot.md)、[MVP 路线](docs/mvp-plan.md)和[架构](docs/architecture.md)。
 
 无障碍观察已区分窗口硬变化与局部内容事件，best_effort 不再触发整页失败；节点动作仍重验证目标。当前行为和参考项目对照见 [观察实现](docs/observation.md)。
 
