@@ -60,3 +60,21 @@ test('Agent 上下文只保留最新截图元数据与图片，过滤节点与 A
   assert(projected.content.some(part => part.type === 'image'));
   assert.deepEqual(message, before);
 });
+
+test('每次请求只保留最新观察的一张截图，历史图片全部移除', () => {
+  const shot = (id: string) => ({ type: 'image' as const, mimeType: 'image/png', data: id });
+  const messages = [
+    result('phone_observe', 'one', observe('one')),
+    result('phone_tap', 'two', { status: 'completed', afterObservation: observe('two') }),
+    result('phone_observe', 'three', observe('three')),
+  ];
+  for (const message of messages)
+    if (message.role === 'toolResult') message.content.push(shot(message.toolCallId));
+  const projected = projectContext(messages);
+  const images = projected.flatMap(message => message.role === 'toolResult'
+    ? message.content.filter(part => part.type === 'image') : []);
+  assert.deepEqual(images, [shot('three')]);
+  assert.equal(parse(projected[0]).kind, 'observation_placeholder');
+  assert.equal(parse(projected[1]).afterObservation.kind, 'observation_placeholder');
+  assert.equal(parse(projected[2]).kind, 'phone_observation');
+});

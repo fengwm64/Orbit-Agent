@@ -41,7 +41,9 @@ export async function createOrbitSession(config: AppConfig, tools: ToolDefinitio
     if (!model) throw new Error(`Pi 内置目录和 backend/models.json 中均未找到 ${config.modelId}。`);
 
     const settings = SettingsManager.inMemory({
+      // 截图尺寸由 phone-observation/image-fit.ts 按 API 上限精确控制，不由 SDK 再次缩放到 2000px。
       images: { autoResize: false },
+      // 暂不开启上下文压缩；历史观察由 projectContext 原位占位，每次请求只保留最新一张截图。
       compaction: { enabled: false },
       retry: { enabled: false },
     });

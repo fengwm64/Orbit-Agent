@@ -27,10 +27,15 @@ export function projectContext(messages: ContextMessages): ContextMessages {
       if (value?.kind === 'task_state') latestTask = index;
     }
   }
+  // 每次请求只保留最新观察中的一张截图；模型不接触历史图片，也不需要做坐标换算。
+  const currentMessage = current >= 0 ? messages[current] : undefined;
+  let keptImage = -1;
+  if (currentMessage?.role === 'toolResult')
+    currentMessage.content.forEach((part, partIndex) => { if (part.type === 'image') keptImage = partIndex; });
   return messages.map((message, index) => {
     if (message.role !== 'toolResult') return message;
-    const content = message.content.flatMap<TextContent | ImageContent>(part => {
-      if (part.type === 'image') return index === current ? [part] : [];
+    const content = message.content.flatMap<TextContent | ImageContent>((part, partIndex) => {
+      if (part.type === 'image') return index === current && partIndex === keptImage ? [part] : [];
       if (part.type !== 'text') return [part];
       const value = jsonObject(part.text);
       if (!value) return [part];
