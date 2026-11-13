@@ -127,6 +127,10 @@ class RuntimeHttpServer(host: String, port: Int, private val state: RuntimeState
             body.put("unknownRegions", JSONArray().apply {
                 if (result.stability == "unsettled" && screen != null) {
                     put(JSONObject().put("left", 0).put("top", 0).put("right", screen.width).put("bottom", screen.height))
+                } else {
+                    // 部分稳定时只把变化区域标为不可信，静止区域仍可操作。
+                    result.dynamicRegions.forEach { put(JSONObject().put("left", it.left).put("top", it.top)
+                        .put("right", it.right).put("bottom", it.bottom)) }
                 }
             })
             val errors = JSONObject()
@@ -142,7 +146,9 @@ class RuntimeHttpServer(host: String, port: Int, private val state: RuntimeState
             }
             val tree = result.accessibility.value
             val image = result.screenshot.value
-            val actionable = result.stability != "unsettled" && result.consistency != "inconsistent" &&
+            // 可操作性只取决于截图快照本身：截图可用、未整屏失稳、连接与快照版本一致。
+            // 树与截图的一致性仅用于诊断，不再阻止点击（动态页面也能操作静止区域）。
+            val actionable = result.screenshot.value != null && result.stability != "unsettled" &&
                 result.connectionGeneration == observations.connectionGeneration() &&
                 actions.snapshots.revision() == result.snapshotRevision
             body.put("commitEligible", actionable)

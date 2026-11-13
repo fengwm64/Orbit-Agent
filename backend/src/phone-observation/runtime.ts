@@ -29,8 +29,9 @@ export class ObservationRuntime {
     const tree = capture.accessibility, screenshot = capture.screenshot;
     const source = tree ?? screenshot?.metadata;
     if (!source) throw new ObservationActionError('observation_unavailable', '没有有效采集来源。');
-    const fresh = capture.stability !== 'unsettled' && capture.consistency !== 'inconsistent' &&
-      capture.commitEligible && await this.client.commitCapture(capture, operation);
+    // 树与截图的一致性只影响诊断与组件，不决定截图能否操作；动态页面按局部动态区域处理。
+    const fresh = capture.stability !== 'unsettled' && capture.commitEligible &&
+      await this.client.commitCapture(capture, operation);
     operation.throwIfAborted();
     const actionTree = tree && { ...tree, actionable: fresh };
     const actionImage = screenshot && { ...screenshot, metadata: { ...screenshot.metadata, actionable: fresh } };

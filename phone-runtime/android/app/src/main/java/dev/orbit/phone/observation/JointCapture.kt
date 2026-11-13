@@ -130,9 +130,10 @@ class JointCapture(
                 initial.contextVersion != current.contextVersion || initial.unknownVersion != current.unknownVersion ||
                 firstWindow?.let { it != after } == true || actualImage?.let { it.window != after } == true ||
                 version != snapshotRevision()
-            val pairingChanged = actualTree != null && actualImage != null &&
-                (verification?.value?.capture != actualTree || actualTree.tree.truncated ||
-                    actualImage.capturedUptimeMs !in a.timing.startedMs..verification.timing.startedMs ||
+            // 树在采集期间变化只记为动态区域，不作为整次采集的硬冲突：
+            // 轮播图/视频等页面树与截图永远对不齐，但截图快照本身仍然可用。
+            val pairingChanged = actualTree != null && actualImage != null && verification != null &&
+                (actualImage.capturedUptimeMs !in a.timing.startedMs..verification.timing.startedMs ||
                     verification.timing.endedMs - sampleStart > 500)
             val now = Sample(a, b, after, current, scrollVersion(before?.windowId ?: -1),
                 actualImage?.capturedUptimeMs ?: a.timing.startedMs, version, contextChanged || pairingChanged,
@@ -191,7 +192,9 @@ class JointCapture(
             previous = now
             previousVisual = currentVisual
         }
-        return last?.let { result(it, "unsettled") }
+        // 预算耗尽时若有截图，返回「部分稳定」并带上已收集的变化区域，
+        // 由宿主把动态区域标为不可信、静止区域保持可操作；不再整屏判为只读。
+        return last?.let { sample -> result(sample, if (sample.image.value != null) "partially_stable" else "unsettled") }
             ?: throw ObservationFailure("observation_timeout", "采集预算内没有取得观察。")
     }
 
