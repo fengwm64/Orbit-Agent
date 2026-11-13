@@ -5,7 +5,7 @@ import type { AgentSession } from '@earendil-works/pi-coding-agent';
 import type { EventWriter } from '../agent/events.js';
 import { runTask } from '../tasks/run-task.js';
 import { ObservationStore } from './observations.js';
-import type { PhoneObservation } from '@orbit/phone-host';
+import type { VisibleObservation } from '../diagnostics/tool-observation.js';
 import type { ModelChoice } from '../agent/model-choices.js';
 
 export interface WorkspaceAgent {
@@ -91,7 +91,7 @@ export class Workspace {
       if (this.status === 'waiting') this.status = 'running';
       stateChanged = true;
     }
-    if (fields.observation) fields = { ...fields, observation: this.observations.add(String(fields.toolCallId), fields.observation as PhoneObservation) };
+    if (fields.observation) fields = { ...fields, observation: this.observations.add(String(fields.toolCallId), fields.observation as VisibleObservation) };
     let serialized = JSON.stringify({ ...fields, sequence: ++this.sequence, timestamp: new Date().toISOString(), event, taskId: this.taskId });
     for (const secret of this.options.secrets ?? []) if (secret) serialized = serialized.split(secret).join('[REDACTED]');
     const entry: WorkspaceEvent = JSON.parse(serialized);

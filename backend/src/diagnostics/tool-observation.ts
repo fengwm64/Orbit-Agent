@@ -1,33 +1,47 @@
-import type { PhoneObservation, FusedCapture } from '@orbit/phone-host';
 import { jsonObject } from '../agent/context/evidence.js';
 
-export type DisplayObservation = PhoneObservation & {
-  fusion?: { summary: string; sourceMode: string; consistency: string; stability: string; sources: Record<string, string> };
-  preview?: { mimeType: string; data: string };
-  captureDiagnostics?: { timings?: FusedCapture["timings"]; errors?: FusedCapture["errors"] };
-  rawTree?: PhoneObservation;
-};
+type ContentPart = { type: string; text?: string; mimeType?: string; data?: string };
 
-/** 只从工具诊断详情读取结构与原文；模型工具结果仅包含截图。 */
-export function toolObservation(result: { content: { type: string; text?: string }[]; details?: unknown }): DisplayObservation | undefined {
-  const summary = (result.details as { summary?: Record<string, any> } | undefined)?.summary;
-  const candidates: (Record<string, any> | undefined)[] = [summary,
-    ...result.content.filter(part => part.type === 'text' && part.text).map(part => jsonObject(part.text!))];
-  for (const value of candidates) {
-    const observation = value?.kind === 'phone_observation' || Array.isArray(value?.nodes) ? value : value?.afterObservation;
-    if (observation?.kind === 'phone_observation' && Array.isArray(observation.components)) {
-      const capture = (result.details as { capture?: DisplayObservation["captureDiagnostics"] & { tree?: PhoneObservation; screenshot?: { metadata: { mimeType: string }; data: string } } } | undefined)?.capture;
-      return { ...observation, snapshotId: observation.observationId, capturedAt: observation.capturedAt,
-        appName: observation.app?.appName, packageName: observation.app?.packageName,
-        fusion: { summary: observation.summary, sourceMode: observation.sourceMode, consistency: observation.consistency, stability: observation.stability, sources: observation.sources },
-        nodes: observation.components.map((component: { id: string; label: string; actionable?: boolean; password?: boolean }) => ({ ...component,
-          nodeId: component.id, text: component.label, className: 'Component', enabled: component.actionable === true, parentId: null,
-          resourceId: null, description: null, password: component.password === true, checkable: false, checked: false })),
-        preview: capture?.screenshot ? { mimeType: capture.screenshot.metadata.mimeType, data: capture.screenshot.data } : undefined,
-        captureDiagnostics: capture && { timings: capture.timings, errors: capture.errors },
-        rawTree: capture?.tree,
-      };
-    }
-    if (Array.isArray(observation?.nodes) && observation.screen?.width > 0 && observation.screen?.height > 0 && typeof observation.snapshotId === 'string') return observation;
-  }
+/** 模型实际收到的观察：精简元数据 + PNG Base64 截图，不含无障碍树与组件。 */
+export interface VisibleObservation {
+  id?: string;
+  observationId: string;
+  capturedAt: string;
+  appName?: string | null;
+  packageName?: string | null;
+  screen: { width: number; height: number; rotation?: number };
+  image: { width: number; height: number };
+  actionable: boolean;
+  stability: string;
+  screenshotAvailable: boolean;
+  summary: string;
+  screenshot?: { mimeType: string; data: string };
+}
+
+/** 工作台只呈现模型 content 里的结果，不读取 details 诊断树。 */
+export function visibleResult(result: { content?: readonly ContentPart[]; details?: unknown }): unknown {
+  const text = result.content?.find(part => part.type === 'text');
+  return (text?.text ? jsonObject(text.text) : undefined) ?? result.content ?? null;
+}
+
+/** 从模型可见结果里提取观察：phone_observe 的正文，或动作结果的 afterObservation。 */
+export function visibleObservation(result: { content?: readonly ContentPart[]; details?: unknown }): VisibleObservation | undefined {
+  const text = result.content?.find(part => part.type === 'text');
+  const value = text?.text ? jsonObject(text.text) : undefined;
+  const observation = (value?.kind === 'phone_observation' ? value : value?.afterObservation) as Record<string, any> | undefined;
+  if (!observation || typeof observation.observationId !== 'string') return undefined;
+  const image = result.content?.find(part => part.type === 'image');
+  return {
+    observationId: observation.observationId,
+    capturedAt: observation.capturedAt,
+    appName: observation.app?.appName ?? null,
+    packageName: observation.app?.packageName ?? null,
+    screen: observation.screen,
+    image: observation.image,
+    actionable: Boolean(observation.actionable),
+    stability: observation.stability,
+    screenshotAvailable: Boolean(observation.screenshotAvailable),
+    summary: observation.summary,
+    screenshot: image?.mimeType && image.data ? { mimeType: image.mimeType, data: image.data } : undefined,
+  };
 }

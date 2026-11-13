@@ -1,5 +1,5 @@
 import type { AgentSessionEvent } from '@earendil-works/pi-coding-agent';
-import { toolObservation } from '../diagnostics/tool-observation.js';
+import { visibleObservation, visibleResult } from '../diagnostics/tool-observation.js';
 
 export type EventWriter = (event: string, fields?: Record<string, unknown>) => void;
 export interface SessionEventOptions { streamText?: boolean; includeObservations?: boolean }
@@ -30,13 +30,13 @@ export function writeSessionEvent(event: AgentSessionEvent, write: EventWriter, 
       write(event.type, {
         toolCallId: event.toolCallId, tool: event.toolName,
         isError: event.isError, durationMs: event.durationMs,
-        result: event.result.details?.summary ?? event.result.content,
-        ...(options.includeObservations ? { observation: toolObservation(event.result) } : {}),
+        result: visibleResult(event.result),
+        ...(options.includeObservations ? { observation: visibleObservation(event.result) } : {}),
       });
       break;
     case 'tool_execution_update':
       write(event.type, { toolCallId: event.toolCallId, tool: event.toolName,
-        result: event.partialResult?.details?.summary ?? event.partialResult?.content });
+        result: visibleResult(event.partialResult) });
       break;
     case 'message_update':
       if (options.streamText && event.assistantMessageEvent.type === 'text_delta') {

@@ -1,21 +1,18 @@
-import type { DisplayObservation as PhoneObservation } from '../diagnostics/tool-observation.js';
+import type { VisibleObservation } from '../diagnostics/tool-observation.js';
 
-/** 独立、有界的显示快照缓存；事件只保留引用，查看旧快照不触发手机操作。 */
+/** 有界的模型可见观察缓存；事件只保留引用，查看旧观察不触发手机操作。 */
 export class ObservationStore {
-  private readonly snapshots = new Map<string, PhoneObservation>();
+  private readonly snapshots = new Map<string, VisibleObservation>();
   constructor(private readonly capacity: number, private readonly secrets: string[]) {}
 
-  add(id: string, observation: PhoneObservation) {
-    const rawTree = observation.rawTree && { ...observation.rawTree, nodes: observation.rawTree.nodes.map(node => node.password ? { ...node, text: null, description: null, hint: null } : node) };
-    const display = { ...observation, rawTree, nodes: observation.nodes.map(node => node.password
-      ? { ...node, text: null, description: null, hint: null } : node) };
-    let serialized = JSON.stringify(display);
+  add(id: string, observation: VisibleObservation) {
+    let serialized = JSON.stringify({ ...observation, id });
     for (const secret of this.secrets) if (secret) serialized = serialized.split(secret).join('[REDACTED]');
-    const snapshot: PhoneObservation = JSON.parse(serialized);
+    const snapshot: VisibleObservation = JSON.parse(serialized);
     this.snapshots.set(id, snapshot);
     if (this.snapshots.size > this.capacity) this.snapshots.delete(this.snapshots.keys().next().value!);
-    return { id, snapshotId: snapshot.snapshotId, capturedAt: snapshot.capturedAt,
-      appName: snapshot.appName, packageName: snapshot.packageName, screen: snapshot.screen, nodes: snapshot.nodes.length };
+    return { id, observationId: snapshot.observationId, capturedAt: snapshot.capturedAt,
+      appName: snapshot.appName, packageName: snapshot.packageName, screen: snapshot.screen, image: snapshot.image };
   }
   get(id: string) { return this.snapshots.get(id); }
   retain(ids: ReadonlySet<string>) {
