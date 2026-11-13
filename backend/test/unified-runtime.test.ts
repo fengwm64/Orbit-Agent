@@ -67,7 +67,7 @@ test('screen actions are bound to the current screenshot observation', async () 
   const observed = await tools.find(tool => tool.name === 'phone_observe')!.execute('observe', {}, undefined, undefined, context);
   const observation = text(observed);
   const tap = tools.find(tool => tool.name === 'phone_tap')!;
-  await tap.execute('tap', { observationId: observation.observationId, x: 60, y: 80 }, undefined, undefined, context);
+  await tap.execute('tap', { observationId: observation.observationId, x: 30, y: 40 }, undefined, undefined, context);
   assert.deepEqual(f.calls[0], { kind: 'tap', args: { requestId: 'tap', snapshotId: 'image', x: 30, y: 40, kind: 'tap' } });
   await assert.rejects(f.runtime.tap('stale', observation.observationId, 60, 80, 'tap'), /observation_required/);
 });
@@ -78,7 +78,7 @@ test('tap forwards press kinds and phone_key replaces separate navigation keys',
   for (const kind of ['long_press', 'double_tap'] as const) {
     const observed = await tools.find(tool => tool.name === 'phone_observe')!.execute(`observe-${kind}`, {}, undefined, undefined, context);
     await tools.find(tool => tool.name === 'phone_tap')!.execute(kind,
-      { observationId: text(observed).observationId, x: 60, y: 80, kind }, undefined, undefined, context);
+      { observationId: text(observed).observationId, x: 30, y: 40, kind }, undefined, undefined, context);
     assert.deepEqual(f.calls.at(-1), { kind: 'tap', args: { requestId: kind, snapshotId: 'image', x: 30, y: 40, kind } });
   }
   const observed = await tools.find(tool => tool.name === 'phone_observe')!.execute('observe-key', {}, undefined, undefined, context);

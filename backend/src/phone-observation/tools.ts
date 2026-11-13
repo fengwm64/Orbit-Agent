@@ -10,16 +10,16 @@ const actions = new Set(['phone_tap', 'phone_input_text', 'phone_key', 'phone_op
 
 export function createUnifiedPhoneTools(phone: PhoneActionQueue, observations: ObservationRuntime): ToolDefinition[] {
   const observe: ToolDefinition = { name: 'phone_observe', label: '观察手机', executionMode: 'sequential',
-    description: '返回当前手机屏幕截图和统一观察，包括 observationId、前台应用、屏幕尺寸、actionable 与稳定状态；observationId 是后续动作的唯一基准。旧观察会被替换为占位符，坐标和状态不可复用。无障碍树只保存在诊断记录，不会返回给 Agent。',
+    description: '返回当前手机截图（PNG Base64）和统一观察，包括 observationId、前台应用、screen（原始显示器尺寸）、image（你收到的截图实际像素尺寸）、actionable 与稳定状态；observationId 是后续动作的唯一基准。phone_tap 的坐标使用 image 尺寸坐标系。旧观察会被替换为占位符，坐标和状态不可复用。无障碍树只保存在诊断记录，不会返回给 Agent。',
     parameters: Type.Object({}, { additionalProperties: false }), async execute(_id, _params, signal) { return observationResult(await observations.observe(signal)); } };
   const tapParameters = Type.Object({ observationId: id,
-    x: Type.Number({ description: '原始显示器像素横坐标，必须来自最新可操作观察。' }),
-    y: Type.Number({ description: '原始显示器像素纵坐标，必须来自最新可操作观察。' }),
+    x: Type.Number({ description: '你看到的截图图片像素横坐标，范围 0..image.width；不要换算到屏幕尺寸。' }),
+    y: Type.Number({ description: '你看到的截图图片像素纵坐标，范围 0..image.height；不要换算到屏幕尺寸。' }),
     kind: Type.Optional(Type.Union([Type.Literal('tap'), Type.Literal('long_press'), Type.Literal('double_tap')], {
       description: '手势类型：tap 普通点击（默认）、long_press 长按、double_tap 双击。',
     })) }, { additionalProperties: false });
   const tap: ToolDefinition<typeof tapParameters> = { name: 'phone_tap', label: '点击坐标', executionMode: 'sequential',
-    description: '在最新可操作观察对应的屏幕坐标执行普通点击、长按或双击。x/y 使用原始显示器像素，不是缩放后的图片坐标；kind 省略时为 tap。设备派发前会复查目标区域，返回动作结果和 afterObservation。',
+    description: '在最新观察的截图上按你看到的图片像素坐标执行普通点击、长按或双击。x/y 使用 phone_observe 返回的 image.width/height 坐标系，宿主负责映射到设备坐标，模型不要自行换算、缩放或按屏幕尺寸重算；kind 省略时为 tap。设备派发前会复查目标区域，返回动作结果和 afterObservation。',
     parameters: tapParameters, async execute(requestId, params, signal) {
       const result = await observations.tap(requestId, params.observationId, params.x, params.y, params.kind ?? 'tap', signal);
       return { content: [{ type: 'text', text: JSON.stringify(result) }], isError: result.status === 'rejected', details: { summary: result } };
@@ -74,9 +74,9 @@ export function createUnifiedPhoneTools(phone: PhoneActionQueue, observations: O
 }
 
 export function observationResult(captured: Awaited<ReturnType<ObservationRuntime['observe']>>) {
-  const { raw } = captured;
-  const image = raw.screenshot ? [{
-    type: 'image' as const, mimeType: 'image/png', data: Buffer.from(raw.screenshot.data).toString('base64'),
+  const { raw, modelImage } = captured;
+  const image = modelImage ? [{
+    type: 'image' as const, mimeType: 'image/png', data: modelImage.base64,
   }] : [];
   return { content: [{ type: 'text' as const, text: JSON.stringify(modelObservation(captured.observation)) }, ...image], details: {
     summary: captured.observation,
@@ -88,5 +88,6 @@ export function observationResult(captured: Awaited<ReturnType<ObservationRuntim
 function modelObservation(observation: Awaited<ReturnType<ObservationRuntime['observe']>>['observation']) {
   return { kind: observation.kind, observationId: observation.observationId, capturedAt: observation.capturedAt,
     actionable: observation.actionable, app: observation.app, summary: observation.summary,
-    screenshotAvailable: observation.sources.screenshot === 'available', stability: observation.stability, screen: observation.screen };
+    screenshotAvailable: observation.sources.screenshot === 'available', stability: observation.stability,
+    screen: observation.screen, image: observation.image };
 }

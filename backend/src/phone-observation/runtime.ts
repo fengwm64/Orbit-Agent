@@ -1,5 +1,6 @@
 import type { PhoneClient, PhoneObservation, PhoneScreenshot, FusedCapture, CaptureOptions, TapKind } from '@orbit/phone-host';
 import type { PhoneActionQueue } from '../devices/phone-action-queue.js';
+import { fitModelImage } from './image-fit.js';
 
 type Bounds = { left: number; top: number; right: number; bottom: number };
 export interface Component { id: string; label: string; bounds: Bounds; clickable: boolean; editable: boolean; scrollable: boolean; actionable: boolean; password: boolean; reason?: string }
@@ -7,7 +8,10 @@ export interface UnifiedObservation {
   kind: 'phone_observation'; observationId: string; capturedAt: string; actionable: boolean; app: { packageName: string | null; appName: string | null };
   summary: string; sourceMode: FusedCapture['sourceMode']; consistency: FusedCapture['consistency'];
   stability: FusedCapture['stability']; dynamicRegions: Bounds[]; unknownRegions: Bounds[]; sourceErrors: FusedCapture['errors']; sources: { accessibility: 'available' | 'unavailable'; screenshot: 'available' | 'unavailable' };
-  screen: { width: number; height: number; rotation: number }; components: Component[];
+  screen: { width: number; height: number; rotation: number };
+  /** 模型实际收到的截图尺寸；phone_tap 的坐标使用此坐标系。 */
+  image: { width: number; height: number };
+  components: Component[];
 }
 export class ObservationActionError extends Error {
   constructor(readonly code: string, message: string) { super(`${code}: ${message}`); }
@@ -48,6 +52,8 @@ export class ObservationRuntime {
         clickable, editable, scrollable, actionable: clickable || editable || scrollable, password: component.password,
         ...(dynamic ? { reason: 'dynamic_region' } : !fresh ? { reason: 'observation_read_only' } : {}) };
     });
+    operation.throwIfAborted();
+    const modelImage = screenshot ? await fitModelImage(screenshot.data, screenshot.metadata.image) : undefined;
     const observation: UnifiedObservation = {
       kind: 'phone_observation', observationId: capture.captureId, capturedAt: source.capturedAt, actionable: Boolean(actionImage?.metadata.actionable),
       app: { packageName: source.packageName ?? null, appName: source.appName ?? null },
@@ -57,10 +63,12 @@ export class ObservationRuntime {
       unknownRegions: fresh ? capture.unknownRegions : [{ left: 0, top: 0, right: source.screen.width, bottom: source.screen.height }],
       sourceErrors: capture.errors,
       sources: { accessibility: tree ? 'available' : 'unavailable', screenshot: screenshot ? 'available' : 'unavailable' },
-      screen: source.screen, components,
+      screen: source.screen,
+      image: modelImage ? { width: modelImage.width, height: modelImage.height } : { width: 0, height: 0 },
+      components,
     };
     this.frame = { observation, tree: actionTree, screenshot: actionImage };
-    return { observation, raw: capture };
+    return { observation, raw: capture, modelImage };
   }
   private current(id: string) {
     if (!this.frame || this.frame.observation.observationId !== id) throw new ObservationActionError('observation_required', '请取得新的统一观察。');
@@ -75,13 +83,16 @@ export class ObservationRuntime {
   appPackage(observationId: string) { return this.current(observationId).observation.app.packageName; }
   async tap(requestId: string, observationId: string, x: number, y: number, kind: TapKind, signal?: AbortSignal) {
     const frame = this.current(observationId);
-    const image = frame.screenshot?.metadata;
-    if (!image?.actionable) throw new ObservationActionError('observation_read_only', '坐标点击需要可操作截图。');
-    if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0 || x >= image.screen.width || y >= image.screen.height)
-      throw new ObservationActionError('point_out_of_bounds', '点击坐标超出屏幕。');
+    const metadata = frame.screenshot?.metadata;
+    if (!metadata?.actionable) throw new ObservationActionError('observation_read_only', '坐标点击需要可操作截图。');
+    const model = frame.observation.image;
+    if (!model.width || !model.height) throw new ObservationActionError('point_out_of_bounds', '当前观察没有可用截图。');
+    if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0 || x >= model.width || y >= model.height)
+      throw new ObservationActionError('point_out_of_bounds', '点击坐标超出观察截图范围。');
     this.reset();
-    return this.phone.tap({ requestId, snapshotId: image.snapshotId, x: x / image.imageToScreen.scaleX,
-      y: y / image.imageToScreen.scaleY, kind }, signal);
+    // 模型按它看到的图片尺寸给坐标；宿主按设备截图比例映射，模型不做任何换算。
+    return this.phone.tap({ requestId, snapshotId: metadata.snapshotId,
+      x: x * (metadata.image.width / model.width), y: y * (metadata.image.height / model.height), kind }, signal);
   }
   async input(requestId: string, observationId: string, text: string, mode: 'insert' | 'replace', signal?: AbortSignal) {
     const frame = this.current(observationId), tree = frame.tree;

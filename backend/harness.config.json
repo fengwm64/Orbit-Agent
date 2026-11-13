@@ -1,4 +1,5 @@
 {
   "wait": { "maxDurationMs": 300000 },
-  "observation": { "timeoutMs": 7000 }
+  "observation": { "timeoutMs": 7000 },
+  "image": { "maxLongEdge": 1568, "maxPixels": 1150000 }
 }
