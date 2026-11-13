@@ -6,7 +6,7 @@
 
 当前 `roll-dice.ts` 是第一个实现：TypeBox schema 声明面数，Pi 校验参数后调用 execute，本机生成随机整数，content 返回模型，details 供宿主使用。
 
-手机动作共用 phone-action-result.ts：模型 content 接收动作结果、新观察与精简恢复信息；完整后观察诊断保存在 details.observationDiagnostics 供录制，不重复向模型传入诊断树。宿主 PhoneActionQueue 将原生与 ADB 动作放在同一个串行队列中。
+手机动作共用 phone-action-result.ts：模型 content 接收动作结果与精简恢复信息；统一观察层在动作后重建 details，完整采集诊断保存在 details.capture 供录制，不重复向模型传入诊断树。宿主 PhoneActionQueue 将原生与 ADB 动作放在同一个串行队列中。
 
 phone_drag 调整滑块和移动对象；phone_swipe 滚动内容。两者均使用整屏 0..1 比例坐标，拖拽额外要求显式 holdMs，设备在按住和移动之间不抬手。详见 [拖拽说明](../../../phone-runtime/docs/drag.md)。
 

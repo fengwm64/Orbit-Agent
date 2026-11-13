@@ -1,12 +1,12 @@
 # 统一观察的上下文投影
 
-主 Agent 接收融合后的 phone_observation：组件名称、屏幕位置与可点击/编辑/滚动能力。截图和无障碍原始数据只供感知子代理、设备执行绑定和开发者诊断使用。
+主 Agent 接收截图与 phone_observation 元数据：observationId、前台应用、屏幕尺寸、actionable 与稳定状态。组件列表、无障碍原始数据只供设备执行绑定和开发者诊断使用，不返回给模型。
 
 请求中仅保留最新一次完整观察。旧观察在原来的工具结果中替换为固定 observation_placeholder，动作执行状态、错误和调用配对保留。动作或等待没有取得新观察时，不恢复旧观察为当前画面。原始 transcript 与录制保持完整。
 
 任务卡保留：task_state 只保留最近版本的完整任务事实，旧版本为 superseded_task_state；目标、进度、验收与已记录的来源不会因观察更新而丢弃。会话亲和、缓存用量统计继续生效。
 
-不再保留基准截图、多份节点树、固定执行记录或末尾动态观察工作区；没有 latest/evidence 运行策略选择。CLI 传入旧的 --context-strategy 参数会收到迁移提示；删除参数即可。compare:context 不再运行已不存在的策略对照，但 --report 仍可重建历史实验报告。
+不再保留基准截图、多份节点树、固定执行记录或末尾动态观察工作区；没有 latest/evidence 运行策略选择。CLI 传入旧的 --context-strategy 参数会收到迁移提示；删除参数即可。旧上下文策略对照实验及其 compare:context 入口已移除。
 
 原位替换会改变历史请求前缀，稳定 session-id 不能保证全部 cache 命中。这是当前选择的简化取舍；model_input 的前缀指纹与 model_input_usage 的实际 cacheRead 保留，不用本地相似度冒充服务端缓存命中。
 

@@ -83,7 +83,18 @@ npm start -- --phone http://127.0.0.1:8765 --request-timeout 5000 "观察手机�
 
 CLI 输出为 JSON Lines，每行一个带时间戳的事件。重点看 `turn_start`、`tool_execution_start`、`tool_execution_end`、`assistant_message` 与 `task_completed`。最终事件包含模型轮数、工具执行次数及总耗时。CLI 按完整消息输出文本；工作台额外订阅文本增量，两者均不输出模型内部思考。
 
-每次启动使用新的内存会话。CLI 默认注册 `roll_dice` 和 `agent_wait`；启用 `--phone` 时额外注册统一手机工具和 `task_state`。工作台注册相同工具集。`agent_wait` 上限 300 秒，手机会话下到时唤醒并附带一次新观察。工具入口与执行边界见 [工具模块](src/tools/README.md) 和 [统一观察](src/phone-observation/README.md)。不加载全局 Skills、扩展或内置文件/Shell 工具。
+每次启动使用新的内存会话。CLI 默认注册 `roll_dice` 和 `agent_wait`；启用 `--phone` 时额外注册下列手机工具与 `task_state`，工作台注册相同的完整工具集。`agent_wait` 的等待上限由 `backend/harness.config.json` 配置，手机会话下到时唤醒并附带一次新观察。
+
+| 工具 | 职责 |
+|---|---|
+| `phone_observe` | 采集截图与统一观察，返回 `observationId` |
+| `phone_tap` | 原始显示器像素坐标点击、长按、双击 |
+| `phone_key` | BACK/HOME/RECENTS/ENTER/SEARCH/SEND/DONE |
+| `phone_input_text` | 经 IME 向唯一焦点输入框提交文字 |
+| `phone_swipe` / `phone_drag` | 整屏 0..1 比例坐标滑动、按住拖拽 |
+| `phone_apps` / `phone_open_app` | 查询可启动应用、按包名启动 |
+
+动作类工具统一要求 `observationId`，结果附带 `afterObservation`；`phone_apps` 不改变屏幕，无需观察 ID。工具入口与执行边界见 [工具模块](src/tools/README.md) 和 [统一观察](src/phone-observation/README.md)。不加载全局 Skills、扩展或内置文件/Shell 工具。
 
 `phone_observe` 向 Agent 返回当前截图；每次采集的无障碍树只进入诊断记录。Agent 通过截图坐标点击，动作后返回截图观察，仍需核验用户目标。工作台会话保存在内存。
 
