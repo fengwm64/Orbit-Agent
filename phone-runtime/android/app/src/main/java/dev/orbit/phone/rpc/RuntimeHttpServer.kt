@@ -125,10 +125,12 @@ class RuntimeHttpServer(host: String, port: Int, private val state: RuntimeState
                 .put("snapshotRevision", result.snapshotRevision)
             val screen = result.accessibility.value?.capture?.screen ?: result.screenshot.value?.window?.screen
             body.put("unknownRegions", JSONArray().apply {
-                if (result.stability == "unsettled" && screen != null) {
+                // 整屏失稳，或虽是部分稳定但未能定位变化区域时，保守标记全屏；
+                // 能定位时只把变化区域标为不可信，静止区域仍可操作。
+                val localized = result.dynamicRegions.isNotEmpty()
+                if (screen != null && (result.stability == "unsettled" || (result.stability != "stable" && !localized))) {
                     put(JSONObject().put("left", 0).put("top", 0).put("right", screen.width).put("bottom", screen.height))
                 } else {
-                    // 部分稳定时只把变化区域标为不可信，静止区域仍可操作。
                     result.dynamicRegions.forEach { put(JSONObject().put("left", it.left).put("top", it.top)
                         .put("right", it.right).put("bottom", it.bottom)) }
                 }
@@ -208,15 +210,18 @@ class RuntimeHttpServer(host: String, port: Int, private val state: RuntimeState
         val expected = tree?.let {
             dev.orbit.phone.device.WindowIdentity(it.windowId, it.capture.packageName, it.capture.screen)
         } ?: frame?.window ?: return false
-        val window = observations.currentWindowWithin(500) ?: return false
-        val revision = observations.revision(window.windowId)
-        if (window != expected || revision.contextVersion != result.contextVersion || revision.unknownVersion != result.unknownVersion ||
-            observations.scrollVersion(window.windowId) != result.scrollVersion) return false
+        // 动态页面可能拿不到实时窗口缓存；本次采集自带的树/截图窗口身份即为基准。
+        // 滚动与窗口变化仍必须拒绝，否则坐标会错位；语义内容变化由 requireStable 在执行时拦截。
+        val window = observations.currentWindowWithin(500) ?: expected
+        if (window != expected || observations.scrollVersion(window.windowId) != result.scrollVersion) return false
         val evidence = SnapshotEvidence(result.dynamicRegions, result.visual, result.scrollVersion)
+        // 注册时刻的代际才是有效基准：采集可能持续数秒，期间窗口事件会推进 generation，
+        // 用采集开始时的旧修订号会让动态页面永远无法提交快照。
+        val currentRevision = actions.snapshots.revision()
         return when {
-            tree != null && frame != null -> actions.snapshots.rememberPair(tree, frame, result.snapshotRevision, evidence)
-            tree != null -> actions.snapshots.remember(tree, result.snapshotRevision, evidence)
-            frame != null -> actions.snapshots.remember(frame, result.snapshotRevision, evidence)
+            tree != null && frame != null -> actions.snapshots.rememberPair(tree, frame, currentRevision, evidence)
+            tree != null -> actions.snapshots.remember(tree, currentRevision, evidence)
+            frame != null -> actions.snapshots.remember(frame, currentRevision, evidence)
             else -> false
         }
     }

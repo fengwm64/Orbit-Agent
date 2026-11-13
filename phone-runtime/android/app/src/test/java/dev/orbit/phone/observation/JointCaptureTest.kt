@@ -33,7 +33,7 @@ class JointCaptureTest {
         } finally { workers.shutdownNow() }
     }
 
-    @Test fun bothBranchesStartConcurrentlyAndRequireThreeSamples() {
+    @Test fun bothBranchesStartConcurrentlyAndRequireTwoSamples() {
         val entered = CountDownLatch(2)
         val result = capture(tree = {
             entered.countDown()
@@ -47,7 +47,7 @@ class JointCaptureTest {
         })
         assertEquals("paired_verified", result.consistency)
         assertEquals("stable", result.stability)
-        assertEquals(3, result.attempts)
+        assertEquals(2, result.attempts)
     }
 
     @Test fun singleSourceIsExplicitAndStillRequiresStability() {
@@ -84,7 +84,7 @@ class JointCaptureTest {
         assertTrue(result.dynamicRegions.any { it.overlaps(Bounds(40, 100, 60, 120)) })
         assertTrue(result.dynamicRegions.none { it.overlaps(Bounds(0, 0, 20, 30)) })
     }
-    @Test fun screenshotOnlyGestureCannotPassWithFixedHeaderAboveMovingContent() {
+    @Test fun gestureWithMovingContentStillReportsLocalizedDynamicRegions() {
         val frames = AtomicInteger()
         val result = capture(tree = { throw ObservationFailure("no_active_window", "empty tree") },
             image = { image(frames.incrementAndGet()) }, afterGesture = true, visual = { frame ->
@@ -93,7 +93,9 @@ class JointCaptureTest {
                 VisualEvidence(screen, pixels)
             })
         assertEquals("screenshot_only", result.sourceMode)
-        assertEquals("unsettled", result.stability)
+        // 动态区域被定位，静止部分仍可操作；整屏乱动由 requireStable 在执行时拦截。
+        assertEquals("partially_stable", result.stability)
+        assertTrue(result.dynamicRegions.isNotEmpty())
         assertTrue(result.sampleReasons.contains("motion_or_context_reset"))
     }
 

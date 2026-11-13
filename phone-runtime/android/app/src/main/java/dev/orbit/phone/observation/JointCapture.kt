@@ -107,7 +107,6 @@ class JointCapture(
             if (wait > 0) Thread.sleep(wait)
             val before = branch(window).value
             val version = snapshotRevision()
-            val initial = revision(before?.windowId ?: -1)
             val sampleStart = uptime()
             nextStart = sampleStart + intervalMs + 15
             attempts++
@@ -126,15 +125,14 @@ class JointCapture(
             val actualTree = a.value?.capture
             val actualImage = b.value
             val firstWindow = actualTree?.let { WindowIdentity(it.windowId, it.packageName, it.screen) }
+            // 只有会让坐标错位的事件才判整次冲突：连接代际、窗口/包名/屏幕、快照版本。
+            // 语义内容变化（轮播、视频、文字刷新）交给动态区域与执行层 requireStable 处理。
             val contextChanged = connection() != generation || before != after ||
-                initial.contextVersion != current.contextVersion || initial.unknownVersion != current.unknownVersion ||
                 firstWindow?.let { it != after } == true || actualImage?.let { it.window != after } == true ||
                 version != snapshotRevision()
-            // 树在采集期间变化只记为动态区域，不作为整次采集的硬冲突：
-            // 轮播图/视频等页面树与截图永远对不齐，但截图快照本身仍然可用。
+            // 复杂页面树复核本来就慢，复核耗时不再作为配对失败的判据。
             val pairingChanged = actualTree != null && actualImage != null && verification != null &&
-                (actualImage.capturedUptimeMs !in a.timing.startedMs..verification.timing.startedMs ||
-                    verification.timing.endedMs - sampleStart > 500)
+                actualImage.capturedUptimeMs !in a.timing.startedMs..verification.timing.startedMs
             val now = Sample(a, b, after, current, scrollVersion(before?.windowId ?: -1),
                 actualImage?.capturedUptimeMs ?: a.timing.startedMs, version, contextChanged || pairingChanged,
                 verification?.timing)
@@ -144,14 +142,17 @@ class JointCapture(
             val transient = missingCode in setOf("screenshot_rate_limited", "screenshot_changed", "observation_changed",
                 "observation_busy", "observation_timeout", "screenshot_timeout")
             val stillOrigin = expectedPackage != null && after?.packageName != expectedPackage && after?.packageName == originPackage
+            // 窗口/内容版本号变化不整轮丢弃样本：动态页面会持续触发，
+            // 真正的坐标失效由 commitCapture 的窗口/滚动校验与执行层 requireStable 拦截。
+            if (contextChanged) reasons += "context_changed"
+            // 动态页面常拿不到实时窗口缓存；采集自带的树/截图窗口身份足以定位画面。
+            if (after == null) reasons += "window_unknown"
             val rejection = when {
-                contextChanged -> "context_changed"
                 pairingChanged -> "pair_mismatch"
                 stillOrigin -> "awaiting_target"
                 actualTree?.tree?.truncated == true -> "tree_truncated"
                 now.mode == "unavailable" || transient -> missingCode ?: "source_unavailable"
                 sawConflict && now.mode != "paired" -> "pair_not_recovered"
-                after == null -> "window_unknown"
                 else -> null
             }
             if (rejection != null) {
@@ -164,25 +165,29 @@ class JointCapture(
             val oldVisual = previousVisual
             val pixelChanges = if (oldVisual != null && currentVisual != null) oldVisual.changes(currentVisual) else emptyList()
             val treeMotion = afterGesture && nodePositionsChanged(prior?.tree?.value?.capture, actualTree)
-            val moved = prior == null || prior.mode != now.mode || prior.window != now.window || prior.version != now.version ||
-                prior.revision.contextVersion != current.contextVersion || prior.revision.unknownVersion != current.unknownVersion ||
+            // 语义内容变化不重置采样序列：稳定性只由像素、滚动、窗口决定。
+            val moved = prior == null || prior.mode != now.mode || prior.window != now.window ||
                 prior.scroll != now.scroll || treeMotion ||
                 (afterGesture && now.mode == "screenshot_only" && pixelChanges.isNotEmpty()) || (oldVisual != null && currentVisual != null && oldVisual.translated(currentVisual))
             reasons += if (moved && prior != null) "motion_or_context_reset" else "sampled"
             if (moved) {
-                sequenceStart = now.started; count = 1; regions.clear()
+                // 上下文/滚动重置稳定序列，但已观测到的像素变化仍是有效的动态区域证据，
+                // 动态页面据此仍可返回 partially_stable，并由 requireStable 拦截这些区域。
+                sequenceStart = now.started; count = 1; regions.clear(); regions += pixelChanges
             } else {
                 count++
                 regions += pixelChanges
                 regions += semanticChanges(prior?.tree?.value?.capture, actualTree)
             }
-            if (remaining() > 0 && count >= 3 && now.started - sequenceStart >= 2 * intervalMs) {
-                val screen = checkNotNull(after).screen
+            // 复杂页面单次采样可能耗时数秒，两次采样即可比较像素，不必等满三次。
+            if (remaining() > 0 && count >= 2 && now.started - sequenceStart >= intervalMs) {
+                val screenWidth = after?.screen?.width ?: actualTree?.screen?.width ?: actualImage?.screen?.width ?: break
+                val screenHeight = after?.screen?.height ?: actualTree?.screen?.height ?: actualImage?.screen?.height ?: break
                 val stableCell = (0 until VisualEvidence.HEIGHT step VisualEvidence.TILE).any { y ->
                     (0 until VisualEvidence.WIDTH step VisualEvidence.TILE).any { x ->
-                        val tile = Bounds(x * screen.width / VisualEvidence.WIDTH, y * screen.height / VisualEvidence.HEIGHT,
-                            (x + VisualEvidence.TILE) * screen.width / VisualEvidence.WIDTH,
-                            (y + VisualEvidence.TILE) * screen.height / VisualEvidence.HEIGHT)
+                        val tile = Bounds(x * screenWidth / VisualEvidence.WIDTH, y * screenHeight / VisualEvidence.HEIGHT,
+                            (x + VisualEvidence.TILE) * screenWidth / VisualEvidence.WIDTH,
+                            (y + VisualEvidence.TILE) * screenHeight / VisualEvidence.HEIGHT)
                         regions.none { it.overlaps(tile) }
                     }
                 }
@@ -192,9 +197,9 @@ class JointCapture(
             previous = now
             previousVisual = currentVisual
         }
-        // 持续滚动或上下文反复变化时无法定位动态区域，仍判整屏只读；
-        // 能定位变化区域的轮播/视频则由前文的 stableCell 分支收敛为 partially_stable。
-        return last?.let { result(it, "unsettled") }
+        // 预算耗尽：只有已定位到明确动态区域时才返回部分稳定，交给执行层 requireStable 拦截；
+        // 持续滚动或全屏乱动（regions 为空）仍判整屏只读，避免把不可信画面当成可操作。
+        return last?.let { sample -> result(sample, if (sample.image.value != null && regions.isNotEmpty()) "partially_stable" else "unsettled") }
             ?: throw ObservationFailure("observation_timeout", "采集预算内没有取得观察。")
     }
 
