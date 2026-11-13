@@ -2,7 +2,6 @@ import type { Message, AssistantMessage, Usage, JsonObject } from '@earendil-wor
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 import type { AppConfig } from '../app/config.js';
 import { createOrbitSession } from '../agent/create-session.js';
-import type { ContextStrategy } from '../agent/context/config.js';
 import { writeSessionEvent, type EventWriter } from '../agent/events.js';
 import { systemPrompt } from '../agent/system-prompt.js';
 
@@ -15,9 +14,9 @@ export function replayCall(id: string, name: string, args: JsonObject, model: st
 }
 
 /** 恢复固定消息后由项目自身的 Pi 会话继续；所有可执行工具由探针调用方显式提供。 */
-export async function runContextProbe(config: AppConfig, strategy: ContextStrategy, history: Message[],
+export async function runContextProbe(config: AppConfig, history: Message[],
   tools: ToolDefinition[], signal: AbortSignal, write: EventWriter, stopAfterTool?: string) {
-  const agent = await createOrbitSession(config, tools, { contextStrategy: strategy, thinkingLevel: 'off', onDiagnostic: write });
+  const agent = await createOrbitSession(config, tools, { thinkingLevel: 'off', onDiagnostic: write });
   const abort = () => agent.session.agent.abort();
   const unsubscribe = agent.session.subscribe(event => writeSessionEvent(event, write));
   try {

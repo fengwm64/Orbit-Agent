@@ -13,7 +13,6 @@ import type { AppConfig } from '../app/config.js';
 import { backendDirectory } from '../app/config.js';
 import { systemPrompt } from './system-prompt.js';
 import { withSessionAffinity } from './session-affinity.js';
-import { type ContextStrategy } from './context/config.js';
 import { projectContext } from './context/project.js';
 import { jsonObject } from './context/evidence.js';
 import { ModelInputDiagnostics } from '../diagnostics/model-input.js';
@@ -21,14 +20,12 @@ import type { EventWriter } from './events.js';
 
 export interface SessionOptions {
   thinkingLevel?: import("./thinking.js").ThinkingLevel;
-  contextStrategy?: ContextStrategy;
   onDiagnostic?: EventWriter;
 }
 
 /** 创建独立内存会话，显式声明模型、资源和工具。 */
 export async function createOrbitSession(config: AppConfig, tools: ToolDefinition[], options: SessionOptions = {}) {
-  const policy = { strategy: 'unified' as const };
-  const diagnostics = new ModelInputDiagnostics(policy.strategy, options.onDiagnostic);
+  const diagnostics = new ModelInputDiagnostics(options.onDiagnostic);
   const agentDir = await mkdtemp(join(tmpdir(), 'orbit-backend-'));
   try {
     const runtime = await ModelRuntime.create({
@@ -103,7 +100,6 @@ export async function createOrbitSession(config: AppConfig, tools: ToolDefinitio
 
     return {
       session,
-      contextPolicy: policy,
       get model() { return session.model!; },
       async dispose() {
         try {

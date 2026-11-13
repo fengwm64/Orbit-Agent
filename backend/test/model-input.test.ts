@@ -42,7 +42,7 @@ test('单次决策探针在有效报告后通过 Pi finishTurn 结束，不等�
     async execute() { reports++; return { content: [{ type: 'text', text: '已记录' }], details: {} }; } };
   try {
     await runContextProbe({ apiKey: 'test', baseUrl: `http://127.0.0.1:${address.port}/v1`, modelId: 'gpt-6-luna' },
-      'evidence', [{ role: 'user', content: '报告一次', timestamp: 0 }], [report], AbortSignal.timeout(5000), () => {}, 'report');
+      [{ role: 'user', content: '报告一次', timestamp: 0 }], [report], AbortSignal.timeout(5000), () => {}, 'report');
     assert.equal(requests, 1); assert.equal(reports, 1);
   } finally { server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); }
 });
@@ -57,7 +57,7 @@ test('探针取消直接中断实际 Pi Agent 请求，不遗留模型循环', {
   const address = server.address(); assert(address && typeof address !== 'string');
   try {
     await assert.rejects(runContextProbe({ apiKey: 'test', baseUrl: `http://127.0.0.1:${address.port}/v1`, modelId: 'gpt-6-luna' },
-      'latest', [{ role: 'user', content: '等待', timestamp: 0 }], [], controller.signal, () => {}), /cancel probe/);
+      [{ role: 'user', content: '等待', timestamp: 0 }], [], controller.signal, () => {}), /cancel probe/);
   } finally { server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); }
 });
 
@@ -71,7 +71,7 @@ test('诊断写入失败不取消模型请求，已有 onPayload 替换结果被
   type Stream = Parameters<ModelInputDiagnostics['wrap']>[0];
   let options: Parameters<Stream>[2];
   const fake: Stream = (_model, _context, value) => { options = value; return undefined as never; };
-  const diagnostics = new ModelInputDiagnostics('latest', () => { throw new Error('disk unavailable'); });
+  const diagnostics = new ModelInputDiagnostics(() => { throw new Error('disk unavailable'); });
   const replacement = { input: [{ role: 'user', content: 'replaced' }] };
   diagnostics.wrap(fake)({ id: 'test', api: 'openai-responses' } as Parameters<Stream>[0], normalizeContext({ messages: [] }), { onPayload: () => replacement });
   assert.equal(await options!.onPayload!({ input: [] }, {} as Parameters<Stream>[0]), replacement);
@@ -98,34 +98,31 @@ test('真实 Pi 编码后的请求与诊断图片一致，历史策略标签不�
     if (message.role === 'toolResult') history.push(replayCall(message.toolCallId, message.toolName, {}, 'gpt-6-luna'));
     history.push(message as Message);
   }
-  const original = JSON.stringify(history), summaries: any[] = [];
+  const original = JSON.stringify(history);
   try {
-    for (const strategy of ['latest', 'evidence'] as const) {
-      const events: { event: string; value: any }[] = [];
-      await runContextProbe({ apiKey: 'private-api-key', baseUrl: `http://127.0.0.1:${address.port}/v1`, modelId: 'gpt-6-luna' },
-        strategy, history, [], AbortSignal.timeout(10000), (event, value) => events.push({ event, value }));
-      const captured = events.find(event => event.event === 'model_request')!.value;
-      assert.equal(captured.role, 'main');
-      assert.deepEqual(JSON.parse(JSON.stringify(captured.payload)), bodies.at(-1));
-      const input = events.find(event => event.event === 'model_input')!.value;
-      const usage = events.find(event => event.event === 'model_input_usage')!.value;
-      assert.equal(input.imageSequenceMatches, true);
-      assert.equal(input.payload.images.length, 1);
-      assert.equal(input.context.observationSnapshots, 0);
-      assert.equal(input.requestIndex, usage.requestIndex); assert.equal(usage.usage.totalInput, 1000);
-      assert(!JSON.stringify(events).includes('private-api-key'));
-      summaries.push(input);
-    }
+    const events: { event: string; value: any }[] = [];
+    await runContextProbe({ apiKey: 'private-api-key', baseUrl: `http://127.0.0.1:${address.port}/v1`, modelId: 'gpt-6-luna' },
+      history, [], AbortSignal.timeout(10000), (event, value) => events.push({ event, value }));
+    const captured = events.find(event => event.event === 'model_request')!.value;
+    assert.equal(captured.role, 'main');
+    assert.deepEqual(JSON.parse(JSON.stringify(captured.payload)), bodies.at(-1));
+    const input = events.find(event => event.event === 'model_input')!.value;
+    const usage = events.find(event => event.event === 'model_input_usage')!.value;
+    assert.equal(input.imageSequenceMatches, true);
+    assert.equal(input.payload.images.length, 1);
+    assert.equal(input.context.observationSnapshots, 0);
+    assert.equal(input.requestIndex, usage.requestIndex); assert.equal(usage.usage.totalInput, 1000);
+    assert(!JSON.stringify(events).includes('private-api-key'));
+    assert(input.payload.requestBytes > 0);
     assert.equal(JSON.stringify(history), original);
-    assert.equal(bodies.length, 2);
-    assert.equal(describePayload(bodies[0]).images.length, 1); assert.equal(describePayload(bodies[1]).images.length, 1);
-    assert(summaries.every(value => value.payload.requestBytes > 0));
+    assert.equal(bodies.length, 1);
+    assert.equal(describePayload(bodies[0]).images.length, 1);
     // 新观察和新任务版本不能回写首次请求早期的工具输出。
     const next = result('phone_observe', 'new-tree', tree('new-tree'));
     const extended = [...history, replayCall('new-tree', 'phone_observe', {}, 'gpt-6-luna'), next as Message];
     await runContextProbe({ apiKey: 'private-api-key', baseUrl: `http://127.0.0.1:${address.port}/v1`, modelId: 'gpt-6-luna' },
-      'evidence', extended, [], AbortSignal.timeout(10000), () => {});
-    const prior = describePayload(bodies[1]), nextPayload = describePayload(bodies[2]);
+      extended, [], AbortSignal.timeout(10000), () => {});
+    const prior = describePayload(bodies[0]), nextPayload = describePayload(bodies[1]);
     const prefix = comparePayloadPrefix(prior, nextPayload);
     assert.equal(prefix.staticMatches, true);
     assert(prefix.unchangedItems >= prior.items - 1);

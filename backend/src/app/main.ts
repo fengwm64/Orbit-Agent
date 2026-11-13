@@ -47,7 +47,7 @@ try {
       const agent = await createOrbitSession(config, recording ? recording.wrapTools(tools) : tools, {
         onDiagnostic: write,
       });
-      write('backend_started', { model: agent.model.id, api: agent.model.api, sessionId: agent.session.sessionId, contextStrategy: agent.contextPolicy.strategy });
+      write('backend_started', { model: agent.model.id, api: agent.model.api, sessionId: agent.session.sessionId });
       try {
         await runTask(agent.session, prompt, controller.signal, write);
       } finally {

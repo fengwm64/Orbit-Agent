@@ -2,7 +2,6 @@ import { createHash } from 'node:crypto';
 import type { AgentSession } from '@earendil-works/pi-coding-agent';
 import type { AssistantMessage } from '@earendil-works/pi-ai';
 import type { EventWriter } from '../agent/events.js';
-import type { ContextStrategy } from '../agent/context/config.js';
 import { collectEvidence, jsonObject, type ContextMessages } from '../agent/context/evidence.js';
 
 type SessionStream = AgentSession['agent']['streamFunction'];
@@ -95,7 +94,7 @@ export class ModelInputDiagnostics {
   private projection?: { original: ReturnType<typeof describeContext>; projected: ReturnType<typeof describeContext> };
   private failed = false;
   private previousPayload?: { key: string; summary: ReturnType<typeof describePayload> };
-  constructor(private readonly strategy: ContextStrategy, private readonly write?: EventWriter) {}
+  constructor(private readonly write?: EventWriter) {}
 
   private emit(event: string, value: Record<string, unknown>) {
     if (!this.write || this.failed) return;
@@ -121,7 +120,7 @@ export class ModelInputDiagnostics {
         const prefixComparison = this.previousPayload?.key === key ? comparePayloadPrefix(this.previousPayload.summary, payload) : null;
         this.previousPayload = { key, summary: payload };
         const projectedHashes = contextSummary.images.map(image => image.sha256);
-        this.emit('model_input', { requestIndex, payloadIndex: ++payloadIndex, strategy: this.strategy, model: model.id, api: model.api,
+        this.emit('model_input', { requestIndex, payloadIndex: ++payloadIndex, model: model.id, api: model.api,
           projection, context: contextSummary, payload, prefixComparison,
           imageSequenceMatches: JSON.stringify(projectedHashes) === JSON.stringify(payload.images.map(image => image.sha256)) });
         return replacement;
@@ -130,7 +129,7 @@ export class ModelInputDiagnostics {
   }
   observeUsage(message: AssistantMessage) {
     const { input, output, cacheRead, cacheWrite } = message.usage;
-    this.emit('model_input_usage', { requestIndex: this.requestIndex, strategy: this.strategy, stopReason: message.stopReason,
+    this.emit('model_input_usage', { requestIndex: this.requestIndex, stopReason: message.stopReason,
       durationMs: message.durationMs, usage: { input, output, cacheRead, cacheWrite, totalInput: input + cacheRead + cacheWrite } });
   }
 }

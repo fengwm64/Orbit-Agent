@@ -1,5 +1,4 @@
 import type { ImageContent, TextContent } from '@earendil-works/pi-ai';
-import type { ContextPolicy } from './config.js';
 import { jsonObject, type ContextMessages } from './evidence.js';
 
 const changesScreen = new Set(['phone_observe', 'phone_tap', 'phone_swipe', 'phone_drag',
@@ -9,7 +8,7 @@ const isObservation = (value: Record<string, unknown> | undefined) => value?.kin
 const placeholder = { kind: 'observation_placeholder', message: '该观察已被替换；仅完整观察代表最新状态。' };
 
 /** 仅投影请求副本：旧观察原位占位，任务事实与执行结论不搬移、不改写原始录制。 */
-export function projectContext(messages: ContextMessages, _policy?: ContextPolicy): ContextMessages {
+export function projectContext(messages: ContextMessages): ContextMessages {
   function visibleObservation(observation: Record<string, unknown>) {
     if (observation.kind !== 'phone_observation') return observation;
     const { components: _components, actionSpace: _actionSpace, ...metadata } = observation;

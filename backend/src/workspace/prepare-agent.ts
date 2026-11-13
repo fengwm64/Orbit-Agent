@@ -6,12 +6,11 @@ import { createAdbAppLauncher } from '../devices/app-launcher.js';
 import { rollDiceTool } from '../tools/roll-dice.js';
 import type { AppConfig } from '../app/config.js';
 import type { EventWriter } from '../agent/events.js';
-import type { ContextStrategy } from '../agent/context/config.js';
 import { observationResult } from '../phone-observation/tools.js';
 import { createHarnessTools } from '../agent/harness-tools.js';
 
 export async function prepareWorkspaceAgent(config: AppConfig, options: {
-  phoneAddress: string; phoneDevicePort: number; phoneRequestTimeoutMs: number; serial?: string; contextStrategy?: ContextStrategy;
+  phoneAddress: string; phoneDevicePort: number; phoneRequestTimeoutMs: number; serial?: string;
 }, signal: AbortSignal, write?: EventWriter) {
   signal.throwIfAborted();
   const url = new URL(options.phoneAddress);
@@ -22,6 +21,6 @@ export async function prepareWorkspaceAgent(config: AppConfig, options: {
   const appLauncher = await createAdbAppLauncher(options.phoneAddress, phone, options.phoneRequestTimeoutMs);
   const runtime = await createPhoneRuntime(phone, { appLauncher });
   signal.throwIfAborted();
-  const agent = await createOrbitSession(config, [rollDiceTool, ...createHarnessTools(async signal => observationResult(await runtime.observe(signal))), ...runtime.tools], { contextStrategy: options.contextStrategy, onDiagnostic: write });
+  const agent = await createOrbitSession(config, [rollDiceTool, ...createHarnessTools(async signal => observationResult(await runtime.observe(signal))), ...runtime.tools], { onDiagnostic: write });
   return Object.assign(agent, { resetContext: runtime.reset });
 }
