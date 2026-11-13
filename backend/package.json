@@ -12,7 +12,6 @@
     "start": "tsx src/app/main.ts",
     "ui": "tsx src/app/ui.ts",
     "replay": "tsx src/app/replay.ts",
-    "compare:context": "tsx src/app/compare-context.ts",
     "check": "tsc --noEmit",
     "test": "tsx --test test/*.test.ts"
   },
