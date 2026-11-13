@@ -145,6 +145,7 @@ test('Pi receives screenshot-only observation, taps it, and replaces stale conte
     assert.equal(results[1].afterObservation.kind, 'phone_observation');
     assert.equal('components' in results[1].afterObservation, false);
     assert(raw.includes('input_image'));
+    assert.equal((raw.match(/"type":"input_image"/g) ?? []).length, 1, '请求中只保留最新一张观察截图');
     assert(raw.includes('"detail":"original"'));
     complete(response, { type: 'message', id: 'msg', role: 'assistant', status: 'completed',
       content: [{ type: 'output_text', text: '已点击并核验', annotations: [] }] });

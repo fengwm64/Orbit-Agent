@@ -54,6 +54,9 @@ flowchart TB
 ## 模型请求默认设置
 
 - 没有特殊要求时，发送给模型的图片采用 PNG 格式、Base64 编码，图像细节参数设置为 `detail: original`。
+- 观察截图按 `harness.config.json` 的 image 上限（长边 1568、总像素 1.15MP）计算最大适配尺寸，强制 PNG、从不放大；每次请求只保留最新一张观察截图。
+- 模型按它看到的 `image.width/height` 坐标系给出点击坐标，由后端映射到设备像素；模型不做任何换算。
+- 暂时不开启上下文压缩（`compaction.enabled: false`），历史观察用原位占位裁剪。
 - 没有特殊要求时，模型思考强度设置为 `medium`。
 
 ## 后台服务管理

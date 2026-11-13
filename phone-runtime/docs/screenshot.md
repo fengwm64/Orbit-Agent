@@ -35,7 +35,7 @@ screenY = imageY × imageToScreen.scaleY
 
 capturedUptimeMs 来自 Android ScreenshotResult.timestamp。capturedAt 使用同设备 uptime 差值换算为近似墙上时间，不用于跨设备直接计算延迟。captureMs 与 processingMs 分别记录系统回调等待和图像处理耗时。
 
-截图 ID 与节点快照 ID 分别生成；截图没有 nodeId，也不保证和先前节点观察对应同一时刻。`phone_tap` 接受模型侧的 `observationId` 与原始显示器像素坐标，由宿主解析截图快照并换算，见 [动作工具](actions.md)。
+截图 ID 与节点快照 ID 分别生成；截图没有 nodeId，也不保证和先前节点观察对应同一时刻。`phone_tap` 接受模型侧的 `observationId` 与模型可见截图的图片像素坐标，宿主按缩放比例映射回设备截图像素并解析截图快照，见 [动作工具](actions.md)。
 
 ## 使用
 

@@ -15,7 +15,7 @@ phone_swipe({ observationId: "可操作观察", startX: 0.5, startY: 0.8, endX: 
 phone_drag({ observationId: "可操作观察", startX: 0.25, startY: 0.4, endX: 0.55, endY: 0.4, holdMs: 200, durationMs: 500 })
 ```
 
-phone_tap 只接受可操作截图观察，x/y 使用 `observation.screen` 对应的原始显示器像素；`kind` 省略时为普通点击，也可明确为 `tap`、`long_press` 或 `double_tap`。三种手势复用同一坐标与快照校验，没有独立工具。
+phone_tap 只接受可操作截图观察，x/y 使用 `observation.image` 对应的模型可见截图图片像素；宿主按比例映射回设备截图像素，模型不做换算。`kind` 省略时为普通点击，也可明确为 `tap`、`long_press` 或 `double_tap`。三种手势复用同一坐标与快照校验，没有独立工具。
 
 phone_key 统一执行一次按键。`BACK`、`HOME`、`RECENTS` 走系统导航；`ENTER` 向当前输入连接发送回车；`SEARCH`、`SEND`、`DONE` 请求当前输入框执行搜索、发送或完成。`phone_input_text` 只负责提交文字，不会自动触发这些输入法动作。每次按键后核验后观察，结果未知时不盲目重复。
 
