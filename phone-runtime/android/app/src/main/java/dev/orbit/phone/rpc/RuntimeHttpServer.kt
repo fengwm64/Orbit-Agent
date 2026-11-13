@@ -146,9 +146,9 @@ class RuntimeHttpServer(host: String, port: Int, private val state: RuntimeState
             }
             val tree = result.accessibility.value
             val image = result.screenshot.value
-            // 可操作性只取决于截图快照本身：截图可用、未整屏失稳、连接与快照版本一致。
-            // 树与截图的一致性仅用于诊断，不再阻止点击（动态页面也能操作静止区域）。
-            val actionable = result.screenshot.value != null && result.stability != "unsettled" &&
+            // 树与截图的一致性仅用于诊断，不再阻止快照提交（动态页面也能操作静止区域）。
+            // 无截图时仍可提交节点快照供输入/节点动作使用；坐标点击由设备侧要求 ImageSnapshot。
+            val actionable = result.stability != "unsettled" &&
                 result.connectionGeneration == observations.connectionGeneration() &&
                 actions.snapshots.revision() == result.snapshotRevision
             body.put("commitEligible", actionable)

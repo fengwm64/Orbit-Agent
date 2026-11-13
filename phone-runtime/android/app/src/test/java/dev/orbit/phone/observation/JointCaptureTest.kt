@@ -58,11 +58,13 @@ class JointCaptureTest {
         assertEquals("screenshot_secure_content", result.screenshot.code)
     }
 
-    @Test fun sameGeometryWithChangedTextNeverPublishesPair() {
+    @Test fun changedTextIsLocalizedAsDynamicRegionWithoutBlockingScreenshot() {
         val reads = AtomicInteger()
         val result = capture(tree = { tree(reads.incrementAndGet().toString()) })
-        assertEquals("inconsistent", result.consistency)
-        assertEquals("unsettled", result.stability)
+        // 树文字变化只记为动态区域，不再把整次截图采集判为冲突或整屏只读。
+        assertEquals("paired_verified", result.consistency)
+        assertEquals("partially_stable", result.stability)
+        assertTrue(result.dynamicRegions.isNotEmpty())
     }
 
     @Test fun scrollEventsPreventPublishingEvenWithIdenticalPixels() {

@@ -192,9 +192,9 @@ class JointCapture(
             previous = now
             previousVisual = currentVisual
         }
-        // 预算耗尽时若有截图，返回「部分稳定」并带上已收集的变化区域，
-        // 由宿主把动态区域标为不可信、静止区域保持可操作；不再整屏判为只读。
-        return last?.let { sample -> result(sample, if (sample.image.value != null) "partially_stable" else "unsettled") }
+        // 持续滚动或上下文反复变化时无法定位动态区域，仍判整屏只读；
+        // 能定位变化区域的轮播/视频则由前文的 stableCell 分支收敛为 partially_stable。
+        return last?.let { result(it, "unsettled") }
             ?: throw ObservationFailure("observation_timeout", "采集预算内没有取得观察。")
     }
 
