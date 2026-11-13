@@ -32,7 +32,7 @@ function setView(mode) {
   $('.device-panel').dataset.view = mode;
   $('#phoneStage').hidden = tree; $('#liveControls').hidden = tree;
   $('#observationView').hidden = !tree;
-  $('#deviceTitle').textContent = tree ? '无障碍观察' : '手机实时画面';
+  $('#deviceTitle').textContent = tree ? '观察结果' : '手机实时画面';
   $('#liveTab').setAttribute('aria-pressed', String(!tree)); $('#observationTab').setAttribute('aria-pressed', String(tree));
 }
 $('#liveTab').addEventListener('click', () => setView('live'));

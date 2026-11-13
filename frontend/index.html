@@ -25,17 +25,15 @@
     </section>
     <section class="device-panel" aria-label="手机实时投屏">
       <div class="device-heading"><div class="device-heading-label"><span class="device-symbol">▯</span><div><h2 id="deviceTitle">手机实时画面</h2><span id="deviceSerial" class="device-subtitle">Android · USB</span></div></div><div id="liveControls" class="device-actions"><span id="videoStatus" class="video-status" data-state="connecting"><i></i>连接中</span><button id="videoToggle" class="icon-button" title="暂停投屏" aria-label="暂停投屏">Ⅱ</button><button id="fullscreen" class="icon-button" title="画面全屏" aria-label="画面全屏">⛶</button></div></div>
-      <nav class="device-tabs" aria-label="手机画面视图"><button id="liveTab" aria-pressed="true">实时画面</button><button id="observationTab" aria-pressed="false">无障碍观察</button><span>LIVE / SNAPSHOT</span></nav>
+      <nav class="device-tabs" aria-label="手机画面视图"><button id="liveTab" aria-pressed="true">实时画面</button><button id="observationTab" aria-pressed="false">观察结果</button><span>LIVE / SNAPSHOT</span></nav>
       <div id="phoneStage" class="phone-stage"><div class="stage-label"><span class="live-dot"></span> LIVE VIEW <span class="stage-label-line"></span></div><div id="phoneShell" class="phone-shell" hidden><canvas id="screen" aria-label="手机实时视频画面"></canvas><span id="tapMarker" class="tap-marker" aria-hidden="true" hidden><i></i></span></div><div id="videoPlaceholder" class="video-placeholder"><span class="placeholder-phone">▯</span><h3 id="videoMessage">正在连接手机</h3><p id="videoDescription">正在建立只读视频通道</p><button id="videoRetry" class="outline" hidden>重新连接</button></div><div class="stage-caption"><span id="resolution">— × —</span><span id="frameRate">等待视频帧</span><span>H.264</span></div></div>
-      <section id="observationView" class="ax-inspector" aria-label="无障碍观察检查器" hidden>
-        <div class="ax-heading"><span class="ax-history-badge">历史观察 · 只读</span><button id="axFullscreen" type="button" class="ax-fullscreen" aria-label="放大无障碍观察">⛶ 放大</button><p id="axMeta"></p><p id="axQuality"></p><p id="axSnapshot" class="ax-snapshot"></p></div>
+      <section id="observationView" class="ax-inspector" aria-label="观察结果" hidden>
+        <div class="ax-heading"><span class="ax-history-badge">历史观察 · 只读</span><button id="axFullscreen" type="button" class="ax-fullscreen" aria-label="放大观察结果">⛶ 放大</button><p id="axMeta"></p></div>
         <div id="axEmpty" class="ax-empty"><span>◎</span><h3 id="axEmptyTitle"></h3><p id="axEmptyDescription"></p></div>
         <div id="axContent" class="ax-content" hidden>
-          <div class="ax-toolbar"><label class="sr-only" for="axSearch">搜索无障碍节点</label><input id="axSearch" type="search" placeholder="搜索文字、节点或资源 ID"><label class="ax-filter"><input id="axInteractive" type="checkbox">仅交互节点</label></div>
-          <div class="ax-body"><div class="ax-layout-stage"><div id="axLayout" class="ax-layout" aria-label="节点布局示意"></div></div><div class="ax-node-panel"><div class="ax-list-heading">节点 <span id="axCount"></span></div><div id="axNodes" class="ax-nodes" aria-label="无障碍节点列表"></div></div></div>
-          <div class="ax-legend"><span><i></i>普通节点</span><span><i class="interactive"></i>交互节点</span><span><i class="selected"></i>选中</span></div>
-          <div id="axSelected" class="ax-selected" aria-live="polite"></div>
-          <p class="ax-note" id="axNote">选择一次观察，查看采集画面与组件布局。</p>
+          <figure class="observation-frame"><img id="axImage" alt="模型收到的观察截图"></figure>
+          <dl id="axFacts" class="observation-facts"></dl>
+          <p class="ax-note" id="axNote">这里显示模型实际收到的截图与观察元数据。</p>
         </div>
       </section>
       <div class="device-footer"><span><span class="lock-icon">◇</span> 只读投屏</span><span>Agent 操作会实时同步到这里</span></div>
