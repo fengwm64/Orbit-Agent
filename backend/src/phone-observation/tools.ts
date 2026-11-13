@@ -11,7 +11,7 @@ const actions = new Set(['phone_tap', 'phone_input_text', 'phone_key', 'phone_op
 export function createUnifiedPhoneTools(phone: PhoneActionQueue, observations: ObservationRuntime): ToolDefinition[] {
   const observe: ToolDefinition = { name: 'phone_observe', label: '观察手机', executionMode: 'sequential',
     description: '返回当前手机屏幕截图和统一观察，包括 observationId、前台应用、屏幕尺寸、actionable 与稳定状态；observationId 是后续动作的唯一基准。旧观察会被替换为占位符，坐标和状态不可复用。无障碍树只保存在诊断记录，不会返回给 Agent。',
-    parameters: Type.Object({}), async execute(_id, _params, signal) { return observationResult(await observations.observe(signal)); } };
+    parameters: Type.Object({}, { additionalProperties: false }), async execute(_id, _params, signal) { return observationResult(await observations.observe(signal)); } };
   const tapParameters = Type.Object({ observationId: id,
     x: Type.Number({ description: '原始显示器像素横坐标，必须来自最新可操作观察。' }),
     y: Type.Number({ description: '原始显示器像素纵坐标，必须来自最新可操作观察。' }),
