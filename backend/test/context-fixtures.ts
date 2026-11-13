@@ -21,7 +21,7 @@ export function shot(id: string, pkg = 'desktop') {
     packageName: pkg, windowId: 1, actionable: true, capturedAt: id, capturedUptimeMs: 0, captureMs: 1, processingMs: 1,
     scope: 'display', mimeType: 'image/png', byteLength: id.length,
     screen: { width: 100, height: 200, rotation: 0 }, image: { width: 100, height: 200 }, imageToScreen: { scaleX: 1, scaleY: 1 } };
-  return result('phone_screenshot', id, metadata, id);
+  return result('phone_observe', id, metadata, id);
 }
 export function fixture(): ContextMessages {
   return [{ role: 'user', content: '整理图标', timestamp: 0 },

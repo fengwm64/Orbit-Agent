@@ -62,7 +62,8 @@ export function createUnifiedPhoneTools(phone: PhoneActionQueue, observations: O
           afterObservation: captured.observation };
         return { ...result, isError: outcome.status === 'rejected' || !captured.observation.actionable ||
           Boolean(outcome.navigation && !outcome.navigation.verified),
-          content: [{ type: 'text', text: JSON.stringify({ ...summary, afterObservation: modelObservation(captured.observation) }) }, ...observed.content.filter(part => part.type === 'image')], details: { ...observed.details, summary } };
+          content: [{ type: 'text', text: JSON.stringify({ ...summary, afterObservation: modelObservation(captured.observation) }) }, ...observed.content.filter(part => part.type === 'image')],
+          details: { ...(result.details as Record<string, unknown> | undefined), ...observed.details, summary } };
       } catch (error) {
         signal?.throwIfAborted();
         return { isError: true, details: {}, content: [{ type: 'text', text: JSON.stringify({ ...outcome,

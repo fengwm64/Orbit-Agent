@@ -9,6 +9,7 @@ import { createOrbitSession } from '../src/agent/create-session.js';
 import { runTask } from '../src/tasks/run-task.js';
 import { projectContext } from '../src/agent/context/project.js';
 import { tree } from './context-fixtures.js';
+import { harnessConfig } from '../src/app/harness-config.js';
 
 function fixture() {
   const accessibility = tree('tree');
@@ -31,7 +32,7 @@ function fixture() {
     key: async (args: unknown) => { calls.push({ kind: 'key', args }); return { status: 'completed', dispatchAttempted: true }; },
     inputText: async (args: unknown) => { calls.push({ kind: 'input', args }); return { status: 'completed', dispatchAttempted: true }; },
   } as unknown as PhoneActionQueue;
-  const runtime = new ObservationRuntime(client, phone, 7000);
+  const runtime = new ObservationRuntime(client, phone, harnessConfig.observation.timeoutMs);
   return { runtime, phone, capture, calls, failCapture: () => { failure = true; } };
 }
 const context = {} as Parameters<ReturnType<typeof createUnifiedPhoneTools>[number]['execute']>[4];
