@@ -11,9 +11,9 @@
 ```mermaid
 flowchart TB
     subgraph Host[电脑 · TypeScript]
-        A[Pi Personal Agent<br/>对话、记忆、Skills、MCP]
-        T[任务控制器<br/>预算、停止、授权、执行记录]
-        C[DeviceClient<br/>统一设备协议]
+        A[Pi Personal Agent<br/>对话、上下文投影]
+        T[Workspace<br/>串行任务、停止、执行记录]
+        C[PhoneClient<br/>统一设备协议]
         A --> T --> C
     end
 
@@ -32,15 +32,24 @@ flowchart TB
     end
 ```
 
+图为长期目标形态。当前 backend 只加载显式注入的本地工具，Skills、MCP、记忆与 RAG 尚未启用；手机侧 RPC 动作属于设备能力，不等于模型可调用工具。
+
 ## 当前阶段
 
-- 继续设计手机控制工具，完善电脑端与 Android 端之间的观察、动作及通信能力。
-- 阶段目标是运行一个基于上述链路的简单 ReAct Agent，形成可验证的观察、决策、执行闭环。
-
+- 已跑通基于上述链路的 ReAct 闭环：`backend` 注册 11 个工具，`phone_observe` 返回截图与统一观察，动作结果统一附带 `afterObservation`，上下文投影把旧观察替换为占位符。
+- 当前重点是真机闭环验收、长任务的上下文管理，以及按需启用 SDK 官方扩展层；不是继续扩充手机工具数量。
 - 后续开发协作中的子代理统一使用 `gpt-6-luna`，包括调研、实现、独立审查和动态测试；创建时显式指定该模型。
-- 项目运行时的感知子代理也使用 Luna，模型配置集中在 `backend/perception.config.json`。
 - 如 Luna 不可用，明确报告，不静默切换到其他模型；用户后续明确指定的模型优先。
+- 运行时不存在独立的感知子代理：统一观察由 backend 的 `ObservationRuntime` 生成。禁止引用不存在的配置文件或模块。
 - 需要独立审查或动态验收时，测试代理不得直接代替项目 Agent 操作手机，应通过工作台触发项目自身的 Agent。
+
+## 工具与 SDK 约定
+
+- 充分利用 PiAgent SDK 原生能力（`createAgentSession`、`Agent` 公开扩展点、`SettingsManager`、`SessionManager`、`DefaultResourceLoader`）；禁止用自研覆盖式实现替代 SDK 已有功能。
+- 模型可调用工具的声明只有一处：`backend/src/tools/` 直接定义最终版名称、描述与 TypeBox schema，不允许在观察层二次改写参数或描述。所有工具 schema 显式拒绝额外参数。
+- 设备层 RPC 动作（如 `click_node`）不是模型工具；新增能力时先确认是否应暴露给模型。
+- 运行时可调参数集中在 `backend/harness.config.json` 与 `backend/ui.config.json`，由 `backend/src/app/harness-config.ts` 统一读取并校验；不在代码或文档中写死数值。
+- 文档只描述当前实现；历史与规划稿中的旧工具名、已删除脚本和失效配置引用应及时清除，不作为现状依据。
 
 ## 模型请求默认设置
 
@@ -59,3 +68,4 @@ flowchart TB
 - 代码保持简洁、清晰、优雅和模块化，职责边界明确，避免重复和不必要的抽象。
 - 变更一律硬切换：及时删除过时实现、旧接口、旧工具定义及其专属测试和文档，不保留兼容层、旧路径、静默回退或兜底逻辑。
 - 明确暴露错误和不支持的情况；业务必需的校验、错误处理和安全约束仍须保留，不得掩盖失败。
+- 评测产物、构建缓存与第三方参考仓库不纳入版本控制；只跟踪本项目源码、配置与文档。
