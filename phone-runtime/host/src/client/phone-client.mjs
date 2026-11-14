@@ -10,11 +10,19 @@ export class PhoneClient {
 
   async fetch(path, signal, method = 'GET', body, timeoutMs = this.timeoutMs) {
     const timeout = AbortSignal.timeout(timeoutMs);
-    const response = await fetch(new URL(path, this.baseUrl), {
-      method,
-      ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json; charset=UTF-8' }, body: JSON.stringify(body) }),
-      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-    });
+    const url = new URL(path, this.baseUrl);
+    let response;
+    try {
+      response = await fetch(url, {
+        method,
+        ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json; charset=UTF-8' }, body: JSON.stringify(body) }),
+        signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+      });
+    } catch (error) {
+      if (error instanceof TypeError && /fetch failed|ECONNREFUSED|ENOTFOUND/i.test(error.message))
+        throw new PhoneUnreachableError(url);
+      throw error;
+    }
     if (!response.ok) {
       const error = await response.json();
       throw new PhoneRequestError(response.status, error.error, error.message || `${path}: HTTP ${response.status}`, error.retryAfterMs, error.diagnostics);
@@ -176,6 +184,15 @@ export class ActionOutcomeUnknownError extends Error {
     super(`动作结果未知（requestId=${requestId}），请查询原请求或重新观察，不要重复执行。`, options);
     this.name = 'ActionOutcomeUnknownError';
     this.requestId = requestId;
+  }
+}
+
+/** 连接级失败（ADB 转发丢失、手机端服务未启动）：与协议错误区分，给出可执行的提示。 */
+export class PhoneUnreachableError extends Error {
+  constructor(url) {
+    super(`无法连接手机端 ${url}。请确认 Orbit Phone 已点击「启动电脑连接」，USB 调试已授权，且 ADB 转发正常。`);
+    this.name = 'PhoneUnreachableError';
+    this.code = 'phone_unreachable';
   }
 }
 

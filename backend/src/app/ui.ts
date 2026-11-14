@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import { execFile } from 'node:child_process';
-import { parsePort } from '@orbit/phone-host/transport';
+import { parsePort, forwardPhone } from '@orbit/phone-host/transport';
 import { loadConfig } from './config.js';
 import { Workspace } from '../workspace/workspace.js';
 import { prepareWorkspaceAgent } from '../workspace/prepare-agent.js';
@@ -20,7 +20,11 @@ try {
     const models = await loadModelChoices(config.modelId);
     const workspace = new Workspace({ model: config.modelId, eventRetention: ui.eventRetention, observationRetention: ui.observationRetention, secrets: [config.apiKey],
       models,
-      prepareAgent: (signal, modelId, write) => prepareWorkspaceAgent({ ...config, modelId }, { ...ui, serial: values.serial }, signal, write) });
+      ensureDevice: async signal => {
+        signal.throwIfAborted();
+        await forwardPhone(Number(new URL(ui.phoneAddress).port), ui.phoneDevicePort, values.serial, { requireHealthy: true });
+      },
+      prepareAgent: (signal, modelId, write) => prepareWorkspaceAgent({ ...config, modelId }, ui, signal, write) });
     const app = createWorkspaceServer(workspace, ui, { serial: values.serial });
     await new Promise<void>((resolve, reject) => {
       app.server.once('error', (error: NodeJS.ErrnoException) => reject(error.code === 'EADDRINUSE'

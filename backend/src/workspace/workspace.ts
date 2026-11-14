@@ -50,6 +50,8 @@ export class Workspace {
     eventRetention: number;
     observationRetention: number;
     secrets?: string[];
+    /** 每次任务开始前调用：确保设备连接仍然可用，而不是只在首次创建 Agent 时检查。 */
+    ensureDevice?(signal: AbortSignal): Promise<void>;
     prepareAgent(signal: AbortSignal, modelId: string, write: EventWriter): Promise<WorkspaceAgent>;
   }) {
     this.requests = new RequestStore(options.observationRetention, options.secrets ?? []);
@@ -131,6 +133,8 @@ export class Workspace {
       let started = false;
       try {
         controller.signal.throwIfAborted();
+        // ADB 转发可能因 USB 重连/adb server 重启随时失效，每个任务都要重新确认。
+        await this.options.ensureDevice?.(controller.signal);
         if (original) {
           const discarded = this.journal.filter(event => event.sequence >= original.sequence);
           // 准备失败的任务还没有 Pi 消息；从之后第一个真正提交过的任务回退即可。
