@@ -4,11 +4,20 @@
 
 ## 启动
 
-macOS 双击项目根目录 `Orbit-Workspace.command`，自动选择本机较新的 Node 并打开 Chrome。或在项目根目录运行：
+macOS 双击项目根目录 `Orbit-Workspace.command`，自动选择本机较新的 Node、构建前端、启动后端并打开 Chrome。脚本保证固定端口只有一个实例：已在运行时只报告状态，不会另起服务。常用选项：
+
+```sh
+./Orbit-Workspace.command                       # 前台启动（Ctrl+C 停止）
+./Orbit-Workspace.command --background          # 后台运行，等待就绪，日志 traces/workspace.log
+./Orbit-Workspace.command --status              # 只查看当前实例
+./Orbit-Workspace.command --restart --background --no-open   # 保存会话记录后同端口重载
+./Orbit-Workspace.command --serial 10AFCX0JSF0081X          # 多台设备时指定手机
+```
+
+`--restart` 会先确认没有运行中的任务、把会话事件导出到 `traces/workspace-events-*.jsonl`，只停止本项目旧进程再在同一端口重启；端口被其它程序占用时直接报错，不会停止无关服务。也可以直接调用底层脚本：
 
 ```sh
 npm --prefix backend run ui -- --open
-# 多台设备时指定手机
 npm --prefix backend run ui -- --serial 10AFCX0JSF0081X
 ```
 

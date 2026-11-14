@@ -40,7 +40,7 @@ backend/
 
 ## 可视化工作台
 
-在项目根目录双击 `Orbit-Workspace.command`，或运行 `npm --prefix backend run ui -- --open`，在 `http://127.0.0.1:4331` 使用左侧连续对话、Markdown 消息气泡、工具调用卡片和任务状态，右侧查看实时只读投屏。前端依赖由本目录统一管理，启动时自动打包消息组件，无需更新 APK；推荐 Chrome/Edge。UI 配置集中在 `ui.config.json`，模型继续读取本目录 `.env`。见 [工作台说明](docs/workspace.md)与 [前端模块](../frontend/README.md)。以下运行说明仍针对原 CLI。
+在项目根目录双击 `Orbit-Workspace.command`（支持 `--background`、`--status`、`--restart`、`--no-open`，详见 [启动说明](docs/workspace.md#启动)），或运行 `npm --prefix backend run ui -- --open`，在 `http://127.0.0.1:4331` 使用左侧连续对话、Markdown 消息气泡、工具调用卡片和任务状态，右侧查看实时只读投屏。前端依赖由本目录统一管理，启动时自动打包消息组件，无需更新 APK；推荐 Chrome/Edge。UI 配置集中在 `ui.config.json`，模型继续读取本目录 `.env`。见 [工作台说明](docs/workspace.md)与 [前端模块](../frontend/README.md)。以下运行说明仍针对原 CLI。
 
 ## 运行
 
