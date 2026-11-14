@@ -10,10 +10,8 @@ import dev.orbit.phone.observation.VisualEvidence
 import dev.orbit.phone.observation.overlaps
 
 data class SnapshotEvidence(val dynamicRegions: List<Bounds>, val visual: VisualEvidence?, val scrollVersion: Long) {
-    fun requireStable(bounds: Bounds) {
-        if (dynamicRegions.any { it.overlaps(bounds) })
-            throw ActionFailure("region_unstable", 409, "目标与动态区域重叠，请重新观察。")
-    }
+    /** 动态区域是「画面在动」而非「坐标不可信」：视频、轮播上的暂停/点击都合法，交由后观察核验。 */
+    fun isDynamic(bounds: Bounds) = dynamicRegions.any { it.overlaps(bounds) }
 }
 
 data class SnapshotInvalidation(val reason: String, val revision: Long, val event: ObservationEvent?)

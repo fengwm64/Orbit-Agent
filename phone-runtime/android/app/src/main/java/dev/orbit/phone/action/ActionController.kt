@@ -128,8 +128,6 @@ class ActionController(
                     val height = (snapshot.window.screen.height - 1).toDouble()
                     if (snapshot.evidence?.let { it.visual == null } == true)
                         throw ActionFailure("visual_evidence_required", 409, "坐标手势需要经过验证的截图。")
-                    snapshot.evidence?.requireStable(gestureBounds(target.startX * width, target.startY * height,
-                        target.endX * width, target.endY * height))
                     source.drag(target.startX * width, target.startY * height,
                         target.endX * width, target.endY * height, target.holdMs, target.durationMs, beforeDispatch) {
                         synchronized(lock) {
@@ -148,8 +146,6 @@ class ActionController(
                     val height = (snapshot.window.screen.height - 1).toDouble()
                     if (snapshot.evidence?.let { it.visual == null } == true)
                         throw ActionFailure("visual_evidence_required", 409, "坐标手势需要经过验证的截图。")
-                    snapshot.evidence?.requireStable(gestureBounds(target.startX * width, target.startY * height,
-                        target.endX * width, target.endY * height))
                     source.swipe(target.startX * width, target.startY * height,
                         target.endX * width, target.endY * height, target.durationMs, beforeDispatch)
                 }
@@ -181,7 +177,6 @@ class ActionController(
                     val bounds = Bounds(maxOf(0, region.left - radius), maxOf(0, region.top - radius),
                         minOf(snapshot.window.screen.width, region.right + radius),
                         minOf(snapshot.window.screen.height, region.bottom + radius))
-                    snapshot.evidence?.requireStable(bounds)
                     if (snapshot.evidence != null) verifyVisual(snapshot, bounds)
                     source.tap(x, y, target.kind, beforeDispatch)
                 }

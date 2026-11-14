@@ -92,6 +92,9 @@ export class Conversation {
   messages = new Map();
   replies = new Map();
   screens = new Map();
+  taps = new Map();
+  tapsByCall = new Map();
+  observationsById = new Map();
   entries = [];
   latest = 0;
   currentTaskId;
@@ -128,6 +131,7 @@ export class Conversation {
     }
     this.container.querySelectorAll('.chat-message').forEach(node => node.remove());
     this.tools.clear(); this.messages.clear(); this.replies.clear(); this.screens.clear(); this.entries = [];
+    this.taps.clear(); this.tapsByCall.clear(); this.observationsById.clear();
     this.currentTaskId = undefined;
     document.querySelector('#welcome').hidden = false;
     this.scroller.reset();
@@ -289,7 +293,16 @@ export class Conversation {
     }
     if (event.event === 'tool_execution_start') {
       this.tool(event, this.reply(taskId, event.timestamp));
-      if (event.tool === 'phone_tap') this.onTap?.({ ...event.args, screen: this.screens.get(event.args?.observationId), timestamp: event.timestamp });
+      if (event.tool === 'phone_tap') {
+        const args = event.args || {};
+        this.onTap?.({ ...args, image: this.screens.get(args.observationId), timestamp: event.timestamp });
+        if (args.observationId) {
+          const list = this.taps.get(args.observationId) ?? [];
+          list.push({ callId: event.toolCallId, x: Number(args.x), y: Number(args.y), kind: args.kind || 'tap', status: 'running', detail: '' });
+          this.taps.set(args.observationId, list);
+          this.tapsByCall.set(event.toolCallId, args.observationId);
+        }
+      }
     }
     if (event.event === 'tool_execution_update' && event.tool === 'agent_wait') {
       const card = this.tool(event, this.reply(taskId, event.timestamp));
@@ -303,17 +316,32 @@ export class Conversation {
       card.ended = true; card.node.classList.remove('running'); card.node.classList.toggle('error', event.isError);
       card.outcome.textContent = event.isError ? '需恢复' : '已返回';
       card.elapsed.textContent = event.durationMs === undefined ? '' : `耗时 ${duration(event.durationMs)}`;
-      card.summary.textContent = describeResult(event) || card.initialSummary; card.result.textContent = stringify(event.result);
+      const outcomeText = describeResult(event) || card.initialSummary;
+      card.summary.textContent = outcomeText; card.result.textContent = stringify(event.result);
+      if (event.tool === 'phone_tap') {
+        for (const list of this.taps.values()) {
+          const tap = list.find(item => item.callId === event.toolCallId);
+          if (tap) { tap.status = event.isError ? 'error' : 'ok'; tap.detail = outcomeText; }
+        }
+      }
       if (event.tool === 'task_state' && event.result?.kind === 'task_state') renderTaskList(reply, event.result);
-      if (event.observation?.observationId && event.observation.screen) {
-        this.screens.set(event.observation.observationId, event.observation.screen);
-        if (this.screens.size > 64) this.screens.delete(this.screens.keys().next().value);
+      if (event.observation?.observationId) {
+        this.observationsById.set(event.observation.observationId, event.observation);
+        if (event.observation.image) {
+          this.screens.set(event.observation.observationId, event.observation.image);
+          if (this.screens.size > 64) this.screens.delete(this.screens.keys().next().value);
+        }
       }
       if (event.observation && !card.node.querySelector('.view-observation')) {
-        const button = element('button', 'view-observation', '查看观察结果 ↗');
-        button.type = 'button'; button.setAttribute('aria-label', '查看本次模型收到的观察结果');
+        // 点击卡片直接打开「点击所依据的那张观察」，才能看到标记落在哪里。
+        const tapBase = event.tool === 'phone_tap' ? this.tapsByCall.get(event.toolCallId) : undefined;
+        const reference = tapBase ? (this.observationsById.get(tapBase) ?? event.observation) : event.observation;
+        const button = element('button', 'view-observation', tapBase ? '查看点击位置 ↗' : '查看观察结果 ↗');
+        button.type = 'button';
+        button.setAttribute('aria-label', tapBase ? '查看本次点击在观察截图上的位置' : '查看本次模型收到的观察结果');
         button.addEventListener('click', click => {
-          click.preventDefault(); click.stopPropagation(); this.onObservation?.(event.observation);
+          click.preventDefault(); click.stopPropagation();
+          this.onObservation?.(reference, this.taps.get(reference?.observationId) ?? []);
         });
         card.node.querySelector('summary').append(button);
       }

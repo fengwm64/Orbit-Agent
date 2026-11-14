@@ -59,8 +59,10 @@ export function createUnifiedPhoneTools(phone: PhoneActionQueue, observations: O
             message: verified ? '截图观察已确认到达目标应用。' : '启动已请求，但截图观察未确认到达目标应用。先检查当前画面，不重复启动。' };
         }
         const summary = { ...outcome, observationStatus: captured.observation.actionable ? 'ready' : 'unavailable',
-          afterObservation: captured.observation };
-        return { ...result, isError: outcome.status === 'rejected' || !captured.observation.actionable ||
+          afterObservation: captured.observation,
+          ...(!captured.observation.actionable ? { observationHint: '动作已经派发，但当前后观察只读或不可用；请重新观察核验，不要重复执行刚才的动作。' } : {}) };
+        // 后观察只读不代表动作失败；误判会让模型重复点击已完成的动作。
+        return { ...result, isError: outcome.status === 'rejected' ||
           Boolean(outcome.navigation && !outcome.navigation.verified),
           content: [{ type: 'text', text: JSON.stringify({ ...summary, afterObservation: modelObservation(captured.observation) }) }, ...observed.content.filter(part => part.type === 'image')],
           details: { ...(result.details as Record<string, unknown> | undefined), ...observed.details, summary } };

@@ -21,8 +21,7 @@ fun resolveNode(snapshot: TreeSnapshot, nodeId: String, current: TreeCapture, in
     val matches = current.tree.nodes.filter { sameNodeIdentity(expected.data, it.data) }
     val selected = if (peers.size == 1 && matches.size == 1) matches.single()
         else resolveStablePeers(expected, peers, matches)
-    snapshot.evidence?.let {
-        it.requireStable(expected.data.bounds)
+    if (snapshot.evidence != null) {
         if (selected.data.bounds != expected.data.bounds || selected.path != expected.path ||
             selected.data.focused != expected.data.focused)
             throw ActionFailure("node_position_changed", 409, "目标位置或焦点变化，请重新观察。")

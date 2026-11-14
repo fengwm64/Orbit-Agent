@@ -3,7 +3,7 @@ const element = (tag, className, text) => {
 };
 const time = value => value ? new Date(value).toLocaleTimeString('zh-CN', { hour12: false }) : '时间未知';
 
-/** 查看模型实际收到的观察：PNG 截图 + 精简元数据；不展示无障碍树。 */
+/** 查看模型实际收到的观察：PNG 截图 + 精简元数据 + 点击位置；不展示无障碍树。 */
 export class ObservationInspector {
   latest;
   reference;
@@ -28,6 +28,8 @@ export class ObservationInspector {
     this.request?.abort(); this.reference = this.latest = this.observation = undefined;
     this.find('#axMeta').textContent = '等待 Agent 返回一次观察';
     this.find('#axFacts').replaceChildren();
+    this.find('#axMarkers').replaceChildren();
+    this.find('#axTaps').replaceChildren(); this.find('#axTaps').hidden = true;
     this.find('#axNote').textContent = '这里显示模型实际收到的截图与观察元数据，不重新操作手机。';
     this.empty('还没有手机观察', 'Agent 调用观察工具后，可在工具卡片点击「查看观察结果」。');
   }
@@ -35,10 +37,36 @@ export class ObservationInspector {
     this.find('#axContent').hidden = true; this.find('#axEmpty').hidden = false;
     this.find('#axEmptyTitle').textContent = title; this.find('#axEmptyDescription').textContent = description;
   }
-  async open(reference = this.reference || this.latest) {
+  /** 把基于这张观察的点击按图片像素坐标叠加到截图上，并列出坐标与结果。 */
+  renderTaps(observation, taps) {
+    const markers = this.find('#axMarkers'); markers.replaceChildren();
+    const list = this.find('#axTaps'); list.replaceChildren(); list.hidden = taps.length === 0;
+    if (!taps.length) return;
+    list.append(element('div', 'observation-taps-title', `这张观察上的点击（${taps.length}）`));
+    const size = observation.image || observation.screen;
+    taps.forEach((tap, index) => {
+      if (size && Number(size.width) > 0 && Number(size.height) > 0 &&
+          Number.isFinite(tap.x) && Number.isFinite(tap.y)) {
+        const marker = element('span', `tap-pin ${tap.status}`, String(index + 1));
+        marker.style.left = `${tap.x / Number(size.width) * 100}%`;
+        marker.style.top = `${tap.y / Number(size.height) * 100}%`;
+        marker.title = `#${index + 1} (${tap.x}, ${tap.y}) ${tap.detail || ''}`;
+        markers.append(marker);
+      }
+      const row = element('div', `observation-tap ${tap.status}`);
+      row.append(element('span', 'observation-tap-index', `#${index + 1}`),
+        element('span', 'observation-tap-pos', `(${tap.x}, ${tap.y}) · ${tap.kind}`),
+        element('span', 'observation-tap-detail', tap.detail || (tap.status === 'running' ? '执行中' : '')));
+      list.append(row);
+    });
+  }
+  async open(reference = this.reference || this.latest, taps = []) {
     this.showView();
     if (!reference) return;
-    if (this.observation && this.reference?.id === reference.id) return;
+    if (this.observation && this.reference?.id === reference.id) {
+      this.renderTaps(this.observation, taps);
+      return;
+    }
     this.request?.abort();
     const controller = this.request = new AbortController();
     this.reference = reference; this.observation = undefined;
@@ -62,10 +90,11 @@ export class ObservationInspector {
         ['截图尺寸', observation.image ? `${observation.image.width} × ${observation.image.height}` : '—'],
         ['原始屏幕', observation.screen ? `${observation.screen.width} × ${observation.screen.height}` : '—'],
         ['状态', observation.actionable === false ? '只读观察'
-          : observation.stability === 'partially_stable' ? '局部动态 · 静止区域可操作' : '可操作'],
+          : observation.stability === 'partially_stable' ? '局部动态 · 可点击，按后观察核验' : '可操作'],
         ['截图', observation.screenshotAvailable ? 'PNG · Base64' : '不可用'],
       ]) facts.append(element('dt', '', label), element('dd', '', value ?? '—'));
-      this.find('#axNote').textContent = '这是模型实际收到的截图与精简观察元数据。无障碍树只用于设备侧校验与输入焦点解析，不进入模型上下文。';
+      this.renderTaps(observation, taps);
+      this.find('#axNote').textContent = '这是模型实际收到的截图与精简观察元数据；圆点标注的是模型给出的点击坐标（图片像素）。无障碍树只用于设备侧校验与输入焦点解析，不进入模型上下文。';
     } catch (error) {
       if (!controller.signal.aborted) this.empty('无法显示这次观察', error.message);
     }

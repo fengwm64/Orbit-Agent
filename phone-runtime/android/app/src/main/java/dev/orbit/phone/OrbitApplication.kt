@@ -81,10 +81,13 @@ class OrbitApplication : Application() {
         } catch (error: dev.orbit.phone.screenshot.ScreenshotFailure) {
             throw dev.orbit.phone.action.ActionFailure(error.code, error.status, error.message ?: "无法复核点击位置。")
         }
-        if (current.window != snapshot.window || previous.changes(dev.orbit.phone.observation.VisualEvidence.read(current))
-                .any { it.overlaps(bounds) }) {
+        if (current.window != snapshot.window)
+            throw dev.orbit.phone.action.ActionFailure("window_changed", 409, "窗口或屏幕几何已变化，请重新观察。")
+        val changed = previous.changes(dev.orbit.phone.observation.VisualEvidence.read(current)).any { it.overlaps(bounds) }
+        // 视频/轮播等已知动态区域每帧都在变，不应因此拒绝暂停、点击等操作；
+        // 静止区域若突然变化仍要拒绝，避免坐标错位。
+        if (changed && snapshot.evidence?.isDynamic(bounds) != true)
             throw dev.orbit.phone.action.ActionFailure("region_changed", 409, "点击区域外观已变化，请重新观察。")
-        }
     }
 
     val screenshots by lazy {

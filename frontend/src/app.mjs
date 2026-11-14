@@ -4,13 +4,13 @@ import { PhoneVideo } from './video/player.mjs';
 const $ = selector => document.querySelector(selector);
 new PhoneLayout({ workspace: $('.workspace'), stage: $('#phoneStage'), phone: $('#phoneShell'), canvas: $('#screen') });
 let tapMarkerTimer;
-function showTap({ x, y, screen, timestamp }) {
+function showTap({ x, y, image, timestamp }) {
   const age = Date.now() - Date.parse(timestamp);
-  if (age > 1200 || !screen || !Number.isFinite(Number(screen.width)) || !Number.isFinite(Number(screen.height)) ||
-      Number(screen.width) <= 0 || Number(screen.height) <= 0 || !Number.isFinite(Number(x)) || !Number.isFinite(Number(y))) return;
+  if (age > 1200 || !image || !Number.isFinite(Number(image.width)) || !Number.isFinite(Number(image.height)) ||
+      Number(image.width) <= 0 || Number(image.height) <= 0 || !Number.isFinite(Number(x)) || !Number.isFinite(Number(y))) return;
   const marker = $('#tapMarker');
-  marker.style.left = `${Number(x) / Number(screen.width) * 100}%`;
-  marker.style.top = `${Number(y) / Number(screen.height) * 100}%`;
+  marker.style.left = `${Number(x) / Number(image.width) * 100}%`;
+  marker.style.top = `${Number(y) / Number(image.height) * 100}%`;
   marker.hidden = false;
   marker.classList.remove('tap-marker-pulse');
   void marker.offsetWidth;
@@ -25,7 +25,7 @@ const modelSelector = new ModelSelector($('#modelSelect'));
 const messageEditor = new MessageEditor($('#prompt'), $('#editBanner'), $('#sendLabel'));
 let inspector;
 const chat = new Conversation($('#conversation'), $('#jumpLatest'), {
-  onObservation: reference => void inspector?.open(reference), onEdit: message => messageEditor.start(message), onTap: showTap,
+  onObservation: (reference, taps) => void inspector?.open(reference, taps), onEdit: message => messageEditor.start(message), onTap: showTap,
 });
 function setView(mode) {
   const tree = mode === 'tree';
