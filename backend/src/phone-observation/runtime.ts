@@ -95,8 +95,9 @@ export class ObservationRuntime {
     const frame = this.current(observationId), tree = frame.tree;
     if (!frame.screenshot?.metadata.actionable || !tree?.actionable)
       throw new ObservationActionError('input_observation_unavailable', '文字输入需要最新的可操作截图观察。');
-    const focused = tree.nodes.filter(node => node.enabled && node.editable && node.focused && !node.password &&
-      !overlapsDynamic(node.bounds, frame.observation.dynamicRegions));
+    // 文字输入按 nodeId 走 IME 通道，不依赖屏幕坐标；聚焦输入框的光标闪烁会让整行持续判为动态区域，
+    // 按动态区域排除会造成空输入框永远无法输入。安全性由手机端派发时的焦点与身份复核兜底。
+    const focused = tree.nodes.filter(node => node.enabled && node.editable && node.focused && !node.password);
     if (focused.length !== 1) throw new ObservationActionError('input_focus_unavailable', '当前截图对应的观察没有唯一、可验证的普通输入框焦点。');
     this.reset();
     return this.phone.inputText({ requestId, snapshotId: tree.snapshotId, nodeId: focused[0].nodeId, text, mode }, signal);
