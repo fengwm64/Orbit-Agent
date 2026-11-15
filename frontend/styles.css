@@ -121,7 +121,9 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 .connection-notice { padding: 8px 18px; background: #fff8e9; color: var(--warning); border-bottom: 1px solid #eee3c9; font-size: 10px; line-height: 1.5; }
 .conversation-area { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .conversation { flex: 1; min-height: 0; overflow-y: auto; overflow-anchor: none; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
-.conversation-content { width: min(100%, 820px); min-height: 100%; margin: 0 auto; padding: 26px 32px 30px; display: flow-root; }
+.conversation-content { width: min(100%, 820px); min-height: 100%; margin: 0 auto; padding: 26px 32px 30px; display: flex; flex-direction: column; }
+/* 最后一条回复拉伸填满可视区：运行中 Orbit 标题与任务列表常驻，执行过程吃掉到输入框之间的剩余空间。 */
+.conversation-content > :last-child { flex: 1 0 auto; margin-bottom: 0; }
 .conversation-loading { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: var(--muted); font-size: 11px; }
 .chat-message { margin-bottom: 26px; animation: appear .18s ease-out; }
 .message-heading { min-height: 24px; display: flex; align-items: center; gap: 7px; margin-bottom: 8px; color: var(--muted); font-size: 10px; }
@@ -134,8 +136,9 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 .message-actions { min-height: 27px; display: flex; align-items: center; gap: 1px; margin-top: 2px; }
 .message-actions .icon-button { width: 25px; height: 25px; }
 .copy-feedback { display: flex; align-items: center; gap: 3px; color: var(--success); font-size: 9px; }
-.assistant-reply .message-heading { padding-left: 1px; }
-.assistant-content { margin-left: 29px; min-width: 0; }
+.assistant-reply { display: flex; flex-direction: column; }
+.assistant-reply .message-heading { padding-left: 1px; flex: none; }
+.assistant-content { flex: 1 1 auto; display: flex; flex-direction: column; margin-left: 29px; min-width: 0; }
 .reply-metrics { display: inline-flex; align-items: center; gap: 8px; color: var(--faint); font-size: 8px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .assistant-reply .message-heading > .reply-metrics { margin-left: 8px; }
 .assistant-message { color: var(--text); font-size: 13px; line-height: 1.85; }
@@ -179,15 +182,16 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 .task-mark { width: 17px; height: 17px; display: grid; place-items: center; border: 1px solid var(--line-strong); border-radius: 50%; color: var(--muted); font-size: 8px; }
 .task-list-body li.done .task-mark { color: var(--success); border-color: var(--accent-line); }
 .task-list-body li.done > span:last-child { color: var(--muted); text-decoration: line-through; }
-/* 执行过程：无框浅灰文本行；步骤区限高自滚，任务完成后整体收起。 */
-.execution-process { margin-bottom: 8px; }
-.execution-process > summary { display: flex; align-items: center; gap: 6px; padding: 4px 2px; list-style: none; cursor: pointer; color: var(--faint); font-size: 11px; }
+/* 执行过程：无框浅灰文本行；步骤区高度由 JS 量取（任务列表底部到输入框），内容超出内部自滚。 */
+.execution-process { display: flex; flex-direction: column; margin-bottom: 8px; }
+.execution-process[open] { flex: 1 1 auto; }
+.execution-process > summary { display: flex; align-items: center; gap: 6px; padding: 4px 2px; list-style: none; cursor: pointer; color: var(--faint); font-size: 11px; flex: none; }
 .execution-process > summary > svg { flex-shrink: 0; transition: transform .15s; }
 .execution-process[open] > summary > svg { transform: rotate(90deg); }
 .execution-process > summary strong { color: var(--muted); font-size: 11px; font-weight: 550; }
 .process-status { margin-left: auto; white-space: nowrap; }
 .process-status.running { color: var(--accent); } .process-status.failed, .process-status.interrupted { color: var(--error); }
-.execution-steps { max-height: max(300px, calc(100dvh - 240px)); margin: 3px 0 12px; padding: 2px 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+.execution-steps { flex: 1 1 auto; min-height: 120px; margin: 3px 0 12px; padding: 2px 0 2px 14px; border-left: 2px solid var(--line-strong); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 .intermediate-message { margin: 4px 0 6px 21px; padding: 8px 11px; border-left: 2px solid var(--accent-line); border-radius: 0 7px 7px 0; background: var(--surface-subtle); font-size: 12px; }
 .intermediate-message .reply-metrics { display: flex; margin-bottom: 7px; }
 .tool-row { min-width: 0; }
@@ -222,7 +226,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 .ask-answer strong { color: var(--text); font-weight: 500; white-space: pre-wrap; }
 
 /* Welcome and composer */
-.welcome { min-height: calc(100dvh - 235px); display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px 0 34px; text-align: center; }
+.welcome { flex: 1 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px 0 34px; text-align: center; }
 .welcome-mark { width: 50px; height: 50px; display: grid; place-items: center; margin-bottom: 18px; border: 1px solid var(--line); border-radius: 15px; background: var(--surface-subtle); color: var(--accent); box-shadow: var(--shadow-sm); }
 .welcome-kicker { color: var(--faint); font-size: 8px; font-weight: 550; letter-spacing: 2.2px; }
 .welcome h2 { margin: 12px 0 9px; color: var(--ink); font-size: 25px; font-weight: 550; letter-spacing: -.7px; }
@@ -398,7 +402,6 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
   .device-panel { border-left: 0; }
   .conversation-content { padding: 18px 14px 22px; }
   .compact-only { position: fixed; top: 6px; left: 8px; }
-  .welcome { min-height: calc(100dvh - 235px); }
   .welcome h2 { font-size: 23px; }
   .welcome p { font-size: 10px; }
   .suggestions { flex-direction: column; align-items: stretch; width: min(260px, 90%); }

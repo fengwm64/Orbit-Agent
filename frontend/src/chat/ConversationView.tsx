@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowUpRight, Check, ChevronRight, Copy, ListChecks, Pencil, Sparkles } from 'lucide-react';
 import type { ObservationReference, TapRecord } from '../app/types';
 import { Markdown } from './Markdown.tsx';
@@ -55,23 +55,41 @@ function TaskProcess({ reply, onObservation, onAnswer }: {
   onAnswer(callId: string, answer: string): Promise<void>;
 }) {
   const [open, setOpen] = useState(reply.state !== 'completed');
+  const [stepsMax, setStepsMax] = useState<number>();
+  const [resizeTick, setResizeTick] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
+  const steps = reply.segments.filter(segment => segment.type === 'tool' || segment.message.archived);
   useEffect(() => setOpen(reply.state !== 'completed'), [reply.state]);
-  // 任务进行中把步骤区固定在底部；步骤区限高自滚，不推挤整个会话。
+  useEffect(() => {
+    const onResize = () => setResizeTick(value => value + 1);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+  // 步骤窗上界：按步骤区在内容流中的位置量到会话视口底部，即任务列表底部到输入框之间的真实空间；
+  // 与滚动位置无关（两矩形随滚动同移），测量稳定。120px 留给底部回答区。
+  useLayoutEffect(() => {
+    const node = listRef.current;
+    if (!node || !open) return;
+    const content = node.closest('.conversation-content');
+    const viewport = node.closest('.conversation');
+    if (!content || !viewport) return;
+    const top = node.getBoundingClientRect().top - content.getBoundingClientRect().top;
+    setStepsMax(Math.max(Math.round(viewport.clientHeight - top - 120), 140));
+  }, [open, steps.length, resizeTick]);
+  // 任务进行中把步骤区固定在底部；步骤区有界自滚，不推挤整个会话。
   useEffect(() => {
     if (reply.state !== 'running' || !open || !stick.current) return;
     const node = listRef.current;
     if (node) node.scrollTop = node.scrollHeight;
   });
-  const steps = reply.segments.filter(segment => segment.type === 'tool' || segment.message.archived);
   if (!steps.length) return null;
   const tools = steps.filter(segment => segment.type === 'tool').length;
   return <details className="execution-process" open={open} onToggle={event => setOpen(event.currentTarget.open)}>
     <summary><ChevronRight size={15} /><strong>执行过程</strong><span>{tools ? `${tools} 次工具调用` : `${steps.length} 个步骤`}{reply.toolErrors ? ` · ${reply.toolErrors} 次错误` : ''}</span>
       <span className={`process-status ${reply.state}`}>{reply.state === 'running' ? '执行中' : reply.state === 'completed' ? '已结束' : reply.state === 'cancelled' ? '已停止' : reply.state === 'interrupted' ? '已中断' : '未完成'}</span>
     </summary>
-    <div className="execution-steps" ref={listRef} onScroll={event => {
+    <div className="execution-steps" ref={listRef} style={stepsMax === undefined ? undefined : { maxHeight: stepsMax }} onScroll={event => {
       const node = event.currentTarget;
       stick.current = node.scrollHeight - node.scrollTop - node.clientHeight < 24;
     }}>{steps.map(segment => segment.type === 'tool'
