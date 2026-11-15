@@ -46,10 +46,16 @@ class RuntimeHttpServerTest {
             assertEquals(id, actions.snapshots.get(id).id)
             val moved = post("/capture")
             observations.changed(ObservationEvent("TYPE_VIEW_SCROLLED", "test", 1, 0, 0, 100, "View"))
-            assertFalse(commit(moved).getBoolean("valid"))
+            val scrolled = commit(moved)
+            assertFalse(scrolled.getBoolean("valid"))
+            assertEquals("scroll_changed", scrolled.getString("reason"))
             assertThrows(ActionFailure::class.java) {
                 actions.snapshots.get(moved.getJSONObject("accessibility").getString("snapshotId"))
             }
+            val overlaid = post("/capture")
+            actions.snapshots.invalidate(ObservationEvent("TYPE_WINDOW_STATE_CHANGED", "test", 1, 0, 0, 100, "View"))
+            assertTrue(overlaid.getBoolean("commitEligible"))
+            assertTrue(commit(overlaid).getBoolean("valid"))
         } finally { server.stop(); worker.shutdownNow() }
     }
 

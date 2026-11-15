@@ -177,5 +177,7 @@ export interface FusedCapture {
   screenshot?: PhoneScreenshot;
   errors: { accessibility?: { code: string; message: string }; screenshot?: { code: string; message: string } };
   timings: { elapsedMs: number; attempts: number; sampleReasons?: string[];
+    resetReasons?: string[]; decision?: string; dynamicAreaRatio?: number;
+    samples?: { attempt: number; treeMs: number; screenshotMs: number; verificationMs: number | null }[];
     verification?: { startedMs: number; endedMs: number }; accessibility: { startedMs: number; endedMs: number }; screenshot: { startedMs: number; endedMs: number } };
 }

@@ -138,6 +138,13 @@ class RuntimeHttpServer(host: String, port: Int, private val state: RuntimeState
             val errors = JSONObject()
             val timings = JSONObject().put("elapsedMs", result.elapsedMs).put("attempts", result.attempts)
                 .put("sampleReasons", JSONArray(result.sampleReasons))
+                .put("resetReasons", JSONArray(result.resetReasons))
+                .put("decision", result.decision)
+                .put("dynamicAreaRatio", result.dynamicAreaRatio)
+                .put("samples", JSONArray(result.sampleTimings.map { sample -> JSONObject()
+                    .put("attempt", sample.attempt).put("treeMs", sample.treeMs)
+                    .put("screenshotMs", sample.screenshotMs)
+                    .put("verificationMs", sample.verificationMs ?: JSONObject.NULL) }))
             fun <T> timing(name: String, branch: dev.orbit.phone.observation.CaptureBranch<T>) {
                 timings.put(name, JSONObject().put("startedMs", branch.timing.startedMs).put("endedMs", branch.timing.endedMs))
                 branch.code?.let { errors.put(name, JSONObject().put("code", it).put("message", branch.message)) }
@@ -150,9 +157,10 @@ class RuntimeHttpServer(host: String, port: Int, private val state: RuntimeState
             val image = result.screenshot.value
             // 树与截图的一致性仅用于诊断，不再阻止快照提交（动态页面也能操作静止区域）。
             // 无截图时仍可提交节点快照供输入/节点动作使用；坐标点击由设备侧要求 ImageSnapshot。
+            // 采集可能持续数秒，视频页浮层等硬窗口事件会推进快照修订号；不能用采集开始时的
+            // 修订号整屏拒绝。提交时仍以注册时刻代际为基准，窗口/滚动在提交与执行层校验。
             val actionable = result.stability != "unsettled" &&
-                result.connectionGeneration == observations.connectionGeneration() &&
-                actions.snapshots.revision() == result.snapshotRevision
+                result.connectionGeneration == observations.connectionGeneration()
             body.put("commitEligible", actionable)
             if (actionable) {
                 val evidence = result.copy(screenshot = result.screenshot.copy(value = image?.copy(png = byteArrayOf())))
@@ -191,39 +199,44 @@ class RuntimeHttpServer(host: String, port: Int, private val state: RuntimeState
     private fun validateCapture(session: IHTTPSession, body: JSONObject): Response {
         val id = session.parameters["captureId"]?.firstOrNull()
         val epoch = session.parameters["epoch"]?.firstOrNull()
-        val valid = if (id == null || epoch != state.snapshot.sessionEpoch) false else try {
+        val failure = if (id == null || epoch != state.snapshot.sessionEpoch) "session_changed" else try {
             actions.capture { commitCapture(id) }
-        } catch (_: ActionFailure) { false }
-        catch (_: ObservationFailure) { false }
-        return json(Response.Status.OK, body.put("valid", valid))
+        } catch (_: ActionFailure) { "capture_busy" }
+        catch (_: ObservationFailure) { "capture_unavailable" }
+        return json(Response.Status.OK, body.put("valid", failure == null).apply {
+            failure?.let { put("reason", it) }
+        })
     }
 
-    private fun commitCapture(id: String): Boolean {
-        val pending = pendingCapture ?: return false
+    /** 返回 null 表示提交成功；否则返回机器可读的失败原因，便于区分滚动、窗口和过期。 */
+    private fun commitCapture(id: String): String? {
+        val pending = pendingCapture ?: return "capture_candidate_missing"
         val result = pending.result
-        if (result.captureId != id) return false
+        if (result.captureId != id) return "capture_candidate_mismatch"
         pendingCapture = null
-        if (System.nanoTime() >= pending.expiresAt || observations.connectionGeneration() != result.connectionGeneration)
-            return false
+        if (System.nanoTime() >= pending.expiresAt) return "capture_candidate_expired"
+        if (observations.connectionGeneration() != result.connectionGeneration) return "connection_changed"
         val tree = result.accessibility.value
         val frame = result.screenshot.value
         val expected = tree?.let {
             dev.orbit.phone.device.WindowIdentity(it.windowId, it.capture.packageName, it.capture.screen)
-        } ?: frame?.window ?: return false
+        } ?: frame?.window ?: return "capture_source_missing"
         // 动态页面可能拿不到实时窗口缓存；本次采集自带的树/截图窗口身份即为基准。
         // 滚动与窗口变化仍必须拒绝，否则坐标会错位；语义内容变化由 requireStable 在执行时拦截。
-        val window = observations.currentWindowWithin(500) ?: expected
-        if (window != expected || observations.scrollVersion(window.windowId) != result.scrollVersion) return false
+        val window = try { observations.currentWindowWithin(500) } catch (_: ObservationFailure) { null } ?: expected
+        if (window != expected) return "window_changed"
+        if (observations.scrollVersion(window.windowId) != result.scrollVersion) return "scroll_changed"
         val evidence = SnapshotEvidence(result.dynamicRegions, result.visual, result.scrollVersion)
         // 注册时刻的代际才是有效基准：采集可能持续数秒，期间窗口事件会推进 generation，
         // 用采集开始时的旧修订号会让动态页面永远无法提交快照。
         val currentRevision = actions.snapshots.revision()
-        return when {
+        val registered = when {
             tree != null && frame != null -> actions.snapshots.rememberPair(tree, frame, currentRevision, evidence)
             tree != null -> actions.snapshots.remember(tree, currentRevision, evidence)
             frame != null -> actions.snapshots.remember(frame, currentRevision, evidence)
             else -> false
         }
+        return if (registered) null else "snapshot_register_failed"
     }
 
     private fun screenshot(): Response = try {
