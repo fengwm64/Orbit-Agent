@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { ChevronRight, CircleHelp, Clock3, ExternalLink, Hand, ListChecks, MousePointer2, ScanEye, Wrench } from 'lucide-react';
+import { ChevronDown, ChevronUp, CircleHelp, Clock3, ExternalLink, Hand, ListChecks, MousePointer2, ScanEye, Wrench } from 'lucide-react';
 import type { ObservationReference, TapRecord } from '../app/types';
 import { toolLabels, type ToolCall } from './projection';
 import { Button } from '../components/Button';
@@ -12,7 +12,7 @@ function ToolIcon({ tool }: { tool: string }) {
   if (tool === 'task_state') return <ListChecks size={13} />;
   return <Wrench size={12} />;
 }
-const outcome = { running: '执行中', waiting: '等待中', done: '', error: '需恢复', interrupted: '已中断' };
+const outcome = { running: '', waiting: '等待中', done: '', error: '需恢复', interrupted: '已中断' };
 const detailLimit = 2600;
 /** 详情面板用的紧凑 JSON；超长时截断，完整内容走请求查看器。 */
 const pretty = (value: unknown) => {
@@ -20,6 +20,8 @@ const pretty = (value: unknown) => {
   const json = (() => { try { return JSON.stringify(value, null, 2); } catch { return String(value); } })();
   return json.length > detailLimit ? `${json.slice(0, detailLimit)}\n…（已截断，完整内容见请求查看器）` : json;
 };
+/** 进行中调用的实时计时；结束后不再显示。 */
+const formatElapsed = (ms: number) => ms < 60_000 ? `${Math.floor(ms / 1000)}s` : `${Math.floor(ms / 60_000)}m${String(Math.floor((ms % 60_000) / 1000)).padStart(2, '0')}s`;
 
 export function ToolRowView({ card, onObservation, onAnswer }: {
   card: ToolCall; onObservation(reference: ObservationReference, taps: TapRecord[]): void;
@@ -30,9 +32,17 @@ export function ToolRowView({ card, onObservation, onAnswer }: {
   const [answered, setAnswered] = useState(card.answer);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [now, setNow] = useState(() => Date.now());
   const asking = Boolean(card.question && !answered);
+  const live = card.status === 'running' || card.status === 'waiting';
   useEffect(() => setAnswered(card.answer), [card.answer]);
   useEffect(() => { if (card.question && !card.answer) setOpen(true); }, [card.question, card.answer]);
+  useEffect(() => {
+    if (!live) return;
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [live]);
   const submit = async (value: string) => {
     if (!value.trim() || submitting || answered) return;
     setSubmitting(true); setError('');
@@ -44,14 +54,19 @@ export function ToolRowView({ card, onObservation, onAnswer }: {
   const argsText = pretty(card.args);
   const resultText = pretty(card.result);
   const statusText = outcome[card.status];
+  const elapsed = live ? formatElapsed(Math.max(0, now - Date.parse(card.startedAt))) : '';
   return <div className={`tool-row ${card.status} ${open ? 'open' : ''}`}>
     <button type="button" className="tool-row-head" aria-expanded={open}
       onClick={() => { if (!asking) setOpen(value => !value); }}>
-      <ChevronRight size={13} className="tool-chevron" />
-      <ToolIcon tool={card.tool} />
+      <span className="tool-icon">
+        <span className="tool-icon-kind"><ToolIcon tool={card.tool} /></span>
+        <ChevronDown size={13} className="tool-icon-hint" />
+        <ChevronUp size={13} className="tool-icon-collapse" />
+      </span>
       <span className="tool-label">{toolLabels[card.tool] ?? card.tool}</span>
       <span className="tool-summary">{card.summary || card.initialSummary}</span>
       {statusText && <span className="tool-outcome">{statusText}</span>}
+      {elapsed && <span className="tool-timer">{elapsed}</span>}
     </button>
     {open && <div className="tool-detail">
       {card.question && <div className={`ask-panel ${answered ? 'answered' : ''}`}>

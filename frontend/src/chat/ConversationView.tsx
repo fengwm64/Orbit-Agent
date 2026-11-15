@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowUpRight, Check, ChevronRight, Copy, ListChecks, Pencil, Sparkles } from 'lucide-react';
 import type { ObservationReference, TapRecord } from '../app/types';
 import { Markdown } from './Markdown.tsx';
-import { duration, type Projection, type ReplyMessage, type TaskReply } from './projection';
+import { duration, type Projection, type TaskReply } from './projection';
 import { ToolRowView } from './ToolRow';
 import { OrbitMark } from '../components/Brand';
 import { IconButton } from '../components/Button';
@@ -10,14 +10,28 @@ import { useScrollFollow } from './useScrollFollow';
 
 const time = (timestamp: string) => new Date(timestamp).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false });
 
-function ReplyMetrics({ message }: { message?: ReplyMessage }) {
-  if (!message) return null;
-  const usage = message.usage ?? {};
-  const input = Number(usage.input) || 0, output = Number(usage.output) || 0;
-  const cache = Number(usage.cacheRead) || 0, cacheWrite = Number(usage.cacheWrite) || 0;
-  return <span className="reply-metrics" title="单次模型响应用量；Input 包含缓存写入与读取">
-    <span>{message.streaming ? '生成中' : duration(message.durationMs)}</span>
-    {message.usage && <><span>Input {(input + cache + cacheWrite).toLocaleString()}</span><span>Output {output.toLocaleString()}</span><span>Cache {cache.toLocaleString()}</span></>}
+/** 回复级指标：任务进行中每秒刷新耗时，用量为该任务全部模型响应的累计值。 */
+function ReplyMetrics({ reply }: { reply: TaskReply }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (reply.state !== 'running') return;
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [reply.state]);
+  const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+  let samples = 0;
+  for (const segment of reply.segments) if (segment.type === 'message' && segment.message.usage) {
+    samples++;
+    const record = segment.message.usage;
+    usage.input += Number(record.input) || 0; usage.output += Number(record.output) || 0;
+    usage.cacheRead += Number(record.cacheRead) || 0; usage.cacheWrite += Number(record.cacheWrite) || 0;
+  }
+  const running = reply.state === 'running';
+  const elapsed = running ? Math.max(0, now - Date.parse(reply.timestamp)) : reply.durationMs;
+  return <span className="reply-metrics" title="任务累计用量（进行中每秒刷新）；Input 包含缓存写入与读取">
+    <span>{running ? '进行中' : duration(elapsed)}</span>
+    {samples > 0 && <><span>Input {(usage.input + usage.cacheRead + usage.cacheWrite).toLocaleString()}</span><span>Output {usage.output.toLocaleString()}</span><span>Cache {usage.cacheRead.toLocaleString()}</span></>}
   </span>;
 }
 function UserMessage({ text: value, timestamp, editingEnabled, onEdit }: {
@@ -59,7 +73,7 @@ function TaskProcess({ reply, onObservation, onAnswer }: {
   const [resizeTick, setResizeTick] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
-  const steps = reply.segments.filter(segment => segment.type === 'tool' || segment.message.archived);
+  const steps = reply.segments.filter(segment => segment.type === 'tool');
   useEffect(() => setOpen(reply.state !== 'completed'), [reply.state]);
   useEffect(() => {
     const onResize = () => setResizeTick(value => value + 1);
@@ -92,9 +106,7 @@ function TaskProcess({ reply, onObservation, onAnswer }: {
     <div className="execution-steps" ref={listRef} style={stepsMax === undefined ? undefined : { maxHeight: stepsMax }} onScroll={event => {
       const node = event.currentTarget;
       stick.current = node.scrollHeight - node.scrollTop - node.clientHeight < 24;
-    }}>{steps.map(segment => segment.type === 'tool'
-      ? <ToolRowView key={segment.tool.key} card={segment.tool} onObservation={onObservation} onAnswer={onAnswer} />
-      : <div className="intermediate-message" key={segment.message.key}><ReplyMetrics message={segment.message} /><Markdown source={segment.message.text} /></div>)}</div>
+    }}><div className="execution-steps-inner">{steps.map(segment => <ToolRowView key={segment.tool.key} card={segment.tool} onObservation={onObservation} onAnswer={onAnswer} />)}</div></div>
   </details>;
 }
 function AssistantReply({ reply, onObservation, onAnswer }: {
@@ -102,10 +114,8 @@ function AssistantReply({ reply, onObservation, onAnswer }: {
   onAnswer(callId: string, answer: string): Promise<void>;
 }) {
   const answers = reply.segments.filter(segment => segment.type === 'message' && !segment.message.archived);
-  const finalSegment = answers.at(-1);
-  const finalMessage = finalSegment?.type === 'message' ? finalSegment.message : undefined;
   return <article className={`chat-message assistant-reply ${reply.state}`}>
-    <div className="message-heading"><OrbitMark size={22} /><strong>Orbit</strong><span className="agent-badge">AGENT</span><time>{time(reply.timestamp)}</time><ReplyMetrics message={finalMessage} /></div>
+    <div className="message-heading"><OrbitMark size={22} /><strong>Orbit</strong><span className="agent-badge">AGENT</span><time>{time(reply.timestamp)}</time><ReplyMetrics reply={reply} /></div>
     <div className="assistant-content">
       {reply.taskState && <TaskList reply={reply} />}
       <TaskProcess reply={reply} onObservation={onObservation} onAnswer={onAnswer} />

@@ -48,7 +48,7 @@ export function describeResult(event: WorkspaceEvent) {
 export interface ReplyMessage { key: string; text: string; timestamp: string; streaming: boolean; archived: boolean; usage?: Record<string, unknown>; durationMs?: number; model?: string }
 export interface ToolCall {
   key: string; callId: string; tool: string; args: unknown; result: unknown; summary: string; initialSummary: string;
-  status: 'running' | 'waiting' | 'done' | 'error' | 'interrupted'; durationMs?: number; observation?: ObservationReference;
+  startedAt: string; status: 'running' | 'waiting' | 'done' | 'error' | 'interrupted'; durationMs?: number; observation?: ObservationReference;
   taps: TapRecord[]; question?: { text: string; options?: string[] }; answer?: string;
 }
 export type ReplySegment = { type: 'message'; message: ReplyMessage } | { type: 'tool'; tool: ToolCall };
@@ -107,7 +107,7 @@ export function projectEvents(events: WorkspaceEvent[]): Projection {
       archive(value);
       const initialSummary = event.args === undefined ? '调用参数未保留' : describeArgs(text(event.tool), event.args);
       card = { key, callId, tool: text(event.tool), args: event.args, result: undefined, summary: initialSummary,
-        initialSummary, status: 'running', taps: [] };
+        initialSummary, startedAt: text(event.timestamp), status: 'running', taps: [] };
       tools.set(key, card); value.segments.push({ type: 'tool', tool: card }); value.toolCalls++;
     }
     return card;
