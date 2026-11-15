@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowUpRight, Check, ChevronRight, Copy, ListChecks, Pencil, Sparkles } from 'lucide-react';
 import type { ObservationReference, TapRecord } from '../app/types';
 import { Markdown } from './Markdown.tsx';
 import { duration, type Projection, type ReplyMessage, type TaskReply } from './projection';
-import { ToolCardView } from './ToolCard';
+import { ToolRowView } from './ToolRow';
 import { OrbitMark } from '../components/Brand';
 import { IconButton } from '../components/Button';
 import { useScrollFollow } from './useScrollFollow';
@@ -55,7 +55,15 @@ function TaskProcess({ reply, onObservation, onAnswer }: {
   onAnswer(callId: string, answer: string): Promise<void>;
 }) {
   const [open, setOpen] = useState(reply.state !== 'completed');
+  const listRef = useRef<HTMLDivElement>(null);
+  const stick = useRef(true);
   useEffect(() => setOpen(reply.state !== 'completed'), [reply.state]);
+  // 任务进行中把步骤区固定在底部；步骤区限高自滚，不推挤整个会话。
+  useEffect(() => {
+    if (reply.state !== 'running' || !open || !stick.current) return;
+    const node = listRef.current;
+    if (node) node.scrollTop = node.scrollHeight;
+  });
   const steps = reply.segments.filter(segment => segment.type === 'tool' || segment.message.archived);
   if (!steps.length) return null;
   const tools = steps.filter(segment => segment.type === 'tool').length;
@@ -63,8 +71,11 @@ function TaskProcess({ reply, onObservation, onAnswer }: {
     <summary><ChevronRight size={15} /><strong>执行过程</strong><span>{tools ? `${tools} 次工具调用` : `${steps.length} 个步骤`}{reply.toolErrors ? ` · ${reply.toolErrors} 次错误` : ''}</span>
       <span className={`process-status ${reply.state}`}>{reply.state === 'running' ? '执行中' : reply.state === 'completed' ? '已结束' : reply.state === 'cancelled' ? '已停止' : reply.state === 'interrupted' ? '已中断' : '未完成'}</span>
     </summary>
-    <div className="execution-steps">{steps.map(segment => segment.type === 'tool'
-      ? <ToolCardView key={segment.tool.key} card={segment.tool} onObservation={onObservation} onAnswer={onAnswer} />
+    <div className="execution-steps" ref={listRef} onScroll={event => {
+      const node = event.currentTarget;
+      stick.current = node.scrollHeight - node.scrollTop - node.clientHeight < 24;
+    }}>{steps.map(segment => segment.type === 'tool'
+      ? <ToolRowView key={segment.tool.key} card={segment.tool} onObservation={onObservation} onAnswer={onAnswer} />
       : <div className="intermediate-message" key={segment.message.key}><ReplyMetrics message={segment.message} /><Markdown source={segment.message.text} /></div>)}</div>
   </details>;
 }
