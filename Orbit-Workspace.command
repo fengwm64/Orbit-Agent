@@ -23,7 +23,7 @@ usage() {
   print -r -- "用法：Orbit-Workspace.command [选项]
   (无参数)        前台启动（终端窗口保持，Ctrl+C 停止）；已在运行时只报告并打开页面
   --background    后台启动，日志写入 traces/workspace.log，启动后等待就绪
-  --restart       重载：检查无运行任务 → 导出会话记录到 traces/ → 停止本项目旧实例 → 同端口重启
+  --restart       重载：检查无运行任务 → 停止本项目旧实例 → 同端口重启
   --status        只报告当前实例状态，不启动
   --no-open       不自动打开浏览器（默认打开）
   --serial <设备> 指定 ADB 设备序列号
@@ -43,9 +43,9 @@ open_browser() {
   if [[ "$(uname)" == "Darwin" ]]; then open -a "$BROWSER" "$URL" || true; fi
 }
 state_summary() {
-  curl -sS "$URL/api/state" | node -e '
+  curl -sS "$URL/api/bootstrap" | node -e '
     let s=""; process.stdin.on("data", d => s += d).on("end", () => {
-      try { const j = JSON.parse(s); console.log(`状态：${j.status} · 运行中任务：${j.busy} · 模型：${j.model}`); }
+      try { const j = JSON.parse(s); console.log(`会话：${j.conversations.length} · 运行中任务：${Boolean(j.activeTask)}`); }
       catch { console.log("状态接口暂无响应"); }
     });
   ' || true
@@ -101,17 +101,12 @@ if [[ -n "$pid" ]]; then
     exit 0
   fi
 
-  # 重载：先检查运行任务，再保存会话/请求记录，最后只停止本项目进程。
-  state=$(curl -sS "$URL/api/state" 2>/dev/null || true)
-  if print -r -- "$state" | grep -q '"busy":true'; then
+  # 重载：持久化会话已落盘；先确认全局无任务，再只停止本项目进程。
+  state=$(curl -sS "$URL/api/bootstrap" 2>/dev/null || true)
+  if print -r -- "$state" | grep -q '"activeTask":{'; then
     print -r -- "当前有运行中的任务，按约定不能重载；请先停止任务。" >&2
     exit 1
   fi
-  mkdir -p "$TRACES"
-  backup="$TRACES/workspace-events-$(date +%Y%m%d-%H%M%S).jsonl"
-  curl -sS --max-time 5 "$URL/api/events?after=0" > "$backup" 2>/dev/null || true
-  events=$(grep -c '^data: ' "$backup" || true)
-  print -r -- "已导出会话记录：$backup（${events:-0} 条事件）"
   parent=$(ps -o ppid= -p "$pid" | tr -d ' ')
   kill "$pid" 2>/dev/null || true
   if [[ -n "$parent" ]] && ps -p "$parent" -o command= 2>/dev/null | grep -q 'npm run ui'; then
@@ -144,7 +139,7 @@ bg_pid=$!
 print -r -- "启动中（PID $bg_pid），日志：$LOG"
 ready=0
 for _ in {1..40}; do
-  if curl -fsS "$URL/api/state" > /dev/null 2>&1; then ready=1; break; fi
+  if curl -fsS "$URL/api/bootstrap" > /dev/null 2>&1; then ready=1; break; fi
   if ! kill -0 "$bg_pid" 2>/dev/null; then break; fi
   sleep 1
 done

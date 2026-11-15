@@ -1,7 +1,8 @@
 import type { ThinkingLevel } from '../agent/thinking.js';
 import { RequestStore } from '../diagnostics/request-store.js';
 import { randomUUID } from 'node:crypto';
-import type { AgentSession } from '@earendil-works/pi-coding-agent';
+import type { AgentSession, SessionManager } from '@earendil-works/pi-coding-agent';
+import type { ConversationStore } from './conversation-store.js';
 import type { EventWriter } from '../agent/events.js';
 import { runTask } from '../tasks/run-task.js';
 import { ObservationStore } from './observations.js';
@@ -21,7 +22,7 @@ export interface WorkspaceEvent {
   taskId?: string;
   [key: string]: unknown;
 }
-export type TaskStatus = 'idle' | 'preparing' | 'running' | 'waiting' | 'cancelling' | 'completed' | 'failed' | 'cancelled';
+export type TaskStatus = 'idle' | 'preparing' | 'running' | 'waiting' | 'cancelling' | 'completed' | 'failed' | 'cancelled' | 'interrupted';
 
 /** 一个工作台对应一个 Pi 会话；任务串行，断开浏览器不打断任务。 */
 export class Workspace {
@@ -54,22 +55,46 @@ export class Workspace {
     secrets?: string[];
     /** 每次任务开始前调用：确保设备连接仍然可用，而不是只在首次创建 Agent 时检查。 */
     ensureDevice?(signal: AbortSignal): Promise<void>;
-    prepareAgent(signal: AbortSignal, modelId: string, write: EventWriter): Promise<WorkspaceAgent>;
+    prepareAgent(signal: AbortSignal, modelId: string, write: EventWriter, sessionManager?: SessionManager): Promise<WorkspaceAgent>;
+    store?: ConversationStore;
   }) {
-    this.requests = new RequestStore(options.observationRetention, options.secrets ?? []);
-    this.modelId = options.model;
-    this.observations = new ObservationStore(options.observationRetention, options.secrets ?? []);
+    const snapshot = options.store?.snapshot();
+    if (snapshot) {
+      this.journal = snapshot.events;
+      this.sequence = snapshot.sequence;
+      this.modelId = snapshot.metadata.model;
+      this.thinkingLevel = snapshot.metadata.thinkingLevel as ThinkingLevel;
+      this.status = snapshot.metadata.status;
+      this.taskId = snapshot.metadata.activeTask?.taskId ?? this.journal.findLast(event => event.event === 'user_message')?.taskId;
+      this.startedAt = snapshot.metadata.activeTask?.startedAt ?? this.journal.findLast(event => event.event === 'user_message')?.timestamp;
+    } else this.modelId = options.model;
+    this.requests = new RequestStore(options.observationRetention, options.secrets ?? [], options.store?.requestsDirectory);
+    this.observations = new ObservationStore(options.observationRetention, options.secrets ?? [], options.store?.observationsDirectory);
+    this.requests.restore(this.journal.filter(event => event.event === 'model_request').map(event => ({
+      id: String(event.id), role: String(event.role), model: String(event.model), timestamp: event.timestamp,
+    })));
+    if (options.store?.metadata.piFile) this.restoreCheckpoints(options.store.piSessionManager());
+    if (options.store) this.recoverInterrupted();
   }
 
   get busy() { return !!this.job || this.resetting; }
   state() {
-    return { workspaceId: this.workspaceId, capabilities: { observations: true, modelSelection: !!this.options.models, messageEditing: true }, status: this.status, busy: this.busy, model: this.modelId,
+    return { workspaceId: this.workspaceId, conversationId: this.options.store?.id, capabilities: { observations: true, modelSelection: !!this.options.models, messageEditing: true }, status: this.status, busy: this.busy, model: this.modelId,
       models: this.models(), thinkingLevel: this.thinkingLevel,
       sessionId: this.agent?.session.sessionId, taskId: this.taskId, startedAt: this.startedAt, sequence: this.sequence, waiting: this.waiting };
   }
   eventsAfter(sequence: number) { return this.journal.filter(event => event.sequence > sequence); }
   historyMissingAfter(sequence: number) { return sequence < this.evictedThrough; }
-  observation(id: string) { return this.observations.get(id); }
+  observation(id: string) {
+    if (this.options.store && !this.journal.some(event => (event.observation as { id?: string } | undefined)?.id === id)) return undefined;
+    return this.observations.get(id);
+  }
+  summary() {
+    const metadata = this.options.store?.metadata;
+    return { id: this.options.store?.id ?? this.workspaceId, title: metadata?.title ?? '新会话',
+      createdAt: metadata?.createdAt ?? new Date().toISOString(), updatedAt: metadata?.updatedAt ?? new Date().toISOString(),
+      model: this.modelId, status: this.status, busy: this.busy, taskId: this.taskId, titleSource: metadata?.titleSource };
+  }
   modelRequests() { return this.requests.list(); }
   modelRequest(id: string) { return this.requests.get(id); }
   models(): readonly ModelChoice[] { return this.options.models ?? [{ id: this.options.model, name: this.options.model }]; }
@@ -129,11 +154,23 @@ export class Workspace {
     let serialized = JSON.stringify({ ...fields, sequence: ++this.sequence, timestamp: new Date().toISOString(), event, taskId: this.taskId });
     for (const secret of this.options.secrets ?? []) if (secret) serialized = serialized.split(secret).join('[REDACTED]');
     const entry: WorkspaceEvent = JSON.parse(serialized);
+    this.options.store?.append(entry);
     this.journal.push(entry);
-    if (this.journal.length > this.options.eventRetention) {
+    if (!this.options.store && this.journal.length > this.options.eventRetention) {
       const removed = this.journal.shift()!;
       this.evictedThrough = removed.sequence;
       if (removed.event === 'user_message' && removed.taskId) this.checkpoints.delete(removed.taskId);
+    }
+    if (this.options.store && ['workspace_state', 'user_message', 'session_ready', 'model_changed', 'history_rewound',
+      'task_completed', 'task_failed', 'task_cancelled', 'task_interrupted'].includes(event)) {
+      const store = this.options.store;
+      const fallback = event === 'user_message' && store.metadata.title === '新会话' &&
+        (!store.metadata.titleSource || store.metadata.titleSource === 'new' || store.metadata.titleSource === 'fallback');
+      store.update({
+        title: fallback ? String(fields.text).trim().slice(0, 80) : store.metadata.title,
+        titleSource: fallback ? 'fallback' : store.metadata.titleSource ?? 'fallback',
+        model: this.modelId, thinkingLevel: this.thinkingLevel, status: this.status, updatedAt: entry.timestamp,
+      });
     }
     for (const listener of this.listeners) listener(entry);
     if (stateChanged) this.publish('workspace_state', this.state());
@@ -157,6 +194,9 @@ export class Workspace {
     this.taskId = randomUUID();
     this.startedAt = new Date().toISOString();
     this.status = !original && this.agent && this.agent.session.model?.id === modelId ? 'running' : 'preparing';
+    this.options.store?.update({ model: modelId, thinkingLevel, status: this.status,
+      activeTask: { taskId: this.taskId, startedAt: this.startedAt,
+        recoveryLeafId: this.agent?.session.sessionManager.getLeafId() ?? this.options.store.metadata.leafId ?? null } });
     this.controller = new AbortController();
     const controller = this.controller;
     if (!original) this.publish('user_message', { text: prompt.trim(), model: modelId, thinkingLevel });
@@ -167,17 +207,38 @@ export class Workspace {
         controller.signal.throwIfAborted();
         // ADB 转发可能因 USB 重连/adb server 重启随时失效，每个任务都要重新确认。
         await this.options.ensureDevice?.(controller.signal);
+        const prepare = async () => {
+          if (this.agent) return;
+          this.agent = await this.options.prepareAgent(controller.signal, modelId, this.publish, this.options.store?.piSessionManager());
+          if (this.options.store) {
+            this.options.store.savePiSession(this.agent.session.sessionManager);
+            this.restoreCheckpoints();
+          }
+          this.modelId = modelId;
+          this.publish('session_ready', { sessionId: this.agent.session.sessionId, model: this.modelId });
+        };
         if (original) {
           const discarded = this.journal.filter(event => event.sequence >= original.sequence);
           // 准备失败的任务还没有 Pi 消息；从之后第一个真正提交过的任务回退即可。
           const checkpoint = discarded.map(event => this.checkpoints.get(event.taskId!)).find(Boolean);
+          if (!this.agent && this.options.store) {
+            const activeTask = this.options.store.metadata.activeTask;
+            const leafId = checkpoint ?? null;
+            if (activeTask) this.options.store.update({ activeTask: { ...activeTask, recoveryLeafId: leafId }, leafId, resumeLeafId: leafId });
+          }
           if (checkpoint && this.agent) {
+            const activeTask = this.options.store?.metadata.activeTask;
+            if (activeTask) this.options.store?.update({ activeTask: { ...activeTask, recoveryLeafId: checkpoint } });
             const result = await this.agent.session.navigateTree(checkpoint, { summarize: false });
             if (result.cancelled || result.aborted) throw new Error('会话回退未完成，请重试。');
           }
           this.agent?.resetContext?.();
           for (const event of discarded) if (event.taskId) this.checkpoints.delete(event.taskId);
           this.journal = this.journal.filter(event => event.sequence < original.sequence && event.event !== 'history_rewound');
+          this.requests.clear();
+          this.requests.restore(this.journal.filter(event => event.event === 'model_request').map(event => ({
+            id: String(event.id), role: String(event.role), model: String(event.model), timestamp: event.timestamp,
+          })));
           this.observations.retain(new Set(this.journal.flatMap(event => {
             const reference = event.observation as { id: string } | undefined;
             return reference ? [reference.id] : [];
@@ -185,26 +246,25 @@ export class Workspace {
           this.publish('history_rewound', { beforeSequence: original.sequence, replacedTaskId: original.taskId });
           this.publish('user_message', { text: prompt.trim(), model: modelId, thinkingLevel });
         }
-        if (!this.agent) {
-          this.agent = await this.options.prepareAgent(controller.signal, modelId, this.publish);
-          this.modelId = modelId;
-          this.publish('session_ready', { sessionId: this.agent.session.sessionId, model: this.modelId });
-        } else if (this.agent.session.model?.id !== modelId) {
-          const model = this.agent.session.modelRuntime.getModel('openai', modelId);
+        await prepare();
+        const agent = this.agent;
+        if (!agent) throw new Error('会话准备失败，请重试。');
+        if (agent.session.model?.id !== modelId) {
+          const model = agent.session.modelRuntime.getModel('openai', modelId);
           if (!model) throw new Error(`会话未加载模型 ${modelId}，请检查模型配置。`);
-          await this.agent.session.setModel(model, { persist: false });
+          await agent.session.setModel(model, { persist: false });
           this.modelId = modelId;
-          this.publish('model_changed', { model: modelId, sessionId: this.agent.session.sessionId });
+          this.publish('model_changed', { model: modelId, sessionId: agent.session.sessionId });
         }
         controller.signal.throwIfAborted();
-        this.agent.session.setThinkingLevel(thinkingLevel, { persist: false });
+        agent.session.setThinkingLevel(thinkingLevel, { persist: false });
         this.thinkingLevel = thinkingLevel;
         this.status = 'running';
         this.publish('workspace_state', this.state());
         started = true;
         // Pi 的状态条目不进入模型上下文；作为本轮用户消息之前的精确回退点。
-        this.checkpoints.set(this.taskId!, this.agent.session.sessionManager.appendCustomEntry('orbit_task_checkpoint', { taskId: this.taskId }));
-        await runTask(this.agent.session, prompt.trim(), controller.signal, this.publish, { streamText: true, includeObservations: true });
+        this.checkpoints.set(this.taskId!, agent.session.sessionManager.appendCustomEntry('orbit_task_checkpoint', { taskId: this.taskId }));
+        await runTask(agent.session, prompt.trim(), controller.signal, this.publish, { streamText: true, includeObservations: true });
         this.status = 'completed';
       } catch (error) {
         this.status = controller.signal.aborted ? 'cancelled' : 'failed';
@@ -218,6 +278,8 @@ export class Workspace {
         this.pendingQuestion = undefined;
         this.job = undefined;
         this.controller = undefined;
+        this.options.store?.update({ activeTask: undefined, resumeLeafId: undefined, status: this.status,
+          leafId: this.agent?.session.sessionManager.getLeafId() ?? this.options.store.metadata.leafId ?? null });
         this.publish('workspace_state', this.state());
       }
     });
@@ -233,7 +295,38 @@ export class Workspace {
     return true;
   }
 
+  private restoreCheckpoints(manager = this.agent?.session.sessionManager) {
+    if (!manager) return;
+    const activeTasks = new Set(this.journal.filter(event => event.event === 'user_message').map(event => event.taskId));
+    for (const entry of manager.getBranch()) {
+      if (entry.type !== 'custom' || entry.customType !== 'orbit_task_checkpoint') continue;
+      const taskId = (entry.data as { taskId?: string } | undefined)?.taskId;
+      if (taskId && activeTasks.has(taskId)) this.checkpoints.set(taskId, entry.id);
+    }
+  }
+
+  private recoverInterrupted() {
+    const store = this.options.store!;
+    const active = store.metadata.activeTask;
+    const lastUser = this.journal.findLast(event => event.event === 'user_message');
+    const taskId = active?.taskId ?? lastUser?.taskId;
+    const terminal = (id?: string) => this.journal.some(event => event.taskId === id &&
+      ['task_completed', 'task_failed', 'task_cancelled', 'task_interrupted'].includes(event.event));
+    if (!taskId || terminal(taskId)) {
+      if (active) store.update({ activeTask: undefined });
+      return;
+    }
+    this.taskId = taskId;
+    this.startedAt = active?.startedAt ?? lastUser?.timestamp;
+    this.status = 'interrupted';
+    store.update({ activeTask: undefined, status: 'interrupted',
+      resumeLeafId: active?.recoveryLeafId ?? store.metadata.leafId ?? null });
+    this.publish('task_interrupted', { message: '服务重启导致本轮任务中断；已执行的手机动作不会撤销，新消息将从中断前的模型上下文继续。' });
+    this.publish('workspace_state', this.state());
+  }
+
   async reset() {
+    if (this.options.store) throw new Error('持久化会话请通过新建会话保留历史。');
     if (this.busy) throw new Error('任务运行中，请先停止再新建会话。');
     this.resetting = true;
     try {

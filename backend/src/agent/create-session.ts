@@ -21,6 +21,8 @@ import type { EventWriter } from './events.js';
 export interface SessionOptions {
   thinkingLevel?: import("./thinking.js").ThinkingLevel;
   onDiagnostic?: EventWriter;
+  /** 工作台显式传入文件型会话；测试和一次性 CLI 可继续使用内存会话。 */
+  sessionManager?: SessionManager;
 }
 
 /** 创建独立内存会话，显式声明模型、资源和工具。 */
@@ -70,7 +72,7 @@ export async function createOrbitSession(config: AppConfig, tools: ToolDefinitio
       tools: tools.map(tool => tool.name),
       customTools: tools,
       resourceLoader: resources,
-      sessionManager: SessionManager.inMemory(backendDirectory),
+      sessionManager: options.sessionManager ?? SessionManager.inMemory(backendDirectory),
       settingsManager: settings,
     });
 

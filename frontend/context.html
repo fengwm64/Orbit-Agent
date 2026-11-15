@@ -1,4 +1,12 @@
-<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Orbit · 原始模型上下文</title>
-<style>body{margin:24px;background:#f5f6f8;color:#222;font:14px system-ui}header{display:flex;gap:12px;align-items:center;flex-wrap:wrap}select{max-width:70vw}button,select,a{padding:8px}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:white;padding:20px;border:1px solid #ddd;border-radius:8px;line-height:1.6}p{color:#555}</style>
-<header><a href="/">← 工作台</a><strong>原始模型上下文</strong><button id="refresh">刷新</button><select id="requests"><option>尚无请求</option></select><select id="format"><option value="plain">Plain text</option><option value="json">请求 JSON</option></select><button id="copy">复制当前视图</button><button id="download">下载完整 JSON</button></header>
-<p>这是 SDK 编码后、发往网关前的请求体，不是统计摘要。Plain 保留消息顺序并展开工具结果中的 JSON；图像 Base64 在页面中折叠，可下载完整 JSON 查看。不会包含认证请求头；已配置密钥若出现在正文中会脱敏，也无法展示服务端隐藏上下文。只保留最近一批请求，新建会话会清空；旧进程和过去请求无法补录。</p><p id="status"></p><pre id="body">请先在新版工作台发送任务，再刷新。主 Agent 与感知子代理会分别列出。</pre><script type="module" src="/src/context.mjs"></script></html>
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Orbit · 原始模型上下文</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/context.tsx"></script>
+  </body>
+</html>

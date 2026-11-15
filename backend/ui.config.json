@@ -8,5 +8,14 @@
   "eventRetention": 10000,
   "observationRetention": 32,
   "heartbeatMs": 15000,
-  "maxRequestBytes": 65536
+  "maxRequestBytes": 65536,
+  "dataDir": "./.data/workbench",
+  "titleGeneration": {
+    "model": "deepseek-flash",
+    "prompt": "你是会话标题生成器。请根据用户的首条任务请求，生成一个简短、具体、便于检索的中文会话标题。保留核心 App、动作和目标，不要复述无关细节，不超过 20 个汉字。只输出标题正文，不要引号、Markdown、编号、前缀或任何解释。",
+    "timeoutMs": 10000,
+    "maxTokens": 256,
+    "maxTitleLength": 40,
+    "reasoning": "low"
+  }
 }

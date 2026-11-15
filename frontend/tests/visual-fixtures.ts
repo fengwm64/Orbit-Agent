@@ -1,0 +1,102 @@
+import { readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import type { Page } from '@playwright/test';
+
+const dist = resolve(process.cwd(), 'dist');
+const models = [{ id: 'gpt-6-luna', name: 'GPT-6 Luna' }, { id: 'deepseek-flash', name: 'deepseek-flash' }];
+const summary = (id: string, title: string, status: string, busy: boolean) => ({
+  id, title, createdAt: '2026-11-15T08:00:00.000Z', updatedAt: '2026-11-15T10:00:00.000Z',
+  model: 'gpt-6-luna', status, busy, taskId: busy ? 'task-waiting' : undefined,
+});
+const summaries = [
+  summary('a', '查看哔哩哔哩评论与点赞数', 'waiting', true),
+  summary('b', '规划周末出行', 'idle', false),
+  summary('c', '整理手机相册', 'failed', false),
+];
+const observation = { id: 'observe-call', observationId: 'obs-visual', capturedAt: '2026-11-15T09:59:58.000Z',
+  appName: '哔哩哔哩', packageName: 'tv.danmaku.bili', image: { width: 360, height: 780 }, screen: { width: 1080, height: 2340 } };
+const state = (id: string, status: string, busy: boolean) => ({
+  workspaceId: 'visual-workspace', conversationId: id, serverId: 'visual-server', status, busy,
+  model: 'gpt-6-luna', models, thinkingLevel: 'medium', sessionId: `pi-${id}`, sequence: 14,
+  taskId: busy ? 'task-waiting' : 'task-complete', startedAt: '2026-11-15T09:59:50.000Z',
+  capabilities: { observations: true, modelSelection: true, messageEditing: true },
+  activeTask: busy ? { conversationId: id, taskId: 'task-waiting' } : undefined,
+  waiting: busy ? { reason: '需要确认是否继续查看评论', question: { text: '评论区需要登录后才能继续查看。要继续查看登录说明，还是返回上一页？', options: ['查看登录说明', '返回上一页'] } } : undefined,
+});
+const events = [
+  { sequence: 1, timestamp: '2026-11-15T09:58:00.000Z', event: 'user_message', taskId: 'task-observe', text: '帮我看看当前手机界面，整理这个页面的关键信息。' },
+  { sequence: 2, timestamp: '2026-11-15T09:58:01.000Z', event: 'task_started', taskId: 'task-observe' },
+  { sequence: 3, timestamp: '2026-11-15T09:58:02.000Z', event: 'turn_start', taskId: 'task-observe' },
+  { sequence: 4, timestamp: '2026-11-15T09:58:03.000Z', event: 'assistant_delta', taskId: 'task-observe', messageId: 'm1', delta: '我先观察当前界面，再整理内容。' },
+  { sequence: 5, timestamp: '2026-11-15T09:58:04.000Z', event: 'assistant_message', taskId: 'task-observe', messageId: 'm1', text: '我先观察当前界面，再整理内容。', stopReason: 'toolUse', durationMs: 1200, usage: { input: 1800, output: 90, cacheRead: 420, cacheWrite: 0 } },
+  { sequence: 6, timestamp: '2026-11-15T09:58:05.000Z', event: 'tool_execution_start', taskId: 'task-observe', tool: 'phone_observe', toolCallId: 'observe-call', args: {} },
+  { sequence: 7, timestamp: '2026-11-15T09:58:06.000Z', event: 'tool_execution_end', taskId: 'task-observe', tool: 'phone_observe', toolCallId: 'observe-call', durationMs: 380, result: { kind: 'phone_observation', app: { appName: '哔哩哔哩' }, image: { width: 360, height: 780 }, actionable: true }, observation },
+  { sequence: 8, timestamp: '2026-11-15T09:58:07.000Z', event: 'tool_execution_start', taskId: 'task-observe', tool: 'task_state', toolCallId: 'plan-call', args: { objective: '整理当前页面信息' } },
+  { sequence: 9, timestamp: '2026-11-15T09:58:08.000Z', event: 'tool_execution_end', taskId: 'task-observe', tool: 'task_state', toolCallId: 'plan-call', result: { kind: 'task_state', objective: '整理当前页面信息', targets: [{ key: 'observe', label: '读取页面与关键元素', status: 'done' }, { key: 'summary', label: '生成摘要并核对', status: 'done' }] } },
+  { sequence: 10, timestamp: '2026-11-15T09:58:10.000Z', event: 'assistant_message', taskId: 'task-observe', messageId: 'm2', text: '## 当前页面\n\n现在在 **哔哩哔哩视频详情页**，主要内容已经整理好了：\n\n1. 视频标题与up主信息位于顶部。\n2. 点赞、投币、收藏和分享位于操作栏。\n3. 下方可以继续查看推荐视频与评论。\n\n> 当前只进行了观察，没有点赞、回复或执行其他写操作。\n\n| 区域 | 状态 |\n| --- | --- |\n| 视频信息 | 已读取 |\n| 评论入口 | 可以继续查看 |', stopReason: 'stop', durationMs: 1500, usage: { input: 2200, output: 240, cacheRead: 510, cacheWrite: 0 } },
+  { sequence: 11, timestamp: '2026-11-15T09:58:11.000Z', event: 'task_completed', taskId: 'task-observe', turns: 2, toolCalls: 2, toolErrors: 0, durationMs: 10800 },
+  { sequence: 12, timestamp: '2026-11-15T09:59:00.000Z', event: 'user_message', taskId: 'task-waiting', text: '继续查看评论区，先不要点赞或回复。' },
+  { sequence: 13, timestamp: '2026-11-15T09:59:01.000Z', event: 'task_started', taskId: 'task-waiting' },
+  { sequence: 14, timestamp: '2026-11-15T09:59:02.000Z', event: 'tool_execution_update', taskId: 'task-waiting', tool: 'ask_human', toolCallId: 'ask-call', args: { question: '评论区需要登录后才能继续查看。要继续查看登录说明，还是返回上一页？', options: ['查看登录说明', '返回上一页'] }, result: { phase: 'asking', question: '评论区需要登录后才能继续查看。要继续查看登录说明，还是返回上一页？', options: ['查看登录说明', '返回上一页'] } },
+];
+function snapshot(id: string) {
+  const active = id === 'a';
+  return { ...state(id, active ? 'waiting' : 'idle', active), conversation: summaries.find(item => item.id === id), events: active ? events : [] };
+}
+const screenshotSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="360" height="780"><rect width="360" height="780" fill="#f7f7f7"/><rect width="360" height="70" fill="#fff"/><text x="22" y="43" font-family="sans-serif" font-size="20" fill="#222">视频详情</text><rect x="18" y="90" width="324" height="182" rx="12" fill="#363b46"/><rect x="18" y="292" width="220" height="18" rx="5" fill="#d5d7dc"/><rect x="18" y="322" width="290" height="12" rx="4" fill="#e3e4e7"/><rect x="18" y="342" width="250" height="12" rx="4" fill="#e3e4e7"/><rect x="18" y="390" width="324" height="58" rx="12" fill="#fff"/><circle cx="45" cy="419" r="15" fill="#e5a4b6"/><rect x="72" y="405" width="130" height="12" rx="4" fill="#d5d7dc"/><rect x="72" y="425" width="90" height="10" rx="4" fill="#e8e9eb"/><rect x="18" y="470" width="324" height="200" rx="12" fill="#fff"/><text x="34" y="502" font-family="sans-serif" font-size="15" fill="#333">评论</text><rect x="34" y="525" width="270" height="11" rx="4" fill="#dedfe2"/><rect x="34" y="550" width="240" height="11" rx="4" fill="#e7e8ea"/><rect x="34" y="590" width="280" height="11" rx="4" fill="#e7e8ea"/></svg>`;
+
+export async function mockWorkspace(page: Page) {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.addInitScript(() => {
+    localStorage.setItem('orbit.selected-conversation', 'a');
+    class VisualEventSource extends EventTarget {
+      onopen?: (event: Event) => void;
+      onmessage?: (event: MessageEvent) => void;
+      onerror?: (event: Event) => void;
+      constructor(_url: string) {
+        super();
+        setTimeout(() => {
+          this.onopen?.(new Event('open'));
+          this.dispatchEvent(new MessageEvent('server', { data: JSON.stringify({ serverId: 'visual-server' }) }));
+        }, 0);
+      }
+      close() {}
+    }
+    Object.defineProperty(window, 'EventSource', { value: VisualEventSource, configurable: true });
+  });
+  await page.route('**/*', async route => {
+    const url = new URL(route.request().url());
+    if (url.origin !== 'http://127.0.0.1:4331') return route.continue();
+    const path = url.pathname;
+    const json = (value: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(value) });
+    if (path === '/api/bootstrap') return json({ serverId: 'visual-server', cursor: 0, conversations: summaries,
+      activeTask: { conversationId: 'a', taskId: 'task-waiting' }, models, titleMaxLength: 40,
+      capabilities: { observations: true, modelSelection: true, messageEditing: true } });
+    if (/^\/api\/conversations\/[abc]$/.test(path) && route.request().method() === 'GET') return json(snapshot(path.at(-1)!));
+    if (path === '/api/conversations' && route.request().method() === 'POST') return json(snapshot('b'), 201);
+    if (path === '/api/conversations/b' && route.request().method() === 'PATCH') {
+      const body = route.request().postDataJSON();
+      return json({ ...summaries[1], title: body.title, updatedAt: '2026-11-15T10:01:00.000Z' });
+    }
+    if (path === '/api/conversations/b' && route.request().method() === 'DELETE') return json({ deletedId: 'b', replacementId: 'a' });
+    if (path === '/api/conversations/a/observations/observe-call') return json({ ...observation, actionable: true, stability: 'stable', screenshotAvailable: true,
+      screenshot: { mimeType: 'image/svg+xml', data: Buffer.from(screenshotSvg).toString('base64') } });
+    if (path === '/api/conversations/a/cancel') return json({ cancelling: true }, 202);
+    if (path === '/api/video') return route.continue();
+    if (path === '/' || path === '/index.html') return route.fulfill({ contentType: 'text/html', body: await readFile(resolve(dist, 'index.html'), 'utf8') });
+    if (path === '/context.html') return route.fulfill({ contentType: 'text/html', body: await readFile(resolve(dist, 'context.html'), 'utf8') });
+    if (path.startsWith('/assets/')) {
+      const file = resolve(dist, path.slice(1));
+      const type = path.endsWith('.js') ? 'text/javascript' : path.endsWith('.css') ? 'text/css' : 'application/octet-stream';
+      return route.fulfill({ contentType: type, body: await readFile(file) });
+    }
+    return route.continue();
+  });
+  return errors;
+}
+export async function noOverflow(page: Page) {
+  return page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth && !Array.from(document.querySelectorAll('*')).some(element => {
+    const rect = element.getBoundingClientRect(); return rect.right > window.innerWidth + 1 && getComputedStyle(element).position !== 'fixed';
+  }));
+}

@@ -1,44 +1,13 @@
 <!doctype html>
 <html lang="zh-CN">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Orbit · Agent 工作台</title>
-  <link rel="stylesheet" href="/styles.css">
-  <script type="module" src="/src/app.mjs"></script>
-</head>
-<body>
-  <header class="topbar">
-    <a class="brand" href="/" aria-label="Orbit 工作台"><span class="orbit-logo"><i></i></span><strong>orbit</strong><span class="brand-divider"></span><span class="brand-subtitle">Agent 工作台</span></a>
-    <div class="top-actions"><span id="eventConnection" class="connection"><i></i>连接中</span><button id="export" class="quiet">导出事件 <span>↗</span></button><button id="reset" class="outline"><span>＋</span> 新建会话</button></div>
-  </header>
-  <main class="workspace">
-    <section class="conversation-panel" aria-label="对话与执行">
-      <div class="panel-heading"><div><span class="eyebrow">WORKSPACE</span><h1>对话与执行<span class="subtle-tag">Pi Agent</span></h1></div><span id="status" class="status-chip" data-status="idle"><i></i><span>准备就绪</span></span></div>
-      <div class="task-strip"><span class="phase"><i id="phaseIndicator"></i><span id="phase">告诉 Orbit，你想完成什么</span></span><div class="metrics"><span title="当前任务的模型轮数"><b id="turns">0</b> 轮</span><span title="当前任务已结束的工具调用数"><b id="calls">0</b> 次调用</span><span id="elapsed">—</span></div></div>
-      <div id="connectionNotice" class="notice" hidden></div>
-      <div class="conversation-area"><div id="conversation" class="conversation" role="log" aria-label="会话消息" aria-live="polite">
-        <div id="welcome" class="welcome"><span class="welcome-orbit">✳</span><div class="eyebrow">YOUR PERSONAL AGENT</div><h2>从一句话，到手机上的行动。</h2><p>描述目标，在这里跟进每一步，<br>也在右侧看见它的发生。</p><div class="suggestions"><button data-prompt="观察手机当前界面，告诉我现在在哪个 App，以及有哪些可用的操作。">看看手机现在在哪里 <span>↗</span></button><button data-prompt="观察当前手机界面，说明有哪些可点击的控件；先不要操作。">了解当前页面 <span>↗</span></button></div></div>
-      </div>
-      <button id="jumpLatest" class="jump-latest" hidden>↓ 回到最新消息</button></div>
-      <div class="composer-area"><form id="composer"><div id="editBanner" class="edit-banner" hidden><span>修改消息 <small>从此处重新生成，后续对话将被替换；手机动作不会撤销</small></span><button type="button" aria-label="取消修改消息">取消</button></div><label class="sr-only" for="prompt">向 Orbit 发送任务</label><textarea id="prompt" rows="2" placeholder="让 Orbit 帮你操作手机…" maxlength="16000"></textarea><div class="composer-bottom"><div class="composer-options"><label class="sr-only" for="modelSelect">选择模型</label><select id="modelSelect" class="model-select" disabled><option value="">加载模型…</option></select><label class="sr-only" for="thinkingSelect">思考强度</label><select id="thinkingSelect" class="model-select" title="思考强度"><option value="off">关闭思考</option><option value="minimal">最低思考</option><option value="low">低思考</option><option value="medium" selected>中等思考</option><option value="high">高思考</option><option value="xhigh">最高思考</option></select><span class="composer-hint"><span class="keyboard">↵</span> 发送 <span class="hint-divider">·</span> Shift + Enter 换行</span></div><div><button id="cancel" type="button" class="stop" hidden><span>■</span> 停止</button><button id="send" type="submit" class="send"><span id="sendLabel">发送</span> <span class="send-arrow" aria-hidden="true">↑</span></button></div></div></form><div class="composer-meta"><span><i class="model-dot"></i><span id="model">加载模型配置…</span></span><span><span id="cache">同一会话内保留上下文</span><a class="context-link" href="/context.html" target="_blank" rel="noopener">原始上下文 ↗</a></span></div><p id="formError" class="form-error" role="alert" hidden></p></div>
-    </section>
-    <section class="device-panel" aria-label="手机实时投屏">
-      <div class="device-heading"><div class="device-heading-label"><span class="device-symbol">▯</span><div><h2 id="deviceTitle">手机实时画面</h2><span id="deviceSerial" class="device-subtitle">Android · USB</span></div></div><div id="liveControls" class="device-actions"><span id="videoStatus" class="video-status" data-state="connecting"><i></i>连接中</span><button id="videoToggle" class="icon-button" title="暂停投屏" aria-label="暂停投屏">Ⅱ</button><button id="fullscreen" class="icon-button" title="画面全屏" aria-label="画面全屏">⛶</button></div></div>
-      <nav class="device-tabs" aria-label="手机画面视图"><button id="liveTab" aria-pressed="true">实时画面</button><button id="observationTab" aria-pressed="false">观察结果</button><span>LIVE / SNAPSHOT</span></nav>
-      <div id="phoneStage" class="phone-stage"><div class="stage-label"><span class="live-dot"></span> LIVE VIEW <span class="stage-label-line"></span></div><div id="phoneShell" class="phone-shell" hidden><canvas id="screen" aria-label="手机实时视频画面"></canvas><span id="tapMarker" class="tap-marker" aria-hidden="true" hidden><i></i></span></div><div id="videoPlaceholder" class="video-placeholder"><span class="placeholder-phone">▯</span><h3 id="videoMessage">正在连接手机</h3><p id="videoDescription">正在建立只读视频通道</p><button id="videoRetry" class="outline" hidden>重新连接</button></div><div class="stage-caption"><span id="resolution">— × —</span><span id="frameRate">等待视频帧</span><span>H.264</span></div></div>
-      <section id="observationView" class="ax-inspector" aria-label="观察结果" hidden>
-        <div class="ax-heading"><span class="ax-history-badge">历史观察 · 只读</span><button id="axFullscreen" type="button" class="ax-fullscreen" aria-label="放大观察结果">⛶ 放大</button><p id="axMeta"></p></div>
-        <div id="axEmpty" class="ax-empty"><span>◎</span><h3 id="axEmptyTitle"></h3><p id="axEmptyDescription"></p></div>
-        <div id="axContent" class="ax-content" hidden>
-          <figure class="observation-frame"><img id="axImage" alt="模型收到的观察截图"><div id="axMarkers" class="observation-markers"></div></figure>
-          <dl id="axFacts" class="observation-facts"></dl>
-          <div id="axTaps" class="observation-taps" hidden></div>
-          <p class="ax-note" id="axNote">这里显示模型实际收到的截图与观察元数据。</p>
-        </div>
-      </section>
-      <div class="device-footer"><span><span class="lock-icon">◇</span> 只读投屏</span><span>Agent 操作会实时同步到这里</span></div>
-    </section>
-  </main>
-</body>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f7f7f5" />
+    <title>Orbit · Personal Agent</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
 </html>

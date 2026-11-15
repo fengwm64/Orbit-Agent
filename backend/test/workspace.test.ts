@@ -6,6 +6,10 @@ import { Workspace, type WorkspaceEvent } from '../src/workspace/workspace.js';
 import { createWorkspaceServer, type UiConfig } from '../src/workspace/http-server.js';
 import { createOrbitSession } from '../src/agent/create-session.js';
 import { rollDiceTool } from '../src/tools/roll-dice.js';
+import { SessionRegistry } from '../src/workspace/session-registry.js';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 function complete(response: ServerResponse, text: string) {
   response.writeHead(200, { 'Content-Type': 'text/event-stream' });
@@ -97,45 +101,63 @@ test('准备阶段失败和取消均释放执行槽，取消不会提交模型 p
   await failed.close();
 });
 
-test('HTTP 工作台提供页面与可续接 SSE，拒绝外站操作、并行发送和非法任务', { timeout: 5000 }, async () => {
-  const workspace = new Workspace({ model: 'test', eventRetention: 50, observationRetention: 2,
-    prepareAgent: async signal => { await new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true })); throw new Error(); },
+test('HTTP 多会话工作台提供页面与可续接 SSE，拒绝外站操作、并行发送和非法任务', { timeout: 5000 }, async t => {
+  const root = await mkdtemp(join(tmpdir(), 'orbit-http-'));
+  const registry = new SessionRegistry({ root, model: 'test', eventRetention: 50, observationRetention: 2,
+    prepareAgent: async (_workspace, signal) => { await new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true })); throw new Error(); },
   });
+  const id = registry.list()[0].id;
+  const workspace = registry.get(id)!;
   const config: UiConfig = { host: '127.0.0.1', port: 0, browserApplication: 'Google Chrome', phoneAddress: 'http://127.0.0.1:8765', phoneDevicePort: 8765, phoneRequestTimeoutMs: 5000,
     eventRetention: 50, observationRetention: 2, heartbeatMs: 1000, maxRequestBytes: 1000 };
-  const app = createWorkspaceServer(workspace, config);
+  const app = createWorkspaceServer(registry, config);
+  t.after(async () => { await app.close(); await rm(root, { recursive: true, force: true }); });
   app.server.listen(0, config.host); await once(app.server, 'listening');
   const address = app.server.address(); assert(address && typeof address !== 'string');
   const base = `http://${config.host}:${address.port}`;
   const post = (path: string, body: unknown, origin = base) => fetch(base + path, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: origin }, body: JSON.stringify(body) });
-  try {
-    assert.match(await (await fetch(base)).text(), /手机实时画面/);
-    assert.equal((await fetch(base + '/.env')).status, 404);
-    assert.equal((await post('/api/messages', { prompt: '外站' }, 'https://other.example')).status, 403);
-    assert.equal((await post('/api/messages', { prompt: '' })).status, 400);
-    assert.equal((await post('/api/messages', null)).status, 400);
-    assert.equal((await post('/api/messages', { prompt: '任务', model: 'unknown-model' })).status, 400);
-    assert.equal((await post('/api/messages', { prompt: '任务', model: 123 })).status, 400);
-    assert.equal((await post('/api/messages/missing/regenerate', { prompt: '替换' })).status, 409);
-    assert.equal((await post('/api/messages', { prompt: 'x'.repeat(2000) })).status, 413);
-    assert.equal((await post('/api/messages', { prompt: '任务' })).status, 202);
-    assert.equal((await post('/api/messages', { prompt: '重复任务' })).status, 409);
-    const taskId = workspace.state().taskId;
-    assert.equal((await post(`/api/messages/${taskId}/regenerate`, { prompt: '运行中编辑' })).status, 409);
-    const initial = workspace.eventsAfter(0);
-    const abort = new AbortController();
-    const stream = await fetch(base + '/api/events', { headers: { 'Last-Event-ID': String(initial[0].sequence) }, signal: abort.signal });
-    const chunk = await stream.body!.getReader().read();
-    const text = new TextDecoder().decode(chunk.value);
-    assert(text.includes('workspace_state')); assert(!text.includes('user_message'));
-    abort.abort();
-    const done = settled(workspace); assert.equal((await post('/api/cancel', {})).status, 202); await done;
-    assert.equal((await (await fetch(base + '/api/state')).json()).status, 'cancelled');
-    assert.equal((await post(`/api/messages/${taskId}/regenerate`, { prompt: '跨站修改' }, 'https://other.example')).status, 403);
-    assert.equal((await post(`/api/messages/${taskId}/regenerate`, { prompt: '  ' })).status, 400);
-    assert.equal((await post(`/api/messages/${taskId}/regenerate`, { prompt: '修改后重新生成' })).status, 202);
-    const regenerated = settled(workspace); workspace.cancel(); await regenerated;
-    assert.deepEqual(workspace.eventsAfter(0).filter(event => event.event === 'user_message').map(event => event.text), ['修改后重新生成']);
-    assert.equal((await post('/api/reset', {})).status, 200);
-  } finally { await app.close(); }
+  const messages = `/api/conversations/${id}/messages`;
+  assert.match(await (await fetch(base)).text(), /id="root"/);
+  assert.equal((await fetch(base + '/.env')).status, 404);
+  assert.equal((await fetch(base + '/api/state')).status, 404);
+  assert.equal((await post(messages, { prompt: '外站' }, 'https://other.example')).status, 403);
+  assert.equal((await post(messages, { prompt: '' })).status, 400);
+  assert.equal((await post(messages, null)).status, 400);
+  assert.equal((await post(messages, { prompt: '任务', model: 'unknown-model' })).status, 400);
+  assert.equal((await post(messages, { prompt: '任务', model: 123 })).status, 400);
+  assert.equal((await post(`${messages}/missing/regenerate`, { prompt: '替换' })).status, 409);
+  assert.equal((await post(messages, { prompt: 'x'.repeat(2000) })).status, 413);
+  assert.equal((await post(messages, { prompt: '任务' })).status, 202);
+  assert.equal((await post(messages, { prompt: '重复任务' })).status, 409);
+  const taskId = workspace.state().taskId;
+  assert.equal((await post(`${messages}/${taskId}/regenerate`, { prompt: '运行中编辑' })).status, 409);
+  const initial = registry.eventsAfter(0);
+  const abort = new AbortController();
+  const stream = await fetch(base + '/api/events', { headers: { 'Last-Event-ID': String(initial[0].cursor) }, signal: abort.signal });
+  const chunk = await stream.body!.getReader().read();
+  const text = new TextDecoder().decode(chunk.value);
+  assert(text.includes('workspace_state')); assert(!text.includes('user_message'));
+  abort.abort();
+  const done = settled(workspace); assert.equal((await post(`/api/conversations/${id}/cancel`, {})).status, 202); await done;
+  assert.equal((await (await fetch(base + `/api/conversations/${id}`)).json()).status, 'cancelled');
+  assert.equal((await post(`${messages}/${taskId}/regenerate`, { prompt: '跨站修改' }, 'https://other.example')).status, 403);
+  assert.equal((await post(`${messages}/${taskId}/regenerate`, { prompt: '  ' })).status, 400);
+  assert.equal((await post(`${messages}/${taskId}/regenerate`, { prompt: '修改后重新生成' })).status, 202);
+  const regenerated = settled(workspace); workspace.cancel(); await regenerated;
+  assert.deepEqual(workspace.eventsAfter(0).filter(event => event.event === 'user_message').map(event => event.text), ['修改后重新生成']);
+  const createdResponse = await post('/api/conversations', {});
+  assert.equal(createdResponse.status, 201);
+  const created = await createdResponse.json();
+  const reusedResponse = await post('/api/conversations', {});
+  assert.equal(reusedResponse.status, 200);
+  assert.equal((await reusedResponse.json()).conversationId, created.conversationId);
+  assert.equal(registry.list().length, 2);
+  const renamedResponse = await fetch(`${base}/api/conversations/${created.conversationId}`, { method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', Origin: base }, body: JSON.stringify({ title: '手动标题' }) });
+  assert.equal(renamedResponse.status, 200);
+  assert.equal((await renamedResponse.json()).title, '手动标题');
+  const deletedResponse = await fetch(`${base}/api/conversations/${created.conversationId}`, { method: 'DELETE', headers: { Origin: base } });
+  assert.equal(deletedResponse.status, 200);
+  assert.equal((await deletedResponse.json()).replacementId, id);
+  assert.equal((await fetch(`${base}/api/conversations/${created.conversationId}`, { method: 'DELETE', headers: { Origin: base } })).status, 404);
 });

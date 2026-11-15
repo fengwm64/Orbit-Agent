@@ -4,6 +4,7 @@
 
 # 依赖与构建
 node_modules/
+backend/.data/
 dist/
 *.tsbuildinfo
 phone-runtime/host/.cache/

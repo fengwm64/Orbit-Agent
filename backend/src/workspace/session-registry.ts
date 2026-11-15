@@ -1,0 +1,235 @@
+import { randomUUID } from 'node:crypto';
+import type { SessionManager } from '@earendil-works/pi-coding-agent';
+import type { EventWriter } from '../agent/events.js';
+import type { ModelChoice } from '../agent/model-choices.js';
+import type { ThinkingLevel } from '../agent/thinking.js';
+import { ConversationStore } from './conversation-store.js';
+import type { TitleGenerator } from './title-generator.js';
+import { Workspace, type WorkspaceAgent, type WorkspaceEvent } from './workspace.js';
+
+export interface ConversationSummary {
+  id: string; title: string; createdAt: string; updatedAt: string;
+  model: string; status: string; busy: boolean; taskId?: string;
+  titleSource?: 'new' | 'fallback' | 'generated' | 'manual';
+}
+export interface GlobalWorkspaceEvent extends WorkspaceEvent {
+  cursor: number;
+  conversationId: string;
+  summary: ConversationSummary;
+  activeTask?: { conversationId: string; taskId: string };
+  replacementId?: string;
+}
+interface RegistryOptions {
+  root: string;
+  model: string;
+  models?: readonly ModelChoice[];
+  eventRetention: number;
+  observationRetention: number;
+  secrets?: string[];
+  titleGenerator?: TitleGenerator;
+  maxTitleLength?: number;
+  ensureDevice?(signal: AbortSignal): Promise<void>;
+  prepareAgent(workspace: Workspace, signal: AbortSignal, modelId: string, write: EventWriter, sessionManager?: SessionManager): Promise<WorkspaceAgent>;
+}
+
+/** 会话注册、持久化加载、标题任务与全局唯一任务执行槽。 */
+export class SessionRegistry {
+  readonly serverId = randomUUID();
+  private readonly stores = new Map<string, ConversationStore>();
+  private readonly workspaces = new Map<string, Workspace>();
+  private readonly listeners = new Set<(event: GlobalWorkspaceEvent) => void>();
+  private readonly titleJobs = new Map<string, { controller: AbortController; promise: Promise<void> }>();
+  private readonly deleting = new Set<string>();
+  private journal: GlobalWorkspaceEvent[] = [];
+  private cursor = 0;
+  private evictedThrough = 0;
+  private activeTask?: { conversationId: string; taskId: string };
+  private closing = false;
+
+  constructor(private readonly options: RegistryOptions) {
+    for (const store of ConversationStore.list(options.root)) this.stores.set(store.id, store);
+    if (!this.stores.size) {
+      const store = ConversationStore.create(options.root, options.model, 'medium');
+      this.stores.set(store.id, store);
+    }
+    for (const store of this.stores.values()) if (store.metadata.activeTask) this.get(store.id);
+  }
+
+  get busy() { return !!this.activeTask; }
+  get active() { return this.activeTask ? { ...this.activeTask } : undefined; }
+  models(): readonly ModelChoice[] { return this.options.models ?? [{ id: this.options.model, name: this.options.model }]; }
+
+  list(): ConversationSummary[] {
+    return [...this.stores.values()].map(store => {
+      const loaded = this.workspaces.get(store.id);
+      return loaded?.summary() ?? { id: store.id, title: store.metadata.title, createdAt: store.metadata.createdAt,
+        updatedAt: store.metadata.updatedAt, model: store.metadata.model, status: store.metadata.status, busy: false,
+        titleSource: store.metadata.titleSource };
+    }).sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
+  }
+
+  has(id: string) { return this.stores.has(id); }
+
+  get(id: string) {
+    const existing = this.workspaces.get(id);
+    if (existing) return existing;
+    const store = this.stores.get(id);
+    if (!store) return undefined;
+    let workspace!: Workspace;
+    workspace = new Workspace({
+      model: store.metadata.model, models: this.options.models,
+      eventRetention: this.options.eventRetention, observationRetention: this.options.observationRetention,
+      secrets: this.options.secrets, ensureDevice: this.options.ensureDevice, store,
+      prepareAgent: (signal, modelId, write, sessionManager) => this.options.prepareAgent(workspace, signal, modelId, write, sessionManager),
+    });
+    this.workspaces.set(id, workspace);
+    workspace.subscribe(event => {
+      if (!workspace.busy && this.activeTask?.conversationId === id && this.activeTask.taskId === workspace.state().taskId) {
+        this.activeTask = undefined;
+      }
+      this.emit(id, event);
+      if (event.event === 'user_message') this.startTitleJob(id);
+    });
+    return workspace;
+  }
+
+  create() {
+    if (this.closing) throw new Error('工作台正在关闭。');
+    for (const summary of this.list()) {
+      if (this.deleting.has(summary.id) || summary.busy) continue;
+      const store = this.stores.get(summary.id)!;
+      if (store.metadata.piFile || store.metadata.activeTask) continue;
+      const workspace = this.get(summary.id)!;
+      if (!workspace.eventsAfter(0).some(event => event.event === 'user_message')) return { workspace, created: false };
+    }
+    const store = ConversationStore.create(this.options.root, this.options.model, 'medium');
+    this.stores.set(store.id, store);
+    const workspace = this.get(store.id)!;
+    this.emit(store.id, { sequence: 0, timestamp: new Date().toISOString(), event: 'conversation_created' });
+    return { workspace, created: true };
+  }
+
+  rename(id: string, value: string) {
+    const store = this.stores.get(id);
+    if (!store || this.deleting.has(id)) return undefined;
+    const title = value.trim().replace(/\s+/g, ' ');
+    const maximum = this.options.maxTitleLength ?? 80;
+    if (!title) throw new Error('会话标题不能为空。');
+    if (Array.from(title).length > maximum) throw new Error(`会话标题不能超过 ${maximum} 个字符。`);
+    store.update({ title, titleSource: 'manual' });
+    this.titleJobs.get(id)?.controller.abort();
+    this.emit(id, { sequence: 0, timestamp: new Date().toISOString(), event: 'conversation_updated' });
+    return this.list().find(item => item.id === id)!;
+  }
+
+  async delete(id: string) {
+    const store = this.stores.get(id);
+    if (!store) return undefined;
+    if (this.closing || this.deleting.has(id)) throw new Error('会话正在删除，请稍后重试。');
+    if (this.activeTask?.conversationId === id || this.workspaces.get(id)?.busy) throw new Error('任务运行中，请先停止再删除会话。');
+    this.deleting.add(id);
+    const summary = this.list().find(item => item.id === id)!;
+    try {
+      const job = this.titleJobs.get(id);
+      job?.controller.abort();
+      if (job) await job.promise;
+      const workspace = this.workspaces.get(id);
+      if (workspace) { await workspace.close(); this.workspaces.delete(id); }
+      store.delete();
+      this.stores.delete(id);
+      const replacementId = this.stores.size ? this.list()[0].id : this.create().workspace.summary().id;
+      this.emit(id, { sequence: 0, timestamp: new Date().toISOString(), event: 'conversation_deleted', replacementId }, summary);
+      return replacementId;
+    } finally { this.deleting.delete(id); }
+  }
+
+  bootstrap() {
+    return { serverId: this.serverId, cursor: this.cursor, conversations: this.list(), activeTask: this.active,
+      models: this.models(), titleMaxLength: this.options.maxTitleLength ?? 80,
+      capabilities: { observations: true, modelSelection: !!this.options.models, messageEditing: true } };
+  }
+
+  snapshot(id: string) {
+    const workspace = this.get(id);
+    if (!workspace) return undefined;
+    return { ...workspace.state(), serverId: this.serverId, activeTask: this.active,
+      conversation: workspace.summary(), events: workspace.eventsAfter(0) };
+  }
+
+  submit(id: string, prompt: string, model?: string, thinking?: ThinkingLevel) {
+    return this.start(id, workspace => workspace.submit(prompt, model, thinking));
+  }
+
+  regenerate(id: string, taskId: string, prompt: string, model?: string, thinking?: ThinkingLevel) {
+    return this.start(id, workspace => workspace.regenerate(taskId, prompt, model, thinking));
+  }
+
+  private start(id: string, start: (workspace: Workspace) => string) {
+    if (this.closing) throw new Error('工作台正在关闭。');
+    if (this.activeTask) throw new Error(`会话 ${this.activeTask.conversationId} 的任务尚未结束。`);
+    const workspace = this.get(id);
+    if (!workspace) return undefined;
+    const taskId = start(workspace);
+    this.activeTask = { conversationId: id, taskId };
+    this.emit(id, { sequence: 0, timestamp: new Date().toISOString(), event: 'active_task_changed', taskId });
+    return taskId;
+  }
+
+  cancel(id: string) {
+    if (this.activeTask && this.activeTask.conversationId !== id) throw new Error('只能停止当前运行会话的任务。');
+    const workspace = this.get(id);
+    if (!workspace) return undefined;
+    return workspace.cancel();
+  }
+
+  private startTitleJob(id: string) {
+    if (!this.options.titleGenerator || this.closing || this.deleting.has(id) || this.titleJobs.has(id)) return;
+    const store = this.stores.get(id);
+    const workspace = this.workspaces.get(id);
+    if (!store || !workspace || store.metadata.titleSource !== 'fallback') return;
+    const first = workspace.eventsAfter(0).find(event => event.event === 'user_message');
+    if (!first) return;
+    const fallbackTitle = store.metadata.title;
+    const controller = new AbortController();
+    const job = { controller, promise: Promise.resolve() };
+    job.promise = (async () => {
+      try {
+        const title = await this.options.titleGenerator!(String(first.text), controller.signal);
+        if (this.closing || this.deleting.has(id) || this.stores.get(id) !== store ||
+            store.metadata.titleSource !== 'fallback' || store.metadata.title !== fallbackTitle) return;
+        store.update({ title, titleSource: 'generated' });
+        this.emit(id, { sequence: 0, timestamp: new Date().toISOString(), event: 'conversation_updated' });
+      } catch (error) {
+        if (!controller.signal.aborted) console.warn(`[title] ${id} 标题生成失败：${error instanceof Error ? error.message : String(error)}`);
+      } finally {
+        if (this.titleJobs.get(id) === job) this.titleJobs.delete(id);
+      }
+    })();
+    this.titleJobs.set(id, job);
+  }
+
+  eventsAfter(cursor: number) { return this.journal.filter(event => event.cursor > cursor); }
+  historyMissingAfter(cursor: number) { return cursor < this.evictedThrough; }
+  subscribe(listener: (event: GlobalWorkspaceEvent) => void) {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  private emit(conversationId: string, event: WorkspaceEvent, summaryOverride?: ConversationSummary) {
+    const workspace = this.workspaces.get(conversationId);
+    const summary = summaryOverride ?? workspace?.summary() ?? this.list().find(item => item.id === conversationId)!;
+    const entry: GlobalWorkspaceEvent = { ...event, cursor: ++this.cursor, conversationId, summary, activeTask: this.active };
+    this.journal.push(entry);
+    if (this.journal.length > this.options.eventRetention) this.evictedThrough = this.journal.shift()!.cursor;
+    for (const listener of this.listeners) listener(entry);
+  }
+
+  async close() {
+    this.closing = true;
+    const jobs = [...this.titleJobs.values()];
+    for (const job of jobs) job.controller.abort();
+    await Promise.all(jobs.map(job => job.promise));
+    for (const workspace of this.workspaces.values()) await workspace.close();
+    this.listeners.clear();
+  }
+}

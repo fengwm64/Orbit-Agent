@@ -9,6 +9,10 @@ import { Workspace } from '../src/workspace/workspace.js';
 import { createWorkspaceServer } from '../src/workspace/http-server.js';
 import { createOrbitSession } from '../src/agent/create-session.js';
 import { Type } from 'typebox';
+import { SessionRegistry } from '../src/workspace/session-registry.js';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 const observation = {
   kind: 'phone_observation', observationId: 'obs-1', capturedAt: '2026-11-06T00:00:00Z',
@@ -70,7 +74,7 @@ test('CLI 保留轻量摘要；工作台显式订阅时附带模型可见观察'
   assert.deepEqual(fields.result, observation);
 });
 
-test('真实 Pi 观察经工作台变为懒加载引用；HTTP 保留截图，淘汰或清空后明确返回 410', { timeout: 10000 }, async () => {
+test('真实 Pi 观察变为懒加载引用；内存淘汰后仍可从持久化 HTTP 读取', { timeout: 10000 }, async t => {
   let requests = 0;
   const upstream = createServer((request, response) => {
     request.resume();
@@ -88,13 +92,17 @@ test('真实 Pi 观察经工作台变为懒加载引用；HTTP 保留截图，�
   });
   upstream.listen(0, '127.0.0.1'); await once(upstream, 'listening');
   const upstreamAddress = upstream.address(); assert(upstreamAddress && typeof upstreamAddress !== 'string');
-  const workspace = new Workspace({ model: 'gpt-6-luna', eventRetention: 1000, observationRetention: 1,
-    prepareAgent: () => createOrbitSession({ apiKey: 'local-test-key', baseUrl: `http://127.0.0.1:${upstreamAddress.port}/v1`, modelId: 'gpt-6-luna' },
+  const root = await mkdtemp(join(tmpdir(), 'orbit-observations-'));
+  const registry = new SessionRegistry({ root, model: 'gpt-6-luna', eventRetention: 1000, observationRetention: 1,
+    prepareAgent: (_workspace, _signal, _modelId, write, sessionManager) => createOrbitSession({ apiKey: 'local-test-key', baseUrl: `http://127.0.0.1:${upstreamAddress.port}/v1`, modelId: 'gpt-6-luna' },
       [{ name: 'phone_observe', label: '观察', description: '测试观察', parameters: Type.Object({}), execute: async () => ({
-        ...content(observation, true), details: { summary: { kind: 'ui_tree', nodes: 999 } } }) }]),
+        ...content(observation, true), details: { summary: { kind: 'ui_tree', nodes: 999 } } }) }], { sessionManager, onDiagnostic: write }),
   });
-  const app = createWorkspaceServer(workspace, { host: '127.0.0.1', port: 0, browserApplication: 'Google Chrome', phoneAddress: 'http://127.0.0.1:8765',
+  const id = registry.list()[0].id;
+  const workspace = registry.get(id)!;
+  const app = createWorkspaceServer(registry, { host: '127.0.0.1', port: 0, browserApplication: 'Google Chrome', phoneAddress: 'http://127.0.0.1:8765',
     phoneDevicePort: 8765, phoneRequestTimeoutMs: 5000, eventRetention: 1000, observationRetention: 1, heartbeatMs: 1000, maxRequestBytes: 1000 });
+  t.after(async () => { await rm(root, { recursive: true, force: true }); });
   app.server.listen(0, '127.0.0.1'); await once(app.server, 'listening');
   const address = app.server.address(); assert(address && typeof address !== 'string');
   const base = `http://127.0.0.1:${address.port}`;
@@ -102,7 +110,7 @@ test('真实 Pi 观察经工作台变为懒加载引用；HTTP 保留截图，�
     const unsubscribe = workspace.subscribe(event => { if (event.event === 'workspace_state' && event.busy === false) { unsubscribe(); resolve(); } });
     workspace.submit('观察');
   });
-  const urlOf = (reference: any) => `${base}/api/observations/${encodeURIComponent(reference.id)}`;
+  const urlOf = (reference: any) => `${base}/api/conversations/${id}/observations/${encodeURIComponent(reference.id)}`;
   try {
     await run();
     const first = workspace.eventsAfter(0).find(event => event.event === 'tool_execution_end')!.observation as any;
@@ -113,10 +121,10 @@ test('真实 Pi 观察经工作台变为懒加载引用；HTTP 保留截图，�
     assert.equal(display.observationId, 'obs-1');
     assert.equal(display.screenshot.data, 'aGVsbG8=');
     assert.equal(requests, 2);
-    await run(); assert.equal((await fetch(urlOf(first))).status, 410);
+    await run(); assert.equal((await fetch(urlOf(first))).status, 200);
     const second = workspace.eventsAfter(0).filter(event => event.event === 'tool_execution_end').at(-1)!.observation;
     assert.equal((await fetch(urlOf(second))).status, 200);
-    await workspace.reset(); assert.equal((await fetch(urlOf(second))).status, 410);
+    registry.create(); assert.equal((await fetch(urlOf(second))).status, 200);
   } finally {
     await app.close(); upstream.closeAllConnections(); await new Promise<void>(resolve => upstream.close(() => resolve()));
   }

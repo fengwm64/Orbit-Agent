@@ -1,0 +1,123 @@
+import { useEffect, useState } from 'react';
+import { ArrowDown, ArrowUpRight, Check, ChevronRight, Copy, ListChecks, Pencil, Sparkles } from 'lucide-react';
+import type { ObservationReference, TapRecord } from '../app/types';
+import { Markdown } from './Markdown.tsx';
+import { duration, type Projection, type ReplyMessage, type TaskReply } from './projection';
+import { ToolCardView } from './ToolCard';
+import { OrbitMark } from '../components/Brand';
+import { IconButton } from '../components/Button';
+import { useScrollFollow } from './useScrollFollow';
+
+const time = (timestamp: string) => new Date(timestamp).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false });
+
+function ReplyMetrics({ message }: { message?: ReplyMessage }) {
+  if (!message) return null;
+  const usage = message.usage ?? {};
+  const input = Number(usage.input) || 0, output = Number(usage.output) || 0;
+  const cache = Number(usage.cacheRead) || 0, cacheWrite = Number(usage.cacheWrite) || 0;
+  return <span className="reply-metrics" title="单次模型响应用量；Input 包含缓存写入与读取">
+    <span>{message.streaming ? '生成中' : duration(message.durationMs)}</span>
+    {message.usage && <><span>Input {(input + cache + cacheWrite).toLocaleString()}</span><span>Output {output.toLocaleString()}</span><span>Cache {cache.toLocaleString()}</span></>}
+  </span>;
+}
+function UserMessage({ text: value, timestamp, editingEnabled, onEdit }: {
+  text: string; timestamp: string; editingEnabled: boolean; onEdit(): void;
+}) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(value); setCopied(true); setTimeout(() => setCopied(false), 1600); }
+    catch { setCopied(false); }
+  };
+  return <article className="chat-message user-message">
+    <div className="message-heading"><span>你</span><time>{time(timestamp)}</time></div>
+    <div className="user-bubble">{value}</div>
+    <div className="message-actions">
+      {copied && <span className="copy-feedback"><Check size={12} />已复制</span>}
+      <IconButton label="复制这条消息" onClick={() => void copy()}>{copied ? <Check size={14} /> : <Copy size={14} />}</IconButton>
+      {editingEnabled && <IconButton label="修改并从此处重新生成" onClick={onEdit}><Pencil size={14} /></IconButton>}
+    </div>
+  </article>;
+}
+function TaskList({ reply }: { reply: TaskReply }) {
+  const targets = reply.taskState?.targets ?? [];
+  const done = targets.filter(target => target.status === 'done').length;
+  return <details className="task-list" open>
+    <summary><ListChecks size={15} /><strong>任务列表</strong><span>{done}/{targets.length}</span><ChevronRight size={14} /></summary>
+    <div className="task-list-body"><p>{targets.length > 0 && done === targets.length ? '所有任务已完成' : reply.taskState?.objective || '进行中'}</p>
+      <ul>{targets.map((target, index) => <li key={target.key ?? index} className={target.status} title={target.note}>
+        <span className="task-mark">{target.status === 'done' ? <Check size={11} /> : target.status === 'needs_recovery' ? '!' : index + 1}</span>
+        <span>{target.label || target.key}</span></li>)}</ul>
+    </div>
+  </details>;
+}
+function TaskProcess({ reply, onObservation, onAnswer }: {
+  reply: TaskReply; onObservation(reference: ObservationReference, taps: TapRecord[]): void;
+  onAnswer(callId: string, answer: string): Promise<void>;
+}) {
+  const [open, setOpen] = useState(reply.state !== 'completed');
+  useEffect(() => setOpen(reply.state !== 'completed'), [reply.state]);
+  const steps = reply.segments.filter(segment => segment.type === 'tool' || segment.message.archived);
+  if (!steps.length) return null;
+  const tools = steps.filter(segment => segment.type === 'tool').length;
+  return <details className="execution-process" open={open} onToggle={event => setOpen(event.currentTarget.open)}>
+    <summary><ChevronRight size={15} /><strong>执行过程</strong><span>{tools ? `${tools} 次工具调用` : `${steps.length} 个步骤`}{reply.toolErrors ? ` · ${reply.toolErrors} 次错误` : ''}</span>
+      <span className={`process-status ${reply.state}`}>{reply.state === 'running' ? '执行中' : reply.state === 'completed' ? '已结束' : reply.state === 'cancelled' ? '已停止' : reply.state === 'interrupted' ? '已中断' : '未完成'}</span>
+    </summary>
+    <div className="execution-steps">{steps.map(segment => segment.type === 'tool'
+      ? <ToolCardView key={segment.tool.key} card={segment.tool} onObservation={onObservation} onAnswer={onAnswer} />
+      : <div className="intermediate-message" key={segment.message.key}><ReplyMetrics message={segment.message} /><Markdown source={segment.message.text} /></div>)}</div>
+  </details>;
+}
+function AssistantReply({ reply, onObservation, onAnswer }: {
+  reply: TaskReply; onObservation(reference: ObservationReference, taps: TapRecord[]): void;
+  onAnswer(callId: string, answer: string): Promise<void>;
+}) {
+  const answers = reply.segments.filter(segment => segment.type === 'message' && !segment.message.archived);
+  const finalSegment = answers.at(-1);
+  const finalMessage = finalSegment?.type === 'message' ? finalSegment.message : undefined;
+  return <article className={`chat-message assistant-reply ${reply.state}`}>
+    <div className="message-heading"><OrbitMark size={22} /><strong>Orbit</strong><span className="agent-badge">AGENT</span><time>{time(reply.timestamp)}</time><ReplyMetrics message={finalMessage} /></div>
+    <div className="assistant-content">
+      {reply.taskState && <TaskList reply={reply} />}
+      <TaskProcess reply={reply} onObservation={onObservation} onAnswer={onAnswer} />
+      <div className="reply-answer">{answers.map(segment => segment.type === 'message' &&
+        <div className={segment.message.streaming ? 'assistant-message streaming' : 'assistant-message'} key={segment.message.key}><Markdown source={segment.message.text} /></div>)}</div>
+      {reply.state === 'running' && !answers.length && <div className="thinking-row"><span /><span /><span />正在规划下一步</div>}
+      {reply.note && <div className={`run-note ${reply.state}`}>{reply.note}</div>}
+    </div>
+  </article>;
+}
+function Welcome({ onPrompt }: { onPrompt(prompt: string): void }) {
+  const suggestions = [
+    ['看看手机现在在哪里', '观察手机当前界面，告诉我现在在哪个 App，以及有哪些可用的操作。'],
+    ['了解当前页面', '观察当前手机界面，说明有哪些可点击的控件；先不要操作。'],
+    ['查看可用应用', '列出手机上当前可启动的应用，先不要打开任何应用。'],
+  ];
+  return <div className="welcome">
+    <div className="welcome-mark"><Sparkles size={25} strokeWidth={1.5} /></div>
+    <div className="welcome-kicker">YOUR PERSONAL AGENT</div>
+    <h2>今天想完成什么？</h2>
+    <p>描述一个手机任务，Orbit 会观察、规划并执行。<br />你可以在这里跟进每一步，也在右侧看见它的发生。</p>
+    <div className="suggestions">{suggestions.map(([label, prompt]) => <button key={label} onClick={() => onPrompt(prompt)}>{label}<ArrowUpRight size={14} /></button>)}</div>
+  </div>;
+}
+
+export function ConversationView({ conversationId, projection, editingEnabled, onPrompt, onEdit, onObservation, onAnswer }: {
+  conversationId: string; projection: Projection; editingEnabled: boolean; onPrompt(prompt: string): void;
+  onEdit(message: { text: string; taskId: string }): void;
+  onObservation(reference: ObservationReference, taps: TapRecord[]): void;
+  onAnswer(callId: string, answer: string): Promise<void>;
+}) {
+  const scroll = useScrollFollow(conversationId);
+  return <div className="conversation-area">
+    <div className="conversation" ref={scroll.viewport} role="log" aria-label="会话消息">
+      <div className="conversation-content" ref={scroll.content}>
+        {!projection.items.length ? <Welcome onPrompt={onPrompt} /> : projection.items.map(item => item.type === 'user'
+          ? <UserMessage key={item.key} text={item.text} timestamp={item.timestamp} editingEnabled={editingEnabled}
+            onEdit={() => onEdit({ text: item.text, taskId: item.taskId })} />
+          : <AssistantReply key={item.reply.taskId} reply={item.reply} onObservation={onObservation} onAnswer={onAnswer} />)}
+      </div>
+    </div>
+    <button ref={scroll.jump} className="jump-latest" hidden onClick={scroll.reset}><ArrowDown size={14} />回到最新消息</button>
+  </div>;
+}

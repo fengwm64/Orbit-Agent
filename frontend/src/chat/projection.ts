@@ -1,0 +1,205 @@
+import type { ObservationReference, TapRecord, WorkspaceEvent } from '../app/types';
+
+export const toolLabels: Record<string, string> = {
+  agent_wait: '等待与恢复', ask_human: '请求你的确认', phone_observe: '观察手机界面', phone_tap: '点击屏幕',
+  phone_key: '执行按键', phone_open_app: '打开应用', phone_input_text: '输入文字', phone_swipe: '滑动屏幕',
+  phone_drag: '拖拽屏幕', task_state: '更新任务计划', phone_apps: '查看可用应用', roll_dice: '掷骰子',
+};
+export const duration = (ms?: number) => ms === undefined ? '—' : ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`;
+const record = (value: unknown) => (value && typeof value === 'object' ? value as Record<string, any> : {});
+const text = (value: unknown, fallback = '') => typeof value === 'string' ? value : fallback;
+
+export function describeArgs(tool: string, value: unknown) {
+  const args = record(value);
+  if (tool === 'agent_wait') return `等待 ${Number(args.durationMs) / 1000} 秒 · ${text(args.reason)}`;
+  if (tool === 'ask_human') return `求助人类 · ${text(args.question)}`;
+  if (tool === 'phone_apps') return args.query ? `筛选「${args.query}」` : '列出可启动应用';
+  if (tool === 'phone_tap') return `${({ long_press: '长按', double_tap: '双击' } as Record<string, string>)[text(args.kind)] || '点击'}截图 (${args.x}, ${args.y})`;
+  if (tool === 'phone_key') return `执行按键 ${text(args.key)}`;
+  if (tool === 'phone_input_text') return `输入「${text(args.text)}」`;
+  if (args.packageName) return text(args.appName, text(args.packageName));
+  if (args.reason) return text(args.reason);
+  if (tool === 'phone_observe') return '读取当前界面截图与统一观察';
+  if (tool === 'phone_swipe') return '执行一次滑动手势';
+  if (tool === 'phone_drag') return `按住 ${args.holdMs ?? '—'} ms，拖动 ${args.durationMs ?? '—'} ms`;
+  return Object.entries(args).map(([key, value]) => `${key}: ${typeof value === 'object' ? JSON.stringify(value) : value}`).join(' · ') || '等待执行结果';
+}
+export function describeResult(event: WorkspaceEvent) {
+  const result = record(event.result);
+  if (record(result.error).message) return text(record(result.error).message);
+  if (event.tool === 'agent_wait' && !event.isError) return `已等待 ${duration(Number(result.elapsedMs))} · ${text(result.reason)}`;
+  if (event.tool === 'ask_human' && !event.isError) return `已收到回答「${text(result.answer)}」`;
+  if (event.tool === 'phone_apps' && Array.isArray(result.apps)) return `${result.apps.length} 个应用`;
+  if (result.kind === 'phone_observation') {
+    const app = record(result.app);
+    const size = result.image ? `${record(result.image).width} × ${record(result.image).height}` : '截图不可用';
+    const state = result.actionable === false ? '只读观察' : result.stability === 'partially_stable' ? '局部动态 · 静止区域可操作' : '可操作';
+    return `${text(app.appName, text(app.packageName, '未知应用'))} · ${size} · ${state}`;
+  }
+  if (record(result.navigation).message) return text(record(result.navigation).message);
+  if (result.status === 'completed' && result.observationStatus === 'unavailable') return `动作已完成，后观察不可用：${text(record(result.observationError).message, '请核验当前界面')}`;
+  if (result.observationStatus === 'ready' && Number(record(result.observationMeta).attempts) > 1) return `动作已完成，后观察经 ${record(result.observationMeta).attempts} 次采集恢复`;
+  if (event.isError && Array.isArray(event.result)) return event.result.filter(part => part.type === 'text').map(part => part.text).join(' ');
+  if (result.status === 'unknown') return '结果未知，请勿重复执行';
+  if (event.isError) return result.status === 'rejected' ? '已拒绝' : '工具错误';
+  return '';
+}
+
+export interface ReplyMessage { key: string; text: string; timestamp: string; streaming: boolean; archived: boolean; usage?: Record<string, unknown>; durationMs?: number; model?: string }
+export interface ToolCall {
+  key: string; callId: string; tool: string; args: unknown; result: unknown; summary: string; initialSummary: string;
+  status: 'running' | 'waiting' | 'done' | 'error' | 'interrupted'; durationMs?: number; observation?: ObservationReference;
+  taps: TapRecord[]; question?: { text: string; options?: string[] }; answer?: string;
+}
+export type ReplySegment = { type: 'message'; message: ReplyMessage } | { type: 'tool'; tool: ToolCall };
+export interface TaskTarget { key?: string; label?: string; status?: string; note?: string }
+export interface TaskReply {
+  taskId: string; timestamp: string; state: 'running' | 'completed' | 'failed' | 'cancelled' | 'interrupted';
+  segments: ReplySegment[]; activeMessageKey?: string; toolCalls: number; toolErrors: number;
+  taskState?: { objective?: string; targets?: TaskTarget[] }; note?: string; durationMs?: number;
+}
+export type ConversationItem = { type: 'user'; key: string; taskId: string; text: string; timestamp: string } | { type: 'reply'; reply: TaskReply };
+export interface Projection {
+  items: ConversationItem[]; observations: Record<string, ObservationReference>; screens: Record<string, { width: number; height: number }>;
+  taps: Record<string, TapRecord[]>; turns: number; calls: number; cache: number; input: number;
+}
+
+/** 将活动事件分支投影成 React 数据；不操作 DOM，也不读取手机。 */
+export function projectEvents(events: WorkspaceEvent[]): Projection {
+  const items: ConversationItem[] = [];
+  const replies = new Map<string, TaskReply>();
+  const messages = new Map<string, ReplyMessage>();
+  const tools = new Map<string, ToolCall>();
+  const observations: Projection['observations'] = {};
+  const screens: Projection['screens'] = {};
+  const taps: Projection['taps'] = {};
+  const tapsByCall = new Map<string, string>();
+  let currentTaskId = '';
+  let turns = 0, calls = 0, cache = 0, input = 0;
+
+  const reply = (taskId: string, timestamp: string) => {
+    let value = replies.get(taskId);
+    if (!value) {
+      value = { taskId, timestamp, state: 'running', segments: [], toolCalls: 0, toolErrors: 0 };
+      replies.set(taskId, value); items.push({ type: 'reply', reply: value });
+    }
+    return value;
+  };
+  const archive = (value: TaskReply) => {
+    const active = value.activeMessageKey ? messages.get(value.activeMessageKey) : undefined;
+    if (active) active.archived = true;
+    value.activeMessageKey = undefined;
+  };
+  const message = (value: TaskReply, key: string, timestamp: string): ReplyMessage => {
+    let message = messages.get(key);
+    if (!message) {
+      archive(value);
+      message = { key, text: '', timestamp, streaming: false, archived: false };
+      messages.set(key, message); value.segments.push({ type: 'message', message }); value.activeMessageKey = key;
+    }
+    return message;
+  };
+  const tool = (event: WorkspaceEvent, value: TaskReply) => {
+    const callId = text(event.toolCallId);
+    const key = `${value.taskId}:${callId}`;
+    let card = tools.get(key);
+    if (!card) {
+      archive(value);
+      const initialSummary = event.args === undefined ? '调用参数未保留' : describeArgs(text(event.tool), event.args);
+      card = { key, callId, tool: text(event.tool), args: event.args, result: undefined, summary: initialSummary,
+        initialSummary, status: 'running', taps: [] };
+      tools.set(key, card); value.segments.push({ type: 'tool', tool: card }); value.toolCalls++;
+    }
+    return card;
+  };
+  const finish = (event: WorkspaceEvent, value: TaskReply) => {
+    const interrupted = event.event === 'task_interrupted';
+    value.state = event.event === 'task_completed' ? 'completed' : event.event === 'task_cancelled' ? 'cancelled' : interrupted ? 'interrupted' : 'failed';
+    value.durationMs = Number(event.durationMs) || undefined;
+    for (const segment of value.segments) {
+      if (segment.type === 'message') segment.message.streaming = false;
+      else if (['running', 'waiting'].includes(segment.tool.status)) {
+        segment.tool.status = 'interrupted'; segment.tool.summary = '未收到结束事件，结果未确认';
+        if (segment.tool.question && !segment.tool.answer) segment.tool.answer = '（任务已结束，未收到回答）';
+      }
+    }
+    value.note = event.event === 'task_completed'
+      ? `${event.turns} 轮 · ${event.toolCalls} 次工具调用 · ${duration(Number(event.durationMs))}${event.toolErrors ? ` · ${event.toolErrors} 次工具错误` : ''}`
+      : event.event === 'task_cancelled' ? '已停止本轮任务；已经提交的手机动作不会撤销。'
+      : interrupted ? text(event.message) : `本轮未完成：${text(event.message)}`;
+  };
+
+  for (let index = 0; index < events.length; index++) {
+    const event = events[index];
+    if (event.event === 'history_rewound') return projectEvents([
+      ...events.slice(0, index).filter(item => item.sequence < Number(event.beforeSequence) && item.event !== 'history_rewound'),
+      ...events.slice(index + 1),
+    ]);
+    if (event.event === 'session_reset') return projectEvents([]);
+    if (event.event === 'turn_start') turns++;
+    if (event.event === 'assistant_message' && event.usage) {
+      cache += Number(record(event.usage).cacheRead) || 0; input += Number(record(event.usage).input) || 0;
+    }
+    if (event.event === 'user_message') {
+      currentTaskId = text(event.taskId, `task-${event.sequence}`);
+      items.push({ type: 'user', key: `user-${event.sequence}`, taskId: currentTaskId, text: text(event.text), timestamp: event.timestamp });
+      continue;
+    }
+    const taskId = text(event.taskId, currentTaskId || 'unassigned');
+    if (event.event === 'task_started') reply(taskId, event.timestamp);
+    if (event.event === 'assistant_delta' || event.event === 'assistant_message') {
+      const value = reply(taskId, event.timestamp);
+      const key = `${taskId}-${text(event.messageId)}`;
+      const item = message(value, key, event.timestamp);
+      if (event.event === 'assistant_delta') { item.text += text(event.delta); item.streaming = true; }
+      else {
+        if (event.text || messages.has(key)) item.text = text(event.text, item.text);
+        item.streaming = false; item.usage = record(event.usage); item.durationMs = Number(event.durationMs) || undefined; item.model = text(event.model);
+        if (event.stopReason === 'toolUse') archive(value);
+      }
+    }
+    if (event.event === 'tool_execution_start') {
+      const value = reply(taskId, event.timestamp); tool(event, value);
+      if (event.tool === 'phone_tap') {
+        const args = record(event.args); const observationId = text(args.observationId);
+        if (observationId) {
+          (taps[observationId] ??= []).push({ callId: text(event.toolCallId), x: Number(args.x), y: Number(args.y),
+            kind: text(args.kind, 'tap'), status: 'running' });
+          tapsByCall.set(text(event.toolCallId), observationId);
+        }
+      }
+    }
+    if (event.event === 'tool_execution_update') {
+      const value = reply(taskId, event.timestamp); const card = tool(event, value); const result = record(event.result);
+      card.result = event.result;
+      if (event.tool === 'agent_wait') { card.status = 'waiting'; card.summary = describeArgs(text(event.tool), event.result); }
+      if (event.tool === 'ask_human' && result.phase === 'asking') {
+        card.status = 'waiting'; card.summary = describeArgs(text(event.tool), event.args ?? { question: result.question });
+        card.question = { text: text(result.question), options: Array.isArray(result.options) ? result.options : undefined };
+      }
+    }
+    if (event.event === 'tool_execution_end') {
+      const value = reply(taskId, event.timestamp); const card = tool(event, value); calls++;
+      if (card.status !== 'error' && event.isError) value.toolErrors++;
+      card.status = event.isError ? 'error' : 'done'; card.durationMs = Number(event.durationMs) || undefined; card.result = event.result;
+      card.summary = describeResult(event) || card.initialSummary;
+      if (event.tool === 'phone_tap') {
+        const observationId = tapsByCall.get(card.callId);
+        const tap = observationId ? taps[observationId]?.find(item => item.callId === card.callId) : undefined;
+        if (tap) { tap.status = event.isError ? 'error' : 'ok'; tap.detail = card.summary; }
+      }
+      if (event.tool === 'task_state' && record(event.result).kind === 'task_state') value.taskState = record(event.result) as TaskReply['taskState'];
+      if (event.tool === 'ask_human' && card.question && !card.answer) card.answer = text(record(event.result).answer, '（未收到回答）');
+      const reference = event.observation as ObservationReference | undefined;
+      if (reference?.observationId) {
+        observations[reference.observationId] = reference;
+        if (reference.image) screens[reference.observationId] = reference.image;
+        const tapBase = event.tool === 'phone_tap' ? tapsByCall.get(card.callId) : undefined;
+        card.observation = tapBase ? observations[tapBase] ?? reference : reference;
+        card.taps = tapBase ? taps[tapBase] ?? [] : [];
+      }
+    }
+    if (['task_completed', 'task_failed', 'task_cancelled', 'task_interrupted'].includes(event.event)) finish(event, reply(taskId, event.timestamp));
+  }
+  return { items, observations, screens, taps, turns, calls, cache, input };
+}

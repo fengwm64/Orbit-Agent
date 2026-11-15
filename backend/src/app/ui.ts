@@ -1,31 +1,40 @@
 import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { execFile } from 'node:child_process';
 import { parsePort, forwardPhone } from '@orbit/phone-host/transport';
 import { loadConfig } from './config.js';
-import { Workspace } from '../workspace/workspace.js';
+import { SessionRegistry } from '../workspace/session-registry.js';
 import { prepareWorkspaceAgent } from '../workspace/prepare-agent.js';
 import { createWorkspaceServer, type UiConfig } from '../workspace/http-server.js';
 import { loadModelChoices } from '../agent/model-choices.js';
+import { createTitleGenerator } from '../workspace/title-generator.js';
 
 try {
   const { values } = parseArgs({ options: { serial: { type: 'string' }, port: { type: 'string' }, 'context-strategy': { type: 'string' }, open: { type: 'boolean' }, help: { type: 'boolean' } } });
   if (values['context-strategy']) throw new Error('--context-strategy 已移除：现在仅使用统一组件观察，请删除该参数。');
-  if (values.help) console.info('用法：npm run ui -- [--serial <设备>] [--open]\n启动左侧对话、右侧实时投屏的本地工作台。配置：backend/ui.config.json');
+  if (values.help) console.info('用法：npm run ui -- [--serial <设备>] [--open]\n启动会话历史、对话与手机状态三栏工作台。配置：backend/ui.config.json');
   else {
     const config = loadConfig();
-    const ui: UiConfig = JSON.parse(await readFile(new URL('../../ui.config.json', import.meta.url), 'utf8'));
+    const configUrl = new URL('../../ui.config.json', import.meta.url);
+    const ui: UiConfig = JSON.parse(await readFile(configUrl, 'utf8'));
     if (values.port && parsePort(values.port) !== ui.port) throw new Error(`工作台固定使用端口 ${ui.port}，不允许通过 --port 启动额外实例。更新服务请先停止旧实例，再使用 npm run ui。`);
     if (ui.host !== '127.0.0.1') throw new Error('当前工作台仅支持监听 127.0.0.1。');
     const models = await loadModelChoices(config.modelId);
-    const workspace: Workspace = new Workspace({ model: config.modelId, eventRetention: ui.eventRetention, observationRetention: ui.observationRetention, secrets: [config.apiKey],
-      models,
+    if (ui.titleGeneration && !models.some(model => model.id === ui.titleGeneration!.model)) {
+      throw new Error(`标题模型 ${ui.titleGeneration.model} 不在工作台可选模型中。`);
+    }
+    const titleGenerator = ui.titleGeneration ? await createTitleGenerator(config, ui.titleGeneration) : undefined;
+    const registry = new SessionRegistry({ root: fileURLToPath(new URL(ui.dataDir ?? './.data/workbench/', configUrl)),
+      model: config.modelId, eventRetention: ui.eventRetention, observationRetention: ui.observationRetention, secrets: [config.apiKey],
+      models, titleGenerator, maxTitleLength: ui.titleGeneration?.maxTitleLength,
       ensureDevice: async signal => {
         signal.throwIfAborted();
         await forwardPhone(Number(new URL(ui.phoneAddress).port), ui.phoneDevicePort, values.serial, { requireHealthy: true });
       },
-      prepareAgent: (signal, modelId, write) => prepareWorkspaceAgent({ ...config, modelId }, { ...ui, askHuman: workspace.askHuman }, signal, write) });
-    const app = createWorkspaceServer(workspace, ui, { serial: values.serial });
+      prepareAgent: (workspace, signal, modelId, write, sessionManager) => prepareWorkspaceAgent({ ...config, modelId },
+        { ...ui, askHuman: workspace.askHuman }, signal, write, sessionManager) });
+    const app = createWorkspaceServer(registry, ui, { serial: values.serial });
     await new Promise<void>((resolve, reject) => {
       app.server.once('error', (error: NodeJS.ErrnoException) => reject(error.code === 'EADDRINUSE'
         ? new Error(`端口 ${ui.port} 已有服务运行。请打开 http://${ui.host}:${ui.port}，不会另起实例或自动换端口。`) : error));
