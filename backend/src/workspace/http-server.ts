@@ -47,6 +47,7 @@ export function createWorkspaceServer(workspace: Workspace, config: UiConfig, op
         throw new HttpError(403, '只接受工作台页面发起的操作。');
       }
       const regenerate = /^\/api\/messages\/([^/]+)\/regenerate$/.exec(url.pathname);
+      const question = /^\/api\/questions\/([^/]+)\/answer$/.exec(url.pathname);
       if (url.pathname === '/api/messages' || regenerate) {
         const body = await readJson(request, config.maxRequestBytes);
         if (typeof body.prompt !== 'string' || !body.prompt.trim()) throw new HttpError(400, '请输入任务。');
@@ -63,6 +64,12 @@ export function createWorkspaceServer(workspace: Workspace, config: UiConfig, op
         json(response, 202, { taskId: regenerate
           ? workspace.regenerate(decodeURIComponent(regenerate[1]), body.prompt, model, thinking)
           : workspace.submit(body.prompt, model, thinking) });
+      } else if (question) {
+        const body = await readJson(request, config.maxRequestBytes);
+        const answer = typeof body.answer === 'string' ? body.answer.trim() : '';
+        if (!answer) throw new HttpError(400, '请输入回答。');
+        if (!workspace.answerQuestion(decodeURIComponent(question[1]), answer)) throw new HttpError(409, '当前没有等待回答的问题，或该问题已结束。');
+        json(response, 202, { answered: true });
       } else if (url.pathname === '/api/cancel') {
         json(response, 202, { cancelling: workspace.cancel() });
       } else if (url.pathname === '/api/reset') {

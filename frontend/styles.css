@@ -901,6 +901,117 @@ textarea::placeholder {
 .tool-details pre:last-child {
   margin-bottom:0;
 }
+/* ask_human 问题卡片：等待人类回答的醒目强调态与作答控件。 */
+.tool-card.asking {
+  border-color:var(--accent-line);
+  box-shadow:0 1px 8px rgba(54,98,217,.12);
+}
+.tool-card.asking .tool-icon {
+  border-color:var(--accent-line);
+  color:var(--accent);
+}
+.ask-panel {
+  border-top:1px solid var(--line);
+  padding:12px;
+  background:var(--accent-soft);
+  animation:appear .2s ease-out;
+}
+.ask-panel.answered {
+  background:var(--surface-subtle);
+}
+.ask-question {
+  margin:0 0 10px;
+  font-size:13px;
+  font-weight:600;
+  line-height:1.6;
+  color:var(--ink);
+  white-space:pre-wrap;
+  overflow-wrap:anywhere;
+}
+.ask-form {
+  display:grid;
+  gap:8px;
+}
+.ask-panel.submitting .ask-form {
+  opacity:.55;
+  pointer-events:none;
+}
+.ask-options {
+  display:grid;
+  gap:6px;
+}
+.ask-option {
+  text-align:left;
+  border:1px solid var(--accent-line);
+  background:var(--surface);
+  color:var(--ink);
+  border-radius:7px;
+  padding:8px 10px;
+  font-size:12px;
+  line-height:1.5;
+}
+.ask-option:hover {
+  border-color:var(--accent);
+  background:var(--accent-soft);
+}
+.ask-input-row {
+  display:flex;
+  gap:8px;
+  align-items:flex-end;
+}
+.ask-input {
+  flex:1;
+  min-width:0;
+  border:1px solid var(--line-strong);
+  border-radius:7px;
+  padding:8px 10px;
+  font-size:12px;
+  line-height:1.5;
+  color:var(--text);
+  background:var(--surface);
+  resize:vertical;
+}
+.ask-submit {
+  border:1px solid var(--accent);
+  background:var(--accent);
+  color:#fff;
+  border-radius:7px;
+  padding:8px 14px;
+  font-size:12px;
+  font-weight:600;
+  white-space:nowrap;
+}
+.ask-error {
+  margin:0;
+  font-size:11px;
+  color:var(--error);
+  display:none;
+}
+.ask-panel.has-error .ask-error {
+  display:block;
+}
+.ask-answer {
+  display:flex;
+  gap:8px;
+  align-items:baseline;
+  border:1px solid var(--line);
+  border-left:3px solid var(--accent);
+  background:var(--surface);
+  border-radius:7px;
+  padding:8px 10px;
+}
+.ask-answer-label {
+  font-size:10px;
+  color:var(--muted);
+  white-space:nowrap;
+}
+.ask-answer-text {
+  font-size:12px;
+  color:var(--ink);
+  line-height:1.5;
+  white-space:pre-wrap;
+  overflow-wrap:anywhere;
+}
 .run-note {
   font-size:10px;
   color:var(--muted);

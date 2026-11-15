@@ -7,6 +7,7 @@ import { runTask } from '../tasks/run-task.js';
 import { ObservationStore } from './observations.js';
 import type { VisibleObservation } from '../diagnostics/tool-observation.js';
 import type { ModelChoice } from '../agent/model-choices.js';
+import type { AskHumanChannel } from '../tools/ask-human.js';
 
 export interface WorkspaceAgent {
   session: AgentSession;
@@ -42,7 +43,8 @@ export class Workspace {
   private startedAt?: string;
   private thinkingLevel: ThinkingLevel = 'medium';
   private modelId: string;
-  private waiting?: { toolCallId: string; wakeAt: string; reason: string };
+  private waiting?: { toolCallId: string; wakeAt?: string; reason: string; question?: { text: string; options?: string[] } };
+  private pendingQuestion?: { toolCallId: string; resolve: (answer: string) => void; reject: (error: Error) => void };
 
   constructor(private readonly options: {
     model: string;
@@ -71,21 +73,51 @@ export class Workspace {
   modelRequests() { return this.requests.list(); }
   modelRequest(id: string) { return this.requests.get(id); }
   models(): readonly ModelChoice[] { return this.options.models ?? [{ id: this.options.model, name: this.options.model }]; }
+  private redact(text: string) {
+    for (const secret of this.options.secrets ?? []) if (secret) text = text.split(secret).join('[REDACTED]');
+    return text;
+  }
   subscribe(listener: (event: WorkspaceEvent) => void) {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
   }
 
+  /** ask_human 的回答通道：问题挂起在 pendingQuestion 上，人类经 answerQuestion 提交回答；任务取消时中止。 */
+  readonly askHuman: AskHumanChannel = (request, signal) => new Promise((resolve, reject) => {
+    const settle = () => { this.pendingQuestion = undefined; };
+    const onAbort = () => { settle(); reject(signal!.reason instanceof Error ? signal!.reason : new Error('任务已取消，提问已中止。')); };
+    signal?.addEventListener('abort', onAbort, { once: true });
+    this.pendingQuestion = {
+      toolCallId: request.toolCallId,
+      resolve: answer => { signal?.removeEventListener('abort', onAbort); settle(); resolve({ answer }); },
+      reject: error => { signal?.removeEventListener('abort', onAbort); settle(); reject(error); },
+    };
+  });
+
+  answerQuestion(toolCallId: string, answer: string) {
+    const pending = this.pendingQuestion;
+    if (!pending || pending.toolCallId !== toolCallId) return false;
+    pending.resolve(answer);
+    return true;
+  }
+
   private publish: EventWriter = (event, fields = {}) => {
     if (event === 'model_request') fields = this.requests.add(String(fields.role), String(fields.model), fields.payload);
     let stateChanged = false;
-    if (event === 'tool_execution_update' && fields.tool === 'agent_wait' && this.status === 'running') {
-      const schedule = fields.result as { phase: string; wakeAt: string; reason: string };
-      if (schedule?.phase === 'waiting') {
-        let reason = schedule.reason;
-        for (const secret of this.options.secrets ?? []) if (secret) reason = reason.split(secret).join('[REDACTED]');
-        this.waiting = { toolCallId: String(fields.toolCallId), wakeAt: schedule.wakeAt, reason };
-        this.status = 'waiting'; stateChanged = true;
+    if (event === 'tool_execution_update' && this.status === 'running') {
+      if (fields.tool === 'agent_wait') {
+        const schedule = fields.result as { phase: string; wakeAt: string; reason: string };
+        if (schedule?.phase === 'waiting') {
+          this.waiting = { toolCallId: String(fields.toolCallId), wakeAt: schedule.wakeAt, reason: this.redact(schedule.reason) };
+          this.status = 'waiting'; stateChanged = true;
+        }
+      } else if (fields.tool === 'ask_human') {
+        const asking = fields.result as { phase: string; question: string; options?: string[] };
+        if (asking?.phase === 'asking' && typeof asking.question === 'string') {
+          this.waiting = { toolCallId: String(fields.toolCallId), reason: asking.question,
+            question: { text: this.redact(asking.question), options: asking.options?.map(option => this.redact(option)) } };
+          this.status = 'waiting'; stateChanged = true;
+        }
       }
     }
     if (event === 'tool_execution_end' && this.waiting?.toolCallId === fields.toolCallId) {
@@ -182,6 +214,8 @@ export class Workspace {
         });
       } finally {
         this.waiting = undefined;
+        this.pendingQuestion?.reject(new Error('任务已结束，不再等待回答。'));
+        this.pendingQuestion = undefined;
         this.job = undefined;
         this.controller = undefined;
         this.publish('workspace_state', this.state());

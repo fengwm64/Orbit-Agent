@@ -18,13 +18,13 @@ try {
     if (values.port && parsePort(values.port) !== ui.port) throw new Error(`工作台固定使用端口 ${ui.port}，不允许通过 --port 启动额外实例。更新服务请先停止旧实例，再使用 npm run ui。`);
     if (ui.host !== '127.0.0.1') throw new Error('当前工作台仅支持监听 127.0.0.1。');
     const models = await loadModelChoices(config.modelId);
-    const workspace = new Workspace({ model: config.modelId, eventRetention: ui.eventRetention, observationRetention: ui.observationRetention, secrets: [config.apiKey],
+    const workspace: Workspace = new Workspace({ model: config.modelId, eventRetention: ui.eventRetention, observationRetention: ui.observationRetention, secrets: [config.apiKey],
       models,
       ensureDevice: async signal => {
         signal.throwIfAborted();
         await forwardPhone(Number(new URL(ui.phoneAddress).port), ui.phoneDevicePort, values.serial, { requireHealthy: true });
       },
-      prepareAgent: (signal, modelId, write) => prepareWorkspaceAgent({ ...config, modelId }, ui, signal, write) });
+      prepareAgent: (signal, modelId, write) => prepareWorkspaceAgent({ ...config, modelId }, { ...ui, askHuman: workspace.askHuman }, signal, write) });
     const app = createWorkspaceServer(workspace, ui, { serial: values.serial });
     await new Promise<void>((resolve, reject) => {
       app.server.once('error', (error: NodeJS.ErrnoException) => reject(error.code === 'EADDRINUSE'

@@ -13,3 +13,5 @@ phone_drag 调整滑块和移动对象；phone_swipe 滚动内容。两者均使
 task_state 保存模型提交的完整目标清单、初始位置和验收条件，不操作设备。模型依据工具证据更新进度，运行时不将 completed 手势自动转换为 done 目标。evidence 投影会引用本轮最新清单；latest 与 evidence 注册相同工具。
 
 agent_wait 属于 harness，不属于手机工具。模型传 durationMs 和 reason，运行时以可取消的异步计时器挂起工具；到时返回结果，由 Pi 自动发起下一轮。等待期间不轮询模型、不占用手机；手机会话（CLI 与工作台）下，唤醒结果附带一次新观察（afterObservation），观察失败则停止任务。上限由 backend/harness.config.json 配置；等待进度通过 tool_execution_update 发布，工作台显示 waiting 状态、预计唤醒时间与原因。取消或关闭会话终止计时；本版本不持久化跨进程的定时任务。CLI 和工作台共同使用 createHarnessTools 注册该工具。
+
+ask_human 与 agent_wait 同属 harness：模型遇到必须由人类介入或决策的场景（登录、密码、验证码、支付确认、选项抉择或信息不足）时发起提问。question 为完整自包含的请求，可选 options（2-6 项）变为选择题。工具挂起直到人类回答：工作台在对话流渲染问题卡片，经 POST /api/questions/&lt;toolCallId&gt;/answer 提交；CLI 在终端作答，选项序号映射为选项文本。回答作为工具结果返回模型，手机会话下附带一次新观察（afterObservation）；取消或任务结束中止提问，不设自动超时。回答通道由 createHarnessTools 注入（AskHumanChannel）。

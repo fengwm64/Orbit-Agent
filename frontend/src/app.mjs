@@ -26,6 +26,7 @@ const messageEditor = new MessageEditor($('#prompt'), $('#editBanner'), $('#send
 let inspector;
 const chat = new Conversation($('#conversation'), $('#jumpLatest'), {
   onObservation: (reference, taps) => void inspector?.open(reference, taps), onEdit: message => messageEditor.start(message), onTap: showTap,
+  onAnswer: ({ toolCallId, answer }) => api(`/api/questions/${encodeURIComponent(toolCallId)}/answer`, { answer }),
 });
 function setView(mode) {
   const tree = mode === 'tree';
@@ -64,7 +65,7 @@ function updateState(next) {
   if (!thinkingChanged && state.thinkingLevel) thinkingSelect.value = state.thinkingLevel;
   chat.setEditingEnabled(state.capabilities?.messageEditing === true);
   $('#status').dataset.status = state.status;
-  $('#status span').textContent = labels[state.status] || state.status;
+  $('#status span').textContent = state.waiting?.question ? '等待你的回答' : labels[state.status] || state.status;
   $('#phaseIndicator').classList.toggle('active', state.busy);
   if (state.status === 'preparing') $('#phase').textContent = '准备会话与模型';
   if (state.status === 'running') $('#phase').textContent = '等待模型回应';
@@ -77,6 +78,7 @@ function updateState(next) {
   updateControls();
 }
 function renderWait() {
+  if (state.waiting?.question) { $('#phase').textContent = `等待你的回答 · ${state.waiting.question.text}`; return; }
   const remaining = Math.max(0, Date.parse(state.waiting.wakeAt) - Date.now());
   $('#phase').textContent = `${remaining ? `等待 ${Math.ceil(remaining / 1000)} 秒` : '计时结束，正在恢复'} · ${state.waiting.reason}`;
 }

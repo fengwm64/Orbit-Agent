@@ -1,0 +1,33 @@
+import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
+import { Type } from 'typebox';
+
+export interface AskHumanRequest {
+  toolCallId: string;
+  question: string;
+  options?: string[];
+}
+
+/** ask_human 的回答通道：挂起直到人类回答；signal 中止（用户停止任务）时 reject。 */
+export type AskHumanChannel = (request: AskHumanRequest, signal?: AbortSignal) => Promise<{ answer: string }>;
+
+/** 属于 harness：把「必须由人类介入或决策」的场景收敛为一次提问，回答作为工具结果返回模型。 */
+export function createAskHumanTool(askHuman: AskHumanChannel): ToolDefinition {
+  return {
+    name: 'ask_human',
+    label: '求助人类',
+    executionMode: 'sequential',
+    description: '向人类用户提问并等待回答，用于必须由人类介入或决策的情况：需要登录或输入账号密码、需要验证码、确认支付或不可逆操作、存在多个合理选项需要用户选择、或当前信息不足以继续。question 必须完整自包含：说明正在做什么、卡在哪里、需要用户做什么，例如「我需要登录xxxAPP，请在手机上协助完成登录，完成后回复继续」。涉及密码、验证码、支付等敏感信息时，请用户直接在手机上完成操作后回复，不要让用户把敏感信息发送到对话中。能通过观察和常规操作自主解决的事不要提问；每次提问前先尝试自主推进。',
+    parameters: Type.Object({
+      question: Type.String({ minLength: 1, description: '向用户展示的完整问题：说明当前进展、遇到的问题和需要用户做什么。' }),
+      options: Type.Optional(Type.Array(Type.String({ minLength: 1 }), { minItems: 2, maxItems: 6, description: '可选的候选回答；提供后用户以选择题方式回答（仍可自由输入）。仅在存在明确候选时提供。' })),
+    }, { additionalProperties: false }),
+    async execute(toolCallId, { question, options }, signal, onUpdate) {
+      signal?.throwIfAborted();
+      const asking = { kind: 'ask_human', phase: 'asking', question, ...(options ? { options } : {}), askedAt: new Date().toISOString() };
+      onUpdate?.({ content: [{ type: 'text', text: JSON.stringify(asking) }], details: { summary: asking } });
+      const { answer } = await askHuman({ toolCallId, question, options }, signal);
+      const summary = { kind: 'ask_human', phase: 'answered', question, ...(options ? { options } : {}), answer, answeredAt: new Date().toISOString() };
+      return { content: [{ type: 'text', text: JSON.stringify(summary) }], details: { summary } };
+    },
+  };
+}

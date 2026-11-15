@@ -8,6 +8,7 @@ export { PhoneLayout } from './phone-layout.mjs';
 
 export const toolLabels = {
   agent_wait: ['◷', 'agent_wait'],
+  ask_human: ['✋', 'ask_human'],
   phone_observe: ['◎', 'phone_observe'], phone_tap: ['↖', 'phone_tap'],
   phone_key: ['⌨', 'phone_key'],
   phone_open_app: ['▣', 'phone_open_app'], phone_input_text: ['⌨', 'phone_input_text'], phone_swipe: ['↕', 'phone_swipe'],
@@ -24,6 +25,7 @@ function element(tag, className, text) {
 
 export function describeArgs(tool, args = {}) {
   if (tool === 'agent_wait') return `等待 ${args.durationMs / 1000} 秒 · ${args.reason}`;
+  if (tool === 'ask_human') return `求助人类 · ${args.question}`;
   if (tool === 'phone_apps') return args.query ? `筛选「${args.query}」` : '列出可启动应用';
   if (tool === 'phone_tap') return `${({ long_press: '长按', double_tap: '双击' })[args.kind] || '点击'}截图 (${args.x}, ${args.y})`;
   if (tool === 'phone_key') return `执行按键 ${args.key}`;
@@ -41,6 +43,7 @@ function describeResult(event) {
   const result = event.result;
   if (result?.error?.message) return result.error.message;
   if (event.tool === 'agent_wait' && !event.isError) return `已等待 ${duration(result?.elapsedMs)} · ${result?.reason || ''}`;
+  if (event.tool === 'ask_human' && !event.isError) return `已收到回答「${result?.answer || ''}」`;
   if (event.tool === 'phone_apps' && Array.isArray(result?.apps)) return `${result.apps.length} 个应用`;
   if (result?.kind === 'phone_observation') {
     const app = result.app?.appName || result.app?.packageName || '未知应用';
@@ -99,10 +102,11 @@ export class Conversation {
   latest = 0;
   currentTaskId;
   editingEnabled = false;
-  constructor(container, jump, { onObservation, onEdit, onTap } = {}) {
+  constructor(container, jump, { onObservation, onEdit, onTap, onAnswer } = {}) {
     this.onObservation = onObservation;
     this.onEdit = onEdit;
     this.onTap = onTap;
+    this.onAnswer = onAnswer;
     this.container = container;
     this.jump = jump;
     this.content = container.querySelector(':scope > .conversation-content');
@@ -234,10 +238,79 @@ export class Conversation {
       element('div', 'detail-label', '执行结果'), result);
     const elapsed = element('span', 'tool-time');
     node.append(heading, details, elapsed);
-    const card = { node, summary, initialSummary: summary.textContent, elapsed, outcome, result, reply, ended: false };
+    const card = { node, summary, initialSummary: summary.textContent, elapsed, outcome, result, reply, ended: false,
+      callId: event.toolCallId, questionPanel: undefined, answered: false };
     this.tools.set(key, card); reply.steps.append(node); reply.toolCalls++;
     this.processSummary(reply); this.scroll();
     return card;
+  }
+  /** ask_human 的问题卡片：问题正文 + 选项按钮组或自由输入，提交后锁定。 */
+  renderQuestion(card, asking) {
+    const panel = element('div', 'ask-panel');
+    panel.append(element('p', 'ask-question', asking.question));
+    const form = element('form', 'ask-form');
+    const submit = answer => void this.submitAnswer(card, answer);
+    if (Array.isArray(asking.options) && asking.options.length > 0) {
+      const options = element('div', 'ask-options');
+      for (const option of asking.options) {
+        const button = element('button', 'ask-option', option);
+        button.type = 'button';
+        button.addEventListener('click', () => submit(option));
+        options.append(button);
+      }
+      form.append(options);
+    }
+    const row = element('div', 'ask-input-row');
+    const input = element('textarea', 'ask-input');
+    input.rows = 2;
+    input.placeholder = asking.options ? '或输入其他回答…' : '输入你的回答…';
+    const send = element('button', 'ask-submit', '提交回答');
+    send.type = 'submit';
+    row.append(input, send);
+    form.append(row, element('p', 'ask-error'));
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      const value = input.value.trim();
+      if (value) submit(value);
+    });
+    input.addEventListener('keydown', event => {
+      if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); form.requestSubmit(); }
+    });
+    panel.append(form);
+    card.questionPanel = panel;
+    card.node.append(panel);
+    card.node.open = true;
+    card.node.classList.add('asking');
+    input.focus();
+    this.scroll();
+  }
+  async submitAnswer(card, answer) {
+    if (card.answered || !card.questionPanel) return;
+    const panel = card.questionPanel;
+    panel.classList.add('submitting');
+    panel.classList.remove('has-error');
+    try {
+      await this.onAnswer?.({ toolCallId: card.callId, answer });
+      this.lockQuestion(card, answer);
+    } catch (error) {
+      panel.classList.remove('submitting');
+      panel.classList.add('has-error');
+      panel.querySelector('.ask-error').textContent = error?.message || '提交失败，请重试。';
+    }
+  }
+  /** 锁定问题卡片并展示最终回答；任务结束或回放历史时也会进入此状态。 */
+  lockQuestion(card, answer) {
+    if (card.answered || !card.questionPanel) return;
+    card.answered = true;
+    const panel = card.questionPanel;
+    panel.classList.remove('submitting', 'has-error');
+    panel.classList.add('answered');
+    panel.querySelector('.ask-form')?.remove();
+    const reply = element('div', 'ask-answer');
+    reply.append(element('span', 'ask-answer-label', '你的回答'), element('span', 'ask-answer-text', answer));
+    panel.append(reply);
+    card.node.classList.remove('asking');
+    this.scroll();
   }
   finish(event, reply) {
     reply.finished = true;
@@ -255,6 +328,7 @@ export class Conversation {
     for (const card of this.tools.values()) if (card.reply === reply && !card.ended) {
       card.node.classList.remove('running'); card.outcome.textContent = '已中断';
       card.summary.textContent = '未收到结束事件，结果未确认';
+      if (card.questionPanel && !card.answered) this.lockQuestion(card, '（任务已结束，未收到回答）');
     }
     this.processSummary(reply);
     reply.process.open = !completed;
@@ -309,6 +383,12 @@ export class Conversation {
       card.outcome.textContent = '等待中'; card.summary.textContent = describeArgs(event.tool, event.result);
       card.result.textContent = stringify(event.result); this.scroll();
     }
+    if (event.event === 'tool_execution_update' && event.tool === 'ask_human' && event.result?.phase === 'asking') {
+      const card = this.tool(event, this.reply(taskId, event.timestamp));
+      card.outcome.textContent = '等待你的回答'; card.summary.textContent = describeArgs(event.tool, event.args ?? { question: event.result.question });
+      card.result.textContent = stringify(event.result);
+      if (!card.questionPanel) this.renderQuestion(card, event.result);
+    }
     if (event.event === 'tool_execution_end') {
       const reply = this.reply(taskId, event.timestamp);
       const card = this.tool(event, reply);
@@ -325,6 +405,10 @@ export class Conversation {
         }
       }
       if (event.tool === 'task_state' && event.result?.kind === 'task_state') renderTaskList(reply, event.result);
+      if (event.tool === 'ask_human' && card.questionPanel && !card.answered) {
+        // 回放历史或回答已在别处提交：直接以记录的回答锁定。
+        this.lockQuestion(card, event.result?.answer || '（未收到回答）');
+      }
       if (event.observation?.observationId) {
         this.observationsById.set(event.observation.observationId, event.observation);
         if (event.observation.image) {
