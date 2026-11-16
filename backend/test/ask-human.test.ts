@@ -1,0 +1,48 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { systemPrompt } from '../src/agent/system-prompt.js';
+import { createAskHumanTool } from '../src/tools/ask-human.js';
+import { createHarnessTools } from '../src/agent/harness-tools.js';
+
+test('权限与条款立即交给人类，优先于只读恢复且不先试点', () => {
+  const tool = createAskHumanTool(async () => ({ answer: '已处理' }));
+  for (const text of [systemPrompt, tool.description]) {
+    for (const term of ['通知、位置', '隐私政策', '服务条款', '优先于只读重试', 'actionable=false', '新观察核验'])
+      assert.ok(text.includes(term), term);
+    assert.match(text, /不要.*点击允许、拒绝、同意/);
+    assert.doesNotMatch(text, /每次提问前先尝试自主推进/);
+  }
+  assert.match(systemPrompt, /下载或打开应用不代表用户授权完成首次设置/);
+  assert.match(systemPrompt, /观察失败且没有已识别的人工接管事项时/);
+});
+
+test('只读时可挂起人工接管，回答后才获取新观察并保留仍只读的事实', async () => {
+  let answer!: (value: { answer: string }) => void;
+  let observations = 0;
+  const updates: unknown[] = [];
+  const tools = createHarnessTools(async () => {
+    observations++;
+    return { content: [{ type: 'text', text: JSON.stringify({
+      kind: 'phone_observation', observationId: 'after-human', actionable: false,
+    }) }], details: {} };
+  }, request => {
+    assert.match(request.question, /位置权限/);
+    return new Promise(resolve => { answer = resolve; });
+  });
+  const tool = tools.find(tool => tool.name === 'ask_human')!;
+  const resultPromise = tool.execute('human-1', {
+    question: '高德已打开，请在手机上处理位置权限弹窗，完成后回复。',
+  }, undefined, update => updates.push(update), {} as Parameters<typeof tool.execute>[4]);
+  assert.equal(observations, 0);
+  assert.equal(updates.length, 1);
+  answer({ answer: '已处理' });
+  const result = await resultPromise;
+  const part = result.content.find(part => part.type === 'text');
+  assert(part?.type === 'text');
+  const payload = JSON.parse(part.text);
+  assert.equal(payload.answer, '已处理');
+  assert.equal(payload.phase, 'answered');
+  assert.equal(payload.afterObservation.observationId, 'after-human');
+  assert.equal(payload.afterObservation.actionable, false);
+  assert.equal(observations, 1);
+});
