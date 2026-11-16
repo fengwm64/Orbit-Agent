@@ -5,6 +5,7 @@ import { WorkspaceLayout, type CenterControls } from '../layout/WorkspaceLayout'
 import { ConversationList } from '../chat/ConversationList';
 import { ConversationView } from '../chat/ConversationView';
 import { Composer, type ComposerRequest } from '../chat/Composer';
+import { AskPanelView, findPendingAsk } from '../chat/AskPanel';
 import { projectEvents } from '../chat/projection';
 import { PhonePanel, type LiveTap, type ObservationRequest } from '../device/PhonePanel';
 import { Brand } from '../components/Brand';
@@ -56,6 +57,7 @@ export default function App() {
     return event?.observation as ObservationReference | undefined;
   }, [data?.events]);
   const state = data?.snapshot;
+  const pendingAsk = useMemo(() => findPendingAsk(projection), [projection]);
 
   const exportEvents = () => {
     if (!data) return;
@@ -88,10 +90,13 @@ export default function App() {
           <ConversationView conversationId={selectedId} projection={projection} editingEnabled={state.capabilities.messageEditing}
             onPrompt={text => setPromptRequest({ id: ++requestId.current, text })}
             onEdit={({ text, taskId }) => setEditRequest({ id: ++requestId.current, text, taskId })}
-            onObservation={openObservation} onAnswer={(callId, answer) => workspaceStore.answer(callId, answer)} />
-          <Composer conversationId={selectedId} state={state} activeTask={workspace.activeTask}
-            cacheText={projection.cache ? `缓存读取 ${projection.cache.toLocaleString()} tokens` : '同一会话内保留上下文'}
-            promptRequest={promptRequest} editRequest={editRequest} />
+            onObservation={openObservation} />
+          <div className="composer-dock">
+            {pendingAsk && <AskPanelView card={pendingAsk} onAnswer={(callId, answer) => workspaceStore.answer(callId, answer)} />}
+            <Composer conversationId={selectedId} state={state} activeTask={workspace.activeTask}
+              cacheText={projection.cache ? `缓存读取 ${projection.cache.toLocaleString()} tokens` : '同一会话内保留上下文'}
+              promptRequest={promptRequest} editRequest={editRequest} />
+          </div>
         </> : <div className="conversation-loading"><span className="loading-spinner" /><p>正在读取会话…</p></div>}
       </section>} />
   </div>;

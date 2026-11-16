@@ -219,17 +219,18 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 .view-observation { justify-self: start; display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border: 1px solid var(--accent-line); border-radius: 6px; background: var(--accent-soft); color: var(--accent); font-size: 10px; }
 .view-observation:hover { border-color: var(--accent); }
 .ask-panel { padding: 11px 12px; border: 1px solid var(--accent-line); border-radius: 8px; background: var(--accent-soft); }
+.composer-dock { position: relative; }
+/* 求助弹窗：悬停在输入框上方，不占用会话流，也不嵌入工具详情。 */
+.ask-popover { position: absolute; bottom: calc(100% + 6px); left: 0; right: 0; width: min(100%, 756px); margin: 0 auto; max-height: min(420px, 60vh); overflow: auto; background: var(--surface); border-color: #a8b7aa; box-shadow: 0 8px 30px #282c2414, 0 2px 8px #282c240a; z-index: 30; }
 .ask-question { display: flex; align-items: flex-start; gap: 7px; margin: 0 0 10px; color: var(--ink); font-size: 11px; font-weight: 550; line-height: 1.6; }
 .ask-question svg { margin-top: 1px; flex-shrink: 0; color: var(--accent); }
 .ask-form { display: grid; gap: 8px; }
 .ask-options { display: grid; gap: 5px; }
-.ask-options button { padding: 7px 9px; border: 1px solid var(--accent-line); border-radius: 6px; background: var(--surface); color: var(--text); text-align: left; font-size: 10px; }
+.ask-options button { padding: 7px 9px; border: 1px solid var(--accent-line); border-radius: 6px; background: var(--surface); color: var(--text); text-align: left; font-size: 10px; cursor: pointer; }
+.ask-options button:hover:not(:disabled) { border-color: var(--accent); color: var(--ink); }
 .ask-form textarea { width: 100%; resize: vertical; padding: 8px 9px; border: 1px solid var(--line-strong); border-radius: 6px; outline: none; color: var(--text); font-size: 11px; line-height: 1.5; }
 .ask-form .button { justify-self: end; }
 .ask-error { margin: 0; color: var(--error); font-size: 9px; }
-.ask-answer { display: flex; gap: 8px; align-items: baseline; font-size: 10px; }
-.ask-answer span { color: var(--muted); white-space: nowrap; }
-.ask-answer strong { color: var(--text); font-weight: 500; white-space: pre-wrap; }
 
 /* Welcome and composer */
 .welcome { flex: 1 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px 0 34px; text-align: center; }

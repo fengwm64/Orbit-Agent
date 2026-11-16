@@ -64,9 +64,8 @@ function TaskList({ reply }: { reply: TaskReply }) {
     </div>
   </details>;
 }
-function TaskProcess({ reply, onObservation, onAnswer }: {
+function TaskProcess({ reply, onObservation }: {
   reply: TaskReply; onObservation(reference: ObservationReference, taps: TapRecord[]): void;
-  onAnswer(callId: string, answer: string): Promise<void>;
 }) {
   const [open, setOpen] = useState(reply.state !== 'completed');
   const [stepsMax, setStepsMax] = useState<number>();
@@ -106,19 +105,18 @@ function TaskProcess({ reply, onObservation, onAnswer }: {
     <div className="execution-steps" ref={listRef} style={stepsMax === undefined ? undefined : { maxHeight: stepsMax }} onScroll={event => {
       const node = event.currentTarget;
       stick.current = node.scrollHeight - node.scrollTop - node.clientHeight < 24;
-    }}><div className="execution-steps-inner">{steps.map(segment => <ToolRowView key={segment.tool.key} card={segment.tool} onObservation={onObservation} onAnswer={onAnswer} />)}</div></div>
+    }}><div className="execution-steps-inner">{steps.map(segment => <ToolRowView key={segment.tool.key} card={segment.tool} onObservation={onObservation} />)}</div></div>
   </details>;
 }
-function AssistantReply({ reply, onObservation, onAnswer }: {
+function AssistantReply({ reply, onObservation }: {
   reply: TaskReply; onObservation(reference: ObservationReference, taps: TapRecord[]): void;
-  onAnswer(callId: string, answer: string): Promise<void>;
 }) {
   const answers = reply.segments.filter(segment => segment.type === 'message' && !segment.message.archived);
   return <article className={`chat-message assistant-reply ${reply.state}`}>
     <div className="message-heading"><OrbitMark size={22} /><strong>Orbit</strong><span className="agent-badge">AGENT</span><time>{time(reply.timestamp)}</time><ReplyMetrics reply={reply} /></div>
     <div className="assistant-content">
       {reply.taskState && <TaskList reply={reply} />}
-      <TaskProcess reply={reply} onObservation={onObservation} onAnswer={onAnswer} />
+      <TaskProcess reply={reply} onObservation={onObservation} />
       <div className="reply-answer">{answers.map(segment => segment.type === 'message' &&
         <div className={segment.message.streaming ? 'assistant-message streaming' : 'assistant-message'} key={segment.message.key}><Markdown source={segment.message.text} /></div>)}</div>
       {reply.state === 'running' && !answers.length && <div className="thinking-row"><span /><span /><span />正在规划下一步</div>}
@@ -141,11 +139,10 @@ function Welcome({ onPrompt }: { onPrompt(prompt: string): void }) {
   </div>;
 }
 
-export function ConversationView({ conversationId, projection, editingEnabled, onPrompt, onEdit, onObservation, onAnswer }: {
+export function ConversationView({ conversationId, projection, editingEnabled, onPrompt, onEdit, onObservation }: {
   conversationId: string; projection: Projection; editingEnabled: boolean; onPrompt(prompt: string): void;
   onEdit(message: { text: string; taskId: string }): void;
   onObservation(reference: ObservationReference, taps: TapRecord[]): void;
-  onAnswer(callId: string, answer: string): Promise<void>;
 }) {
   const scroll = useScrollFollow(conversationId);
   return <div className="conversation-area">
@@ -154,7 +151,7 @@ export function ConversationView({ conversationId, projection, editingEnabled, o
         {!projection.items.length ? <Welcome onPrompt={onPrompt} /> : projection.items.map(item => item.type === 'user'
           ? <UserMessage key={item.key} text={item.text} timestamp={item.timestamp} editingEnabled={editingEnabled}
             onEdit={() => onEdit({ text: item.text, taskId: item.taskId })} />
-          : <AssistantReply key={item.reply.taskId} reply={item.reply} onObservation={onObservation} onAnswer={onAnswer} />)}
+          : <AssistantReply key={item.reply.taskId} reply={item.reply} onObservation={onObservation} />)}
       </div>
     </div>
     <button ref={scroll.jump} className="jump-latest" hidden onClick={scroll.reset}><ArrowDown size={14} />回到最新消息</button>
