@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 
 interface RawConfig {
+  loopDetection?: { repeatThreshold?: unknown };
   wait?: { maxDurationMs?: unknown };
   observation?: { timeoutMs?: unknown };
 }
@@ -15,6 +16,7 @@ const raw: RawConfig = JSON.parse(readFileSync(new URL('../../harness.config.jso
 
 /** 运行时约束的单一来源；配置缺失或非法时立即失败，不做兜底。 */
 export const harnessConfig = {
+  loopDetection: { repeatThreshold: positiveInteger(raw.loopDetection?.repeatThreshold, 'loopDetection.repeatThreshold') },
   wait: { maxDurationMs: positiveInteger(raw.wait?.maxDurationMs, 'wait.maxDurationMs') },
   observation: { timeoutMs: positiveInteger(raw.observation?.timeoutMs, 'observation.timeoutMs') },
 };

@@ -1,4 +1,5 @@
 {
   "wait": { "maxDurationMs": 300000 },
+  "loopDetection": { "repeatThreshold": 3 },
   "observation": { "timeoutMs": 8000 }
 }

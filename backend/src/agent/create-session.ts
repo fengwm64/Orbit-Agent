@@ -13,6 +13,8 @@ import type { AppConfig } from '../app/config.js';
 import { backendDirectory } from '../app/config.js';
 import { systemPrompt } from './system-prompt.js';
 import { withSessionAffinity } from './session-affinity.js';
+import { harnessConfig } from '../app/harness-config.js';
+import { warnToolLoop } from './context/tool-loop.js';
 import { projectContext } from './context/project.js';
 import { jsonObject } from './context/evidence.js';
 import { ModelInputDiagnostics } from '../diagnostics/model-input.js';
@@ -94,7 +96,7 @@ export async function createOrbitSession(config: AppConfig, tools: ToolDefinitio
     const previousTransform = session.agent.transformContext;
     session.agent.transformContext = async (messages, signal) => {
       const original = previousTransform ? await previousTransform(messages, signal) : messages;
-      const projected = projectContext(original);
+      const projected = warnToolLoop(projectContext(original), harnessConfig.loopDetection.repeatThreshold);
       diagnostics.observeProjection(original, projected);
       return projected;
     };
