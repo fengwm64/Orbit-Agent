@@ -11,7 +11,7 @@ Host 与 Android 同步使用 v2；旧 APK 明确报错并要求运行一键更�
 
 采集成功返回 application/octet-stream：4 字节大端 JSON 长度、UTF-8 JSON、PNG 字节。JSON 包含 captureId、sessionEpoch、commitEligible、stability、dynamicRegions、screenshot.metadata 和 timings；不能提交时含 reason。截图元数据包含显示器、采集时间、屏幕尺寸/旋转、图像尺寸与 imageToScreen，不包含应用或无障碍窗口身份。
 
-动作共同参数为 requestId、snapshotId、kind。kind 支持 tap、key、open_app、input_text、swipe、drag；tap 使用图片像素坐标，swipe/drag 使用全屏比例坐标，输入使用 text/mode，不传节点 ID。具体请求形状见 host/src/client/phone-client.d.mts。
+动作共同参数为 requestId、kind。除 open_app 外的动作还必须携带 snapshotId 绑定快照；kind 支持 tap、key、open_app、input_text、swipe、drag；tap 使用图片像素坐标，swipe/drag 使用全屏比例坐标，输入使用 text/mode，不传节点 ID。具体请求形状见 host/src/client/phone-client.d.mts。
 
 原生动作返回 status、dispatchAttempted、goalVerified=false 及可选 error。设备不负责动作后观察；backend 使用同一 capture/commit 路径附加 afterObservation。POST 结果丢失时只查询原 requestId，不能重复派发。completed 只表明原生提交完成，实际效果由截图核验。
 

@@ -55,7 +55,7 @@ export async function createAdbAppLauncher(address: string, phone: PhoneClient, 
   return {
     transport: 'adb',
     openApp(request, signal) {
-      const signature = JSON.stringify([request.packageName, request.snapshotId]);
+      const signature = JSON.stringify(request.packageName);
       const previous = requests.get(request.requestId);
       if (previous) {
         if (previous.signature !== signature) return Promise.reject(new Error('request_conflict: 同一启动 ID 不能更换目标或快照。'));

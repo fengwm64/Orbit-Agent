@@ -27,7 +27,7 @@ export interface PhoneApp { packageName: string; appName: string }
 export interface PhoneAppDirectory { protocolVersion: 2; sessionEpoch: string; apps: PhoneApp[]; homeApp: PhoneApp | null }
 export type TapKind = 'tap' | 'long_press' | 'double_tap';
 export type PhoneKey = 'BACK' | 'HOME' | 'RECENTS' | 'ENTER' | 'SEARCH' | 'SEND' | 'DONE';
-export interface OpenAppRequest { requestId: string; snapshotId: string; packageName: string }
+export interface OpenAppRequest { requestId: string; packageName: string }
 
 export interface TapRequest { requestId: string; snapshotId: string; x: number; y: number; kind: TapKind; region?: CaptureBounds }
 export interface TextInputRequest { requestId: string; snapshotId: string; text: string; mode: 'insert' | 'replace' }

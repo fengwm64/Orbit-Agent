@@ -94,7 +94,21 @@ class ActionController(
 
     private fun start(entry: Entry, source: ActionDriver) {
         try {
-            val snapshot = snapshots.get(entry.request.snapshotId)
+            val target = entry.request.target
+            // open_app 不绑定快照，也不校验屏幕几何；其余动作由 ActionJson 保证携带 snapshotId，缺失按快照不可用失败。
+            if (target is ActionTarget.OpenApp) {
+                val beforeDispatch = {
+                    synchronized(lock) {
+                        if (active !== entry || driver !== source || entry.done.isDone) throw ActionFailure("action_cancelled", 409, "操作连接已变化。")
+                        if ((nanoTime() - entry.accepted) / 1_000_000 >= policy.dispatchDeadlineMs) throw ActionFailure("dispatch_expired", 409, "操作准备超时，未派发动作。")
+                        entry.attempted = true
+                    }
+                }
+                source.openApp(target.packageName, beforeDispatch)
+                    .whenComplete { outcome, error -> finish(entry, source, outcome, error) }
+                return
+            }
+            val snapshot = snapshots.get(entry.request.snapshotId.orEmpty())
             val beforeDispatch = {
                 val screen = source.currentScreen()
                 synchronized(lock) {
@@ -105,7 +119,7 @@ class ActionController(
                     entry.attempted = true
                 }
             }
-            val future = when (val target = entry.request.target) {
+            val future = when (target) {
                 is ActionTarget.Drag -> {
                     if (!source.canTap) throw ActionFailure("gesture_unavailable", 503, "系统未授予手势能力。")
                     if (listOf(target.startX, target.startY, target.endX, target.endY).any { !it.isFinite() || it !in 0.0..1.0 } ||
@@ -135,7 +149,7 @@ class ActionController(
                         target.endX * width, target.endY * height, target.durationMs, beforeDispatch)
                 }
                 is ActionTarget.Key -> source.key(target.key, snapshot, beforeDispatch)
-                is ActionTarget.OpenApp -> source.openApp(target.packageName, beforeDispatch)
+                is ActionTarget.OpenApp -> throw ActionFailure("invalid_request", 400, "启动动作不进入快照分支。")
                 is ActionTarget.Input -> {
                     if (!source.canType) throw ActionFailure("input_unavailable", 503, "当前设备未提供模拟输入能力。")
                     source.inputText(snapshot, target.text, target.mode, beforeDispatch)

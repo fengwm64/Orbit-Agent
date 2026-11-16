@@ -53,6 +53,17 @@ class ActionControllerTest {
         remember(store, "nav")
         assertEquals(ActionStatus.COMPLETED, controller.execute(ActionRequest("home", "nav", ActionTarget.Key(PhoneKey.HOME))).status)
     }
+    @Test fun openAppNeedsNoSnapshotAndKeepsSnapshotsUsable() {
+        val store = SnapshotStore(SnapshotPolicy(4, 30000), System::nanoTime)
+        val driver = TestDriver(); val controller = controller(store); controller.attach(driver)
+        val result = controller.execute(ActionRequest("open", null, ActionTarget.OpenApp("app.target")))
+        assertEquals(ActionStatus.COMPLETED, result.status); assertTrue(result.dispatchAttempted); assertEquals(1, driver.calls)
+        // 无快照的启动不校验几何也不消费快照；屏幕几何变化后仍可完成启动。
+        driver.geometry = testScreen.copy(rotation = 1)
+        assertEquals(ActionStatus.COMPLETED, controller.execute(ActionRequest("open-rotated", null, ActionTarget.OpenApp("app.other"))).status)
+        driver.geometry = testScreen; remember(store)
+        assertEquals(ActionStatus.COMPLETED, controller.execute(ActionRequest("tap", "frame", ActionTarget.Point(10.0, 20.0))).status)
+    }
     @Test fun missingFocusBlocksInputOnly() {
         val store = SnapshotStore(SnapshotPolicy(4, 30000), System::nanoTime)
         val driver = TestDriver(); val controller = controller(store); controller.attach(driver); remember(store)

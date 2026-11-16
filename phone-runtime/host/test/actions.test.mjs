@@ -91,8 +91,9 @@ test('App 目录与导航请求在 HTTP 中原样传递', async t => {
   });
   assert.equal((await client.apps()).apps[0].appName, '测试应用');
   await client.key({ key: 'HOME', requestId: 'home', snapshotId: 'before' });
-  await client.openApp({ requestId: 'open', snapshotId: 'home', packageName: 'test.app' });
+  await client.openApp({ requestId: 'open', packageName: 'test.app' });
   await client.inputText({ requestId: 'input', snapshotId: 'input', text: '广州美食攻略', mode: 'insert' });
   assert.deepEqual(requests.map(r => r.kind), ['key', 'open_app', 'input_text']);
   assert.equal(requests[1].packageName, 'test.app');
+  assert.equal('snapshotId' in requests[1], false);
 });

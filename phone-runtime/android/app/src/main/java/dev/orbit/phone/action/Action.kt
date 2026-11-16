@@ -17,7 +17,7 @@ sealed class ActionTarget {
     data class Point(val x: Double, val y: Double, val kind: TapKind = TapKind.TAP,
         val region: dev.orbit.phone.observation.Bounds? = null) : ActionTarget()
 }
-data class ActionRequest(val requestId: String, val snapshotId: String, val target: ActionTarget)
+data class ActionRequest(val requestId: String, val snapshotId: String?, val target: ActionTarget)
 enum class ActionStatus { PENDING, COMPLETED, REJECTED, UNKNOWN }
 data class ActionError(val code: String, val message: String, val invalidation: SnapshotInvalidation? = null)
 data class ActionResult(val requestId: String, val status: ActionStatus, val dispatchAttempted: Boolean, val error: ActionError? = null)

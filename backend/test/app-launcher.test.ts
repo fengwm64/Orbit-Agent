@@ -6,7 +6,7 @@ import type { PhoneClient } from '@orbit/phone-host';
 const phone = {
   status: async () => ({ health: { protocolVersion: 2, sessionEpoch: 'device' } }),
 } as unknown as PhoneClient;
-const request = { requestId: 'open', snapshotId: 'before', packageName: 'app.target' };
+const request = { requestId: 'open', packageName: 'app.target' };
 
 test('ADB 启动只绑定当前地址的既有转发，远程或无匹配连接不猜设备', async () => {
   let calls = 0;
