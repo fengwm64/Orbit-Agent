@@ -5,7 +5,7 @@ import { createAdbAppLauncher } from '../devices/app-launcher.js';
 import { rollDiceTool } from '../tools/roll-dice.js';
 import type { AppConfig } from '../app/config.js';
 import type { EventWriter } from '../agent/events.js';
-import { observationResult } from '../phone-observation/tools.js';
+import { observationResult } from '../phone-observation/result.js';
 import { createHarnessTools } from '../agent/harness-tools.js';
 import type { AskHumanChannel } from '../tools/ask-human.js';
 import type { SessionManager } from '@earendil-works/pi-coding-agent';

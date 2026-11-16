@@ -7,7 +7,7 @@ if (!baseUrl || !timeout || !outputPath) {
   process.exitCode = 1;
 } else {
   try {
-    const { metadata, data } = await new PhoneClient(baseUrl, Number(timeout)).screenshot();
+    const { metadata, data } = await new PhoneClient(baseUrl, Number(timeout)).capture().then(result => result.screenshot);
     await writeFile(outputPath, data, { flag: 'wx' });
     await writeFile(`${outputPath}.json`, JSON.stringify(metadata, null, 2) + '\n', { flag: 'wx' });
     console.info(JSON.stringify(metadata, null, 2));

@@ -9,48 +9,40 @@ import android.os.Looper
 import android.os.Build
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
-import dev.orbit.phone.device.currentWindow
-import dev.orbit.phone.device.releaseNode
-import dev.orbit.phone.observation.AccessibilityTreeSource
-import dev.orbit.phone.observation.forObservation
-import dev.orbit.phone.observation.nodeData
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Executor
+import dev.orbit.phone.device.screenGeometry
 import dev.orbit.phone.input.AndroidImeInput
 import dev.orbit.phone.input.TextInputMode
-import dev.orbit.phone.device.WindowIdentity
 
 class AndroidActionDriver(
     private val service: AccessibilityService,
-    private val tree: AccessibilityTreeSource,
-    private val maxTextLength: Int,
     private val gestureDurationMs: Long,
     private val io: Executor,
 ) : ActionDriver {
     override val canTap = service.serviceInfo.capabilities and AccessibilityServiceInfo.CAPABILITY_CAN_PERFORM_GESTURES != 0
     override val canType = Build.VERSION.SDK_INT >= 33 && service.serviceInfo.flags and AccessibilityServiceInfo.FLAG_INPUT_METHOD_EDITOR != 0
-    override fun currentWindow() = service.currentWindow()
+    override fun currentScreen() = service.screenGeometry()
 
     private companion object {
         const val LONG_PRESS_DURATION_MS = 600L
         const val DOUBLE_TAP_INTERVAL_MS = 80L
     }
 
-    override fun inputText(snapshot: TreeSnapshot, nodeId: String, text: String, mode: TextInputMode,
+    override fun inputText(snapshot: ImageSnapshot, text: String, mode: TextInputMode,
         beforeDispatch: () -> Unit): CompletableFuture<NativeActionResult> {
         if (Build.VERSION.SDK_INT < 33 || !canType) throw ActionFailure("input_unavailable", 503, "模拟输入需要 Android 13 及无障碍输入连接能力。")
         clearNodeCache()
-        val target = resolveNode(snapshot, nodeId, tree.read(), input = true)
-        return AndroidImeInput(service, io, maxTextLength).typeText(snapshot.window, target, text, mode, beforeDispatch)
+        return AndroidImeInput(service, io).typeText(snapshot, text, mode, beforeDispatch)
     }
 
-    override fun key(key: PhoneKey, window: WindowIdentity, beforeDispatch: () -> Unit): CompletableFuture<NativeActionResult> = when (key) {
+    override fun key(key: PhoneKey, snapshot: ImageSnapshot, beforeDispatch: () -> Unit): CompletableFuture<NativeActionResult> = when (key) {
         PhoneKey.BACK -> globalAction(AccessibilityService.GLOBAL_ACTION_BACK, beforeDispatch)
         PhoneKey.HOME -> globalAction(AccessibilityService.GLOBAL_ACTION_HOME, beforeDispatch)
         PhoneKey.RECENTS -> globalAction(AccessibilityService.GLOBAL_ACTION_RECENTS, beforeDispatch)
         else -> {
             if (!canType) throw ActionFailure("ime_key_unavailable", 503, "当前设备未提供无障碍输入法连接能力。")
-            AndroidImeInput(service, io, maxTextLength).performKey(window, key, beforeDispatch)
+            AndroidImeInput(service, io).performKey(snapshot, key, beforeDispatch)
         }
     }
 
@@ -76,35 +68,6 @@ class AndroidActionDriver(
         if (accepted) clearNodeCache()
         return CompletableFuture.completedFuture(if (accepted) NativeActionResult(ActionStatus.COMPLETED)
             else NativeActionResult(ActionStatus.REJECTED, ActionError("system_rejected", "系统未接受导航动作。")))
-    }
-
-    override fun clickNode(snapshot: TreeSnapshot, nodeId: String, beforeDispatch: () -> Unit): CompletableFuture<NativeActionResult> {
-        clearNodeCache()
-        val selected = resolveNode(snapshot, nodeId, tree.read())
-        var node = service.rootInActiveWindow ?: throw ActionFailure("no_active_window", 409, "当前窗口不可用。")
-        try {
-            if (node.windowId != snapshot.window.windowId) throw ActionFailure("window_changed", 409, "窗口已切换。")
-            for (index in selected.path) {
-                val child = node.getChild(index) ?: throw ActionFailure("node_identity_changed", 409, "目标位置已变化。")
-                node.releaseNode()
-                node = child
-            }
-            val refreshed = node.refresh()
-            val current = node.nodeData().forObservation(maxTextLength)
-            if (!refreshed || !sameNodeIdentity(selected.data, current) || !current.visible || !current.enabled || !current.clickable ||
-                (snapshot.evidence != null && (current.bounds != selected.data.bounds || current.focused != selected.data.focused)) ||
-                current.checkable != selected.data.checkable || (current.checkable && current.checked != selected.data.checked)) {
-                throw ActionFailure("node_identity_changed", 409, "派发前目标状态已变化。")
-            }
-            if (node.actionList.none { it.id == AccessibilityNodeInfo.ACTION_CLICK }) throw ActionFailure("node_action_unsupported", 409, "节点不支持语义点击。")
-            beforeDispatch()
-            val accepted = node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-            if (accepted) clearNodeCache()
-            return CompletableFuture.completedFuture(if (accepted) NativeActionResult(ActionStatus.COMPLETED)
-                else NativeActionResult(ActionStatus.REJECTED, ActionError("system_rejected", "系统未接受节点点击；未改用坐标点击。")))
-        } finally {
-            node.releaseNode()
-        }
     }
 
     override fun tap(x: Double, y: Double, kind: TapKind, beforeDispatch: () -> Unit): CompletableFuture<NativeActionResult> {

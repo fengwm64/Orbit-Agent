@@ -38,9 +38,9 @@ class RuntimeService : Service() {
         startForeground(NOTIFICATION_ID, notification)
 
         val endpoint = RuntimeHttpServer(getString(R.string.runtime_host), resources.getInteger(R.integer.runtime_port),
-            state, (application as OrbitApplication).observations, (application as OrbitApplication).screenshots,
+            state, (application as OrbitApplication).screenshots,
             (application as OrbitApplication).actions, (application as OrbitApplication).apps,
-            (application as OrbitApplication).postActionObserver, (application as OrbitApplication).jointCapture,
+            (application as OrbitApplication).screenCapture,
             (application as OrbitApplication).observationBudgetMs, (application as OrbitApplication).navigationBudgetMs,
             resources.getInteger(R.integer.action_snapshot_ttl_ms).toLong())
         try {

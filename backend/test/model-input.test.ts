@@ -8,7 +8,7 @@ import { Type } from 'typebox';
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { describeContext, describePayload, comparePayloadPrefix, ModelInputDiagnostics } from '../src/diagnostics/model-input.js';
 import { runContextProbe, replayCall } from '../src/diagnostics/context-probe.js';
-import { fixture, result, tree } from './context-fixtures.js';
+import { fixture, result, observation } from './context-fixtures.js';
 
 test('诊断只保存规模与指纹，不保存正文、图像数据或认证参数；支持两种请求形态', () => {
   const base64 = Buffer.from('private-image-content').toString('base64');
@@ -61,10 +61,10 @@ test('探针取消直接中断实际 Pi Agent 请求，不遗留模型循环', {
   } finally { server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); }
 });
 
-test('图片与节点来源诊断能指出最新图片早于动作，无需查询手机', () => {
+test('图片来源诊断能指出最新图片早于动作，无需查询手机', () => {
   const summary = describeContext(fixture().slice(0, -1));
   assert.equal(summary.images.length, 1); assert.equal(summary.images[0].actionsSinceCapture, 1);
-  assert.equal(summary.images[0].snapshotId, 'before'); assert.equal(summary.observationSnapshots, 2);
+  assert.equal(summary.images[0].snapshotId, 'before'); assert.equal(summary.observationSnapshots, 3);
 });
 
 test('诊断写入失败不取消模型请求，已有 onPayload 替换结果被原样保留', async () => {
@@ -110,7 +110,7 @@ test('真实 Pi 编码后的请求与诊断图片一致，历史策略标签不�
     const usage = events.find(event => event.event === 'model_input_usage')!.value;
     assert.equal(input.imageSequenceMatches, true);
     assert.equal(input.payload.images.length, 1);
-    assert.equal(input.context.observationSnapshots, 0);
+    assert.equal(input.context.observationSnapshots, 1);
     assert.equal(input.requestIndex, usage.requestIndex); assert.equal(usage.usage.totalInput, 1000);
     assert(!JSON.stringify(events).includes('private-api-key'));
     assert(input.payload.requestBytes > 0);
@@ -118,7 +118,7 @@ test('真实 Pi 编码后的请求与诊断图片一致，历史策略标签不�
     assert.equal(bodies.length, 1);
     assert.equal(describePayload(bodies[0]).images.length, 1);
     // 新观察和新任务版本不能回写首次请求早期的工具输出。
-    const next = result('phone_observe', 'new-tree', tree('new-tree'));
+    const next = result('phone_observe', 'new-tree', observation('new-tree'));
     const extended = [...history, replayCall('new-tree', 'phone_observe', {}, 'gpt-6-luna'), next as Message];
     await runContextProbe({ apiKey: 'private-api-key', baseUrl: `http://127.0.0.1:${address.port}/v1`, modelId: 'gpt-6-luna' },
       extended, [], AbortSignal.timeout(10000), () => {});

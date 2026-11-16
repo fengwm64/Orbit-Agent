@@ -2,159 +2,68 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { test } from 'node:test';
 import { PhoneClient, PhoneRequestError } from '../src/client/phone-client.mjs';
-
-async function withServer(t, respond) {
-  const server = createServer((request, response) => {
-    const { status = 200, body, headers = {}, binary } = respond(request.url, request.method);
-    response.writeHead(status, { 'Content-Type': 'application/json', ...headers });
-    response.end(binary ?? JSON.stringify(body));
-  });
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  t.after(() => new Promise(resolve => {
-    server.closeAllConnections();
-    server.close(resolve);
-  }));
-  return new PhoneClient(`http://127.0.0.1:${server.address().port}`, 5000);
+const png = Buffer.from([137,80,78,71,13,10,26,10]);
+function frame(overrides = {}, image = png) {
+  const metadata = Buffer.from(JSON.stringify({ protocolVersion: 2, sessionEpoch: 'epoch', captureId: 'capture',
+    commitEligible: true, stability: 'stable', dynamicRegions: [],
+    screenshot: { metadata: { mimeType: 'image/png', byteLength: png.length } }, ...overrides }));
+  const prefix = Buffer.alloc(4); prefix.writeUInt32BE(metadata.length);
+  return Buffer.concat([prefix, metadata, image]);
 }
-
-test('HTTP 健康不等于无障碍就绪；查询返回实际状态', async t => {
-  let connected = false;
-  const client = await withServer(t, path => ({ body: {
-    protocolVersion: 1, sessionEpoch: 'epoch-1',
-    ...(path === '/health' ? { status: 'ok' } : { accessibility: { connected }, capabilities: [] }),
-  } }));
-  assert.equal((await client.status()).capabilities.accessibility.connected, false);
-  connected = true;
-  assert.equal((await client.status()).capabilities.accessibility.connected, true);
-});
-
-test('截图传输保留二进制与几何信息，拒绝不匹配或缺失的元数据', async t => {
-  // 此处验证传输的字节完整性；真实 PNG 编码在真机验证。
-  const png = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
-  const metadata = { protocolVersion: 1, kind: 'screenshot', mimeType: 'image/png', byteLength: png.length,
-    image: { width: 574, height: 1280 }, imageToScreen: { scaleX: 1080 / 574, scaleY: 2408 / 1280 } };
-  let omitMetadata = false;
-  const client = await withServer(t, (path, method) => {
-    assert.equal(path, '/screenshot');
-    assert.equal(method, 'GET');
-    return { binary: png, headers: { 'Content-Type': 'image/png',
-      ...(omitMetadata ? {} : { 'X-Orbit-Metadata': JSON.stringify(metadata) }) } };
-  });
-  const result = await client.screenshot();
-  assert(Buffer.from(result.data).equals(png));
-  assert.equal(result.metadata.imageToScreen.scaleY, 2408 / 1280);
-  metadata.byteLength += 1;
-  await assert.rejects(client.screenshot(), /不完整/);
-  omitMetadata = true;
-  await assert.rejects(client.screenshot(), /缺少元数据/);
-});
-
-test('截图限流保留 retryAfterMs 且不自动重试', async t => {
-  let requests = 0;
-  const client = await withServer(t, () => {
-    requests += 1;
-    return { status: 429, body: { error: 'screenshot_rate_limited', message: '截图过快', retryAfterMs: 350 } };
-  });
-  await assert.rejects(client.screenshot(), error => error instanceof PhoneRequestError && error.status === 429 && error.retryAfterMs === 350);
-  assert.equal(requests, 1);
-});
-
-test('截图超时覆盖读取图片响应体的阶段', async t => {
-  const server = createServer((_request, response) => {
-    response.writeHead(200, {
-      'Content-Type': 'image/png', 'Content-Length': 8,
-      'X-Orbit-Metadata': JSON.stringify({ protocolVersion: 1, kind: 'screenshot', mimeType: 'image/png', byteLength: 8 }),
-    });
-    response.flushHeaders();
-  });
+async function serverClient(t, handler, timeout = 500) {
+  const server = createServer(handler);
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   t.after(() => new Promise(resolve => { server.closeAllConnections(); server.close(resolve); }));
-  const client = new PhoneClient(`http://127.0.0.1:${server.address().port}`, 50);
-  await assert.rejects(client.screenshot(), error => ['TimeoutError', 'AbortError'].includes(error.name));
-});
-
-test('观察使用 POST 并保留快照，服务不可用时保留结构化错误', async t => {
-  let ready = true;
-  const client = await withServer(t, (path, method) => {
-    assert.equal(path, '/observe');
-    assert.equal(method, 'POST');
-    return ready
-      ? { body: { protocolVersion: 1, snapshotId: 'snapshot-1', nodes: [{ nodeId: 'n0', text: 'Orbit' }] } }
-      : { status: 503, body: { error: 'accessibility_unavailable', message: '无障碍服务尚未连接。' } };
+  return new PhoneClient(`http://127.0.0.1:${server.address().port}`, timeout);
+}
+function json(response, body, status = 200) {
+  response.writeHead(status, {'Content-Type':'application/json'}); response.end(JSON.stringify(body));
+}
+function binary(response, bytes) {
+  response.writeHead(200, {'Content-Type':'application/octet-stream'}); response.end(bytes);
+}
+test('截图通过单次 POST 传输 PNG 和视觉元数据，不需要根节点', async t => {
+  const client = await serverClient(t, (request,response) => {
+    assert.equal(request.method,'POST'); assert.equal(request.url,'/capture'); binary(response,frame());
   });
-  assert.equal((await client.observe()).snapshotId, 'snapshot-1');
-  ready = false;
-  await assert.rejects(client.observe(), error => error instanceof PhoneRequestError && error.status === 503 && error.code === 'accessibility_unavailable');
+  const capture = await client.capture();
+  assert.equal(capture.captureId,'capture'); assert.deepEqual(capture.screenshot.data,new Uint8Array(png));
+  assert.equal(capture.stability,'stable');
 });
-
-test('不兼容协议和 HTTP 错误不会被当成有效能力', async t => {
-  let invalidProtocol = true;
-  const client = await withServer(t, () => invalidProtocol
-    ? { body: { protocolVersion: 2 } }
-    : { status: 503, body: {} });
-  await assert.rejects(client.status(), /协议版本/);
-  invalidProtocol = false;
-  await assert.rejects(client.status(), /HTTP 503/);
+test('拒绝截断、错误格式、旧版本以及缺少截图的响应', async t => {
+  let bytes;
+  const client = await serverClient(t, (_request,response) => binary(response,bytes));
+  for (const invalid of [Buffer.alloc(2), frame({},Buffer.alloc(2)), frame({},Buffer.alloc(8)),
+    frame({protocolVersion:1}), frame({screenshot:null},Buffer.alloc(0))]) {
+    bytes=invalid; await assert.rejects(client.capture());
+  }
 });
-
-test('两次查询跨越进程重启时拒绝合并结果', async t => {
-  const client = await withServer(t, path => ({ body: {
-    protocolVersion: 1, sessionEpoch: path === '/health' ? 'old-process' : 'new-process',
-  } }));
-  await assert.rejects(client.status(), /进程已重启/);
-});
-
-test('手机未响应时按调用方配置超时，不无限等待', async t => {
-  const server = createServer(() => {});
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  t.after(() => new Promise(resolve => {
-    server.closeAllConnections();
-    server.close(resolve);
-  }));
-  const client = new PhoneClient(`http://127.0.0.1:${server.address().port}`, 50);
-  await assert.rejects(client.status(), { name: 'TimeoutError' });
-});
-
-
-test('观察变化的诊断信息跨 HTTP 保留，便于录制定位事件来源', async t => {
-  const diagnostics = { startVersion: 10, endVersion: 12, windowId: 1, events: [{ type: 'TYPE_WINDOW_CONTENT_CHANGED', packageName: 'launcher', windowId: 1 }] };
-  const client = await withServer(t, () => ({ status: 409, body: { error: 'observation_changed', message: 'changed', diagnostics } }));
-  await assert.rejects(client.observe(), error => {
-    assert.deepEqual(error.diagnostics, diagnostics);
-    return error.code === 'observation_changed';
+test('提交失败保留原因，跨进程提交明确失效', async t => {
+  let epoch='epoch';
+  const client = await serverClient(t,(request,response) => {
+    assert.equal(request.method,'POST'); assert.equal(request.url,'/capture/commit?epoch=epoch&captureId=capture');
+    json(response,{protocolVersion:2,sessionEpoch:epoch,valid:false,reason:'snapshot_expired'});
   });
+  const capture={sessionEpoch:'epoch',captureId:'capture'};
+  assert.deepEqual(await client.commitCapture(capture),{valid:false,reason:'snapshot_expired'});
+  epoch='next'; assert.deepEqual(await client.commitCapture(capture),{valid:false,reason:'session_changed'});
 });
-
-test('联合观察使用单次 POST 并解码图片，保留来源错误与并发时间线', async t => {
-  const bytes = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
-  const meta = { protocolVersion: 1, sessionEpoch: 'e', captureId: 'test', commitEligible: true, sourceMode: 'paired', stability: 'stable', consistency: 'paired_verified', dynamicRegions: [], accessibility: { snapshotId: 'tree' },
-    screenshot: { metadata: { byteLength: bytes.length, mimeType: 'image/png' } }, errors: {},
-    timings: { accessibility: { startedMs: 0, endedMs: 10 }, screenshot: { startedMs: 1, endedMs: 15 } } };
-  const json = Buffer.from(JSON.stringify(meta));
-  const framed = Buffer.concat([Buffer.from([json.length >>> 24, json.length >>> 16 & 255, json.length >>> 8 & 255, json.length & 255]), json, bytes]);
-  const client = await withServer(t, (path, method) => {
-    assert.equal(path, '/capture'); assert.equal(method, 'POST');
-    return { binary: framed, headers: { 'Content-Type': 'application/octet-stream' } };
-  });
-  const capture = await client.fusedCapture();
-  assert.deepEqual(capture.screenshot.data, new Uint8Array(bytes));
-  assert.equal(capture.accessibility.snapshotId, 'tree');
-  assert(capture.timings.screenshot.startedMs < capture.timings.accessibility.endedMs);
+test('HTTP 错误保留代码和重试间隔，旧 APK 明确要求升级', async t => {
+  let failed=true;
+  const client=await serverClient(t,(_request,response) => failed
+    ? json(response,{error:'screenshot_rate_limited',message:'wait',retryAfterMs:100},429)
+    : json(response,{protocolVersion:1}));
+  await assert.rejects(client.capture(),e=>e instanceof PhoneRequestError && e.code==='screenshot_rate_limited' && e.retryAfterMs===100);
+  failed=false; await assert.rejects(client.status(),/升级/);
 });
-
-test('联合采集接受独立的观察期限，仍响应调用方取消', async t => {
-  const server = createServer((_request, response) => {
-    setTimeout(() => {
-      response.writeHead(200, { 'Content-Type': 'application/json' });
-      response.end(JSON.stringify({ protocolVersion: 1, captureId: 'test', commitEligible: true, sourceMode: 'accessibility_only', stability: 'stable', consistency: 'single_source', dynamicRegions: [], accessibility: { snapshotId: 'tree' }, errors: {}, timings: {} }));
-    }, 30);
-  });
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  t.after(() => { server.closeAllConnections(); server.close(); });
-  const client = new PhoneClient(`http://127.0.0.1:${server.address().port}`, 5);
-  assert.equal((await client.fusedCapture(undefined, 1000)).accessibility.snapshotId, 'tree');
-  const abort = new AbortController();
-  const pending = client.fusedCapture(abort.signal, 1000);
-  abort.abort();
-  await assert.rejects(pending, { name: 'AbortError' });
+test('状态查询跨进程重启拒绝合并', async t => {
+  const client=await serverClient(t,(request,response)=>json(response,{protocolVersion:2,sessionEpoch:request.url}));
+  await assert.rejects(client.status(),/进程已重启/);
+});
+test('采集独立期限覆盖默认超时，取消仍及时结束',async t=>{
+  const client=await serverClient(t,(_request,response)=>setTimeout(()=>binary(response,frame()),30),5);
+  assert.equal((await client.capture(undefined,1000)).captureId,'capture');
+  const controller=new AbortController(); const pending=client.capture(controller.signal,1000); controller.abort();
+  await assert.rejects(pending,{name:'AbortError'});
+  await assert.rejects(client.capture(),e=>['TimeoutError','AbortError'].includes(e.name));
 });

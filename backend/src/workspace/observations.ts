@@ -17,7 +17,7 @@ export class ObservationStore {
     this.snapshots.set(id, snapshot);
     if (this.snapshots.size > this.capacity) this.snapshots.delete(this.snapshots.keys().next().value!);
     return { id, observationId: snapshot.observationId, capturedAt: snapshot.capturedAt,
-      appName: snapshot.appName, packageName: snapshot.packageName, screen: snapshot.screen, image: snapshot.image };
+      screen: snapshot.screen, image: snapshot.image };
   }
   get(id: string): VisibleObservation | undefined {
     const cached = this.snapshots.get(id);

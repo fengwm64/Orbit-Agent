@@ -4,7 +4,7 @@ import type { PhoneClient, OpenAppRequest, PhoneActionResult } from '@orbit/phon
 
 export interface AppLauncher {
   readonly transport: 'adb';
-  openApp(request: OpenAppRequest & { originPackage?: string }, signal?: AbortSignal): Promise<PhoneActionResult>;
+  openApp(request: OpenAppRequest, signal?: AbortSignal): Promise<PhoneActionResult>;
 }
 type AdbRunner = (args: string[], signal?: AbortSignal) => Promise<string>;
 const exec = promisify(execFile);
@@ -25,10 +25,10 @@ export async function createAdbAppLauncher(address: string, phone: PhoneClient, 
   const shell = (...args: string[]) => ['-s', serial, 'shell', args.map(quote).join(' ')];
   const requests = new Map<string, { signature: string; result: Promise<PhoneActionResult> }>();
 
-  async function launch(request: OpenAppRequest & { originPackage?: string }, signal?: AbortSignal): Promise<PhoneActionResult> {
+  async function launch(request: OpenAppRequest, signal?: AbortSignal): Promise<PhoneActionResult> {
     signal?.throwIfAborted();
     const { health } = await phone.status(signal);
-    const base = { protocolVersion: 1 as const, sessionEpoch: health.sessionEpoch, requestId: request.requestId, goalVerified: false as const };
+    const base = { protocolVersion: 2 as const, sessionEpoch: health.sessionEpoch, requestId: request.requestId, goalVerified: false as const };
     let attempted = false;
     try {
       const binding = await run(['forward', '--list'], signal);
@@ -46,14 +46,7 @@ export async function createAdbAppLauncher(address: string, phone: PhoneClient, 
       attempted = true;
       const output = await run(shell('am', 'start', '-W', '-a', 'android.intent.action.MAIN', '-c', 'android.intent.category.LAUNCHER', '-n', component), signal);
       if (!/^Status:\s*ok\s*$/m.test(output)) throw new Error('ADB 没有返回明确的启动成功状态，请观察确认，不重复启动。');
-      if (request.observationMode === 'fused') return { ...base, status: 'completed', dispatchAttempted: true };
-      try {
-        const observation = await phone.observeAfterAction({ expectedPackage: request.packageName,
-          ...(request.originPackage ? { originPackage: request.originPackage } : {}) }, signal);
-        if (observation.sessionEpoch !== base.sessionEpoch) throw new Error('启动后手机进程已变化。');
-        return { ...observation, ...base, status: 'completed', dispatchAttempted: true };
-      } catch (error) { return { ...base, status: 'completed', dispatchAttempted: true, observationStatus: 'unavailable',
-        observationError: { code: 'post_observation_failed', message: String((error as Error).message) } }; }
+      return { ...base, status: 'completed', dispatchAttempted: true };
     } catch (error) {
       return { ...base, status: attempted ? 'unknown' : 'rejected', dispatchAttempted: attempted,
         error: { code: attempted ? 'app_launch_unknown' : 'app_launch_failed', message: String((error as Error).message) } };

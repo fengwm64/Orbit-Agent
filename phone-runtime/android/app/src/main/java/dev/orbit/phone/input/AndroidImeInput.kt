@@ -9,12 +9,7 @@ import android.view.KeyEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.inputmethod.EditorInfo
 import dev.orbit.phone.action.*
-import dev.orbit.phone.device.WindowIdentity
-import dev.orbit.phone.device.releaseNode
 import dev.orbit.phone.device.screenGeometry
-import dev.orbit.phone.observation.ObservedNode
-import dev.orbit.phone.observation.forObservation
-import dev.orbit.phone.observation.nodeData
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Executor
 
@@ -23,12 +18,11 @@ import java.util.concurrent.Executor
 class AndroidImeInput(
     private val service: AccessibilityService,
     private val io: Executor,
-    private val maxTextLength: Int,
 ) {
     private val main = Handler(Looper.getMainLooper())
     private data class Session(val editor: EditorInfo, val connection: InputMethod.AccessibilityInputConnection)
 
-    fun typeText(window: WindowIdentity, target: ObservedNode, text: String, mode: TextInputMode,
+    fun typeText(snapshot: ImageSnapshot, text: String, mode: TextInputMode,
         beforeDispatch: () -> Unit): CompletableFuture<NativeActionResult> {
         val future = CompletableFuture<NativeActionResult>()
         fun completeOnMain(block: () -> Unit) {
@@ -38,7 +32,7 @@ class AndroidImeInput(
             }
         }
         fun commit(session: Session) {
-            validateFocus(window, target, session.editor)
+            validateFocus(snapshot, session.editor)
             session.connection.commitText(text, 1, null)
             service.clearCache()
             // commitText 无编辑器成功回执；completed 仅表示已提交，仍需后观察核验。
@@ -49,7 +43,7 @@ class AndroidImeInput(
             val editor = method.currentInputEditorInfo ?: throw ActionFailure("editor_unavailable", 409, "没有活动输入框；请先点击输入框并重新观察。")
             val connection = method.currentInputConnection ?: throw ActionFailure("editor_unavailable", 409, "当前输入框没有输入连接。")
             val session = Session(editor, connection)
-            validateFocus(window, target, editor)
+            validateFocus(snapshot, editor)
             beforeDispatch()
             if (mode == TextInputMode.INSERT) commit(session)
             else {
@@ -70,15 +64,14 @@ class AndroidImeInput(
         return future
     }
 
-    fun performKey(window: WindowIdentity, key: PhoneKey, beforeDispatch: () -> Unit): CompletableFuture<NativeActionResult> {
+    fun performKey(snapshot: ImageSnapshot, key: PhoneKey, beforeDispatch: () -> Unit): CompletableFuture<NativeActionResult> {
         val future = CompletableFuture<NativeActionResult>()
         main.post {
             try {
                 val method = service.inputMethod ?: throw ActionFailure("ime_unavailable", 503, "系统输入连接尚未就绪。")
                 val editor = method.currentInputEditorInfo ?: throw ActionFailure("editor_unavailable", 409, "没有活动输入框；请先点击输入框并重新观察。")
                 val connection = method.currentInputConnection ?: throw ActionFailure("editor_unavailable", 409, "当前输入框没有输入连接。")
-                if (editor.packageName != window.packageName || service.inputMethod?.currentInputEditorInfo !== editor)
-                    throw ActionFailure("editor_changed", 409, "输入连接已切换；未执行输入法动作。")
+                validateFocus(snapshot, editor)
                 beforeDispatch()
                 if (key == PhoneKey.ENTER) {
                     connection.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
@@ -100,26 +93,11 @@ class AndroidImeInput(
         return future
     }
 
-    private fun validateFocus(window: WindowIdentity, target: ObservedNode, editor: EditorInfo) {
-        if (service.inputMethod?.currentInputEditorInfo !== editor || editor.packageName != window.packageName) {
-            throw ActionFailure("editor_changed", 409, "输入连接已切换；未向其他输入框提交文字。")
-        }
-        service.clearCache()
-        val root = service.rootInActiveWindow ?: throw ActionFailure("no_active_window", 409, "当前窗口不可用。")
-        try {
-            if (root.windowId != window.windowId || root.packageName?.toString() != window.packageName || service.screenGeometry() != window.screen) {
-                throw ActionFailure("window_changed", 409, "输入前窗口或屏幕几何已变化。")
-            }
-            val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
-                ?: throw ActionFailure("input_not_focused", 409, "没有取得输入焦点的节点。")
-            try {
-                if (!focused.refresh()) throw ActionFailure("input_not_focused", 409, "输入焦点节点已失效。")
-                val data = focused.nodeData().forObservation(maxTextLength)
-                if (!sameNodeIdentity(target.data, data) || !data.editable || !data.focused || !data.visible || !data.enabled || data.password) {
-                    throw ActionFailure("input_not_focused", 409, "输入焦点与目标不一致或目标不可输入，请重新观察。")
-                }
-
-            } finally { focused.releaseNode() }
-        } finally { root.releaseNode() }
+    private fun validateFocus(snapshot: ImageSnapshot, editor: EditorInfo) {
+        if (service.inputMethod?.currentInputEditorInfo !== editor)
+            throw ActionFailure("editor_changed", 409, "输入连接已切换，未提交输入。")
+        requireInputFocus(snapshot.focus, service.readInputFocus(), editor, editor.packageName)
+        if (service.screenGeometry() != snapshot.screen)
+            throw ActionFailure("screen_changed", 409, "输入前屏幕几何已变化。")
     }
 }

@@ -10,12 +10,12 @@ import { readRecording, replayRecording, summarizeRecording } from '../src/diagn
 import { replayHtml } from '../src/diagnostics/replay-html.js';
 const context = {} as ExtensionToolContext;
 
-test('录制保留参数、节点、结构化拒绝和图像；重放不再次执行工具', async () => {
+test('录制保留参数、结构化拒绝和图像；重放不再次执行工具', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'orbit-recording-'));
   let executions = 0;
   const image = Buffer.from([0xff, 0xd8, 0xff, 0xd9]);
   const result = { content: [
-    { type: 'text' as const, text: JSON.stringify({ status: 'rejected', error: { code: 'snapshot_unavailable' }, nodes: [{ nodeId: 'n1' }] }) },
+    { type: 'text' as const, text: JSON.stringify({ status: 'rejected', error: { code: 'snapshot_unavailable' } }) },
     { type: 'image' as const, mimeType: 'image/jpeg', data: image.toString('base64') },
   ], details: { summary: { status: 'rejected' } } };
   const tool: ToolDefinition = { name: 'test', label: 'test', description: '', parameters: Type.Object({}), execute: async () => { executions++; return result; } };

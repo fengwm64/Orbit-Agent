@@ -46,11 +46,11 @@ test('工作台结果只取模型 content，忽略 details 里的完整观察', 
 
 test('显示缓存有界、脱敏，不修改模型原始结果；过期和清空不冒充新快照', () => {
   const store = new ObservationStore(2, ['test-secret']);
-  const visible = visibleObservation({ ...content({ ...observation, app: { ...observation.app, appName: 'test-secret' } }) })!;
+  const visible = visibleObservation({ ...content({ ...observation, summary: 'test-secret' }) })!;
   const reference = store.add('call|1', visible);
   assert.equal(reference.id, 'call|1');
   assert.equal(reference.observationId, 'obs-1');
-  assert.equal(reference.appName, '[REDACTED]');
+  assert.equal(store.get('call|1')!.summary, '[REDACTED]');
   const display = store.get('call|1')!;
   assert.equal(display.observationId, 'obs-1');
   assert.equal(display.capturedAt, observation.capturedAt);

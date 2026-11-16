@@ -13,12 +13,6 @@ fun AccessibilityService.screenGeometry(): ScreenGeometry {
     return ScreenGeometry(bounds.width(), bounds.height(), manager.defaultDisplay.rotation)
 }
 
-fun AccessibilityService.currentWindow(): WindowIdentity? {
-    val root = rootInActiveWindow ?: return null
-    return try { WindowIdentity(root.windowId, root.packageName?.toString(), screenGeometry()) }
-    finally { root.releaseNode() }
-}
-
 @Suppress("DEPRECATION")
 fun AccessibilityNodeInfo.releaseNode() {
     if (Build.VERSION.SDK_INT < 33) recycle()

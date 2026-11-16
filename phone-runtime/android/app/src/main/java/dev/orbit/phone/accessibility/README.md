@@ -1,3 +1,3 @@
-# accessibility
+# Accessibility service
 
-OrbitAccessibilityService 连接/断开时注册或移除节点、截图和点击驱动，界面事件递增观察版本。权限能力由系统元数据声明，实际点击请求经过 action 模块校验后执行。
+连接和断开时注册或移除截图、动作驱动并更新服务代际。内容、滚动和窗口事件不使截图失效。保留截图、手势、导航、IME 和单个输入焦点所需权限；服务不提供全量树。

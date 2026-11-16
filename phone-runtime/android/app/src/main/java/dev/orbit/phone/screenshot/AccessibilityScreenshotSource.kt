@@ -8,7 +8,7 @@ import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Executor
-import dev.orbit.phone.device.currentWindow
+import dev.orbit.phone.input.readInputFocus
 
 class AccessibilityScreenshotSource(
     private val service: AccessibilityService,
@@ -24,7 +24,7 @@ class AccessibilityScreenshotSource(
         val started = System.nanoTime()
         try {
             val initialRotation = rotation()
-            val window = service.currentWindow()
+            val focus = service.readInputFocus()
             service.takeScreenshot(Display.DEFAULT_DISPLAY, executor, object : AccessibilityService.TakeScreenshotCallback {
                 override fun onSuccess(result: AccessibilityService.ScreenshotResult) {
                     // 超时或断开后的迟到回调也必须释放缓冲区，不再进行编码。
@@ -36,10 +36,9 @@ class AccessibilityScreenshotSource(
                             if (initialRotation != rotation()) throw ScreenshotFailure("screenshot_changed", 409, "截图期间屏幕发生旋转。")
                             val encoded = encoder.encode(buffer, result.colorSpace, initialRotation)
                             if (initialRotation != rotation()) throw ScreenshotFailure("screenshot_changed", 409, "截图编码期间屏幕发生旋转。")
-                            if (service.currentWindow() != window) throw ScreenshotFailure("screenshot_changed", 409, "截图期间窗口已切换。")
                             future.complete(CapturedScreenshot(UUID.randomUUID().toString(), capturedAt, result.timestamp,
                                 (received - started) / 1_000_000, (System.nanoTime() - received) / 1_000_000,
-                                encoded.screen, initialRotation, encoded.image, encoded.png, window, encoded.visual))
+                                encoded.screen, initialRotation, encoded.image, encoded.png, Display.DEFAULT_DISPLAY, focus.takeIf { it == service.readInputFocus() }, encoded.visual))
                         } catch (error: Exception) {
                             future.completeExceptionally(error as? ScreenshotFailure
                                 ?: ScreenshotFailure("screenshot_encoding_failed", 503, error.message ?: "截图编码失败。"))

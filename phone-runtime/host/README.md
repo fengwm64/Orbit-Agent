@@ -7,7 +7,7 @@ cd phone-runtime/host
 npm run connect -- 8765 8765 5000
 npm run status -- http://127.0.0.1:8765 5000
 npm run observe -- http://127.0.0.1:8765 5000
-npm run screenshot -- http://127.0.0.1:8765 5000 ../artifacts/screen.jpg
+npm run screenshot -- http://127.0.0.1:8765 5000 ../artifacts/screen.png
 npm test
 ```
 
@@ -19,9 +19,9 @@ connect 参数为电脑端口、手机端口、请求超时毫秒；第四个可
 - `src/transport/adb.mjs`：设备选择与 USB 转发。
 - `src/connect.mjs`、`src/status.mjs`：薄 CLI 入口。
 
-包导出 PhoneClient 及类型声明，backend 通过本地 file 依赖调用。客户端提供 status、observe、screenshot、clickNode、tap、back、inputText、actionResult。动作的 requestId 由调用方提供并在查询/重试时保留；网络异常只查原结果，不重复 POST。
+包导出 PhoneClient 及类型声明，backend 通过本地 file 依赖调用。客户端提供 status、capture、commitCapture、tap、key、openApp、inputText、swipe、drag、apps、actionResult。动作的 requestId 由调用方提供并在查询/重试时保留；网络异常只查原结果，不重复 POST。
 
-observe CLI 输出节点；screenshot CLI 保存 PNG 和旁边的 .json 元数据，已有文件不会覆盖。模型、Pi 会话与任务规划仍在 [backend](../../backend/README.md)。点击与返回语义见 [动作模块](../docs/actions.md)。
+observe CLI 输出截图采集元数据；screenshot CLI 保存 PNG 和旁边的 .json 元数据，已有文件不会覆盖。模型、Pi 会话与任务规划仍在 [backend](../../backend/README.md)。点击与返回语义见 [动作模块](../docs/actions.md)。
 
 inputText 使用 input_text 动作，mode 必须为 insert 或 replace。JSON 请求显式使用 UTF-8；输入也使用相同的 POST 一次、丢失后查询原结果策略。
 

@@ -10,7 +10,7 @@ const imageHash = (base64: string) => hash(Buffer.from(base64, 'base64'));
 
 export function describeContext(messages: ContextMessages) {
   const evidence = collectEvidence(messages);
-  const fused = messages.flatMap(message => message.role === 'toolResult' ? message.content.flatMap(part => {
+  const observations = messages.flatMap(message => message.role === 'toolResult' ? message.content.flatMap(part => {
     const value = part.type === 'text' ? jsonObject(part.text) : undefined;
     const observation = value?.kind === 'phone_observation' ? value : value?.afterObservation as Record<string, unknown> | undefined;
     return observation?.kind === 'phone_observation' ? [observation] : [];
@@ -19,7 +19,6 @@ export function describeContext(messages: ContextMessages) {
   const images: Record<string, unknown>[] = [];
   let textBytes = 0;
   const taskTargets = evidence.task?.targets.length ?? 0;
-  const latestTree = evidence.trees.at(-1)?.observation;
   for (const [index, message] of messages.entries()) {
     roles[message.role] = (roles[message.role] ?? 0) + 1;
     if (!('content' in message)) continue;
@@ -35,16 +34,15 @@ export function describeContext(messages: ContextMessages) {
           mimeType: part.mimeType, bytes: Buffer.from(part.data, 'base64').length, sha256: imageHash(part.data),
           actionsSinceCapture: source ? evidence.actionStep - source.actionStep : null,
           beforeLatestAction: source ? evidence.actionStep > source.actionStep : null,
-          windowMatchesLatestObservation: !source?.metadata || !latestTree ? null :
-            source.metadata.sessionEpoch === latestTree.sessionEpoch && source.metadata.windowId === latestTree.windowId && source.metadata.packageName === latestTree.packageName,
+
         });
       }
     }
   }
   return { messages: messages.length, roles, textBytes, images,
-    observationSnapshots: evidence.trees.length + fused.length,
-    observationNodes: evidence.trees.reduce((sum, tree) => sum + tree.observation.nodes.length, 0) + fused.reduce((sum, observation) => sum + (Array.isArray(observation.components) ? observation.components.length : 0), 0),
-    observationIds: [...evidence.trees.map(tree => tree.observation.snapshotId), ...fused.map(observation => observation.observationId)], taskTargets };
+    observationSnapshots: observations.length,
+    observationIds: observations.map(observation => observation.observationId), taskTargets };
+
 }
 
 /** 白名单提取规模与指纹；不保存正文、Base64、请求头或认证参数。 */

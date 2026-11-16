@@ -1,5 +1,4 @@
 import type { AgentSession } from '@earendil-works/pi-coding-agent';
-import type { PhoneObservation, ScreenshotMetadata } from '@orbit/phone-host';
 
 export type ContextMessages = AgentSession['agent']['state']['messages'];
 export type ContextMessage = ContextMessages[number];
@@ -24,17 +23,12 @@ export interface ActionEvidence {
   callId: string;
   status: unknown;
 }
-export interface TreeEvidence {
-  messageIndex: number;
-  toolStep: number;
-  observation: PhoneObservation;
-}
 export interface ImageEvidence {
   messageIndex: number;
   toolStep: number;
   actionStep: number;
   callId: string;
-  metadata?: ScreenshotMetadata;
+  metadata?: { snapshotId: string; capturedAt?: string };
 }
 
 export function jsonObject(text: string): Record<string, unknown> | undefined {
@@ -51,15 +45,9 @@ export function toolValues(message: ContextMessage) {
   }) : [];
 }
 
-export function observationOf(value: Record<string, unknown>): PhoneObservation | undefined {
-  const candidate = Array.isArray(value.nodes) ? value : value.afterObservation as Record<string, unknown> | undefined;
-  return candidate && Array.isArray(candidate.nodes) && typeof candidate.snapshotId === 'string'
-    ? candidate as unknown as PhoneObservation : undefined;
-}
-
 /** 仅解析已有工具事实，不查询手机，也不从自然语言推断任务目标或完成状态。 */
 export function collectEvidence(messages: ContextMessages) {
-  const actions: ActionEvidence[] = [], trees: TreeEvidence[] = [], images: ImageEvidence[] = [];
+  const actions: ActionEvidence[] = [], images: ImageEvidence[] = [];
   const taskBoundary = messages.findLastIndex(message => message.role === 'user');
   let task: TaskState | undefined, lastTask: TaskState | undefined, toolStep = 0, actionStep = 0;
   let latestScreenshotIndex = -1;
@@ -73,8 +61,6 @@ export function collectEvidence(messages: ContextMessages) {
         status: values.find(value => value.status !== undefined)?.status });
     }
     for (const value of values) {
-      const observation = observationOf(value);
-      if (observation) trees.push({ messageIndex, toolStep, observation });
       if (value.kind === 'task_state') {
         lastTask = value as unknown as TaskState;
         if (messageIndex > taskBoundary) task = lastTask;
@@ -84,8 +70,11 @@ export function collectEvidence(messages: ContextMessages) {
     if (message.content.some(part => part.type === 'image')) {
       latestScreenshotIndex = messageIndex;
       if (!message.isError) images.push({ messageIndex, toolStep, actionStep, callId: message.toolCallId,
-        metadata: values.find(value => typeof value.snapshotId === 'string') as unknown as ScreenshotMetadata | undefined });
+        metadata: values.flatMap(value => {
+          const observation = value.kind === 'phone_observation' ? value : value.afterObservation as Record<string, unknown> | undefined;
+          return typeof observation?.observationId === 'string' ? [{ snapshotId: observation.observationId, capturedAt: observation.capturedAt as string | undefined }] : [];
+        })[0] });
     }
   }
-  return { actions, trees, images, task, lastTask, taskBoundary, latestScreenshotIndex, actionStep, toolStep };
+  return { actions, images, task, lastTask, taskBoundary, latestScreenshotIndex, actionStep, toolStep };
 }

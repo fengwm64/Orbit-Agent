@@ -4,7 +4,7 @@ import java.util.concurrent.CompletableFuture
 import kotlin.math.min
 import kotlin.math.floor
 import kotlin.math.sqrt
-import dev.orbit.phone.device.WindowIdentity
+import dev.orbit.phone.input.InputFocus
 
 data class ScreenshotPolicy(val minIntervalMs: Long, val timeoutMs: Long)
 data class ImagePolicy(val maxEdge: Int, val maxPixels: Int)
@@ -25,7 +25,8 @@ data class CapturedScreenshot(
     val rotation: Int,
     val image: ImageSize,
     val png: ByteArray,
-    val window: WindowIdentity? = null,
+    val displayId: Int = 0,
+    val focus: InputFocus? = null,
     val visual: dev.orbit.phone.observation.VisualEvidence? = null,
 )
 

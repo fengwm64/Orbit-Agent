@@ -21,7 +21,7 @@ export function ObservationView({ conversationId, reference, taps }: {
     }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, [conversationId, reference?.id]);
-  const title = observation?.appName || observation?.packageName || reference?.appName || reference?.packageName || '观察结果';
+  const title = '观察截图';
   return <section className="observation-view" ref={root} aria-label="历史观察结果">
     <div className="observation-heading"><div><strong>{title}</strong>{observation && <p>{new Date(observation.capturedAt).toLocaleString('zh-CN', { hour12: false })}</p>}</div>
       <IconButton label="放大观察结果" onClick={() => root.current?.requestFullscreen()}><Expand size={15} /></IconButton></div>
@@ -29,6 +29,7 @@ export function ObservationView({ conversationId, reference, taps }: {
       : loading ? <div className="observation-empty"><span className="loading-spinner" /><h3>正在加载</h3></div>
       : error ? <div className="observation-empty"><ImageOff size={30} /><h3>无法显示这次观察</h3><p>{error}</p></div>
       : observation && <div className="observation-content">
+        {observation.actionError && <p role="status">{observation.actionError.code}：{observation.actionError.message}</p>}
         <figure className="observation-frame">
           {observation.screenshot?.data && <img src={`data:${observation.screenshot.mimeType};base64,${observation.screenshot.data}`} alt="模型收到的观察截图" />}
           <div className="observation-markers">{taps.map((tap, index) => {

@@ -7,12 +7,11 @@ export interface VisibleObservation {
   id?: string;
   observationId: string;
   capturedAt: string;
-  appName?: string | null;
-  packageName?: string | null;
   screen: { width: number; height: number; rotation?: number };
   image: { width: number; height: number };
   actionable: boolean;
   stability: string;
+  actionError?: { code: string; message: string };
   screenshotAvailable: boolean;
   summary: string;
   screenshot?: { mimeType: string; data: string };
@@ -34,12 +33,11 @@ export function visibleObservation(result: { content?: readonly ContentPart[]; d
   return {
     observationId: observation.observationId,
     capturedAt: observation.capturedAt,
-    appName: observation.app?.appName ?? null,
-    packageName: observation.app?.packageName ?? null,
     screen: observation.screen,
     image: observation.image,
     actionable: Boolean(observation.actionable),
     stability: observation.stability,
+    actionError: observation.actionError,
     screenshotAvailable: Boolean(observation.screenshotAvailable),
     summary: observation.summary,
     screenshot: image?.mimeType && image.data ? { mimeType: image.mimeType, data: image.data } : undefined,

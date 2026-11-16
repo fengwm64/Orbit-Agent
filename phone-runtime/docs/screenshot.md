@@ -1,24 +1,24 @@
-# 设备截图能力（GET /screenshot）
+# 设备截图采集（POST /capture）
 
-截图由手机端按需采集，作为融合观察 `/capture` 的图像来源，也可供开发诊断脚本单独调用。模型侧没有独立的截图工具：截图由 `phone_observe` 以及各动作结果的 `afterObservation` 一并返回。
+截图由手机端统一采样，模型观察和 Host 诊断脚本均使用 `/capture`。模型侧没有独立的截图工具：截图由 `phone_observe` 以及各动作结果的 `afterObservation` 一并返回。
 
 ## 路径与边界
 
 ```text
-调用方（/capture 融合采集或 host 诊断脚本）
-  → phone-host PhoneClient.screenshot()
-    → GET /screenshot，经 USB ADB 转发
-      → ScreenshotController
+调用方（backend 或 host 诊断脚本）
+  → phone-host PhoneClient.capture()
+    → POST /capture，经 USB ADB 转发
+      → ScreenCapture → ScreenshotController
         → AccessibilityScreenshotSource → BitmapEncoder
 ```
 
 - ScreenshotController 管理服务可用性、并发合并、限流和超时。进行中的请求共享一次采集；完成后不缓存旧图片。
 - AccessibilityScreenshotSource 使用 API 30+ 的 takeScreenshot 截取默认显示器，回调和编码在进程级专用工作线程执行，不占 UI 线程。
 - BitmapEncoder 负责缩放和 PNG 编码。HardwareBuffer 和 Bitmap 均显式释放；超时或解绑后的迟到回调释放缓冲区并跳过编码。
-- HTTP 返回 PNG 二进制，X-Orbit-Metadata 携带元数据，Cache-Control 为 no-store。
+- HTTP 使用长度前缀携带元数据与 PNG，Cache-Control 为 no-store。
 - host 校验协议、类型、字节长度和 PNG 起始标记，保留结构化错误。Base64 仅在模型图像内容块边界生成。
 
-联合采集 `/capture` 有截图时返回二进制帧：4 字节大端 JSON 长度、UTF-8 JSON 元数据、PNG 字节；无截图时返回 JSON。Base64 在后端发送模型请求时生成。
+`/capture` 成功时返回二进制帧：4 字节大端 JSON 长度、UTF-8 JSON 元数据、PNG 字节；失败返回明确 HTTP 错误。Base64 在后端发送模型请求时生成。
 
 ## 配置与坐标
 
@@ -35,17 +35,17 @@ screenY = imageY × imageToScreen.scaleY
 
 capturedUptimeMs 来自 Android ScreenshotResult.timestamp。capturedAt 使用同设备 uptime 差值换算为近似墙上时间，不用于跨设备直接计算延迟。captureMs 与 processingMs 分别记录系统回调等待和图像处理耗时。
 
-截图 ID 与节点快照 ID 分别生成；截图没有 nodeId，也不保证和先前节点观察对应同一时刻。`phone_tap` 接受模型侧的 `observationId` 与模型可见截图的图片像素坐标，后端原样透传给设备，设备端按 `imageToScreen` 映射回原始屏幕像素并解析截图快照，见 [动作工具](actions.md)。
+截图是唯一观察快照。`phone_tap` 接受模型侧的 `observationId` 与模型可见截图的图片像素坐标，后端原样透传给设备，设备端按 `imageToScreen` 映射回原始屏幕像素并解析截图快照，见 [动作工具](actions.md)。
 
 ## 使用
 
-更新 APK 后需要系统授予 canTakeScreenshot 能力；若 capabilities 没有 screenshot，重新启用无障碍服务。手机需解锁并保持可操作，再安装：
+使用项目一键更新脚本安装并恢复连接：
 
 ```sh
-cd phone-runtime/android
-JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home ./gradlew assembleDebug
-adb -d install --no-streaming -r app/build/outputs/apk/debug/app-debug.apk
+npm --prefix phone-runtime/host run update
 ```
+
+设备声明 screen_capture 表示截图采集能力可用；系统权限缺失时明确报错，由用户在手机上处理。
 
 启动电脑连接并建立转发后，显式保存一张截图用于诊断：
 
@@ -58,7 +58,7 @@ npm run screenshot -- http://127.0.0.1:8765 5000 ../artifacts/screen.png
 
 ## 错误
 
-- 429 screenshot_rate_limited：包含 retryAfterMs 和 Retry-After，不自动等待或重试。
+- 429 screenshot_rate_limited：包含 retryAfterMs；采集器只在现有预算内等待后重采。
 - 504 screenshot_timeout：结束本次等待，迟到回调不能恢复成成功。
 - 409 screenshot_changed：捕获期间发生旋转。
 - 503 accessibility_unavailable / screenshot_permission_denied / screenshot_invalid_display / screenshot_encoding_failed：明确说明不可用或失败。

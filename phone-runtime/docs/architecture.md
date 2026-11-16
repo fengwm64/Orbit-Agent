@@ -1,23 +1,9 @@
 # 架构边界
 
-```text
-电脑：Pi 会话 → 手机工具 → Device/Backend → Host Client
-                                             │ HTTP，经 USB adb forward
-手机：                              RPC → observation / action
-                                             │
-                                      AccessibilityService
-```
+链路为 backend Pi 决策 → Host PhoneClient → USB HTTP → Android RPC → 串行截图与动作 → AccessibilityService。
 
-电脑负责模型、任务规划、记忆、Skills、MCP 和任务级结果核验。手机负责读取系统状态、生成快照、校验动作目标、执行操作与报告状态，不保存模型密钥。
+backend 负责模型上下文、人工交接和动作后的截图核验。Host 负责版本检查、传输及原请求查询。Android 负责截图采样、快照时效与几何、点击区域比较、原生手势和 IME 输入。全量树与窗口事件失效机制已移除。
 
-ADB 继续负责安装、调试、USB 转发及旧后端兜底。性能改进来自常驻服务直接访问系统能力，避免每次启动 `uiautomator dump`；具体收益需在当前 vivo 手机上实测。
+无障碍服务是设备执行通道。输入只读取单个焦点；缺失焦点不能限制其他动作。安装脚本的临时 uiautomator dump 只用于恢复 Orbit 安装与电脑连接，不参与 Agent 观察。
 
-## 实现约束
-
-- 先用一个 Android app 模块，按 accessibility/observation/action/rpc 分包。避免为了目录形式提前拆多个构建模块。
-- 主机与手机各自管理请求；动作顺序和去重由手机端保证，主机超时不能假定动作未执行。
-- 观察和动作不是原子事务；用快照版本限制陈旧操作，遇到失效先重新观察。
-- 节点观察与图像观察独立。截图按需采集，历史图片不在模型上下文中无限累积。
-- 图像契约包含字节、MIME 类型及几何信息，避免把 PNG 或 ADB 细节写入通用接口。
-- RPC 层不直接调用模型，Android 生命周期不泄漏到主机协议。手机内部先返回数据对象，再由 RPC 序列化。
-- 第一个 HTTP 服务仅监听 loopback，通过 USB 访问。局域网开放与远程认证属于后续独立设计。
+ADB 负责安装、USB 转发和显式应用启动。启动报告派发状态，模型依据后截图核验应用是否到达。服务只监听手机 loopback；手机不持有模型密钥。

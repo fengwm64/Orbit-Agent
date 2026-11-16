@@ -1,5 +1,3 @@
-# rpc
+# RPC
 
-使用 NanoHTTPD 2.3.1 提供 loopback HTTP health/capabilities 查询，经 ADB 转发由电脑访问。此包仅做路由与 JSON 序列化，Android 生命周期位于 runtime/RuntimeService。
-
-后续节点和动作使用 JSON，截图返回二进制。协议维护在 phone-runtime/protocol/。
+RuntimeHttpServer 实现协议 v2：状态、应用目录、二进制截图采集、候选提交、动作和结果查询。动作与采集串行；提交返回具体失败原因。后观察由 backend 统一触发。协议见 phone-runtime/protocol/README.md。

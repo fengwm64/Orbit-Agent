@@ -157,9 +157,9 @@ test('phone runtime exposes app navigation without package-scope tools', async (
     paths.push(request.url ?? '');
     response.writeHead(200, { 'Content-Type': 'application/json' });
     const value = request.url === '/health' ? { status: 'ok' } : request.url === '/capabilities'
-      ? { accessibility: { connected: true }, capabilities: ['post_action_observation', 'stable_capture', 'input_text'] }
+      ? { accessibility: { connected: true }, capabilities: ['screen_capture', 'input_text'] }
       : { error: 'unexpected_request' };
-    response.end(JSON.stringify({ protocolVersion: 1, sessionEpoch: 'process', ...value }));
+    response.end(JSON.stringify({ protocolVersion: 2, sessionEpoch: 'process', ...value }));
   });
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
   const address = server.address(); assert(address && typeof address !== 'string');
@@ -176,4 +176,26 @@ test('phone runtime exposes app navigation without package-scope tools', async (
     server.closeAllConnections();
     await new Promise<void>(resolve => server.close(() => resolve()));
   }
+});
+
+test('Pi 下一轮请求收到循环提醒，原始会话不被改写', { timeout: 10000 }, async () => {
+  const requests: string[] = [];
+  await withAgent((request, response) => {
+    let body = '';
+    request.on('data', chunk => { body += chunk; });
+    request.on('end', () => {
+      requests.push(body);
+      const n = requests.length;
+      if (n <= 3) complete(response, { type: 'function_call', id: `fc_${n}`, call_id: `call_${n}`,
+        name: 'roll_dice', arguments: '{"sides":20}', status: 'completed' });
+      else complete(response, { type: 'message', id: 'msg_done', role: 'assistant', status: 'completed',
+        content: [{ type: 'output_text', text: '已核验重复调用。', annotations: [] }] });
+    });
+  }, async ({ session }) => {
+    await runTask(session, '连续掷三次骰子', new AbortController().signal, () => {});
+    assert.equal(requests.length, 4);
+    assert(!requests[2].includes('tool_loop_warning'));
+    assert(requests[3].includes('tool_loop_warning'));
+    assert(!JSON.stringify(session.agent.state.messages).includes('tool_loop_warning'));
+  });
 });

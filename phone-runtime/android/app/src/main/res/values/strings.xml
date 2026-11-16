@@ -1,6 +1,6 @@
 <resources>
     <string name="app_name">Orbit Phone</string>
-    <string name="accessibility_description">向 Orbit 电脑端助手提供节点观察、截图及用户请求的节点点击和坐标点击。</string>
+    <string name="accessibility_description">向 Orbit 电脑端助手提供截图、用户请求的屏幕手势、系统导航及输入焦点验证。</string>
     <string name="connection_channel">电脑连接</string>
     <string name="connection_notification">电脑连接服务正在运行，点击返回或选择停止。</string>
     <string name="start_connection">启动电脑连接</string>
@@ -11,7 +11,7 @@
     <string name="connected">已连接</string>
     <string name="disconnected">未连接</string>
     <string name="runtime_status">电脑连接：%1$s\n无障碍服务：%2$s</string>
-    <string name="mvp_description">支持节点观察、截图和点击。\n请在系统设置中手动启用 Orbit Phone 无障碍服务。</string>
+    <string name="mvp_description">支持截图观察、手势、导航和输入。\n请在系统设置中手动启用 Orbit Phone 无障碍服务。</string>
     <string name="action_test_label">测试点击：%1$d</string>
     <string name="open_back_test">打开返回测试页</string>
     <string name="back_test_description">返回测试页\n\n使用系统返回可回到 Orbit Phone 主页面。</string>

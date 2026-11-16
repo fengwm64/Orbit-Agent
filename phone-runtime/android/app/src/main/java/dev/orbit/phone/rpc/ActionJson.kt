@@ -23,7 +23,7 @@ fun readAction(session: NanoHTTPD.IHTTPSession, maxBytes: Int): ActionRequest {
             "input_text" -> {
                 val mode = TextInputMode.entries.find { it.name.lowercase() == body.getString("mode") }
                     ?: throw ActionFailure("invalid_request", 400, "输入 mode 必须为 insert 或 replace。")
-                ActionTarget.Input(body.getString("nodeId"), body.getString("text"), mode)
+                ActionTarget.Input(body.getString("text"), mode)
             }
             "swipe", "drag" -> {
                 val duration = body.getDouble("durationMs")
@@ -46,7 +46,6 @@ fun readAction(session: NanoHTTPD.IHTTPSession, maxBytes: Int): ActionRequest {
                 ActionTarget.Key(key)
             }
             "open_app" -> ActionTarget.OpenApp(body.getString("packageName"))
-            "click_node" -> ActionTarget.Node(body.getString("nodeId"))
             "tap" -> {
                 val kind = TapKind.entries.find { it.name.lowercase() == body.getString("tapKind") }
                     ?: throw ActionFailure("invalid_request", 400, "点击类型必须为 tap、long_press 或 double_tap。")
@@ -58,23 +57,15 @@ fun readAction(session: NanoHTTPD.IHTTPSession, maxBytes: Int): ActionRequest {
             }
             else -> throw ActionFailure("invalid_request", 400, "未知动作类型。")
         }
-        val mode = body.optString("observationMode", "legacy")
-        if (mode !in listOf("legacy", "fused")) throw ActionFailure("invalid_request", 400, "未知观察模式。")
-        return ActionRequest(requestId, snapshotId, target, mode == "fused")
+        return ActionRequest(requestId, snapshotId, target)
     } catch (error: JSONException) {
         throw ActionFailure("invalid_request", 400, "动作参数不完整或类型不正确。")
     }
 }
 
-fun ActionResult.toJson(sessionEpoch: String, appName: String? = null): JSONObject = JSONObject()
+fun ActionResult.toJson(sessionEpoch: String): JSONObject = JSONObject()
     .put("protocolVersion", RuntimeHttpServer.PROTOCOL_VERSION).put("sessionEpoch", sessionEpoch)
     .put("requestId", requestId).put("status", status.name.lowercase())
     .put("dispatchAttempted", dispatchAttempted).put("goalVerified", false)
-    .apply {
-        error?.let { put("error", it.toJson(sessionEpoch)) }
-        afterObservation?.let { put("afterObservation", it.observation.toJson(sessionEpoch, appName).put("actionable", it.actionable)) }
-        observationError?.let { put("observationError", it.toJson(sessionEpoch)) }
-        observationStatus?.let { put("observationStatus", it.name.lowercase()) }
-        observationMeta?.let { put("observationMeta", it.toJson(sessionEpoch)) }
-        observationRetryAfterMs?.let { put("observationRetryAfterMs", it) }
-    }
+    .apply { error?.let { put("error", JSONObject().put("code", it.code).put("message", it.message)
+        .apply { it.invalidation?.let { cause -> put("invalidation", JSONObject().put("reason", cause.reason).put("revision", cause.revision)) } }) } }

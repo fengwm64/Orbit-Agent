@@ -47,6 +47,6 @@ npm --prefix phone-runtime/host run update -- --apk /path/to/app-debug.apk
 
 ## 本机验证（2026-11-05）
 
-执行 `npm --prefix phone-runtime/host run update`，无需中途人工点击：构建成功 → 自动确认“重新安装” → 安装成功 → 打开主页面并启动电脑连接 → 输出 status=ready。无障碍自动重新绑定，能力查询包含 observe_tree、screenshot、click_node、back、tap、swipe、input_text。
+执行 `npm --prefix phone-runtime/host run update`，无需中途人工点击：构建成功 → 自动确认“重新安装” → 安装成功 → 打开主页面并启动电脑连接 → 输出 status=ready。无障碍自动重新绑定，能力查询包含 screen_capture、key、tap、swipe、input_text。
 
 host 17 项测试通过，新增测试覆盖应用/安装器匹配、XML 转义与 bounds、同一确认页去重、进程结束后的迟到 UI、安装拒绝和超时退出。

@@ -98,7 +98,7 @@ CLI 输出为 JSON Lines，每行一个带时间戳的事件。重点看 `turn_s
 
 手机端截图按 720P 预算（`screenshot_max_edge=1280`、`screenshot_max_pixels=921600`）缩放并输出 PNG，后端原样以 PNG Base64 发送（`detail: original`），不做二次缩放。模型用 `phone_observe` 返回的 `image.width/height` 坐标系给 `phone_tap` 传坐标，后端原样透传给设备，手机端按 `imageToScreen` 映射回原始屏幕；模型不做换算。上下文投影每次请求只保留最新一张观察截图，暂不开启上下文压缩。
 
-`phone_observe` 向 Agent 返回当前截图；每次采集的无障碍树只进入诊断记录。动作后返回截图观察，仍需核验用户目标。工作台会话保存在内存。
+`phone_observe` 向 Agent 返回当前截图；不采集无障碍树。动作后返回截图观察，仍需核验用户目标。工作台会话与观察持久化保存。
 
 ## 验证
 
@@ -124,7 +124,7 @@ CLI 输出为 JSON Lines，每行一个带时间戳的事件。重点看 `turn_s
 Luna 使用 Pi 内置模型定义；`models.json` 中的空 `modelOverrides.gpt-6-luna` 仅用于将其列入工作台模型选项。当前 Pi 内置上下文窗口为 272000，最大输出为 128000。正式 Pi 长上下文会话已实测缓存命中，详见上述记录。
 
 
-手机任务现使用 `createPhoneRuntime` 组装手机工具。Agent 可查询应用目录并显式启动应用；设备动作保留快照、窗口身份和请求去重校验。绑定 USB 的本机连接使用 ADB 启动目标应用，其余操作仍走原设备执行链路。见 [应用导航](docs/app-navigation.md)。
+手机任务现使用 `createPhoneRuntime` 组装手机工具。Agent 可查询应用目录并显式启动应用；设备动作保留快照时效、屏幕几何和请求去重校验。绑定 USB 的本机连接使用 ADB 启动目标应用，其余操作仍走原设备执行链路。见 [应用导航](docs/app-navigation.md)。
 
 
 工作台只运行一个实例，前端和 API 共用配置端口4331。不额外启动前端服务，不用递增端口保留旧实例。更新时先停止原服务，再使用同一启动命令；重复启动会明确退出，不自动换端口。

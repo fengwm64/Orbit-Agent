@@ -37,13 +37,13 @@ export interface ConversationData {
 }
 export interface ObservationReference {
   id: string; observationId: string; capturedAt: string;
-  appName?: string; packageName?: string;
   image?: { width: number; height: number };
   screen?: { width: number; height: number; rotation?: number };
 }
 export interface Observation extends ObservationReference {
   screenshot?: { mimeType: string; data: string };
   screenshotAvailable?: boolean; actionable?: boolean; stability?: string;
+  actionError?: { code: string; message: string };
 }
 export interface TapRecord {
   callId: string; x: number; y: number; kind: string;

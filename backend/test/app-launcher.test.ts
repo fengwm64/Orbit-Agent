@@ -4,8 +4,7 @@ import { createAdbAppLauncher } from '../src/devices/app-launcher.js';
 import type { PhoneClient } from '@orbit/phone-host';
 
 const phone = {
-  status: async () => ({ health: { protocolVersion: 1, sessionEpoch: 'device' } }),
-  observeAfterAction: async () => ({ protocolVersion: 1, sessionEpoch: 'device', observationStatus: 'ready', afterObservation: { protocolVersion: 1, sessionEpoch: 'device', snapshotId: 'after', packageName: 'app.target', actionable: true } }),
+  status: async () => ({ health: { protocolVersion: 2, sessionEpoch: 'device' } }),
 } as unknown as PhoneClient;
 const request = { requestId: 'open', snapshotId: 'before', packageName: 'app.target' };
 
@@ -30,7 +29,7 @@ test('绑定后解析真实启动入口；重复调用共享结果，远程 Shel
   const launcher = await createAdbAppLauncher('http://127.0.0.1:8765', phone, 1000, run); assert(launcher);
   const [first, second] = await Promise.all([launcher.openApp(request), launcher.openApp(request)]);
   assert.equal(first, second); assert.equal(starts, 1);
-  assert.equal(first.status, 'completed'); assert.equal(first.afterObservation?.packageName, 'app.target');
+  assert.equal(first.status, 'completed'); assert.equal(first.dispatchAttempted, true);
   await assert.rejects(launcher.openApp({ ...request, packageName: 'other.app' }), /request_conflict/);
 });
 
@@ -49,29 +48,4 @@ test('转发换设备后拒绝执行，启动命令结果未知时不重新派�
   const unknown = await launcher!.openApp(request);
   assert.equal(unknown.status, 'unknown'); assert.equal(unknown.dispatchAttempted, true);
   assert.equal(await launcher!.openApp(request), unknown); assert.equal(starts, 1);
-});
-
-test('ADB 启动后调用统一收敛观察；观察不可用与进程变化不抹掉已确认启动', async () => {
-  for (const mode of ['ready', 'unavailable', 'epoch']) {
-    let starts = 0; let observations = 0;
-    const device = { ...phone, observeAfterAction: async (options: unknown) => {
-      observations++;
-      assert.deepEqual(options, { expectedPackage: 'app.target', originPackage: 'home.app' });
-      return { protocolVersion: 1, sessionEpoch: mode === 'epoch' ? 'new-process' : 'device',
-        observationStatus: mode === 'unavailable' ? 'unavailable' : 'ready',
-        ...(mode === 'unavailable' ? { observationError: { code: 'no_active_window', message: 'still transitioning' } }
-          : { afterObservation: { packageName: 'app.target' } }) };
-    } } as unknown as PhoneClient;
-    const launcher = await createAdbAppLauncher('http://127.0.0.1:8765', device, 1000, async args => {
-      if (args[0] === 'forward') return 'paired tcp:8765 tcp:8765\n';
-      if (args[3].includes("'resolve-activity'")) return 'app.target/.Main\n';
-      starts++; return 'Status: ok\n';
-    });
-    const launch = { ...request, originPackage: 'home.app' };
-    const result = await launcher!.openApp(launch);
-    assert.equal(result.status, 'completed'); assert.equal(result.sessionEpoch, 'device');
-    assert.equal(result.observationStatus, mode === 'ready' ? 'ready' : 'unavailable');
-    assert.equal(await launcher!.openApp(launch), result);
-    assert.equal(starts, 1); assert.equal(observations, 1);
-  }
 });

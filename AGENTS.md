@@ -22,8 +22,8 @@ flowchart TB
     subgraph Phone[手机 · Kotlin]
         R[设备 RPC 服务]
         Q[串行执行队列]
-        O[观察模块<br/>节点快照、窗口状态、截图]
-        E[动作模块<br/>节点点击、输入、手势]
+        O[观察模块<br/>截图采样、视觉快照]
+        E[动作模块<br/>坐标点击、焦点输入、手势]
         S[AccessibilityService]
         R --> Q
         Q --> O & E
@@ -47,7 +47,7 @@ flowchart TB
 
 - 充分利用 PiAgent SDK 原生能力（`createAgentSession`、`Agent` 公开扩展点、`SettingsManager`、`SessionManager`、`DefaultResourceLoader`）；禁止用自研覆盖式实现替代 SDK 已有功能。
 - 模型可调用工具的声明只有一处：`backend/src/tools/` 直接定义最终版名称、描述与 TypeBox schema，不允许在观察层二次改写参数或描述。所有工具 schema 显式拒绝额外参数。
-- 设备层 RPC 动作（如 `click_node`）不是模型工具；新增能力时先确认是否应暴露给模型。
+- 设备层 RPC 动作（如 `tap`）不是模型工具；新增能力时先确认是否应暴露给模型。
 - 运行时可调参数集中在 `backend/harness.config.json` 与 `backend/ui.config.json`，由 `backend/src/app/harness-config.ts` 统一读取并校验；不在代码或文档中写死数值。
 - 文档只描述当前实现；历史与规划稿中的旧工具名、已删除脚本和失效配置引用应及时清除，不作为现状依据。
 

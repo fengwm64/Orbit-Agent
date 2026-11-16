@@ -6,8 +6,8 @@ if (!baseUrl || !timeout) {
   process.exitCode = 1;
 } else {
   try {
-    const observation = await new PhoneClient(baseUrl, Number(timeout)).observe();
-    console.info(JSON.stringify(observation, null, 2));
+    const observation = await new PhoneClient(baseUrl, Number(timeout)).capture();
+    console.info(JSON.stringify({ ...observation, screenshot: { metadata: observation.screenshot.metadata } }, null, 2));
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;

@@ -31,10 +31,9 @@ export function describeResult(event: WorkspaceEvent) {
   if (event.tool === 'ask_human' && !event.isError) return `已收到回答「${text(result.answer)}」`;
   if (event.tool === 'phone_apps' && Array.isArray(result.apps)) return `${result.apps.length} 个应用`;
   if (result.kind === 'phone_observation') {
-    const app = record(result.app);
     const size = result.image ? `${record(result.image).width} × ${record(result.image).height}` : '截图不可用';
     const state = result.actionable === false ? '只读观察' : result.stability === 'partially_stable' ? '局部动态 · 静止区域可操作' : '可操作';
-    return `${text(app.appName, text(app.packageName, '未知应用'))} · ${size} · ${state}`;
+    return `${size} · ${state}${record(result.actionError).message ? ` · ${result.actionError.message}` : ''}`;
   }
   if (record(result.navigation).message) return text(record(result.navigation).message);
   if (result.status === 'completed' && result.observationStatus === 'unavailable') return `动作已完成，后观察不可用：${text(record(result.observationError).message, '请核验当前界面')}`;

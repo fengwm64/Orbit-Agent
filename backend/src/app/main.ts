@@ -11,7 +11,7 @@ import { createInterface } from 'node:readline';
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { createRecording } from '../diagnostics/recording.js';
 import { systemPrompt } from '../agent/system-prompt.js';
-import { observationResult } from '../phone-observation/tools.js';
+import { observationResult } from '../phone-observation/result.js';
 import { createHarnessTools } from '../agent/harness-tools.js';
 import type { AskHumanChannel } from '../tools/ask-human.js';
 

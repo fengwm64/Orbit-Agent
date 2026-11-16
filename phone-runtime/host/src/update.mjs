@@ -40,17 +40,8 @@ async function update(values) {
   const phone = new PhoneClient(`http://127.0.0.1:${config.localPort}`, config.requestTimeoutMs);
   const uiFile = `/data/local/tmp/orbit-update-ui-${process.pid}.xml`;
   const readUi = async () => {
-    try {
-      const observation = await phone.observe();
-      return observation.nodes.map(node => ({
-        package: observation.packageName, text: node.text, 'content-desc': node.description,
-        'resource-id': node.resourceId, enabled: String(node.enabled), clickable: String(node.clickable),
-        bounds: `[${node.bounds.left},${node.bounds.top}][${node.bounds.right},${node.bounds.bottom}]`,
-      }));
-    } catch {
-      await adb(['shell', 'uiautomator', 'dump', uiFile]);
-      return parseUi(await adb(['shell', 'cat', uiFile]));
-    }
+    await adb(['shell', 'uiautomator', 'dump', uiFile]);
+    return parseUi(await adb(['shell', 'cat', uiFile]));
   };
   const tap = node => adb(['shell', 'input', 'tap', ...center(node).map(String)]);
   try {
