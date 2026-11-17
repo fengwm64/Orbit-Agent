@@ -11,8 +11,7 @@ import { loadModelChoices } from '../agent/model-choices.js';
 import { createTitleGenerator } from '../workspace/title-generator.js';
 
 try {
-  const { values } = parseArgs({ options: { serial: { type: 'string' }, port: { type: 'string' }, 'context-strategy': { type: 'string' }, open: { type: 'boolean' }, help: { type: 'boolean' } } });
-  if (values['context-strategy']) throw new Error('--context-strategy 已移除：现在仅使用统一组件观察，请删除该参数。');
+  const { values } = parseArgs({ options: { serial: { type: 'string' }, port: { type: 'string' }, open: { type: 'boolean' }, help: { type: 'boolean' } } });
   if (values.help) console.info('用法：npm run ui -- [--serial <设备>] [--open]\n启动会话历史、对话与手机状态三栏工作台。配置：backend/ui.config.json');
   else {
     const config = loadConfig();
@@ -40,7 +39,7 @@ try {
         ? new Error(`端口 ${ui.port} 已有服务运行。请打开 http://${ui.host}:${ui.port}，不会另起实例或自动换端口。`) : error));
       app.server.listen(ui.port, ui.host, resolve);
     });
-    console.info(`Orbit 工作台：http://${ui.host}:${ui.port}\n模型：${config.modelId} · 上下文：unified · Ctrl+C 关闭`);
+    console.info(`Orbit 工作台：http://${ui.host}:${ui.port}\n模型：${config.modelId} · Ctrl+C 关闭`);
     if (values.open && process.platform === 'darwin') execFile('open', ['-a', ui.browserApplication, `http://${ui.host}:${ui.port}`], error => {
       if (error) console.error(`浏览器未能自动打开，请手动访问上方地址：${error.message}`);
     });

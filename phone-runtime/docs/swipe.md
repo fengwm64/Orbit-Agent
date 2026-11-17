@@ -25,14 +25,3 @@ completed 只表示手势完成，不代表页面滚动、已读完或已到底�
 录制自动保存工具参数、状态和动作后截图观察，可使用现有 replay.html 查看；回放不再次执行手势。
 
 底层参考：[Android AccessibilityService.dispatchGesture](https://developer.android.com/reference/android/accessibilityservice/AccessibilityService#dispatchGesture(android.accessibilityservice.GestureDescription,%20android.accessibilityservice.AccessibilityService.GestureResultCallback,%20android.os.Handler))。
-
-## 本轮验证（2026-11-05）
-
-- Android 34 项单元测试、host 13 项、backend 18 项及 TypeScript 检查通过；APK 构建并安装成功。
-- 契约覆盖截图快照的比例坐标映射、非法坐标/时长/零距离拒绝、快照消耗、屏幕几何变化、能力缺失、HTTP 路由及 requestId 去重；通用动作测试继续覆盖未知状态与断连。
-- 默认模型已切回 gpt-6-luna（Responses），真实骰子闭环通过。GUI-Owl 元数据及 Chat Completions 集成测试保留，尚未实现子代理调度。
-- Luna 真机小红书首页测试：一次 observe + 一次 swipe，零工具错误，滑动及后观察约 899ms，前后可见帖子发生变化。整个 Agent 任务约 15.2 秒；这些是单次记录，不是稳定性能基准。
-- 录制：`phone-runtime/artifacts/swipe-xhs-luna/replay.html`。该测试为首页列表，并未验证搜索流程。
-
-- 图文详情原生适配器验证：使用截图快照执行一次上滑，手势及后观察约 1.06 秒，原本仅显示图片的页面出现标题和正文。录制包含前后截图：`phone-runtime/artifacts/swipe-xhs-detail-native/replay.html`。这是直接工具测试，未运行模型任务生命周期，因此回放摘要的 outcome 为 incomplete，但工具调用均已返回。
-- 详情 Luna 尝试在完成打开和重新观察后遇到网关 `Connection error`，尚未发起滑动；失败录制保留在 `swipe-xhs-detail-luna`。不能将原生详情验证称为 Luna 详情闭环通过。

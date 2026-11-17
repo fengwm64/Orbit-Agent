@@ -45,10 +45,9 @@ const askHumanInTerminal: AskHumanChannel = async (request, signal) => {
 let write = createEventWriter();
 try {
   const { values, positionals } = parseArgs({
-    options: { phone: { type: 'string' }, 'request-timeout': { type: 'string' }, record: { type: 'string' }, 'context-strategy': { type: 'string' }, help: { type: 'boolean' } },
+    options: { phone: { type: 'string' }, 'request-timeout': { type: 'string' }, record: { type: 'string' }, help: { type: 'boolean' } },
     allowPositionals: true,
   });
-  if (values['context-strategy']) throw new Error('--context-strategy 已移除：现在仅使用统一组件观察，请删除该参数。');
   if (positionals.length === 0 || values.help) {
     console.info('用法：npm start -- [--phone <地址> --request-timeout <毫秒>] [--record <新录制目录>] "任务描述"');
   } else {
