@@ -7,10 +7,11 @@
 macOS 双击项目根目录 `Orbit-Workspace.command`，或执行：
 
 ```sh
-./Orbit-Workspace.command                       # 前台启动
+./Orbit-Workspace.command                       # 前台启动（不打开浏览器）
+./Orbit-Workspace.command --open                # 前台启动并打开浏览器
 ./Orbit-Workspace.command --background          # 后台运行并等待就绪
 ./Orbit-Workspace.command --status              # 只查看状态
-./Orbit-Workspace.command --restart --background --no-open
+./Orbit-Workspace.command --restart --background
 ./Orbit-Workspace.command --serial <设备序列号>
 ```
 

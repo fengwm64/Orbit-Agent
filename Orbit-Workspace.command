@@ -21,11 +21,11 @@ URL="http://$HOST:$PORT"
 
 usage() {
   print -r -- "用法：Orbit-Workspace.command [选项]
-  (无参数)        前台启动（终端窗口保持，Ctrl+C 停止）；已在运行时只报告并打开页面
+  (无参数)        前台启动（终端窗口保持，Ctrl+C 停止）；已在运行时只报告状态
   --background    后台启动，日志写入 traces/workspace.log，启动后等待就绪
   --restart       重载：检查无运行任务 → 停止本项目旧实例 → 同端口重启
   --status        只报告当前实例状态，不启动
-  --no-open       不自动打开浏览器（默认打开）
+  --open          启动后自动打开浏览器（默认不打开）
   --serial <设备> 指定 ADB 设备序列号
   --help          显示本说明
 配置：$CONFIG（端口固定为 $PORT，禁止递增端口另起实例）"
@@ -54,7 +54,7 @@ state_summary() {
 background=0
 restart=0
 status_only=0
-open=1
+open=0
 serial=""
 while (( $# )); do
   case "$1" in
@@ -62,7 +62,6 @@ while (( $# )); do
     --restart|-r) restart=1 ;;
     --status) status_only=1 ;;
     --open) open=1 ;;
-    --no-open) open=0 ;;
     --serial) if (( $# < 2 )); then print -r -- "--serial 需要设备序列号" >&2; exit 2; fi; shift; serial="$1" ;;
     --help|-h) usage; exit 0 ;;
     *) print -r -- "未知参数：$1" >&2; usage >&2; exit 2 ;;
