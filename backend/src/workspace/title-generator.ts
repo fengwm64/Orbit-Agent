@@ -1,4 +1,4 @@
-import { contentText, InMemoryCredentialStore, InMemoryModelsStore, type ModelsSimpleStreamOptions } from '@earendil-works/pi-ai';
+import { contentText, InMemoryCredentialStore, InMemoryModelsStore } from '@earendil-works/pi-ai';
 import { ModelRuntime } from '@earendil-works/pi-coding-agent';
 import { join } from 'node:path';
 import { backendDirectory, type AppConfig } from '../app/config.js';
@@ -9,7 +9,6 @@ export interface TitleGenerationConfig {
   timeoutMs: number;
   maxTokens: number;
   maxTitleLength: number;
-  reasoning?: ModelsSimpleStreamOptions['reasoning'];
 }
 export type TitleGenerator = (prompt: string, signal: AbortSignal) => Promise<string>;
 
@@ -34,7 +33,7 @@ export async function createTitleGenerator(config: AppConfig, options: TitleGene
       messages: [{ role: 'user', content: prompt, timestamp: Date.now() }],
     }, {
       signal, timeoutMs: options.timeoutMs, maxTokens: options.maxTokens,
-      maxRetries: 0, reasoning: options.reasoning ?? 'low', toolChoice: 'none',
+      maxRetries: 0, toolChoice: 'none',
     });
     if (reply.stopReason !== 'stop') throw new Error(reply.errorMessage || `标题生成失败：${reply.stopReason}`);
     return normalizeTitle(contentText(reply.content), options.maxTitleLength);
