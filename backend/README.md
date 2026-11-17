@@ -24,7 +24,7 @@ backend/
 ├── package.json
 ├── tsconfig.json
 ├── src/
-│   ├── app/            # CLI / UI 组合入口、配置加载
+│   ├── app/            # 工作台组合入口、配置加载
 │   ├── workspace/      # 连续会话、串行任务、SSE / HTTP 路由
 │   ├── agent/          # create-session.ts 会话、events.ts 事件呈现
 │   ├── tasks/          # run-task.ts 单任务执行与取消
@@ -40,7 +40,7 @@ backend/
 
 ## 可视化工作台
 
-在项目根目录双击 `Orbit-Workspace.command`（支持 `--background`、`--status`、`--restart`、`--open`，详见 [启动说明](docs/workspace.md#启动)），或运行 `npm --prefix backend run ui -- --open`，在 `http://127.0.0.1:4331` 使用左侧连续对话、Markdown 消息气泡、工具调用卡片和任务状态，右侧查看实时只读投屏。前端依赖由本目录统一管理，启动时自动打包消息组件，无需更新 APK；推荐 Chrome/Edge。UI 配置集中在 `ui.config.json`，模型继续读取本目录 `.env`。见 [工作台说明](docs/workspace.md)与 [前端模块](../frontend/README.md)。以下运行说明仍针对原 CLI。
+在项目根目录双击 `Orbit-Workspace.command`（支持 `--background`、`--status`、`--restart`、`--open`，详见 [启动说明](docs/workspace.md#启动)），或运行 `npm --prefix backend run ui -- --open`，在 `http://127.0.0.1:4331` 使用左侧连续对话、Markdown 消息气泡、工具调用卡片和任务状态，右侧查看实时只读投屏。前端依赖由本目录统一管理，启动时自动打包消息组件，无需更新 APK；推荐 Chrome/Edge。UI 配置集中在 `ui.config.json`，模型继续读取本目录 `.env`。见 [工作台说明](docs/workspace.md)与 [前端模块](../frontend/README.md)。交互只通过 web 工作台进行，不提供 CLI 前端。
 
 ## 运行
 
@@ -55,12 +55,9 @@ cd backend
 npm ci
 npm run check
 npm test
-npm start -- "请掷一次六面骰子，并告诉我结果"
-# 已启动手机服务并建立 USB 转发时
-npm start -- --phone http://127.0.0.1:8765 --request-timeout 5000 "观察手机当前界面"
 ```
 
-本机若默认 Node 版本过低，可先执行 `export PATH="/opt/homebrew/opt/node/bin:$PATH"`。`npm start -- --help` 不读取配置，也不请求模型。
+本机若默认 Node 版本过低，可先执行 `export PATH="/opt/homebrew/opt/node/bin:$PATH"`。
 
 | 配置 | 用途 |
 | --- | --- |
@@ -68,11 +65,11 @@ npm start -- --phone http://127.0.0.1:8765 --request-timeout 5000 "观察手机�
 | `BASE_URL` | 完整 API 基础地址，必填，例如 `https://api.102465.xyz/v1` |
 | `DEFAULT_MODEL` | 模型 ID，必填，例如 `GUI-Owl-1.5-8B-Instruct`；须在 Pi 内置目录或本项目 models.json 中 |
 
-配置层只负责加载和检查必填项，不提供代码默认值，不改写 API 路径。运行一次传入的任务后退出；不传任务时显示用法。
+配置层只负责加载和检查必填项，不提供代码默认值，不改写 API 路径。
 
-## 第一次运行看什么
+## 工具循环
 
-传入掷骰子任务后，`createAgentSession` 注册工具和模型；`session.subscribe` 观察事件；`session.prompt` 启动 Pi 自带的循环：
+工作台发出任务后，`createAgentSession` 注册工具和模型；`session.subscribe` 观察事件；`session.prompt` 启动 Pi 自带的循环：
 
 ```text
 模型请求调用 roll_dice({ sides: 20 })
@@ -81,9 +78,9 @@ npm start -- --phone http://127.0.0.1:8765 --request-timeout 5000 "观察手机�
   → 模型给出最终答案
 ```
 
-CLI 输出为 JSON Lines，每行一个带时间戳的事件。重点看 `turn_start`、`tool_execution_start`、`tool_execution_end`、`assistant_message` 与 `task_completed`。最终事件包含模型轮数、工具执行次数及总耗时。CLI 按完整消息输出文本；工作台额外订阅文本增量，两者均不输出模型内部思考。
+工作台事件流按完整消息与文本增量呈现，不输出模型内部思考。
 
-每次启动使用新的内存会话。CLI 默认注册 `roll_dice` 和 `agent_wait`；启用 `--phone` 时额外注册下列手机工具与 `task_state`，工作台注册相同的完整工具集。`agent_wait` 的等待上限由 `backend/harness.config.json` 配置，手机会话下到时唤醒并附带一次新观察。
+工作台注册完整工具集：`roll_dice`、`agent_wait` 与下列手机工具及 `task_state`。`agent_wait` 的等待上限由 `backend/harness.config.json` 配置，手机会话下到时唤醒并附带一次新观察。
 
 | 工具 | 职责 |
 |---|---|
@@ -108,9 +105,7 @@ CLI 输出为 JSON Lines，每行一个带时间戳的事件。重点看 `turn_s
 
 后续顺序见 [MVP 路线](docs/mvp-plan.md)。后续模块也从零实现，与学习 demo 保持独立。
 
-## 诊断录制
-
-通过 `--record <新目录>` 可保存任务、工具参数/完整结果、截图与事件时间线。`npm run replay -- <录制目录>` 离线汇总并生成可逐步播放的 HTML 查看器，不调用模型或操作手机。详见 [录制与重放](docs/recording.md)。
+## 观察与设备行为
 
 手机工具按顺序执行。phone_observe 的 best_effort 表示内容变化或来源不确定，不能仅据此循环观察或回退截图。任务统计新增 toolErrors：工具错误交给模型恢复，不再锁存为最终失败；模型错误/取消仍失败，task_completed 只表示循环结束。详见 [观察策略](../phone-runtime/docs/observation.md)。
 

@@ -4,4 +4,4 @@ ObservationRuntime collects and commits screenshots through protocol v2. Model r
 
 The device retains optional input focus evidence privately. Missing focus limits input only. All action tools use the same backend post-action capture path; failures preserve native dispatch facts and never replay the action. Tools and schemas remain declared in ../tools.
 
-The workbench and replay use this same screenshot observation. Permission/privacy choices trigger ask_human; visual actionability does not authorize consent.
+The workbench uses this same screenshot observation. Permission/privacy choices trigger ask_human; visual actionability does not authorize consent.

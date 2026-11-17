@@ -34,14 +34,7 @@ Responses 路径带工具时虽然返回 HTTP 200，但得到的是包含 `<tool
 --enable-auto-tool-choice --tool-call-parser hermes
 ```
 
-具体须与服务端 vLLM 版本和实际模板匹配。第三方网关需要其部署方调整。调整后重新运行：
-
-```sh
-cd backend
-npm start -- "请只调用一次 roll_dice 掷六面骰子，再根据工具结果报告点数。"
-```
-
-应看到 tool_execution_start / tool_execution_end 和第二轮模型回答，才算工具闭环接通；本次复测已满足。不在客户端执行模型文本中的任意 XML/JSON 来掩盖服务端配置问题。
+具体须与服务端 vLLM 版本和实际模板匹配。第三方网关需要其部署方调整。调整后在工作台发出掷骰子任务复测（如「请只调用一次 roll_dice 掷六面骰子，再根据工具结果报告点数」），应看到工具调用卡片和第二轮模型回答，才算工具闭环接通；本次复测已满足。不在客户端执行模型文本中的任意 XML/JSON 来掩盖服务端配置问题。
 
 参考：[官方模型卡](https://huggingface.co/mPLUG/GUI-Owl-1.5-8B-Instruct)、[官方模型配置](https://huggingface.co/mPLUG/GUI-Owl-1.5-8B-Instruct/blob/main/config.json)、[官方聊天模板](https://huggingface.co/mPLUG/GUI-Owl-1.5-8B-Instruct/blob/main/chat_template.json)、[vLLM 工具调用部署说明](https://docs.vllm.ai/en/stable/features/tool_calling/)。
 

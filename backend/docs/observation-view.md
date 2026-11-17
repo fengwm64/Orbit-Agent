@@ -24,4 +24,4 @@
 
 `backend/src/diagnostics/tool-observation.ts` 只提取工具已有结果，不调用设备。`observationRetention` 仅限制内存缓存；完整观察保存在 `dataDir` 的当前会话目录中，服务重启后仍可按需读取。活动分支回退后，已移除分支的引用不可再访问。
 
-自动测试覆盖真实 Pi → SSE 引用 → 持久化 HTTP 快照的路径，以及内存淘汰后磁盘读取、观察脱敏和点击坐标。完整长期离线分析仍可使用 CLI `--record`。
+自动测试覆盖真实 Pi → SSE 引用 → 持久化 HTTP 快照的路径，以及内存淘汰后磁盘读取、观察脱敏和点击坐标。

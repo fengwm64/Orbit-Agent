@@ -9,9 +9,7 @@
   "scripts": {
     "build:ui": "npm --prefix ../frontend run build",
     "preui": "npm run build:ui",
-    "start": "tsx src/app/main.ts",
     "ui": "tsx src/app/ui.ts",
-    "replay": "tsx src/app/replay.ts",
     "check": "tsc --noEmit",
     "test": "tsx --test test/*.test.ts"
   },

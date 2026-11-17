@@ -24,7 +24,7 @@ Orbit 为模型请求补充 `session-id` HTTP 头，值复用 Pi 的逻辑会话
 
 ## 如何观察
 
-backend_started 输出 sessionId，便于与上游亲和路由日志关联。assistant_message 新增 Pi 归一化 usage：input、output、cacheRead、cacheWrite、totalTokens。日志和录制均能看到，不输出 API Key 或完整请求头。
+backend_started 输出 sessionId，便于与上游亲和路由日志关联。assistant_message 新增 Pi 归一化 usage：input、output、cacheRead、cacheWrite、totalTokens。日志和工作台请求记录均能看到，不输出 API Key 或完整请求头。
 
 Pi 的 input 是扣除缓存读取/写入之后的输入数。计算缓存读取占比时，分母应是 input + cacheRead + cacheWrite，不能直接用 input。服务端没有返回缓存明细时，Pi 可能归一化为 0，所以 0 本身不足以区分“确实未命中”和“上游没提供统计”。
 
