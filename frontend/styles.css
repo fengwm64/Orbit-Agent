@@ -193,7 +193,8 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 .history-item.selected { background: var(--surface); border-color: var(--accent-line); box-shadow: var(--shadow-sm); }
 .history-item-top, .history-item-bottom { display: flex; align-items: center; gap: 7px; min-width: 0; }
 .history-item-top time { flex-shrink: 0; color: var(--faint); font-size: 9px; font-variant-numeric: tabular-nums; }
-.history-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); font-size: 12px; font-weight: 500; line-height: 1.5; }
+/* 会话标题：最多两行，放不下先换行，第二行再超出才省略号。 */
+.history-title { flex: 1; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; color: var(--text); font-size: 12px; font-weight: 500; line-height: 1.5; }
 .history-item.selected .history-title { color: var(--ink); }
 .history-item-bottom { justify-content: flex-end; min-height: 14px; color: var(--faint); font-size: 9px; }
 .session-status { color: var(--faint); flex-shrink: 0; }
