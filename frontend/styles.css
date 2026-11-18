@@ -449,11 +449,12 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
   100% { scale: .98; opacity: 0; }
 }
 /* 滑动可视化：起点圆环 → 虚线轨迹 → 终点实心圆，随动作淡入并整体消隐。 */
-.swipe-overlay { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; animation: fade-in .15s ease-out; }
-.swipe-overlay line { stroke: #d55b51; stroke-width: 3; stroke-dasharray: 5 4; stroke-linecap: round; vector-effect: non-scaling-stroke; filter: drop-shadow(0 1px 2px #0006); }
-.swipe-dot { position: absolute; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; pointer-events: none; animation: key-pop 1.2s ease-out both; }
-.swipe-dot.start { background: #d55b5188; border: 2px solid #fff; }
-.swipe-dot.end { background: #d55b51; border: 2px solid #fff; }
+/* 滑动可视化：指尖光点沿轨迹滑行，身后拖出渐隐彗尾，终点浮现落点，整体消隐。 */
+.swipe-overlay { position: absolute; inset: 0; pointer-events: none; }
+.swipe-overlay svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.swipe-finger { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 35%, transparent), 0 2px 8px #00000059; opacity: 0; }
+.swipe-origin { position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--accent) 75%, #fff); background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.swipe-end { position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); opacity: 0; transition: opacity .15s; }
 .phone-stage:fullscreen { height: 100vh; padding: 35px; background: #171916; }
 
 /* Historical observation */

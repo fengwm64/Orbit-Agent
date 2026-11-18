@@ -5,6 +5,7 @@ import type { ObservationReference, TapRecord } from '../app/types';
 import { IconButton } from '../components/Button';
 import { ObservationView } from './ObservationView';
 import { PhoneVideo, type VideoConnection } from './player';
+import { SwipeOverlay } from './SwipeOverlay';
 
 export interface ObservationRequest { reference: ObservationReference; taps: TapRecord[] }
 /** Agent 正在执行的动作在 phone-stage 上的实时可视化；1.2 秒后自动消失。 */
@@ -13,7 +14,7 @@ export type LiveGesture = {
 } | {
   kind: 'key'; timestamp: string; key: string;
 } | {
-  kind: 'swipe'; timestamp: string; startX: number; startY: number; endX: number; endY: number;
+  kind: 'swipe'; timestamp: string; startX: number; startY: number; endX: number; endY: number; durationMs?: number; holdMs?: number;
 };
 const labels: Record<VideoConnection, string> = { connecting: '连接中', live: '实时', paused: '已暂停', error: '已断开' };
 
@@ -65,9 +66,10 @@ export function PhonePanel({ conversationId, view, onViewChange, observationRequ
   useEffect(() => {
     if (!liveGesture) return;
     const age = Date.now() - Date.parse(liveGesture.timestamp);
-    if (age > 1200) return;
+    const lifetime = liveGesture.kind === 'swipe' ? 2000 : 1200;
+    if (age > lifetime) return;
     setGesture(liveGesture);
-    const timer = setTimeout(() => setGesture(undefined), Math.max(100, 1200 - age));
+    const timer = setTimeout(() => setGesture(undefined), Math.max(100, lifetime - age));
     return () => clearTimeout(timer);
   }, [liveGesture]);
 
@@ -93,13 +95,7 @@ export function PhonePanel({ conversationId, view, onViewChange, observationRequ
           <canvas ref={canvas} aria-label="手机实时视频画面" />
           {gesture?.kind === 'tap' && gesture.image && <span className="tap-marker" style={{ left: `${gesture.x / gesture.image.width * 100}%`, top: `${gesture.y / gesture.image.height * 100}%` }}><i /></span>}
           {gesture?.kind === 'key' && <span className="key-overlay">{gesture.key}</span>}
-          {gesture?.kind === 'swipe' && <>
-            <svg className="swipe-overlay" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-              <line x1={gesture.startX * 100} y1={gesture.startY * 100} x2={gesture.endX * 100} y2={gesture.endY * 100} />
-            </svg>
-            <span className="swipe-dot start" style={{ left: `${gesture.startX * 100}%`, top: `${gesture.startY * 100}%` }} />
-            <span className="swipe-dot end" style={{ left: `${gesture.endX * 100}%`, top: `${gesture.endY * 100}%` }} />
-          </>}
+          {gesture?.kind === 'swipe' && <SwipeOverlay gesture={gesture} />}
         </div>
         {status !== 'live' && <div className={`video-placeholder ${ready ? 'overlay' : ''}`}><Smartphone size={38} strokeWidth={1.2} /><h3>{message}</h3><p>{detail}</p>
           {status !== 'connecting' && <button className="retry-button" onClick={() => void video.current?.start()}><RotateCw size={13} />重新连接</button>}</div>}

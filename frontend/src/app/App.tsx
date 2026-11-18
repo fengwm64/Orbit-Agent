@@ -59,7 +59,8 @@ export default function App() {
       setLiveGesture({ kind: 'key', key: String(args.key ?? ''), timestamp });
     } else {
       setLiveGesture({ kind: 'swipe', startX: Number(args.startX), startY: Number(args.startY),
-        endX: Number(args.endX), endY: Number(args.endY), timestamp });
+        endX: Number(args.endX), endY: Number(args.endY),
+        durationMs: Number(args.durationMs) || undefined, holdMs: Number(args.holdMs) || undefined, timestamp });
     }
   }, [selectedId, data?.latest, projection.screens]);
 
