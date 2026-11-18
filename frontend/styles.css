@@ -173,19 +173,24 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 .jump-latest { position: absolute; bottom: 13px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 5px; padding: 7px 11px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); color: var(--muted); box-shadow: var(--shadow-md); font-size: 10px; z-index: 3; }
 
 /* Plans, execution process and tools */
-.task-list { margin-bottom: 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); overflow: hidden; }
-.task-list > summary { display: flex; align-items: center; gap: 7px; padding: 9px 11px; list-style: none; cursor: pointer; background: var(--surface-subtle); color: var(--text); font-size: 10px; }
-.task-list > summary::-webkit-details-marker, .execution-process > summary::-webkit-details-marker { display: none; }
-.task-list > summary > span { color: var(--muted); font-size: 9px; }
-.task-list > summary > svg:last-child { margin-left: auto; transition: transform .15s; }
-.task-list[open] > summary > svg:last-child { transform: rotate(90deg); }
-.task-list-body { padding: 10px 13px; }
-.task-list-body > p { margin: 0 0 9px; color: var(--muted); font-size: 10px; }
-.task-list-body ul { list-style: none; margin: 0; padding: 0; }
-.task-list-body li { position: relative; display: flex; align-items: center; gap: 8px; padding: 5px 0; color: var(--text); font-size: 10px; }
-.task-mark { width: 17px; height: 17px; display: grid; place-items: center; border: 1px solid var(--line-strong); border-radius: 50%; color: var(--muted); font-size: 8px; }
-.task-list-body li.done .task-mark { color: var(--success); border-color: var(--accent-line); }
-.task-list-body li.done > span:last-child { color: var(--muted); text-decoration: line-through; }
+/* 任务进度坞：composer 上方的任务卡片；默认折叠只显示进行中的子任务与完成数，点击展开全部。 */
+.task-dock { width: min(100% - 48px, 756px); margin: 0 auto 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); box-shadow: var(--shadow-sm); overflow: hidden; }
+.task-dock-bar { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 11px; border: 0; background: transparent; color: var(--muted); font-size: 10px; text-align: left; transition: background .12s; }
+.task-dock-bar:hover { background: var(--surface-muted); }
+.task-dock-bar > svg { flex-shrink: 0; color: var(--faint); }
+.task-dock.running .task-dock-bar > svg:first-child { color: var(--accent); animation: pulse 1.2s infinite; }
+.task-dock-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.task-dock-chevron { transition: transform .15s; }
+.task-dock-bar[aria-expanded="true"] .task-dock-chevron { transform: rotate(180deg); }
+.task-dock-count { flex-shrink: 0; color: var(--faint); font-size: 9px; font-variant-numeric: tabular-nums; }
+.task-dock-body { max-height: 240px; overflow-y: auto; border-top: 1px solid var(--line); padding: 8px 13px 10px; }
+.task-dock-body > p { margin: 0 0 9px; color: var(--muted); font-size: 10px; }
+.task-dock-body ul { list-style: none; margin: 0; padding: 0; }
+.task-dock-body li { position: relative; display: flex; align-items: center; gap: 8px; padding: 5px 0; color: var(--text); font-size: 10px; }
+.task-mark { width: 17px; height: 17px; display: grid; place-items: center; flex-shrink: 0; border: 1px solid var(--line-strong); border-radius: 50%; color: var(--muted); font-size: 8px; }
+.task-dock-body li.done .task-mark { color: var(--success); border-color: var(--accent-line); }
+.task-dock-body li.done > span:last-child { color: var(--muted); text-decoration: line-through; }
+.execution-process > summary::-webkit-details-marker { display: none; }
 /* 执行过程：无框浅灰文本行；步骤区高度由 JS 量取（任务列表底部到输入框），内容超出内部自滚。 */
 .execution-process { display: flex; flex-direction: column; margin-bottom: 8px; }
 .execution-process[open] { flex: 1 1 auto; }
@@ -405,6 +410,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
   .compact-workspace.device-visible { grid-template-columns: minmax(0,1fr) 310px; }
   .conversation-content { padding: 52px 20px 25px; }
   .composer-area { padding-inline: 16px; }
+  .task-dock { width: min(100% - 32px, 756px); }
   .assistant-reply .message-heading > .reply-metrics { display: none; }
 }
 @media (max-width: 759px) {
@@ -422,6 +428,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
   .assistant-reply .message-heading { padding-left: 0; }
   .user-bubble { max-width: 94%; }
   .composer-area { padding: 8px 9px 7px; }
+  .task-dock { width: min(100% - 18px, 756px); }
   .composer-meta > span:first-child { display: none; }
   .composer-meta { justify-content: flex-end; }
   .composer-options { gap: 1px; }

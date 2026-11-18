@@ -6,6 +6,7 @@ import { ConversationList } from '../chat/ConversationList';
 import { ConversationView } from '../chat/ConversationView';
 import { Composer, type ComposerRequest } from '../chat/Composer';
 import { AskPanelView, findPendingAsk } from '../chat/AskPanel';
+import { TaskDock } from '../chat/TaskDock';
 import { projectEvents } from '../chat/projection';
 import { PhonePanel, type LiveTap, type ObservationRequest } from '../device/PhonePanel';
 import { Brand } from '../components/Brand';
@@ -58,6 +59,14 @@ export default function App() {
   }, [data?.events]);
   const state = data?.snapshot;
   const pendingAsk = useMemo(() => findPendingAsk(projection), [projection]);
+  // 任务进度坞绑定最后一条回复：有 taskState 才显示；新任务未发布计划前自动隐藏，避免旧计划残留。
+  const taskReply = useMemo(() => {
+    for (let index = projection.items.length - 1; index >= 0; index--) {
+      const item = projection.items[index];
+      if (item.type === 'reply') return item.reply.taskState ? item.reply : undefined;
+    }
+    return undefined;
+  }, [projection]);
 
   const exportEvents = () => {
     if (!data) return;
@@ -92,6 +101,7 @@ export default function App() {
             onEdit={({ text, taskId }) => setEditRequest({ id: ++requestId.current, text, taskId })}
             onObservation={openObservation} />
           <div className="composer-dock">
+            {taskReply && <TaskDock key={taskReply.taskId} reply={taskReply} />}
             {pendingAsk && <AskPanelView card={pendingAsk} onAnswer={(callId, answer) => workspaceStore.answer(callId, answer)} />}
             <Composer conversationId={selectedId} state={state} activeTask={workspace.activeTask}
               cacheText={projection.cache ? `缓存读取 ${projection.cache.toLocaleString()} tokens` : '同一会话内保留上下文'}

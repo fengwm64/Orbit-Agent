@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowUpRight, Check, ChevronRight, Copy, ListChecks, Pencil, Sparkles } from 'lucide-react';
+import { ArrowDown, ArrowUpRight, Check, ChevronRight, Copy, Pencil, Sparkles } from 'lucide-react';
 import type { ObservationReference, TapRecord } from '../app/types';
 import { Markdown } from './Markdown.tsx';
 import { duration, formatElapsed, type Projection, type TaskReply } from './projection';
@@ -50,18 +50,6 @@ function UserMessage({ text: value, timestamp, editingEnabled, onEdit }: {
       {editingEnabled && <IconButton label="修改并从此处重新生成" onClick={onEdit}><Pencil size={14} /></IconButton>}
     </div>
   </article>;
-}
-function TaskList({ reply }: { reply: TaskReply }) {
-  const targets = reply.taskState?.targets ?? [];
-  const done = targets.filter(target => target.status === 'done').length;
-  return <details className="task-list" open>
-    <summary><ListChecks size={15} /><strong>任务列表</strong><span>{done}/{targets.length}</span><ChevronRight size={14} /></summary>
-    <div className="task-list-body"><p>{targets.length > 0 && done === targets.length ? '所有任务已完成' : reply.taskState?.objective || '进行中'}</p>
-      <ul>{targets.map((target, index) => <li key={target.key ?? index} className={target.status} title={target.note}>
-        <span className="task-mark">{target.status === 'done' ? <Check size={11} /> : target.status === 'needs_recovery' ? '!' : index + 1}</span>
-        <span>{target.label || target.key}</span></li>)}</ul>
-    </div>
-  </details>;
 }
 function TaskProcess({ reply, onObservation }: {
   reply: TaskReply; onObservation(reference: ObservationReference, taps: TapRecord[]): void;
@@ -115,7 +103,6 @@ function AssistantReply({ reply, onObservation }: {
   return <article className={`chat-message assistant-reply ${reply.state}`}>
     <div className="message-heading"><OrbitMark size={22} /><strong>Orbit</strong><span className="agent-badge">AGENT</span><time>{time(reply.timestamp)}</time><ReplyMetrics reply={reply} /></div>
     <div className="assistant-content">
-      {reply.taskState && <TaskList reply={reply} />}
       <TaskProcess reply={reply} onObservation={onObservation} />
       <div className="reply-answer">{answers.map(segment => segment.type === 'message' &&
         <div className={segment.message.streaming ? 'assistant-message streaming' : 'assistant-message'} key={segment.message.key}><Markdown source={segment.message.text} /></div>)}</div>
