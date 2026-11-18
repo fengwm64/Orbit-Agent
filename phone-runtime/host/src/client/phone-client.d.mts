@@ -63,7 +63,10 @@ export interface ScreenshotMetadata {
   byteLength: number;
   screen: { width: number; height: number; rotation: number };
   image: { width: number; height: number };
-  imageToScreen: { scaleX: number; scaleY: number };
+  /** image 覆盖的物理屏幕内容区（已裁掉系统栏）。 */
+  crop: { left: number; top: number; right: number; bottom: number };
+  /** screenX = offsetX + imageX × scaleX，screenY 同理。 */
+  imageToScreen: { offsetX: number; offsetY: number; scaleX: number; scaleY: number };
 }
 
 export interface PhoneScreenshot {

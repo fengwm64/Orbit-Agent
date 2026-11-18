@@ -3,6 +3,7 @@ package dev.orbit.phone.observation
 import dev.orbit.phone.screenshot.CapturedScreenshot
 import dev.orbit.phone.screenshot.ScreenshotFailure
 
+/** dynamicRegions 为模型可见截图的图片像素坐标。 */
 data class ScreenCaptureResult(val frame: CapturedScreenshot, val stability: String,
     val dynamicRegions: List<Bounds>, val revision: Long, val elapsedMs: Long, val attempts: Int)
 
@@ -32,16 +33,22 @@ class ScreenCapture(private val image: (Long) -> CapturedScreenshot, private val
                 val regions = a.changes(b)
                 // 滚动后的惯性运动需要稳定；普通视频页面只要求仍有可定位的静止区域。
                 val translated = afterGesture && a.translated(b)
+                // 证据平面是裁剪后的内容区，稳定块判定与区域输出都基于该平面。
                 val hasStableCell = (0 until VisualEvidence.HEIGHT step VisualEvidence.TILE).any { y ->
                     (0 until VisualEvidence.WIDTH step VisualEvidence.TILE).any { x ->
-                        val tile = Bounds(x * frame.screen.width / VisualEvidence.WIDTH, y * frame.screen.height / VisualEvidence.HEIGHT,
-                            (x + VisualEvidence.TILE) * frame.screen.width / VisualEvidence.WIDTH,
-                            (y + VisualEvidence.TILE) * frame.screen.height / VisualEvidence.HEIGHT)
+                        val tile = Bounds(x * b.screen.width / VisualEvidence.WIDTH, y * b.screen.height / VisualEvidence.HEIGHT,
+                            (x + VisualEvidence.TILE) * b.screen.width / VisualEvidence.WIDTH,
+                            (y + VisualEvidence.TILE) * b.screen.height / VisualEvidence.HEIGHT)
                         regions.none { it.overlaps(tile) }
                     }
                 }
                 if (!translated && hasStableCell && uptime() - started < budgetMs)
-                    return ScreenCaptureResult(frame, if (regions.isEmpty()) "stable" else "partially_stable", regions,
+                    return ScreenCaptureResult(frame, if (regions.isEmpty()) "stable" else "partially_stable",
+                        regions.map { region -> Bounds(
+                            region.left * frame.image.width / b.screen.width,
+                            region.top * frame.image.height / b.screen.height,
+                            region.right * frame.image.width / b.screen.width,
+                            region.bottom * frame.image.height / b.screen.height) },
                         version, uptime() - started, attempts)
             }
             previous = frame

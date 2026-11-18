@@ -36,7 +36,7 @@ export function ObservationView({ conversationId, reference, taps }: {
           <div className="observation-markers">
             {(() => {
               if (observation.stability !== 'partially_stable' || !observation.dynamicRegions?.length) return null;
-              const size = observation.screen ?? observation.image;
+              const size = observation.image;
               if (!size || !Number.isFinite(size.width) || !Number.isFinite(size.height) || !size.width || !size.height) return null;
               return observation.dynamicRegions.map((region, index) =>
                 <span key={index} className="dynamic-region" style={{

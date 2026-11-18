@@ -15,7 +15,8 @@ function setup(taps: Record<string, unknown>[]) {
     captureMs: 1, processingMs: 1, byteLength: png.byteLength, actionable: true,
     screen: { width: 1080, height: 2408, rotation: 0 },
     image: { width: 574, height: 1280 },
-    imageToScreen: { scaleX: 1080 / 574, scaleY: 2408 / 1280 },
+    crop: { left: 0, top: 132, right: 1080, bottom: 2276 },
+    imageToScreen: { offsetX: 0, offsetY: 132, scaleX: 1080 / 574, scaleY: 2144 / 1280 },
   };
   const fused: ScreenCapture = {
     protocolVersion: 2, sessionEpoch: 'epoch', captureId: 'capture-1', commitEligible: true,

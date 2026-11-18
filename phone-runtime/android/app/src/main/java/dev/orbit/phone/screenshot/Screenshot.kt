@@ -5,6 +5,7 @@ import kotlin.math.min
 import kotlin.math.floor
 import kotlin.math.sqrt
 import dev.orbit.phone.input.InputFocus
+import dev.orbit.phone.observation.Bounds
 
 data class ScreenshotPolicy(val minIntervalMs: Long, val timeoutMs: Long)
 data class ImagePolicy(val maxEdge: Int, val maxPixels: Int)
@@ -24,6 +25,8 @@ data class CapturedScreenshot(
     val screen: ImageSize,
     val rotation: Int,
     val image: ImageSize,
+    /** image 在物理屏幕上的内容区矩形（裁掉系统栏后）。 */
+    val crop: Bounds,
     val png: ByteArray,
     val displayId: Int = 0,
     val focus: InputFocus? = null,

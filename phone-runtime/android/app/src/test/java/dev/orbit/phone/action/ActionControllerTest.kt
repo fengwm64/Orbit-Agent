@@ -10,8 +10,9 @@ import org.junit.Assert.*
 import org.junit.Test
 
 val testScreen = ScreenGeometry(1080, 2408, 0)
+val testCrop = Bounds(0, 0, 1080, 2408)
 fun testFrame(id: String = "frame", pixels: IntArray = IntArray(144 * 256)) = CapturedScreenshot(id, "now", 0, 1, 1,
-    ImageSize(1080, 2408), 0, ImageSize(574, 1280), byteArrayOf(1), visual = VisualEvidence(testScreen, pixels))
+    ImageSize(1080, 2408), 0, ImageSize(574, 1280), testCrop, byteArrayOf(1), visual = VisualEvidence(testScreen, pixels))
 fun remember(store: SnapshotStore, id: String = "frame") = store.remember(testFrame(id), store.revision(), SnapshotEvidence(emptyList(), testFrame(id).visual!!))
 open class TestDriver : ActionDriver {
     var geometry = testScreen
@@ -87,6 +88,19 @@ class ActionControllerTest {
         val result = controller.execute(ActionRequest("moving-tap", "moving", ActionTarget.Point(210.0, 96.0)))
         assertEquals(ActionStatus.COMPLETED, result.status)
         assertTrue(result.dispatchAttempted); assertEquals(1, driver.calls)
+    }
+    @Test fun croppedSnapshotMapsImagePointsThroughCropOffset() {
+        val store = SnapshotStore(SnapshotPolicy(4, 30000), System::nanoTime)
+        val driver = TestDriver(); val controller = controller(store); controller.attach(driver)
+        // 状态栏 132px、导航栏 132px：内容区 (0,132,1080,2276) 缩为 644×1280。
+        val frame = CapturedScreenshot("cropped", "now", 0, 1, 1, ImageSize(1080, 2408), 0,
+            ImageSize(644, 1280), Bounds(0, 132, 1080, 2276), byteArrayOf(1),
+            visual = VisualEvidence(ScreenGeometry(1080, 2144, 0), IntArray(144 * 256)))
+        assertTrue(store.remember(frame, store.revision(), SnapshotEvidence(emptyList(), frame.visual!!)))
+        val result = controller.execute(ActionRequest("cropped-tap", "cropped", ActionTarget.Point(322.0, 640.0)))
+        assertEquals(ActionStatus.COMPLETED, result.status)
+        assertTrue(result.dispatchAttempted)
+        assertEquals(540.0 to 1204.0, driver.point)
     }
     @Test fun dynamicAllowanceDoesNotCoverAdjacentStaticChange() {
         val evidence = SnapshotEvidence(listOf(Bounds(10, 10, 30, 30)), testFrame().visual!!)

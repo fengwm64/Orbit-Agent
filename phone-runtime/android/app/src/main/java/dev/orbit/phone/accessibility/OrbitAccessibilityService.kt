@@ -9,6 +9,7 @@ import dev.orbit.phone.R
 import dev.orbit.phone.screenshot.AccessibilityScreenshotSource
 import dev.orbit.phone.screenshot.BitmapEncoder
 import dev.orbit.phone.screenshot.ImagePolicy
+import dev.orbit.phone.screenshot.SystemBarCrop
 import dev.orbit.phone.action.AndroidActionDriver
 
 class OrbitAccessibilityService : AccessibilityService() {
@@ -19,7 +20,8 @@ class OrbitAccessibilityService : AccessibilityService() {
         super.onServiceConnected()
         if (serviceInfo.capabilities and AccessibilityServiceInfo.CAPABILITY_CAN_TAKE_SCREENSHOT != 0) {
             app.screenshots.attach(AccessibilityScreenshotSource(this, app.screenshotExecutor,
-                BitmapEncoder(ImagePolicy(resources.getInteger(R.integer.screenshot_max_edge), resources.getInteger(R.integer.screenshot_max_pixels))),
+                BitmapEncoder(ImagePolicy(resources.getInteger(R.integer.screenshot_max_edge), resources.getInteger(R.integer.screenshot_max_pixels)),
+                    SystemBarCrop(resources)),
                 resources.getInteger(R.integer.screenshot_min_interval_ms).toLong()))
         }
         app.actions.attach(AndroidActionDriver(this,

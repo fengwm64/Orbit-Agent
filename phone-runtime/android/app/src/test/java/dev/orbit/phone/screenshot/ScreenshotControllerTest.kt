@@ -6,12 +6,13 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import dev.orbit.phone.observation.Bounds
 import org.junit.Assert.*
 import org.junit.Test
 
 class ScreenshotControllerTest {
     private val frame = CapturedScreenshot("test", "2026-11-05T00:00:00Z", 0, 1, 2,
-        ImageSize(1080, 2408), 0, ImageSize(574, 1280), byteArrayOf(-1, -40, -1, -39))
+        ImageSize(1080, 2408), 0, ImageSize(574, 1280), Bounds(0, 0, 1080, 2408), byteArrayOf(-1, -40, -1, -39))
 
     @Test
     fun concurrentRequestsShareCaptureAndSequentialCallsAreRateLimited() {

@@ -14,7 +14,7 @@ data class SnapshotEvidence(val dynamicRegions: List<Bounds>, val visual: Visual
 }
 data class SnapshotInvalidation(val reason: String, val revision: Long)
 data class ImageSnapshot(val id: String, val displayId: Int, val screen: ScreenGeometry, val image: ImageSize,
-    val focus: InputFocus?, val evidence: SnapshotEvidence)
+    val crop: Bounds, val focus: InputFocus?, val evidence: SnapshotEvidence)
 data class SnapshotPolicy(val maxEntries: Int, val ttlMs: Long)
 
 class SnapshotStore(private val policy: SnapshotPolicy, private val nanoTime: () -> Long) {
@@ -29,7 +29,7 @@ class SnapshotStore(private val policy: SnapshotPolicy, private val nanoTime: ()
         if (generation != revision || owner != null) return false
         if (entries.containsKey(frame.snapshotId)) return true
         val snapshot = ImageSnapshot(frame.snapshotId, frame.displayId,
-            ScreenGeometry(frame.screen.width, frame.screen.height, frame.rotation), frame.image, frame.focus, evidence)
+            ScreenGeometry(frame.screen.width, frame.screen.height, frame.rotation), frame.image, frame.crop, frame.focus, evidence)
         entries[frame.snapshotId] = Entry(snapshot, expiresAt)
         while (entries.size > policy.maxEntries) entries.remove(entries.keys.first())
         return true

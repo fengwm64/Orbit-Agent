@@ -14,7 +14,8 @@ function fixture() {
   const metadata: ScreenshotMetadata = { protocolVersion: 2, sessionEpoch: 'epoch', snapshotId: 'image', kind: 'screenshot',
     displayId: 0, capturedAt: 'now', capturedUptimeMs: 0, captureMs: 1, processingMs: 1,
     scope: 'display', mimeType: 'image/png', byteLength: 3, screen: { width: 100, height: 200, rotation: 0 },
-    image: { width: 50, height: 100 }, imageToScreen: { scaleX: 2, scaleY: 2 } };
+    image: { width: 50, height: 100 }, crop: { left: 0, top: 0, right: 100, bottom: 200 },
+    imageToScreen: { offsetX: 0, offsetY: 0, scaleX: 2, scaleY: 2 } };
   const capture: ScreenCapture = { protocolVersion: 2, sessionEpoch: 'epoch', captureId: 'test-capture', commitEligible: true,
     stability: 'stable', dynamicRegions: [], screenshot: { metadata, data: new Uint8Array([137,80,78,71]) },
     timings: { elapsedMs: 3, attempts: 2 } };

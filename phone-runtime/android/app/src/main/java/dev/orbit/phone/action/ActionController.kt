@@ -158,8 +158,8 @@ class ActionController(
                     if (!target.x.isFinite() || !target.y.isFinite() || target.x < 0 || target.y < 0 || target.x >= snapshot.image.width || target.y >= snapshot.image.height) {
                         throw ActionFailure("point_out_of_bounds", 400, "坐标超出对应截图范围。")
                     }
-                    val x = target.x * snapshot.screen.width / snapshot.image.width
-                    val y = target.y * snapshot.screen.height / snapshot.image.height
+                    val x = snapshot.crop.left + target.x * (snapshot.crop.right - snapshot.crop.left) / snapshot.image.width
+                    val y = snapshot.crop.top + target.y * (snapshot.crop.bottom - snapshot.crop.top) / snapshot.image.height
                     val region = target.region ?: gestureBounds(x, y, x, y)
                     if (x < region.left || x >= region.right || y < region.top || y >= region.bottom ||
                         region.left < 0 || region.top < 0 || region.right > snapshot.screen.width ||

@@ -54,8 +54,8 @@ flowchart TB
 ## 模型请求默认设置
 
 - 没有特殊要求时，发送给模型的图片采用 PNG 格式、Base64 编码，图像细节参数设置为 `detail: original`。
-- 观察截图由手机端按 720P 预算（`screenshot_max_edge=1280`、`screenshot_max_pixels=921600`）输出，后端原样以 PNG Base64 发送，不做二次缩放；每次请求只保留最新一张观察截图。
-- 模型按它看到的 `image.width/height` 坐标系给出点击坐标，后端原样透传，手机端按 `imageToScreen` 映射回原始屏幕；模型不做任何换算。
+- 观察截图由手机端先固定裁掉状态栏与底部导航栏（高度来自系统资源），再按 720P 预算（`screenshot_max_edge=1280`、`screenshot_max_pixels=921600`）缩放输出，后端原样以 PNG Base64 发送，不做二次缩放；每次请求只保留最新一张观察截图。
+- 模型按它看到的 `image.width/height` 坐标系给出点击坐标，后端原样透传，手机端按 `imageToScreen`（含内容区偏移）映射回原始屏幕；模型不做任何换算。
 - 暂时不开启上下文压缩（`compaction.enabled: false`），历史观察用原位占位裁剪。
 - 没有特殊要求时，模型思考强度设置为 `medium`。
 

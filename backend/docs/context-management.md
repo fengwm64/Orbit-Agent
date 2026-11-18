@@ -4,7 +4,7 @@
 
 请求中仅保留最新一次完整观察，且**最多一张截图**：旧观察在原来的工具结果中替换为固定 observation_placeholder，历史图片全部移除；动作执行状态、错误和调用配对保留。动作或等待没有取得新观察时，不恢复旧观察为当前画面。最新观察没有截图时，请求中也没有图片。原始 transcript 与工作台持久化的请求记录保持完整。
 
-手机端按 720P 预算（`screenshot_max_edge=1280`、`screenshot_max_pixels=921600`）把截图缩到不超过 720×1280，后端原样以 PNG Base64 发送（`detail: original`），不做二次缩放。观察里的 `image.width/height` 就是设备截图像素尺寸；模型按此坐标系给出 `phone_tap` 的点击坐标，后端原样透传，**手机端按 `imageToScreen` 映射回原始屏幕像素执行**，模型不做任何换算。
+手机端截图先固定裁掉状态栏与底部导航栏，再按 720P 预算（`screenshot_max_edge=1280`、`screenshot_max_pixels=921600`）把内容区缩到不超过 720×1280，后端原样以 PNG Base64 发送（`detail: original`），不做二次缩放。观察里的 `image.width/height` 就是设备截图像素尺寸；模型按此坐标系给出 `phone_tap` 的点击坐标，后端原样透传，**手机端按 `imageToScreen`（含内容区偏移）映射回原始屏幕像素执行**，模型不做任何换算。
 
 任务卡保留：task_state 只保留最近版本的完整任务事实，旧版本为 superseded_task_state；目标、进度、验收与已记录的来源不会因观察更新而丢弃。会话亲和、缓存用量统计继续生效。
 

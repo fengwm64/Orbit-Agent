@@ -38,7 +38,7 @@ class AccessibilityScreenshotSource(
                             if (initialRotation != rotation()) throw ScreenshotFailure("screenshot_changed", 409, "截图编码期间屏幕发生旋转。")
                             future.complete(CapturedScreenshot(UUID.randomUUID().toString(), capturedAt, result.timestamp,
                                 (received - started) / 1_000_000, (System.nanoTime() - received) / 1_000_000,
-                                encoded.screen, initialRotation, encoded.image, encoded.png, Display.DEFAULT_DISPLAY, focus.takeIf { it == service.readInputFocus() }, encoded.visual))
+                                encoded.screen, initialRotation, encoded.image, encoded.crop, encoded.png, Display.DEFAULT_DISPLAY, focus.takeIf { it == service.readInputFocus() }, encoded.visual))
                         } catch (error: Exception) {
                             future.completeExceptionally(error as? ScreenshotFailure
                                 ?: ScreenshotFailure("screenshot_encoding_failed", 503, error.message ?: "截图编码失败。"))

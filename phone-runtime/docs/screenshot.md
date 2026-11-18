@@ -14,7 +14,7 @@
 
 - ScreenshotController 管理服务可用性、并发合并、限流和超时。进行中的请求共享一次采集；完成后不缓存旧图片。
 - AccessibilityScreenshotSource 使用 API 30+ 的 takeScreenshot 截取默认显示器，回调和编码在进程级专用工作线程执行，不占 UI 线程。
-- BitmapEncoder 负责缩放和 PNG 编码。HardwareBuffer 和 Bitmap 均显式释放；超时或解绑后的迟到回调释放缓冲区并跳过编码。
+- BitmapEncoder 负责系统栏裁剪、缩放和 PNG 编码。HardwareBuffer 和 Bitmap 均显式释放；超时或解绑后的迟到回调释放缓冲区并跳过编码。
 - HTTP 使用长度前缀携带元数据与 PNG，Cache-Control 为 no-store。
 - host 校验协议、类型、字节长度和 PNG 起始标记，保留结构化错误。Base64 仅在模型图像内容块边界生成。
 
@@ -24,14 +24,14 @@
 
 配置集中在 Android runtime_config.xml，不在实现中提供回退值：最长边 1280、总像素最多 921600、PNG 无损编码、最小请求间隔 350ms、系统截图等待超时 3000ms。客户端请求超时由调用方传入，覆盖响应体读取。
 
-缩放不放大图片，按比例四舍五入到整数像素。元数据包括原始 screen、返回 image、rotation 和 imageToScreen。由于取整，X/Y 比例应分别使用：
+缩放不放大图片，按比例四舍五入到整数像素。编码前固定裁掉系统栏：状态栏与底部导航栏的条带（高度来自系统资源 `status_bar_height`、`navigation_bar_height`）不进入观察截图，全屏/沉浸内容会损失边缘同高条带；裁剪按当前朝向无条件执行。元数据包括原始 screen、内容区 crop、返回 image、rotation 和 imageToScreen。由于取整，X/Y 比例应分别使用：
 
 ```text
-screenX = imageX × imageToScreen.scaleX
-screenY = imageY × imageToScreen.scaleY
+screenX = imageToScreen.offsetX + imageX × imageToScreen.scaleX
+screenY = imageToScreen.offsetY + imageY × imageToScreen.scaleY
 ```
 
-坐标按图片平面边界约定，原点位于左上角；当前是整屏捕获，没有裁剪偏移。示例：1080×2408 可缩为 574×1280，不能只用单一近似缩放比例推算两个轴。旋转在捕获/编码期间发生变化时返回 409。
+坐标按图片平面边界约定，原点位于内容区左上角；crop 是 image 在原始屏幕上的内容区矩形（裁掉系统栏后）。示例：1080×2408 裁掉上下各 132px 后为 1080×2144，可缩为 644×1280，不能只用单一近似缩放比例推算两个轴。旋转在捕获/编码期间发生变化时返回 409。
 
 capturedUptimeMs 来自 Android ScreenshotResult.timestamp。capturedAt 使用同设备 uptime 差值换算为近似墙上时间，不用于跨设备直接计算延迟。captureMs 与 processingMs 分别记录系统回调等待和图像处理耗时。
 

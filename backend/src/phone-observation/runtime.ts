@@ -5,7 +5,7 @@ export interface UnifiedObservation {
   kind: 'phone_observation'; observationId: string; capturedAt: string; actionable: boolean;
   summary: string; stability: ScreenCapture['stability']; actionError?: { code: string; message: string };
   screen: { width: number; height: number; rotation: number }; image: { width: number; height: number };
-  /** 动态区域（轮播/视频等），屏幕像素坐标；stable 时为空数组。 */
+  /** 动态区域（轮播/视频等），图片像素坐标；stable 时为空数组。 */
   dynamicRegions: { left: number; top: number; right: number; bottom: number }[];
   screenshotAvailable: true;
 }

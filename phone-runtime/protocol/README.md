@@ -9,7 +9,7 @@ Host 与 Android 同步使用 v2；旧 APK 明确报错并要求运行一键更�
 - `POST /capture/commit?epoch=...&captureId=...`：登记候选截图；返回 valid 和失败 reason。
 - `POST /actions`：执行动作；`GET /actions/{requestId}` 查询原请求结果。
 
-采集成功返回 application/octet-stream：4 字节大端 JSON 长度、UTF-8 JSON、PNG 字节。JSON 包含 captureId、sessionEpoch、commitEligible、stability、dynamicRegions、screenshot.metadata 和 timings；不能提交时含 reason。截图元数据包含显示器、采集时间、屏幕尺寸/旋转、图像尺寸与 imageToScreen，不包含应用或无障碍窗口身份。
+采集成功返回 application/octet-stream：4 字节大端 JSON 长度、UTF-8 JSON、PNG 字节。JSON 包含 captureId、sessionEpoch、commitEligible、stability、dynamicRegions（模型可见截图的图片像素坐标）、screenshot.metadata 和 timings；不能提交时含 reason。截图元数据包含显示器、采集时间、屏幕尺寸/旋转、图像尺寸、内容区 crop（裁掉系统栏）与 imageToScreen（含偏移），不包含应用或无障碍窗口身份。
 
 动作共同参数为 requestId、kind。除 open_app 外的动作还必须携带 snapshotId 绑定快照；kind 支持 tap、key、open_app、input_text、swipe、drag；tap 使用图片像素坐标，swipe/drag 使用全屏比例坐标，输入使用 text/mode，不传节点 ID。具体请求形状见 host/src/client/phone-client.d.mts。
 

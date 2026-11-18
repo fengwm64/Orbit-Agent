@@ -35,7 +35,8 @@ async function update(values) {
   if (!values.apk && !values['skip-build']) await build();
   const apk = values.apk ? resolve(values.apk) : join(androidDirectory, 'app/build/outputs/apk/debug/app-debug.apk');
   await access(apk);
-  await forwardPhone(config.localPort, config.devicePort, serial);
+  // force：8765 同时是工作台激活设备的转发端口；不复用健康转发，避免核验打到另一台设备。
+  await forwardPhone(config.localPort, config.devicePort, serial, { force: true });
   const adb = async args => (await exec('adb', ['-s', serial, ...args], { timeout: config.commandTimeoutMs, maxBuffer: 4 * 1024 * 1024 })).stdout;
   const phone = new PhoneClient(`http://127.0.0.1:${config.localPort}`, config.requestTimeoutMs);
   const uiFile = `/data/local/tmp/orbit-update-ui-${process.pid}.xml`;

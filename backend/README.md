@@ -93,7 +93,7 @@ npm test
 
 动作类工具统一要求 `observationId`，结果附带 `afterObservation`；`phone_apps` 不改变屏幕，无需观察 ID。工具入口与执行边界见 [工具模块](src/tools/README.md) 和 [统一观察](src/phone-observation/README.md)。不加载全局 Skills、扩展或内置文件/Shell 工具。
 
-手机端截图按 720P 预算（`screenshot_max_edge=1280`、`screenshot_max_pixels=921600`）缩放并输出 PNG，后端原样以 PNG Base64 发送（`detail: original`），不做二次缩放。模型用 `phone_observe` 返回的 `image.width/height` 坐标系给 `phone_tap` 传坐标，后端原样透传给设备，手机端按 `imageToScreen` 映射回原始屏幕；模型不做换算。上下文投影每次请求只保留最新一张观察截图，暂不开启上下文压缩。
+手机端截图先固定裁掉状态栏与底部导航栏（系统栏高度来自系统资源），再按 720P 预算（`screenshot_max_edge=1280`、`screenshot_max_pixels=921600`）缩放并输出 PNG，后端原样以 PNG Base64 发送（`detail: original`），不做二次缩放。模型用 `phone_observe` 返回的 `image.width/height` 坐标系给 `phone_tap` 传坐标，后端原样透传给设备，手机端按 `imageToScreen`（含内容区偏移）映射回原始屏幕；模型不做换算。上下文投影每次请求只保留最新一张观察截图，暂不开启上下文压缩。
 
 `phone_observe` 向 Agent 返回当前截图；不采集无障碍树。动作后返回截图观察，仍需核验用户目标。工作台会话与观察持久化保存。
 
