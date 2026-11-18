@@ -8,7 +8,7 @@ import { Composer, type ComposerRequest } from '../chat/Composer';
 import { AskPanelView, findPendingAsk } from '../chat/AskPanel';
 import { TaskDock } from '../chat/TaskDock';
 import { projectEvents } from '../chat/projection';
-import { PhonePanel, type LiveTap, type ObservationRequest } from '../device/PhonePanel';
+import { PhonePanel, type LiveGesture, type ObservationRequest } from '../device/PhonePanel';
 import { Brand } from '../components/Brand';
 import { IconButton } from '../components/Button';
 import type { ObservationReference } from './types';
@@ -20,7 +20,7 @@ export default function App() {
   const [editRequest, setEditRequest] = useState<ComposerRequest>();
   const [deviceView, setDeviceView] = useState<'live' | 'observation'>('live');
   const [observationRequest, setObservationRequest] = useState<ObservationRequest>();
-  const [liveTap, setLiveTap] = useState<LiveTap>();
+  const [liveGesture, setLiveGesture] = useState<LiveGesture>();
   const requestId = useRef(0);
   const seen = useRef<Record<string, number>>({});
   const selectedId = workspace.selectedId;
@@ -39,17 +39,28 @@ export default function App() {
     };
     document.addEventListener('keydown', listener); return () => document.removeEventListener('keydown', listener);
   }, [create]);
-  useEffect(() => { setObservationRequest(undefined); setDeviceView('live'); setLiveTap(undefined); }, [selectedId]);
+  useEffect(() => { setObservationRequest(undefined); setDeviceView('live'); setLiveGesture(undefined); }, [selectedId]);
+  // 捕获最近一次手机动作（点击/按键/滑动），交 phone-stage 做实时可视化。
+  const gestureTools: string[] = ['phone_tap', 'phone_key', 'phone_swipe', 'phone_drag'];
   useEffect(() => {
     if (!selectedId || !data) return;
     const previous = seen.current[selectedId];
     seen.current[selectedId] = data.latest;
     if (previous === undefined) return;
-    const tap = data.events.filter(event => event.sequence > previous && event.event === 'tool_execution_start' && event.tool === 'phone_tap').at(-1);
-    if (!tap) return;
-    const args = (tap.args ?? {}) as Record<string, unknown>;
-    const image = projection.screens[String(args.observationId)];
-    if (image) setLiveTap({ x: Number(args.x), y: Number(args.y), image, timestamp: tap.timestamp });
+    const event = data.events.filter(item => item.sequence > previous
+      && item.event === 'tool_execution_start' && gestureTools.includes(item.tool as string)).at(-1);
+    if (!event) return;
+    const args = (event.args ?? {}) as Record<string, unknown>;
+    const timestamp = event.timestamp;
+    if (event.tool === 'phone_tap') {
+      const image = projection.screens[String(args.observationId)];
+      if (image) setLiveGesture({ kind: 'tap', x: Number(args.x), y: Number(args.y), image, timestamp });
+    } else if (event.tool === 'phone_key') {
+      setLiveGesture({ kind: 'key', key: String(args.key ?? ''), timestamp });
+    } else {
+      setLiveGesture({ kind: 'swipe', startX: Number(args.startX), startY: Number(args.startY),
+        endX: Number(args.endX), endY: Number(args.endY), timestamp });
+    }
   }, [selectedId, data?.latest, projection.screens]);
 
   const conversations = useMemo(() => Object.values(workspace.conversations).sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)), [workspace.conversations]);
@@ -89,7 +100,7 @@ export default function App() {
         onRename={async (id, title) => { setActionError(''); try { await workspaceStore.rename(id, title); } catch (error) { setActionError(error instanceof Error ? error.message : String(error)); throw error; } }}
         onDelete={async id => { setActionError(''); try { await workspaceStore.delete(id); } catch (error) { setActionError(error instanceof Error ? error.message : String(error)); throw error; } }} />}
       device={onToggle => selectedId ? <PhonePanel conversationId={selectedId} view={deviceView} onViewChange={setDeviceView}
-        observationRequest={observationRequest} latestObservation={latestObservation} liveTap={liveTap} onCollapse={onToggle} /> : <aside />}
+        observationRequest={observationRequest} latestObservation={latestObservation} liveGesture={liveGesture} onCollapse={onToggle} /> : <aside />}
       center={(controls: CenterControls) => <section className="chat-panel" aria-label="对话与执行">
         <IconButton className="edge-toggle edge-left compact-only" label="会话历史" onClick={controls.onToggleLeft}><PanelLeftOpen size={18} /></IconButton>
         {controls.leftCollapsed && <IconButton className="edge-toggle edge-left desktop-only" label="展开会话栏" onClick={controls.onToggleLeft}><PanelLeftOpen size={18} /></IconButton>}

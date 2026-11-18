@@ -12,6 +12,7 @@ export interface VisibleObservation {
   actionable: boolean;
   stability: string;
   actionError?: { code: string; message: string };
+  dynamicRegions?: { left: number; top: number; right: number; bottom: number }[];
   screenshotAvailable: boolean;
   summary: string;
   screenshot?: { mimeType: string; data: string };
@@ -30,6 +31,9 @@ export function visibleObservation(result: { content?: readonly ContentPart[]; d
   const observation = (value?.kind === 'phone_observation' ? value : value?.afterObservation) as Record<string, any> | undefined;
   if (!observation || typeof observation.observationId !== 'string') return undefined;
   const image = result.content?.find(part => part.type === 'image');
+  const bounds = (value: unknown) =>
+    Array.isArray(value) ? value.filter(item => ['left', 'top', 'right', 'bottom'].every(key => Number.isFinite(item?.[key])))
+      .map(item => ({ left: Number(item.left), top: Number(item.top), right: Number(item.right), bottom: Number(item.bottom) })) : undefined;
   return {
     observationId: observation.observationId,
     capturedAt: observation.capturedAt,
@@ -38,6 +42,7 @@ export function visibleObservation(result: { content?: readonly ContentPart[]; d
     actionable: Boolean(observation.actionable),
     stability: observation.stability,
     actionError: observation.actionError,
+    dynamicRegions: bounds(observation.dynamicRegions),
     screenshotAvailable: Boolean(observation.screenshotAvailable),
     summary: observation.summary,
     screenshot: image?.mimeType && image.data ? { mimeType: image.mimeType, data: image.data } : undefined,

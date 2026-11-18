@@ -5,6 +5,8 @@ export interface UnifiedObservation {
   kind: 'phone_observation'; observationId: string; capturedAt: string; actionable: boolean;
   summary: string; stability: ScreenCapture['stability']; actionError?: { code: string; message: string };
   screen: { width: number; height: number; rotation: number }; image: { width: number; height: number };
+  /** 动态区域（轮播/视频等），屏幕像素坐标；stable 时为空数组。 */
+  dynamicRegions: { left: number; top: number; right: number; bottom: number }[];
   screenshotAvailable: true;
 }
 export class ObservationActionError extends Error {
@@ -28,6 +30,7 @@ export class ObservationRuntime {
     const observation: UnifiedObservation = {
       kind: 'phone_observation', observationId: capture.captureId, capturedAt: source.capturedAt,
       actionable: committed.valid, summary: '当前手机截图', stability: capture.stability,
+      dynamicRegions: capture.dynamicRegions,
       ...(!committed.valid ? { actionError: { code: committed.reason ?? 'capture_commit_failed', message: '截图不可用于动作，请根据原因等待或重新观察。' } } : {}),
       screen: source.screen, image: source.image, screenshotAvailable: true,
     };

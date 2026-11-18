@@ -46,6 +46,8 @@ export interface Observation extends ObservationReference {
   screenshot?: { mimeType: string; data: string };
   screenshotAvailable?: boolean; actionable?: boolean; stability?: string;
   actionError?: { code: string; message: string };
+  /** 动态区域（轮播/视频等），屏幕像素坐标。 */
+  dynamicRegions?: { left: number; top: number; right: number; bottom: number }[];
 }
 export interface TapRecord {
   callId: string; x: number; y: number; kind: string;
