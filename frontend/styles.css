@@ -184,19 +184,19 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 .history-heading > span:last-child { min-width: 19px; padding: 1px 5px; border-radius: 8px; background: var(--surface-muted); text-align: center; font-size: 9px; }
 .history-list { flex: 1; min-height: 0; overflow-y: auto; padding: 0 8px 14px; }
 .history-group h2 { margin: 15px 8px 6px; color: var(--faint); font-size: 9px; font-weight: 550; letter-spacing: .5px; }
-.history-item { width: 100%; display: flex; align-items: center; gap: 1px; padding: 3px 4px; border: 1px solid transparent; border-radius: 8px; background: transparent; text-align: left; transition: background .14s, border-color .14s; }
-.history-select { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 7px; padding: 7px 6px; border: 0; border-radius: 6px; background: transparent; text-align: left; }
-.history-actions { display: flex; align-items: center; flex-shrink: 0; opacity: 1; }
+.history-item { width: 100%; display: flex; flex-direction: column; padding: 7px 4px; border: 1px solid transparent; border-radius: 8px; background: transparent; text-align: left; cursor: pointer; transition: background .14s, border-color .14s; }
+.history-select { display: block; width: 100%; padding: 0 6px 0 2px; border: 0; border-radius: 6px; background: transparent; text-align: left; }
+.history-actions { display: flex; align-items: center; flex-shrink: 0; margin-left: auto; opacity: 1; }
 .history-actions .icon-button { width: 26px; height: 26px; }
 .history-actions .icon-button:hover:not(:disabled), .history-actions .icon-button[data-state="open"] { color: var(--text); background: var(--surface-hover); }
 .history-item:hover { background: var(--surface-muted); }
 .history-item.selected { background: var(--surface); border-color: var(--accent-line); box-shadow: var(--shadow-sm); }
-.history-item-top, .history-item-bottom { display: flex; align-items: center; gap: 7px; min-width: 0; }
-.history-item-top time { flex-shrink: 0; color: var(--faint); font-size: 9px; font-variant-numeric: tabular-nums; }
+/* 元信息行：时间 + 状态图标 + 操作菜单同一行，位于标题下方。 */
+.history-item-bottom { display: flex; align-items: center; gap: 7px; min-width: 0; padding: 4px 6px 0 2px; }
+.history-item-bottom time { flex-shrink: 0; color: var(--faint); font-size: 9px; font-variant-numeric: tabular-nums; }
 /* 会话标题：最多两行，放不下先换行，第二行再超出才省略号。 */
-.history-title { flex: 1; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; color: var(--text); font-size: 12px; font-weight: 500; line-height: 1.5; }
+.history-title { min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; color: var(--text); font-size: 12px; font-weight: 500; line-height: 1.5; }
 .history-item.selected .history-title { color: var(--ink); }
-.history-item-bottom { justify-content: flex-end; min-height: 14px; color: var(--faint); font-size: 9px; }
 .session-status { color: var(--faint); flex-shrink: 0; }
 .session-status.success { color: #4a9a78; }
 .session-status.active { color: var(--accent); }

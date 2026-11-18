@@ -70,11 +70,13 @@ export function ConversationList({ conversations, selectedId, connection, maxTit
         {conversations.length === 0 && <div className="history-empty"><MessageSquare size={22} /><p>还没有会话</p></div>}
         {['今天', '昨天', '更早'].filter(label => groups[label]).map(label => <section key={label} className="history-group">
           <h2>{label}</h2>
-          {groups[label].map(conversation => <div key={conversation.id} className={`history-item ${selectedId === conversation.id ? 'selected' : ''}`}>
-            <button className="history-select" aria-current={selectedId === conversation.id ? 'page' : undefined} onClick={() => onSelect(conversation.id)}>
-              <span className="history-item-top"><span className="history-title">{conversation.title}</span><time>{time(conversation.updatedAt)}</time></span>
-              <span className="history-item-bottom">{statusIcon(conversation)}</span>
-            </button>
+        {groups[label].map(conversation => <div key={conversation.id} className={`history-item ${selectedId === conversation.id ? 'selected' : ''}`} onClick={() => onSelect(conversation.id)}>
+          <button type="button" className="history-select" aria-current={selectedId === conversation.id ? 'page' : undefined}>
+            <span className="history-title">{conversation.title}</span>
+          </button>
+          <div className="history-item-bottom" onClick={event => event.stopPropagation()}>
+            <time>{time(conversation.updatedAt)}</time>
+            {statusIcon(conversation)}
             <div className="history-actions">
               <DropdownMenu.Root>
                 <DropdownMenu.Trigger asChild><IconButton label={`打开「${conversation.title}」操作菜单`}><MoreHorizontal size={17} /></IconButton></DropdownMenu.Trigger>
@@ -84,7 +86,8 @@ export function ConversationList({ conversations, selectedId, connection, maxTit
                 </DropdownMenu.Content></DropdownMenu.Portal>
               </DropdownMenu.Root>
             </div>
-          </div>)}
+          </div>
+        </div>)}
         </section>)}
       </nav>
       <div className="sidebar-footer"><span className={`connection-dot ${connection === 'online' ? 'online' : ''}`} /><span>{connection === 'online' ? '本地工作台已连接' : '正在连接工作台'}</span><span className="local-badge">LOCAL</span>
