@@ -61,6 +61,8 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 .brand { display: flex; align-items: center; gap: 9px; color: var(--ink); text-decoration: none; min-width: 0; }
 .brand strong { font-size: 18px; font-weight: 650; letter-spacing: -.5px; }
 .brand > span:last-child:not(.orbit-mark) { color: var(--muted); font-size: 10px; margin-left: 2px; padding-left: 10px; border-left: 1px solid var(--line-strong); white-space: nowrap; }
+/* 会话栏过窄时隐藏副标题：品牌行加折叠按钮实际需要约 235px，不足则让位（默认 248px 不受影响）。 */
+@container (max-width: 240px) { .brand > span:last-child:not(.orbit-mark) { display: none; } }
 .orbit-mark { position: relative; display: inline-grid; place-items: center; flex-shrink: 0; border: 1.5px solid var(--accent); border-radius: 50%; transform: rotate(-28deg); }
 .orbit-mark::after { content: ""; position: absolute; width: 125%; height: 43%; border: 1.3px solid var(--accent); border-radius: 50%; }
 .orbit-mark i { width: 18%; height: 18%; border-radius: 50%; background: var(--accent); }
@@ -78,7 +80,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 .loading-spinner { width: 20px; height: 20px; border: 1.5px solid var(--line-strong); border-top-color: var(--accent); border-radius: 50%; animation: spin .9s linear infinite; }
 
 /* History sidebar */
-.history-sidebar { height: 100%; display: flex; flex-direction: column; min-height: 0; background: var(--sidebar); border-right: 1px solid var(--line); }
+.history-sidebar { height: 100%; display: flex; flex-direction: column; min-height: 0; background: var(--sidebar); border-right: 1px solid var(--line); container-type: inline-size; }
 .sidebar-brand { height: 64px; padding: 0 13px 0 17px; display: flex; align-items: center; justify-content: space-between; flex-shrink: 0; }
 .new-chat-wrap { padding: 4px 13px 19px; }
 .new-chat { width: 100%; justify-content: flex-start; height: 38px; padding-inline: 12px; }
