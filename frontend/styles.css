@@ -194,8 +194,9 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 /* 元信息行：时间 + 状态图标 + 操作菜单同一行，位于标题下方。 */
 .history-item-bottom { display: flex; align-items: center; gap: 7px; min-width: 0; padding: 4px 6px 0 2px; }
 .history-item-bottom time { flex-shrink: 0; color: var(--faint); font-size: 9px; font-variant-numeric: tabular-nums; }
-/* 会话标题：最多两行，放不下先换行，第二行再超出才省略号；固定两行高度让所有会话项等高。 */
-.history-title { height: 3em; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; color: var(--text); font-size: 12px; font-weight: 500; line-height: 1.5; }
+/* 会话标题：最多两行，放不下先换行，第二行再超出才省略号；
+   高度统一取可见范围内最高者（--title-h 由 ConversationList 动态测量写入）。 */
+.history-title { height: var(--title-h, auto); min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; color: var(--text); font-size: 12px; font-weight: 500; line-height: 1.5; transition: height .12s ease; }
 .history-item.selected .history-title { color: var(--ink); }
 .session-status { color: var(--faint); flex-shrink: 0; }
 .session-status.success { color: #4a9a78; }
