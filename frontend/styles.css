@@ -297,9 +297,11 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 .thinking-slider { position: relative; height: 34px; margin-top: 6px; border-radius: 17px; background: var(--surface-muted); cursor: pointer; touch-action: none; }
 .thinking-slider:focus-visible { outline: 2px solid #718b79; outline-offset: 2px; }
 .thinking-slider-clip { position: absolute; inset: 0; border-radius: 17px; overflow: hidden; }
-.thinking-slider-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 17px; background: var(--accent); }
+.thinking-slider-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 17px; background: var(--accent); transition: width .22s cubic-bezier(.3, .7, .3, 1); }
 .thinking-slider-dot { position: absolute; top: 50%; width: 4px; height: 4px; margin: -2px 0 0 -2px; border-radius: 50%; background: #b9bab2; }
-.thinking-slider-knob { position: absolute; top: 50%; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px #282c2426, 0 0 0 1px #282c2411; }
+.thinking-slider-knob { position: absolute; top: 50%; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px #282c2426, 0 0 0 1px #282c2411; transition: left .22s cubic-bezier(.3, .7, .3, 1); }
+/* 拖动中关闭过渡，圆钮与填充 1:1 跟手。 */
+.thinking-slider.dragging .thinking-slider-fill, .thinking-slider.dragging .thinking-slider-knob { transition: none; }
 .picker-heading { padding: 2px 8px 6px; color: var(--faint); font-size: 11px; }
 .picker-list { max-height: 300px; overflow-y: auto; margin: 0 -6px; padding: 0 6px; }
 .picker-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 8px 10px; border: 0; border-radius: 9px; background: transparent; outline: none; color: var(--text); font-size: 12px; line-height: 1.4; text-align: left; cursor: pointer; }

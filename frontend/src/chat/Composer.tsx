@@ -13,9 +13,11 @@ const THINKING_LABELS: Record<ThinkingLevel, string> = {
   off: '关闭思考', minimal: '最低思考', low: '低思考', medium: '中等思考', high: '高思考', xhigh: '最高思考',
 };
 
-/** 思考强度滑杆（WorkBuddy 风格）：离散档位，支持点击、拖动与方向键。 */
+/** 思考强度滑杆（WorkBuddy 风格）：离散档位，点击/方向键带滑动动画，拖动实时跟手。 */
 function ThinkingSlider({ value, onChange }: { value: ThinkingLevel; onChange(level: ThinkingLevel): void }) {
   const track = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ moved: boolean } | null>(null);
+  const [dragging, setDragging] = useState(false);
   const index = THINKING_LEVELS.indexOf(value);
   const ratio = index / (THINKING_LEVELS.length - 1);
   const pick = (clientX: number) => {
@@ -24,10 +26,20 @@ function ThinkingSlider({ value, onChange }: { value: ThinkingLevel; onChange(le
     const position = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
     onChange(THINKING_LEVELS[Math.round(position * (THINKING_LEVELS.length - 1))]);
   };
-  return     <div className="thinking-slider" ref={track} role="slider" tabIndex={0} aria-label="思考强度"
+  return <div className={`thinking-slider ${dragging ? 'dragging' : ''}`} ref={track} role="slider" tabIndex={0} aria-label="思考强度"
       aria-valuemin={0} aria-valuemax={THINKING_LEVELS.length - 1} aria-valuenow={index} aria-valuetext={THINKING_LABELS[value]}
-      onPointerDown={(event: ReactPointerEvent) => { event.currentTarget.setPointerCapture(event.pointerId); pick(event.clientX); }}
-      onPointerMove={event => { if (event.buttons !== 0) pick(event.clientX); }}
+      onPointerDown={(event: ReactPointerEvent) => { event.currentTarget.setPointerCapture(event.pointerId); drag.current = { moved: false }; }}
+      onPointerMove={event => {
+        if (event.buttons === 0 || !drag.current) return;
+        if (!drag.current.moved) { drag.current.moved = true; setDragging(true); }
+        pick(event.clientX);
+      }}
+      onPointerUp={event => {
+        // 未发生移动视为单击：从原位置动画滑入目标档；拖动结束只复位状态。
+        if (drag.current && !drag.current.moved) pick(event.clientX);
+        drag.current = null; setDragging(false);
+      }}
+      onPointerCancel={() => { drag.current = null; setDragging(false); }}
       onKeyDown={event => {
         const step = { ArrowLeft: -1, ArrowRight: 1 } as Record<string, number>;
         if (event.key === 'Home') { onChange('off'); event.preventDefault(); }
