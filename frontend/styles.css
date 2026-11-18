@@ -128,7 +128,10 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 .chat-message { margin-bottom: 26px; animation: appear .18s ease-out; }
 .message-heading { min-height: 24px; display: flex; align-items: center; gap: 7px; margin-bottom: 8px; color: var(--muted); font-size: 10px; }
 .message-heading strong { color: var(--text); font-size: 11px; font-weight: 600; }
-.message-heading time { margin-left: auto; color: var(--faint); font-size: 9px; font-variant-numeric: tabular-nums; }
+.message-heading time { color: var(--faint); font-size: 9px; font-variant-numeric: tabular-nums; }
+.user-message .message-heading time { margin-left: auto; }
+/* 助手消息：time 紧跟 AGENT 徽章在左，任务指标整体靠右。 */
+.assistant-reply .message-heading > .reply-metrics { margin-left: auto; }
 .agent-badge { padding: 1px 4px; border: 1px solid var(--line); border-radius: 3px; color: var(--faint); font: 7px ui-monospace, monospace; letter-spacing: .7px; }
 .user-message { display: flex; flex-direction: column; align-items: flex-end; margin-bottom: 23px; }
 .user-message .message-heading { min-height: 15px; margin-bottom: 5px; padding-right: 2px; }
@@ -140,7 +143,6 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 .assistant-reply .message-heading { padding-left: 1px; flex: none; }
 .assistant-content { flex: 1 1 auto; display: flex; flex-direction: column; margin-left: 29px; min-width: 0; }
 .reply-metrics { display: inline-flex; align-items: center; gap: 8px; color: var(--faint); font-size: 8px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.assistant-reply .message-heading > .reply-metrics { margin-left: 8px; }
 .assistant-message { color: var(--text); font-size: 13px; line-height: 1.85; }
 .reply-answer:empty { display: none; }
 .markdown { overflow-wrap: anywhere; }

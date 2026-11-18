@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowUpRight, Check, ChevronRight, Copy, ListChecks, Pencil, Sparkles } from 'lucide-react';
 import type { ObservationReference, TapRecord } from '../app/types';
 import { Markdown } from './Markdown.tsx';
-import { duration, type Projection, type TaskReply } from './projection';
+import { duration, formatElapsed, type Projection, type TaskReply } from './projection';
 import { ToolRowView } from './ToolRow';
 import { OrbitMark } from '../components/Brand';
 import { IconButton } from '../components/Button';
@@ -28,9 +28,8 @@ function ReplyMetrics({ reply }: { reply: TaskReply }) {
     usage.cacheRead += Number(record.cacheRead) || 0; usage.cacheWrite += Number(record.cacheWrite) || 0;
   }
   const running = reply.state === 'running';
-  const elapsed = running ? Math.max(0, now - Date.parse(reply.timestamp)) : reply.durationMs;
   return <span className="reply-metrics" title="任务累计用量（进行中每秒刷新）；Input 包含缓存写入与读取">
-    <span>{running ? '进行中' : duration(elapsed)}</span>
+    <span>{running ? `进行中 ${formatElapsed(Math.max(0, now - Date.parse(reply.timestamp)))}` : duration(reply.durationMs)}</span>
     {samples > 0 && <><span>Input {(usage.input + usage.cacheRead + usage.cacheWrite).toLocaleString()}</span><span>Output {usage.output.toLocaleString()}</span><span>Cache {usage.cacheRead.toLocaleString()}</span></>}
   </span>;
 }

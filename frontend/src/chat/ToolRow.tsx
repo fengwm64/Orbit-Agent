@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ChevronDown, ChevronUp, Clock3, ExternalLink, ListChecks, MousePointer2, ScanEye, Wrench } from 'lucide-react';
 import type { ObservationReference, TapRecord } from '../app/types';
-import { toolLabels, type ToolCall } from './projection';
+import { toolLabels, formatElapsed, type ToolCall } from './projection';
 
 function ToolIcon({ tool }: { tool: string }) {
   if (tool === 'phone_observe') return <ScanEye size={13} />;
@@ -18,8 +18,6 @@ const pretty = (value: unknown) => {
   const json = (() => { try { return JSON.stringify(value, null, 2); } catch { return String(value); } })();
   return json.length > detailLimit ? `${json.slice(0, detailLimit)}\n…（已截断，完整内容见请求查看器）` : json;
 };
-/** 进行中调用的实时计时；结束后不再显示。 */
-const formatElapsed = (ms: number) => ms < 60_000 ? `${Math.floor(ms / 1000)}s` : `${Math.floor(ms / 60_000)}m${String(Math.floor((ms % 60_000) / 1000)).padStart(2, '0')}s`;
 
 export function ToolRowView({ card, onObservation }: {
   card: ToolCall; onObservation(reference: ObservationReference, taps: TapRecord[]): void;

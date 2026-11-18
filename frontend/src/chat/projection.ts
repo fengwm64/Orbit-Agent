@@ -6,6 +6,8 @@ export const toolLabels: Record<string, string> = {
   phone_drag: '拖拽屏幕', task_state: '更新任务计划', phone_apps: '查看可用应用', roll_dice: '掷骰子',
 };
 export const duration = (ms?: number) => ms === undefined ? '—' : ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`;
+/** 进行中任务的实时计时；满一分钟改用 m+s 组合，长任务更易读。 */
+export const formatElapsed = (ms: number) => ms < 60_000 ? `${Math.floor(ms / 1000)}s` : `${Math.floor(ms / 60_000)}m${String(Math.floor((ms % 60_000) / 1000)).padStart(2, '0')}s`;
 const record = (value: unknown) => (value && typeof value === 'object' ? value as Record<string, any> : {});
 const text = (value: unknown, fallback = '') => typeof value === 'string' ? value : fallback;
 
@@ -114,7 +116,8 @@ export function projectEvents(events: WorkspaceEvent[]): Projection {
   const finish = (event: WorkspaceEvent, value: TaskReply) => {
     const interrupted = event.event === 'task_interrupted';
     value.state = event.event === 'task_completed' ? 'completed' : event.event === 'task_cancelled' ? 'cancelled' : interrupted ? 'interrupted' : 'failed';
-    value.durationMs = Number(event.durationMs) || undefined;
+    // 结束事件缺 durationMs 时按任务起止时间推算，避免标题只剩「—」。
+    value.durationMs = Number(event.durationMs) || Math.max(0, Date.parse(event.timestamp) - Date.parse(value.timestamp)) || undefined;
     for (const segment of value.segments) {
       if (segment.type === 'message') segment.message.streaming = false;
       else if (['running', 'waiting'].includes(segment.tool.status)) {
