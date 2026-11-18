@@ -61,10 +61,17 @@ export function createWorkspaceServer(registry: SessionRegistry, config: UiConfi
     if (url.pathname === '/api/phone/device' && request.method === 'POST') {
       requireSameOrigin(request, origin);
       const body = await readJson(request, config.maxRequestBytes);
-      const { listDevicesDetailed } = await import('@orbit/phone-host/transport');
+      const { listDevices, forwardPhone } = await import('@orbit/phone-host/transport');
       const serial = String(body.serial ?? '');
-      const match = (await listDevicesDetailed()).find(device => device.serial === serial);
-      if (!match) throw new HttpError(400, '该设备不在已授权设备列表中。');
+      const candidates = await listDevices();
+      if (!candidates.includes(serial)) throw new HttpError(400, '该设备不在已授权设备列表中。');
+      // 健康门槛：只允许切换到 Orbit 可达的设备，杜绝切换后控制落到旧设备。
+      const scratch = config.phoneDevicePort + 1 + candidates.indexOf(serial);
+      try {
+        await forwardPhone(scratch, config.phoneDevicePort, serial, { force: true, requireHealthy: true, timeoutMs: 2000 });
+      } catch {
+        throw new HttpError(409, `设备 ${serial} 的 Orbit Phone 不可达，请先在手机上启动 Orbit Phone 再切换。`);
+      }
       registry.setPhoneDevice(serial);
       return json(response, 200, { ok: true });
     }
@@ -75,28 +82,35 @@ export function createWorkspaceServer(registry: SessionRegistry, config: UiConfi
       const keys = ['BACK', 'HOME', 'RECENTS', 'ENTER', 'SEARCH', 'SEND', 'DONE'];
       if (body.action === 'tap' && (!Number.isFinite(Number(body.x)) || !Number.isFinite(Number(body.y)))) throw new HttpError(400, '点击需要有效的坐标。');
       if (body.action === 'key' && !keys.includes(String(body.key))) throw new HttpError(400, '不支持的按键。');
-      // 选设备：已在工作台选定 → 强制转发指向它；未选定 → 健康直连 / 单设备直连 / 多设备逐台探测。
+      // 选设备：显式选定 → 为本次控制建立独立转发（强制指向所选设备，绝不复用共享端口）；
+      // 未选定 → 健康直连 / 单设备直连 / 多设备逐台探测。
       const healthy = async (base: string) => {
         try { return (await fetch(`${base}/health`, { signal: AbortSignal.timeout(1500) })).ok; } catch { return false; }
       };
       const selected = registry.phoneSerial;
+      const { listDevices, forwardPhone } = await import('@orbit/phone-host/transport');
       let base = config.phoneAddress;
-      if (selected) {
-        await registry.ensurePhoneDevice(AbortSignal.timeout(15000));
-      } else if (!(await healthy(base))) {
+      const devices = await listDevices();
+      if (selected && devices.includes(selected)) {
+        const scratch = config.phoneDevicePort + 1 + devices.indexOf(selected);
+        try {
+          await forwardPhone(scratch, config.phoneDevicePort, selected, { force: true, requireHealthy: true, timeoutMs: 2000 });
+        } catch {
+          throw new HttpError(409, `所选设备 ${selected} 的 Orbit Phone 不可达，请先在手机上启动 Orbit Phone。`);
+        }
+        base = `http://127.0.0.1:${scratch}`;
+      } else if (!(await healthy(config.phoneAddress))) {
         let ensured = false;
         try { await registry.ensurePhoneDevice(AbortSignal.timeout(15000)); ensured = true; } catch { /* 多设备等场景转逐台探测 */ }
         if (!ensured || !(await healthy(base))) {
-          const { listDevices, forwardPhone } = await import('@orbit/phone-host/transport');
-          const candidates = await listDevices();
           let resolved: string | undefined;
-          for (const [index, serial] of candidates.entries()) {
-            const port = config.phoneDevicePort + 1 + index;
-            try { resolved = await forwardPhone(port, config.phoneDevicePort, serial, { timeoutMs: 1200, requireHealthy: true }); break; }
+          for (const [index, serial] of devices.entries()) {
+            const scratch = config.phoneDevicePort + 1 + index;
+            try { resolved = await forwardPhone(scratch, config.phoneDevicePort, serial, { timeoutMs: 1200, requireHealthy: true }); break; }
             catch { /* 该设备没有运行 Orbit Phone，尝试下一台 */ }
           }
           if (!resolved) throw new HttpError(502, '未找到运行 Orbit Phone 的设备：请确认手机端已点击「启动电脑连接」。');
-          base = `http://127.0.0.1:${config.phoneDevicePort + 1 + candidates.indexOf(resolved)}`;
+          base = `http://127.0.0.1:${config.phoneDevicePort + 1 + devices.indexOf(resolved)}`;
         }
       }
       const client = new PhoneClient(base, config.phoneRequestTimeoutMs);
