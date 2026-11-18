@@ -181,21 +181,26 @@ export function PhonePanel({ conversationId, view, onViewChange, observationRequ
   const reference = observationRequest?.reference ?? latestObservation;
   const taps = observationRequest?.taps ?? [];
   return <aside className="device-panel" aria-label="手机实时状态">
-    <div className="device-heading"><h2>手机</h2><div className="device-heading-actions">
-      <span className={`video-status ${status}`}><i />{labels[status]}</span>
-      {view === 'live' && <>
-        <IconButton className="control-toggle" label="手动控制手机" aria-pressed={manual}
-          onClick={() => setManual(value => !value)}><Hand size={15} /></IconButton>
-        <IconButton label={status === 'paused' || status === 'error' ? '恢复投屏' : '暂停投屏'} onClick={() => {
-          if (status === 'paused' || status === 'error') void video.current?.start(); else video.current?.pause();
-        }}>{status === 'paused' || status === 'error' ? <Play size={15} /> : <Pause size={15} />}</IconButton>
-        <IconButton label="画面全屏" onClick={() => document.fullscreenElement ? document.exitFullscreen() : stage.current?.requestFullscreen()}><Expand size={15} /></IconButton>
-      </>}
-      <IconButton label="折叠手机栏" onClick={onCollapse}><PanelRightClose size={17} /></IconButton>
-    </div></div>
-    <Tabs.Root value={view} onValueChange={value => onViewChange(value as 'live' | 'observation')} className="device-tabs-root">
-      <Tabs.List className="device-tabs" aria-label="手机画面视图"><Tabs.Trigger value="live">实时画面</Tabs.Trigger><Tabs.Trigger value="observation">观察结果</Tabs.Trigger></Tabs.List>
-    </Tabs.Root>
+    <div className="device-tabs">
+      <Tabs.Root value={view} onValueChange={value => onViewChange(value as 'live' | 'observation')}>
+        <Tabs.List className="device-tabs-list" aria-label="手机画面视图">
+          <Tabs.Trigger value="live">实时画面</Tabs.Trigger>
+          <Tabs.Trigger value="observation">观察结果</Tabs.Trigger>
+        </Tabs.List>
+      </Tabs.Root>
+      <div className="device-actions">
+        <span className={`video-status ${status}`}><i />{labels[status]}</span>
+        {view === 'live' && <>
+          <IconButton className="control-toggle" label="手动控制手机" aria-pressed={manual}
+            onClick={() => setManual(value => !value)}><Hand size={15} /></IconButton>
+          <IconButton label={status === 'paused' || status === 'error' ? '恢复投屏' : '暂停投屏'} onClick={() => {
+            if (status === 'paused' || status === 'error') void video.current?.start(); else video.current?.pause();
+          }}>{status === 'paused' || status === 'error' ? <Play size={15} /> : <Pause size={15} />}</IconButton>
+          <IconButton label="画面全屏" onClick={() => document.fullscreenElement ? document.exitFullscreen() : stage.current?.requestFullscreen()}><Expand size={15} /></IconButton>
+        </>}
+        <IconButton label="折叠手机栏" onClick={onCollapse}><PanelRightClose size={17} /></IconButton>
+      </div>
+    </div>
     {view === 'live' && devices && (() => {
       const activeOrbit = devices.find(device => device.active)?.orbit ?? false;
       return <div className="device-picker">
