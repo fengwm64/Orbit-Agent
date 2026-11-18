@@ -8,7 +8,7 @@ export interface CenterControls {
   leftCollapsed: boolean; rightCollapsed: boolean;
   onToggleLeft(): void; onToggleRight(): void;
 }
-function useMedia(query: string) {
+export function useMedia(query: string) {
   const [matches, setMatches] = useState(() => matchMedia(query).matches);
   useEffect(() => {
     const media = matchMedia(query); const update = () => setMatches(media.matches);

@@ -7,6 +7,7 @@ import { ToolRowView } from './ToolRow';
 import { OrbitMark } from '../components/Brand';
 import { IconButton } from '../components/Button';
 import { useScrollFollow } from './useScrollFollow';
+import { useMedia } from '../layout/WorkspaceLayout';
 
 const time = (timestamp: string) => new Date(timestamp).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false });
 
@@ -54,13 +55,15 @@ function UserMessage({ text: value, timestamp, editingEnabled, onEdit }: {
 function TaskProcess({ reply, onObservation }: {
   reply: TaskReply; onObservation(reference: ObservationReference, taps: TapRecord[]): void;
 }) {
-  const [open, setOpen] = useState(reply.state !== 'completed');
+  const mobile = useMedia('(max-width: 759px)');
+  // 默认展开：completed 不展开；移动端已取消的任务折叠（小屏执行行占满首屏），桌面保持展开。
+  const [open, setOpen] = useState(reply.state !== 'completed' && !(mobile && reply.state === 'cancelled'));
   const [stepsMax, setStepsMax] = useState<number>();
   const [resizeTick, setResizeTick] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
   const steps = reply.segments.filter(segment => segment.type === 'tool');
-  useEffect(() => setOpen(reply.state !== 'completed'), [reply.state]);
+  useEffect(() => setOpen(reply.state !== 'completed' && !(mobile && reply.state === 'cancelled')), [reply.state, mobile]);
   useEffect(() => {
     const onResize = () => setResizeTick(value => value + 1);
     window.addEventListener('resize', onResize);
