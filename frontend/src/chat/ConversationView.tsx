@@ -101,7 +101,7 @@ function AssistantReply({ reply, onObservation }: {
 }) {
   const answers = reply.segments.filter(segment => segment.type === 'message' && !segment.message.archived);
   return <article className={`chat-message assistant-reply ${reply.state}`}>
-    <div className="message-heading"><OrbitMark size={22} /><strong>Orbit</strong><span className="agent-badge">AGENT</span><time>{time(reply.timestamp)}</time><ReplyMetrics reply={reply} /></div>
+    <div className="message-heading"><OrbitMark size={22} thinking={reply.state === 'running'} /><strong>Orbit</strong><span className="agent-badge">AGENT</span><time>{time(reply.timestamp)}</time><ReplyMetrics reply={reply} /></div>
     <div className="assistant-content">
       <TaskProcess reply={reply} onObservation={onObservation} />
       <div className="reply-answer">{answers.map(segment => segment.type === 'message' &&

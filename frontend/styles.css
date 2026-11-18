@@ -67,6 +67,101 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 .orbit-mark::after { content: ""; position: absolute; width: 125%; height: 43%; border: 1.3px solid var(--accent); border-radius: 50%; }
 .orbit-mark i { width: 18%; height: 18%; border-radius: 50%; background: var(--accent); }
 
+/* Orbit · 回复中动画 —— 用法：<OrbitMark size={22} thinking={isStreaming} />
+   依赖：@property + CSS 三角函数（Chrome 111+ / Safari 16.4+ / Firefox 128+） */
+@property --orbit-t {
+  syntax: "<angle>";
+  inherits: true;
+  initial-value: 0deg;
+}
+
+.orbit-mark.is-thinking {
+  --beat: 2.6s;      /* 一圈公转 = 一次呼吸 = 一次涟漪 */
+  --orbit-a: 62.5;   /* 轨道半长轴（::after 宽 125% 的一半） */
+  --orbit-b: 21.5;   /* 轨道半短轴（::after 高 43% 的一半） */
+  --orbit-phi: atan2(calc(var(--orbit-b) * sin(var(--orbit-t))), calc(var(--orbit-a) * cos(var(--orbit-t))));
+  animation:
+    orbit-run var(--beat) linear infinite,
+    orbit-ripple var(--beat) ease-out infinite;
+}
+
+/* 卫星：沿椭圆轨道公转，靠近观察者的半圈更大更亮，远离的半圈更小更暗 */
+.orbit-mark.is-thinking b {
+  position: absolute;
+  left: calc(50% + 1% * var(--orbit-a) * cos(var(--orbit-t)));
+  top: calc(50% + 1% * var(--orbit-b) * sin(var(--orbit-t)));
+  width: 17%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 5px color-mix(in srgb, var(--accent) 55%, transparent);
+  translate: -50% -50%;
+  scale: calc(0.9 + 0.25 * sin(var(--orbit-t)));
+  opacity: calc(0.8 + 0.2 * sin(var(--orbit-t)));
+}
+
+/* 轨道：原椭圆退为底色，一段渐隐的亮弧拖在卫星身后，像彗尾 */
+.orbit-mark.is-thinking::after { opacity: 0.32; }
+.orbit-mark.is-thinking::before {
+  --tail: 120deg;
+  content: "";
+  position: absolute;
+  width: 125%;
+  height: 43%;
+  border: 1.3px solid var(--accent);
+  border-radius: 50%;
+  -webkit-mask-image: conic-gradient(
+    from calc(var(--orbit-phi) + 90deg - var(--tail)),
+    transparent 0deg,
+    rgb(0 0 0 / 0.35) calc(var(--tail) * 0.6),
+    #000 var(--tail),
+    transparent calc(var(--tail) + 0.5deg)
+  );
+  mask-image: conic-gradient(
+    from calc(var(--orbit-phi) + 90deg - var(--tail)),
+    transparent 0deg,
+    rgb(0 0 0 / 0.35) calc(var(--tail) * 0.6),
+    #000 var(--tail),
+    transparent calc(var(--tail) + 0.5deg)
+  );
+}
+
+/* 核心：缓慢呼吸 */
+.orbit-mark.is-thinking i {
+  animation: orbit-core var(--beat) ease-in-out infinite;
+}
+
+@keyframes orbit-run {
+  to { --orbit-t: 360deg; }
+}
+@keyframes orbit-core {
+  0%, 100% { scale: 1; }
+  50% { scale: 1.4; }
+}
+@keyframes orbit-ripple {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 30%, transparent); }
+  65%, 100% { box-shadow: 0 0 0 7px transparent; }
+}
+@keyframes orbit-core-soft {
+  50% { opacity: 0.35; }
+}
+
+/* 不支持三角函数的浏览器：只保留核心呼吸和涟漪 */
+@supports not (left: calc(1% * cos(0deg))) {
+  .orbit-mark.is-thinking b,
+  .orbit-mark.is-thinking::before { display: none; }
+  .orbit-mark.is-thinking::after { opacity: 1; }
+}
+
+/* 减弱动态效果：停止公转与涟漪，只留一个缓慢的明暗呼吸 */
+@media (prefers-reduced-motion: reduce) {
+  .orbit-mark.is-thinking { animation: none; }
+  .orbit-mark.is-thinking b,
+  .orbit-mark.is-thinking::before { display: none; }
+  .orbit-mark.is-thinking::after { opacity: 1; }
+  .orbit-mark.is-thinking i { animation: orbit-core-soft 2.6s ease-in-out infinite !important; }
+}
+
 .app-shell, .workspace-shell, .compact-shell { height: 100dvh; min-height: 0; }
 .workspace-group { height: 100dvh; }
 .panel-history, .panel-conversation, .panel-device { min-width: 0; height: 100dvh; overflow: hidden; }
