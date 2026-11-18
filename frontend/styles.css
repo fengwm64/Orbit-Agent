@@ -323,9 +323,10 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 .observation-empty h3 { margin: 14px 0 5px; color: var(--text); font-size: 12px; font-weight: 500; }
 .observation-empty p { max-width: 250px; margin: 0; color: var(--muted); font-size: 9px; line-height: 1.8; }
 .observation-content { padding: 14px; }
-.observation-frame { position: relative; display: flex; justify-content: center; margin: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-muted); }
+.observation-frame { display: flex; justify-content: center; margin: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-muted); }
+.observation-media { position: relative; display: inline-block; max-width: 100%; max-height: 62vh; }
 .observation-frame img { display: block; max-width: 100%; max-height: 62vh; object-fit: contain; }
-.observation-markers { position: absolute; inset: 0; pointer-events: none; }
+.observation-media .observation-markers { position: absolute; inset: 0; pointer-events: none; }
 .tap-pin { position: absolute; transform: translate(-50%,-50%); width: 19px; height: 19px; display: grid; place-items: center; border: 2px solid #fff; border-radius: 50%; background: #c8534bea; color: #fff; box-shadow: 0 0 0 2px #c8534b55; font: 8px ui-monospace, monospace; }
 .tap-pin.ok { background: #548464ed; box-shadow: 0 0 0 2px #54846455; }
 .tap-pin.running { background: #888; }
@@ -336,7 +337,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 .observation-taps p { grid-column: 2; margin: 3px 0 0; color: var(--muted); }
 .observation-view:fullscreen { width: 100vw; height: 100dvh; }
 .observation-view:fullscreen .observation-content { width: min(760px, 90vw); margin: auto; }
-.observation-view:fullscreen .observation-frame img { max-height: 76vh; }
+.observation-view:fullscreen .observation-media, .observation-view:fullscreen .observation-frame img { max-height: 76vh; }
 
 /* Readability: compact but not miniature product typography. */
 .history-title { font-size: 13px; }

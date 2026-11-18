@@ -31,12 +31,13 @@ export function ObservationView({ conversationId, reference, taps }: {
       : observation && <div className="observation-content">
         {observation.actionError && <p role="status">{observation.actionError.code}：{observation.actionError.message}</p>}
         <figure className="observation-frame">
+          <div className="observation-media">
           {observation.screenshot?.data && <img src={`data:${observation.screenshot.mimeType};base64,${observation.screenshot.data}`} alt="模型收到的观察截图" />}
           <div className="observation-markers">{taps.map((tap, index) => {
             const size = observation.image || observation.screen;
             if (!size || !Number.isFinite(tap.x) || !Number.isFinite(tap.y)) return null;
             return <span key={tap.callId} className={`tap-pin ${tap.status}`} style={{ left: `${tap.x / size.width * 100}%`, top: `${tap.y / size.height * 100}%` }} title={`(${tap.x}, ${tap.y}) ${tap.detail ?? ''}`}>{index + 1}</span>;
-          })}</div>
+          })}</div></div>
         </figure>
         {!!taps.length && <div className="observation-taps"><h3>点击位置（{taps.length}）</h3>{taps.map((tap, index) =>
           <div key={tap.callId}><span>#{index + 1}</span><code>({tap.x}, {tap.y}) · {tap.kind}</code><p>{tap.detail || (tap.status === 'running' ? '执行中' : '')}</p></div>)}</div>}

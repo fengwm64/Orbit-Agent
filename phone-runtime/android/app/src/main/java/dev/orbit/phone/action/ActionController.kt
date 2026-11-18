@@ -14,7 +14,6 @@ class ActionController(
     val policy: ActionPolicy,
     private val executor: Executor,
     private val nanoTime: () -> Long,
-    private val verifyVisual: (ImageSnapshot, Bounds) -> Unit = { _, _ -> },
 ) {
     private class Entry(val request: ActionRequest, val accepted: Long) {
         val done = CompletableFuture<ActionResult>()
@@ -161,16 +160,11 @@ class ActionController(
                     }
                     val x = target.x * snapshot.screen.width / snapshot.image.width
                     val y = target.y * snapshot.screen.height / snapshot.image.height
-                    val radius = maxOf(12, snapshot.screen.width / 48)
                     val region = target.region ?: gestureBounds(x, y, x, y)
                     if (x < region.left || x >= region.right || y < region.top || y >= region.bottom ||
                         region.left < 0 || region.top < 0 || region.right > snapshot.screen.width ||
                         region.bottom > snapshot.screen.height)
                         throw ActionFailure("invalid_point_region", 400, "点击区域必须位于屏幕内并包含点击坐标。")
-                    val bounds = Bounds(maxOf(0, region.left - radius), maxOf(0, region.top - radius),
-                        minOf(snapshot.screen.width, region.right + radius),
-                        minOf(snapshot.screen.height, region.bottom + radius))
-                    verifyVisual(snapshot, bounds)
                     source.tap(x, y, target.kind, beforeDispatch)
                 }
             }

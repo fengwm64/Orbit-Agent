@@ -37,8 +37,8 @@ open class TestDriver : ActionDriver {
     override fun openApp(packageName: String, beforeDispatch: () -> Unit) = act(beforeDispatch)
 }
 class ActionControllerTest {
-    private fun controller(store: SnapshotStore, verify: (ImageSnapshot, Bounds) -> Unit = { _, _ -> }) =
-        ActionController(store, ActionPolicy(5, 1000, 16, 4096), Executor { it.run() }, System::nanoTime, verify)
+    private fun controller(store: SnapshotStore) =
+        ActionController(store, ActionPolicy(5, 1000, 16, 4096), Executor { it.run() }, System::nanoTime)
     @Test fun noRootOrWindowIsNeededForTapAndNavigation() {
         val store = SnapshotStore(SnapshotPolicy(4, 30000), System::nanoTime)
         val driver = TestDriver(); val controller = controller(store); controller.attach(driver)
@@ -71,16 +71,22 @@ class ActionControllerTest {
         assertEquals("input_focus_unavailable", rejected.error?.code); assertFalse(rejected.dispatchAttempted)
         assertEquals(ActionStatus.COMPLETED, controller.execute(ActionRequest("tap", "frame", ActionTarget.Point(10.0, 20.0))).status)
     }
-    @Test fun geometryAndVisualChangesRejectBeforeDispatch() {
-        for (visual in listOf(false, true)) {
-            val store = SnapshotStore(SnapshotPolicy(4, 30000), System::nanoTime)
-            val driver = TestDriver()
-            val controller = controller(store) { _, _ -> if (visual) throw ActionFailure("region_changed", 409, "changed") }
-            controller.attach(driver); remember(store)
-            if (!visual) driver.geometry = testScreen.copy(rotation = 1)
-            val result = controller.execute(ActionRequest("tap", "frame", ActionTarget.Point(10.0, 20.0)))
-            assertEquals(ActionStatus.REJECTED, result.status); assertFalse(result.dispatchAttempted); assertEquals(0, driver.calls)
-        }
+    @Test fun geometryChangesRejectBeforeDispatch() {
+        val store = SnapshotStore(SnapshotPolicy(4, 30000), System::nanoTime)
+        val driver = TestDriver(); val controller = controller(store)
+        controller.attach(driver); remember(store); driver.geometry = testScreen.copy(rotation = 1)
+        val result = controller.execute(ActionRequest("tap", "frame", ActionTarget.Point(10.0, 20.0)))
+        assertEquals(ActionStatus.REJECTED, result.status); assertFalse(result.dispatchAttempted); assertEquals(0, driver.calls)
+    }
+    @Test fun tapDispatchesWithPartiallyStableSnapshot() {
+        val store = SnapshotStore(SnapshotPolicy(4, 30000), System::nanoTime)
+        val driver = TestDriver(); val controller = controller(store)
+        controller.attach(driver)
+        val frame = testFrame("moving")
+        assertTrue(store.remember(frame, store.revision(), SnapshotEvidence(listOf(Bounds(300, 80, 500, 180)), frame.visual!!)))
+        val result = controller.execute(ActionRequest("moving-tap", "moving", ActionTarget.Point(210.0, 96.0)))
+        assertEquals(ActionStatus.COMPLETED, result.status)
+        assertTrue(result.dispatchAttempted); assertEquals(1, driver.calls)
     }
     @Test fun dynamicAllowanceDoesNotCoverAdjacentStaticChange() {
         val evidence = SnapshotEvidence(listOf(Bounds(10, 10, 30, 30)), testFrame().visual!!)
