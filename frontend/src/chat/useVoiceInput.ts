@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { api } from '../app/api';
 
 export type VoiceState = 'idle' | 'recording' | 'transcribing';
@@ -13,6 +13,17 @@ const VOICE_CHUNKS = 2;             // 连续超阈值块数，视为已开始�
 interface RecordingSession {
   sampleRate: number; chunks: Float32Array[];
   stop(): void;
+}
+
+export interface VoiceControls {
+  state: VoiceState;
+  toggle(): void;
+  /** 结束录音并转写，文本经 onText 交输入框。 */
+  stop(): void;
+  /** 取消录音，丢弃已录内容。 */
+  cancel(): void;
+  /** 录音期间的 AnalyserNode，供波形组件逐帧读取实时音量；空闲时为 null。 */
+  analyser: RefObject<AnalyserNode | null>;
 }
 
 /** 把 Float32 采样合并、按需线性重采样到 16k，编码成 16 位单声道 WAV。 */
@@ -53,15 +64,17 @@ function encodeWav(chunks: Float32Array[], sampleRate: number): Blob {
 /** 语音输入：采集 16k PCM + 静音检测；说完静音 3 秒自动转写，转写文本经 onText 交输入框。 */
 export function useVoiceInput({ enabled, onText, onError }: {
   enabled: boolean; onText(text: string): void; onError(message: string): void;
-}) {
+}): VoiceControls {
   const [state, setState] = useState<VoiceState>('idle');
   const session = useRef<RecordingSession | null>(null);
+  const analyser = useRef<AnalyserNode | null>(null);
 
-  /** 结束录音；transcribe=false 直接丢弃（用于卸载与功能关闭时的清理）。 */
+  /** 结束录音；transcribe=false 直接丢弃（取消、卸载与功能关闭时的清理）。 */
   const finish = useCallback(async (transcribe: boolean) => {
     const current = session.current;
     if (!current) return;
     session.current = null;
+    analyser.current = null;
     current.stop();
     if (!transcribe) { setState('idle'); return; }
     setState('transcribing');
@@ -85,7 +98,11 @@ export function useVoiceInput({ enabled, onText, onError }: {
     catch { onError('需要麦克风权限才能语音输入，请在浏览器地址栏允许后重试。'); return; }
     try {
       const context = new AudioContext({ sampleRate: SAMPLE_RATE });
+      const source = context.createMediaStreamSource(stream);
       const processor = context.createScriptProcessor(4096, 1, 1);
+      const meter = context.createAnalyser();
+      meter.fftSize = 512;
+      source.connect(meter);
       const chunks: Float32Array[] = [];
       const info = { spokenChunks: 0, lastVoiceAt: 0 };
       const startedAt = Date.now();
@@ -98,12 +115,13 @@ export function useVoiceInput({ enabled, onText, onError }: {
         if ((info.spokenChunks >= VOICE_CHUNKS && Date.now() - info.lastVoiceAt >= SILENCE_MS)
           || Date.now() - startedAt >= MAX_DURATION_MS) void finish(true);
       };
-      context.createMediaStreamSource(stream).connect(processor);
+      source.connect(processor);
       const mute = context.createGain();
       mute.gain.value = 0;
       processor.connect(mute).connect(context.destination);
       const tracks = stream.getTracks();
       session.current = { sampleRate: context.sampleRate, chunks, stop: () => { tracks.forEach(track => track.stop()); void context.close(); } };
+      analyser.current = meter;
       setState('recording');
     } catch (error) {
       stream.getTracks().forEach(track => track.stop());
@@ -119,5 +137,11 @@ export function useVoiceInput({ enabled, onText, onError }: {
   useEffect(() => () => { session.current?.stop(); }, []);
   useEffect(() => { if (!enabled && session.current) void finish(false); }, [enabled, finish]);
 
-  return { state, toggle };
+  return {
+    state,
+    toggle,
+    stop: () => void finish(true),
+    cancel: () => void finish(false),
+    analyser,
+  };
 }
