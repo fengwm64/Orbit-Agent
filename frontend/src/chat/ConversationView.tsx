@@ -78,17 +78,18 @@ function TaskProcess({ reply, onObservation }: {
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);
-  // 步骤窗上界：按步骤区在内容流中的位置量到会话视口底部，即任务列表底部到输入框之间的真实空间；
-  // 与滚动位置无关（两矩形随滚动同移），测量稳定。120px 留给底部回答区。
+  // 步骤窗上界（仅任务进行中）：按步骤区在内容流中的位置量到会话视口底部，即任务列表底部到输入框
+  // 之间的真实空间；与滚动位置无关（两矩形随滚动同移），测量稳定。120px 留给底部回答区。
+  // 任务结束后不限高、不拉伸，步骤自然展开、回答紧随其后，避免步骤窗下方出现大片空白。
   useLayoutEffect(() => {
     const node = listRef.current;
-    if (!node || !open) return;
+    if (!node || !open || reply.state !== 'running') { setStepsMax(undefined); return; }
     const content = node.closest('.conversation-content');
     const viewport = node.closest('.conversation');
     if (!content || !viewport) return;
     const top = node.getBoundingClientRect().top - content.getBoundingClientRect().top;
     setStepsMax(Math.max(Math.round(viewport.clientHeight - top - 120), 140));
-  }, [open, steps.length, resizeTick]);
+  }, [open, reply.state, steps.length, resizeTick]);
   // 任务进行中把步骤区固定在底部；步骤区有界自滚，不推挤整个会话。
   useEffect(() => {
     if (reply.state !== 'running' || !open || !stick.current) return;

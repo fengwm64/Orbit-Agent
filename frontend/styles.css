@@ -122,8 +122,10 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 .conversation-area { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .conversation { flex: 1; min-height: 0; overflow-y: auto; overflow-anchor: none; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 .conversation-content { width: min(100%, 820px); min-height: 100%; margin: 0 auto; padding: 26px 32px 30px; display: flex; flex-direction: column; }
-/* 最后一条回复拉伸填满可视区：运行中 Orbit 标题与任务列表常驻，执行过程吃掉到输入框之间的剩余空间。 */
-.conversation-content > :last-child { flex: 1 0 auto; margin-bottom: 0; }
+/* 最后一条回复拉伸填满可视区（仅任务进行中）：Orbit 标题与任务列表常驻，执行过程吃掉到输入框之间的剩余空间；
+   结束后恢复自然高度，回答紧跟步骤区，避免步骤窗下方留出大片空白。 */
+.conversation-content > :last-child { margin-bottom: 0; }
+.conversation-content > .assistant-reply.running:last-child { flex: 1 0 auto; }
 .conversation-loading { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: var(--muted); font-size: 11px; }
 .chat-message { margin-bottom: 26px; animation: appear .18s ease-out; }
 .message-heading { min-height: 24px; display: flex; align-items: center; gap: 7px; margin-bottom: 8px; color: var(--muted); font-size: 10px; }
@@ -193,8 +195,9 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 .execution-process > summary strong { color: var(--muted); font-size: 11px; font-weight: 550; }
 .process-status { margin-left: auto; white-space: nowrap; }
 .process-status.running { color: var(--accent); } .process-status.failed, .process-status.interrupted { color: var(--error); }
-/* 滚动窗口撑满可用空间；竖线画在内容层，只跟随实际工具行高度。 */
-.execution-steps { flex: 1 1 auto; min-height: 120px; margin: 3px 0 12px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+/* 滚动窗口撑满可用空间（仅进行中，配合整体拉伸）；竖线画在内容层，只跟随实际工具行高度。 */
+.execution-steps { flex: 1 1 auto; margin: 3px 0 12px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+.assistant-reply.running .execution-steps { min-height: 120px; }
 .execution-steps-inner { padding: 2px 0 2px 14px; border-left: 2px solid var(--line-strong); }
 .tool-row { min-width: 0; }
 .tool-row-head { display: flex; align-items: center; gap: 6px; width: 100%; padding: 3px 6px 3px 2px; border: 0; border-radius: 6px; background: transparent; color: var(--faint); font-size: 12px; line-height: 1.5; text-align: left; transition: background .12s; }
