@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
-import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
-import { ArrowUp, Check, ChevronDown, LoaderCircle, Mic, RotateCcw, Square, X, Zap } from 'lucide-react';
+import { ArrowUp, Check, ChevronDown, ChevronRight, LoaderCircle, Mic, RotateCcw, Square, X, Zap } from 'lucide-react';
 import type { ActiveTask, ModelChoice, ThinkingLevel, WorkspaceState } from '../app/types';
 import { workspaceStore } from '../app/store';
 import { IconButton } from '../components/Button';
@@ -85,12 +84,13 @@ export function Composer({ conversationId, state, activeTask, voiceEnabled, prom
   const [thinking, setThinking] = useState<ThinkingLevel>(state.thinkingLevel ?? 'medium');
   const [modelDirty, setModelDirty] = useState(false);
   const [thinkingDirty, setThinkingDirty] = useState(false);
-  const [thinkingOpen, setThinkingOpen] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerView, setPickerView] = useState<'thinking' | 'models'>('thinking');
   const [editing, setEditing] = useState<{ taskId: string; previousDraft: string }>();
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const textarea = useRef<HTMLTextAreaElement>(null);
-  const thinkingRef = useRef<HTMLDivElement>(null);
+  const pickerRef = useRef<HTMLDivElement>(null);
   const drafts = useRef<Record<string, string>>({});
   const revision = useRef(0);
   const editingRevision = useRef(0);
@@ -121,13 +121,14 @@ export function Composer({ conversationId, state, activeTask, voiceEnabled, prom
     textarea.current.style.height = `${Math.min(textarea.current.scrollHeight, 120)}px`;
   }, [draft]);
   useEffect(() => {
-    if (!thinkingOpen) return;
-    const close = (event: PointerEvent) => { if (!thinkingRef.current?.contains(event.target as Node)) setThinkingOpen(false); };
-    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setThinkingOpen(false); };
+    if (!pickerOpen) return;
+    const close = (event: PointerEvent) => { if (!pickerRef.current?.contains(event.target as Node)) setPickerOpen(false); };
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setPickerOpen(false); };
     document.addEventListener('pointerdown', close);
     document.addEventListener('keydown', onKey);
     return () => { document.removeEventListener('pointerdown', close); document.removeEventListener('keydown', onKey); };
-  }, [thinkingOpen]);
+  }, [pickerOpen]);
+  useEffect(() => { if (!pickerOpen) setPickerView('thinking'); }, [pickerOpen]);
 
   const submit = async (event?: FormEvent) => {
     event?.preventDefault();
@@ -187,39 +188,38 @@ export function Composer({ conversationId, state, activeTask, voiceEnabled, prom
               if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void submit(); }
             }} />
           <div className="composer-tools">
-            <div className="select-wrap">
-              <DropdownMenu.Root>
-                <DropdownMenu.Trigger asChild>
-                  <button type="button" className="composer-pill model-pill" disabled={busy || submitting || !state.capabilities.modelSelection}
-                    aria-label="选择模型" title="选择模型">
-                    <span className="pill-label">{modelLabel}</span><ChevronDown size={12} />
-                  </button>
-                </DropdownMenu.Trigger>
-                <DropdownMenu.Portal>
-                  <DropdownMenu.Content className="model-menu" side="top" align="end" sideOffset={8} collisionPadding={10}>
-                    <div className="model-menu-heading">选择模型</div>
-                    {models.map(choice => <DropdownMenu.Item key={choice.id} className="model-menu-item"
-                      onSelect={() => { setModel(choice.id); setModelDirty(true); }}>
-                      <span>{choice.name || choice.id}</span>{choice.id === model && <Check size={14} />}
-                    </DropdownMenu.Item>)}
-                  </DropdownMenu.Content>
-                </DropdownMenu.Portal>
-              </DropdownMenu.Root>
-            </div>
-            <div className="select-wrap" ref={thinkingRef}>
-              <button type="button" className="composer-pill thinking-pill" disabled={busy || submitting}
-                aria-expanded={thinkingOpen} aria-label="选择推理强度" title="选择推理强度"
-                onClick={() => setThinkingOpen(value => !value)}>
-                <span className="pill-label">{THINKING_CHARS[thinking]}</span><ChevronDown size={12} />
+            <div className="select-wrap" ref={pickerRef}>
+              <button type="button" className="composer-pill model-pill" disabled={busy || submitting}
+                aria-expanded={pickerOpen} aria-label="选择模型与推理强度" title="选择模型与推理强度"
+                onClick={() => setPickerOpen(value => !value)}>
+                <span className="pill-label">{modelLabel}</span>
+                <span className="pill-thinking">{THINKING_CHARS[thinking]}</span>
+                <ChevronDown size={12} />
               </button>
-              {thinkingOpen && <div className="thinking-popover" role="dialog" aria-label="选择推理强度">
-                <div className="thinking-popover-top">
-                  <Zap size={15} aria-hidden="true" />
-                  <span className="thinking-current"><b>{THINKING_CHARS[thinking]}</b><span>思考强度</span></span>
-                  <button type="button" className="thinking-reset" title="重置为默认思考强度" aria-label="重置为默认思考强度"
-                    onClick={() => { setThinking('medium'); setThinkingDirty(true); }}><RotateCcw size={15} /></button>
-                </div>
-                <ThinkingSlider value={thinking} onChange={level => { setThinking(level); setThinkingDirty(true); }} />
+              {pickerOpen && <div className="picker" role="dialog" aria-label="选择模型与推理强度">
+                {pickerView === 'thinking' ? <>
+                  <div className="picker-top">
+                    <Zap size={15} aria-hidden="true" />
+                    <span className="picker-model">
+                      <b>{THINKING_CHARS[thinking]}</b>
+                      {state.capabilities.modelSelection &&
+                        <button type="button" className="picker-model-link" title="选择模型"
+                          onClick={() => setPickerView('models')}>{modelLabel}<ChevronRight size={12} /></button>}
+                    </span>
+                    <button type="button" className="picker-reset" title="重置为默认思考强度" aria-label="重置为默认思考强度"
+                      onClick={() => { setThinking('medium'); setThinkingDirty(true); }}><RotateCcw size={15} /></button>
+                  </div>
+                  <ThinkingSlider value={thinking} onChange={level => { setThinking(level); setThinkingDirty(true); }} />
+                </> : <>
+                  <div className="picker-heading">选择模型</div>
+                  <div className="picker-list">
+                    {models.map(choice => <button type="button" key={choice.id}
+                      className={`picker-item ${choice.id === model ? 'selected' : ''}`}
+                      onClick={() => { setModel(choice.id); setModelDirty(true); setPickerOpen(false); }}>
+                      <span>{choice.name || choice.id}</span>{choice.id === model && <Check size={14} />}
+                    </button>)}
+                  </div>
+                </>}
               </div>}
             </div>
             {voiceEnabled && <button type="button" className="voice-button" aria-label="语音输入" title="语音输入"
