@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 
 const svg = readFileSync('public/favicon.svg', 'utf8');
 const page32 = `<body style="margin:0">${svg.replace('<svg ', '<svg width="32" height="32" ')}</body>`;
-const page180 = `<body style="margin:0;background:#faf9f5">${svg.replace('<svg ', '<svg width="180" height="180" ')}</body>`;
+const page180 = `<body style="margin:0;background:#ffffff">${svg.replace('<svg ', '<svg width="180" height="180" ')}</body>`;
 writeFileSync('/tmp/icon-32.html', page32);
 writeFileSync('/tmp/icon-180.html', page180);
 

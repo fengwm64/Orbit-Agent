@@ -1,7 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <!-- Orbit：行星环 + 斜椭圆轨道 + 卫星 -->
-  <circle cx="16" cy="16" r="9.5" fill="none" stroke="#c96442" stroke-width="2.4"/>
-  <ellipse cx="16" cy="16" rx="13.2" ry="5.8" fill="none" stroke="#c96442" stroke-width="1.7" opacity="0.9" transform="rotate(-28 16 16)"/>
-  <circle cx="16" cy="16" r="3" fill="#c96442"/>
-  <circle cx="26" cy="8.4" r="2.6" fill="#df9a5b"/>
+  <!-- Orbit：黑底圆角方块 + 白色行星环 / 斜椭圆轨道 / 灰色卫星 -->
+  <rect width="32" height="32" rx="7" fill="#171717"/>
+  <circle cx="16" cy="16" r="8.5" fill="none" stroke="#fff" stroke-width="2.2"/>
+  <ellipse cx="16" cy="16" rx="12" ry="5.2" fill="none" stroke="#fff" stroke-width="1.5" opacity="0.85" transform="rotate(-28 16 16)"/>
+  <circle cx="16" cy="16" r="2.6" fill="#fff"/>
+  <circle cx="25.1" cy="9.1" r="2.2" fill="#a3a3a3"/>
 </svg>
