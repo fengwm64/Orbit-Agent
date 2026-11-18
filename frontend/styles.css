@@ -415,22 +415,27 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 .global-busy-note { width: min(100%, 756px); margin: 7px auto 0; display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 9px; }
 .form-error { width: min(100%, 756px); margin: 7px auto 0; color: var(--error); font-size: 10px; }
 
-/* Device：页签行左侧为画面页签，右侧为连接状态与操作（原 device-heading 已并入）。 */
-.device-panel { height: 100%; min-height: 0; display: flex; flex-direction: column; background: var(--surface-subtle); border-left: 1px solid var(--line); }
-.device-tabs { height: 41px; display: flex; align-items: center; gap: 4px; padding: 0 8px 0 11px; border-bottom: 1px solid var(--line); background: var(--surface); }
+/* Device：页签行左侧为画面页签，右侧为连接状态与操作（原 device-heading 已并入）。
+   面板为容器：窄于 430px 时页签收缩为图标，给设备选择器腾位。 */
+.device-panel { height: 100%; min-height: 0; display: flex; flex-direction: column; background: var(--surface-subtle); border-left: 1px solid var(--line); container: device / inline-size; }
+.device-tabs { height: 41px; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 11px; border-bottom: 1px solid var(--line); background: var(--surface); }
 .device-tabs-list { display: flex; align-items: center; gap: 4px; }
-.device-tabs-list button { height: 27px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font-size: 10px; }
+.device-tabs-list button { display: inline-flex; align-items: center; gap: 5px; height: 27px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font-size: 10px; }
 .device-tabs-list button[data-state="active"] { background: var(--surface-muted); color: var(--ink); font-weight: 550; }
 .device-actions { display: flex; align-items: center; gap: 3px; margin-left: auto; min-width: 0; }
+@container device (max-width: 430px) {
+  .device-tabs-list button { padding: 0 9px; }
+  .device-tabs-list button .tab-label { display: none; }
+  .device-picker { min-width: 64px; max-width: none; }
+}
 .video-status { display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: 8px; white-space: nowrap; }
 .video-status i { width: 4px; height: 4px; border-radius: 50%; background: var(--faint); }
 .video-status.live { color: var(--success); }
 .video-status.live i { background: var(--success); box-shadow: 0 0 0 3px #3d8a5f10; }
 .video-status.error { color: var(--error); }
-.device-tabs-list button { height: 27px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font-size: 10px; }
-.device-tabs-list button[data-state="active"] { background: var(--surface-muted); color: var(--ink); font-weight: 550; }
 .device-content { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .phone-stage { position: relative; flex: 1; min-height: 0; padding: 14px; display: flex; align-items: center; justify-content: center; overflow: hidden; background: radial-gradient(ellipse at 50% 38%, #fafafa 0%, #f0f0f0 100%); }
+.phone-stage .video-status { position: absolute; top: 10px; left: 14px; z-index: 6; padding: 4px 8px; border-radius: 7px; background: color-mix(in srgb, var(--surface) 88%, transparent); backdrop-filter: blur(4px); box-shadow: var(--shadow-sm); }
 .phone-shell { position: relative; flex-shrink: 0; border: 6px solid #262626; border-radius: 25px; background: #141414; box-shadow: 0 14px 32px #0000001c, 0 0 0 1px #00000040; overflow: hidden; line-height: 0; box-sizing: content-box; transition: opacity .2s; }
 .phone-shell canvas { display: block; width: 100%; height: 100%; border-radius: 18px; background: #141414; }
 .phone-shell.disconnected { opacity: .35; }
@@ -467,10 +472,9 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 .phone-key { padding: 6px 14px; border: 1px solid var(--line-strong); border-radius: 15px; background: var(--surface); color: var(--text); font-size: 11px; transition: background .12s; }
 .phone-key:hover { background: var(--surface-muted); }
 .control-error { position: absolute; top: 10px; left: 50%; translate: -50% 0; z-index: 6; max-width: min(90%, 340px); padding: 6px 10px; border-radius: 8px; background: var(--error-soft); color: var(--error); font-size: 10px; line-height: 1.5; box-shadow: var(--shadow-sm); }
-/* 设备选择：列出已授权设备并切换，投屏 / agent 任务 / 手动控制全部跟随。 */
-.device-picker { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-bottom: 1px solid var(--line); background: var(--surface-subtle); color: var(--muted); font-size: 11px; }
-.device-picker select { flex: 1; min-width: 0; height: 28px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: 7px; background: var(--surface); color: var(--text); font-size: 11px; }
-.device-picker .connection-dot { flex-shrink: 0; }
+/* 设备选择器并入工具栏行：窄面板时省略号，悬停有完整提示。 */
+.device-picker { flex: 1; min-width: 0; max-width: 200px; display: flex; align-items: center; }
+.device-picker select { width: 100%; min-width: 0; height: 28px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: 7px; background: var(--surface); color: var(--text); font-size: 11px; text-overflow: ellipsis; }
 .phone-stage:fullscreen { height: 100vh; padding: 35px; background: #171916; }
 
 /* Historical observation */

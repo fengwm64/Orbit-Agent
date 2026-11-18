@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import * as Tabs from '@radix-ui/react-tabs';
-import { Expand, Hand, Pause, PanelRightClose, Play, RotateCw, Smartphone } from 'lucide-react';
+import { Expand, Hand, Pause, PanelRightClose, Play, RotateCw, ScanEye, Smartphone } from 'lucide-react';
 import type { ObservationReference, TapRecord } from '../app/types';
 import { api } from '../app/api';
 import { IconButton } from '../components/Button';
@@ -184,12 +184,19 @@ export function PhonePanel({ conversationId, view, onViewChange, observationRequ
     <div className="device-tabs">
       <Tabs.Root value={view} onValueChange={value => onViewChange(value as 'live' | 'observation')}>
         <Tabs.List className="device-tabs-list" aria-label="手机画面视图">
-          <Tabs.Trigger value="live">实时画面</Tabs.Trigger>
-          <Tabs.Trigger value="observation">观察结果</Tabs.Trigger>
+          <Tabs.Trigger value="live"><Smartphone size={13} /><span className="tab-label">实时画面</span></Tabs.Trigger>
+          <Tabs.Trigger value="observation"><ScanEye size={13} /><span className="tab-label">观察结果</span></Tabs.Trigger>
         </Tabs.List>
       </Tabs.Root>
+      {devices && <div className="device-picker">
+        <select value={devices.find(device => device.active)?.serial ?? ''} onChange={event => void switchDevice(event.target.value)}
+          aria-label="选择控制的手机设备" title={devices.find(device => device.active)?.model || devices.find(device => device.active)?.serial}>
+          {devices.map(device => <option key={device.serial} value={device.serial}>
+            {device.model || device.serial}{device.orbit ? '' : '（Orbit 未运行）'}
+          </option>)}
+        </select>
+      </div>}
       <div className="device-actions">
-        <span className={`video-status ${status}`}><i />{labels[status]}</span>
         {view === 'live' && <>
           <IconButton className="control-toggle" label="手动控制手机" aria-pressed={manual}
             onClick={() => setManual(value => !value)}><Hand size={15} /></IconButton>
@@ -201,20 +208,9 @@ export function PhonePanel({ conversationId, view, onViewChange, observationRequ
         <IconButton label="折叠手机栏" onClick={onCollapse}><PanelRightClose size={17} /></IconButton>
       </div>
     </div>
-    {view === 'live' && devices && (() => {
-      const activeOrbit = devices.find(device => device.active)?.orbit ?? false;
-      return <div className="device-picker">
-        <span>设备</span>
-        <select value={devices.find(device => device.active)?.serial ?? ''} onChange={event => void switchDevice(event.target.value)} aria-label="选择控制的手机设备">
-          {devices.map(device => <option key={device.serial} value={device.serial}>
-            {device.model || device.serial}{device.orbit ? '' : '（Orbit 未运行）'}
-          </option>)}
-        </select>
-        <i className={`connection-dot ${activeOrbit ? 'online' : ''}`} title={activeOrbit ? 'Orbit 已连接' : '所选设备未运行 Orbit'} />
-      </div>;
-    })()}
     <div className="device-content" hidden={view !== 'live'}>
       <div className="phone-stage" ref={stage}>
+        <span className={`video-status ${status}`}><i />{labels[status]}</span>
         <div className={`phone-shell ${ready && status !== 'live' ? 'disconnected' : ''} ${manual && ready && status === 'live' ? 'manual' : ''}`} ref={shell} hidden={!ready}
           onPointerDown={onControlDown} onPointerMove={onControlMove} onPointerUp={event => void onControlUp(event)} onPointerCancel={onControlUp}>
           <canvas ref={canvas} aria-label="手机实时视频画面" />
