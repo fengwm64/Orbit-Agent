@@ -14,7 +14,7 @@ import dev.orbit.phone.rpc.RuntimeHttpServer
 import fi.iki.elonen.NanoHTTPD
 import java.io.IOException
 
-/** 用户启动的连接服务，独立于无障碍开关；停止后关闭监听，不自动复活。 */
+/** 用户启动的连接服务，独立于无障碍开关；进程被系统杀死后以 START_STICKY 自动拉起恢复监听。 */
 class RuntimeService : Service() {
     private var server: RuntimeHttpServer? = null
     private val state get() = (application as OrbitApplication).runtimeState
@@ -55,8 +55,10 @@ class RuntimeService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) stopSelf()
-        return START_NOT_STICKY
+        // 显式停止走 START_NOT_STICKY，避免系统复活；其余情况被杀后自动重启。
+        val stopping = intent?.action == ACTION_STOP
+        if (stopping) stopSelf()
+        return if (stopping) START_NOT_STICKY else START_STICKY
     }
 
     override fun onDestroy() {

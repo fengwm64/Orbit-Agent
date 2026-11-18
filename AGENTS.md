@@ -59,6 +59,12 @@ flowchart TB
 - 暂时不开启上下文压缩（`compaction.enabled: false`），历史观察用原位占位裁剪。
 - 没有特殊要求时，模型思考强度设置为 `medium`。
 
+## 可用 Android 设备
+
+- **redroid14_x86_64（虚拟设备）**：跑在 PVE 虚拟机上的 redroid（Android 14, x86_64），地址 `192.168.211.230:5555`。校外/宿舍走 SSH 隧道：`ssh -f -N -L 127.0.0.1:15555:192.168.211.230:5555 pve`，然后 `adb connect 127.0.0.1:15555`；局域网内直接 `adb connect 192.168.211.230:5555`。PVE 或设备重启后需重建隧道并重新 `adb connect`；无障碍服务（`settings put secure enabled_accessibility_services dev.orbit.phone/.accessibility.OrbitAccessibilityService` + `accessibility_enabled 1`）可能失效，需重新执行，再在 App 里点「启动电脑连接」。看屏可用 `scrcpy -s 127.0.0.1:15555`。注意：重装 APK 后首次启动 App 会弹系统通知权限对话框（Android 13+），一键脚本未适配该弹窗，会导致运行核验失败，需手动点 ALLOW 后再点「启动电脑连接」。RPC 服务返回 START_STICKY，被杀后自动重启；redroid 建议将其加入电池优化白名单（`adb shell dumpsys deviceidle whitelist +dev.orbit.phone`）。
+- **vivo 真机（V2445A）**：USB 连接的物理设备，adb 序列号以 `adb devices` 实时为准。无特殊恢复流程；更新 APK 用下节一键脚本即可。
+- 真机（USB adb 设备）与该虚拟设备可同时在线；工作台设备选择器或 `Orbit-Workspace.command --serial <设备>` 决定当前激活设备。
+
 ## 后台服务管理
 
 - 同时只允许一个 Orbit 工作台服务。前端由后端静态托管，不额外启动前端开发服务器。
