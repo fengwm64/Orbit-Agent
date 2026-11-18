@@ -10,7 +10,7 @@
 
 phone_drag 调整滑块和移动对象；phone_swipe 滚动内容。两者均使用整屏 0..1 比例坐标，拖拽额外要求显式 holdMs，设备在按住和移动之间不抬手。详见 [拖拽说明](../../../phone-runtime/docs/drag.md)。
 
-task_state 保存模型提交的完整目标清单、初始位置和验收条件，不操作设备。模型依据工具证据更新进度，运行时不将 completed 手势自动转换为 done 目标。evidence 投影会引用本轮最新清单；latest 与 evidence 注册相同工具。
+task_state 保存模型提交的完整、有序步骤清单、初始位置和验收条件，不操作设备。步骤状态为 `pending`、`in_progress`、`done` 或 `needs_recovery`；多步任务必须在首次设备动作前建表，并在每步核验后重新提交完整清单，避免只在结束时一次性报完成。模型依据工具证据更新进度，运行时不将 completed 手势自动转换为 done 目标。evidence 投影会引用本轮最新清单；latest 与 evidence 注册相同工具。
 
 agent_wait 属于 harness，不属于手机工具。模型传 durationMs 和 reason，运行时以可取消的异步计时器挂起工具；到时返回结果，由 Pi 自动发起下一轮。等待期间不轮询模型、不占用手机；手机会话（CLI 与工作台）下，唤醒结果附带一次新观察（afterObservation），观察失败则停止任务。上限由 backend/harness.config.json 配置；等待进度通过 tool_execution_update 发布，工作台显示 waiting 状态、预计唤醒时间与原因。取消或关闭会话终止计时；本版本不持久化跨进程的定时任务。CLI 和工作台共同使用 createHarnessTools 注册该工具。
 

@@ -5,7 +5,7 @@ export type ContextMessage = ContextMessages[number];
 export interface TaskTarget {
   key: string;
   label: string;
-  status: 'pending' | 'done' | 'needs_recovery';
+  status: 'pending' | 'in_progress' | 'done' | 'needs_recovery';
   initialBounds?: { left: number; top: number; right: number; bottom: number };
   note?: string;
 }

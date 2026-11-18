@@ -53,7 +53,7 @@ export interface ToolCall {
   taps: TapRecord[]; question?: { text: string; options?: string[] }; answer?: string;
 }
 export type ReplySegment = { type: 'message'; message: ReplyMessage } | { type: 'tool'; tool: ToolCall };
-export interface TaskTarget { key?: string; label?: string; status?: string; note?: string }
+export interface TaskTarget { key?: string; label?: string; status?: 'pending' | 'in_progress' | 'done' | 'needs_recovery' | string; note?: string }
 export interface TaskReply {
   taskId: string; timestamp: string; state: 'running' | 'completed' | 'failed' | 'cancelled' | 'interrupted';
   segments: ReplySegment[]; activeMessageKey?: string; toolCalls: number; toolErrors: number;

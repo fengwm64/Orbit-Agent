@@ -93,4 +93,12 @@ describe('任务坞自动展开/折叠', () => {
     rerender(<Host reply={reply('completed')} />);
     expect(dockState()).toBe('false');
   });
+
+  it('优先显示正在执行的步骤，而不是第一个待处理步骤', () => {
+    const running = reply('running');
+    running.taskState!.targets![0].status = 'pending';
+    running.taskState!.targets![1].status = 'in_progress';
+    render(<Host reply={running} />);
+    expect(screen.getByRole('button', { name: /任务2/ })).toBeInTheDocument();
+  });
 });

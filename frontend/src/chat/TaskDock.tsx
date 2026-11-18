@@ -12,7 +12,8 @@ export function TaskDock({ reply }: { reply: TaskReply }) {
   const targets = reply.taskState?.targets ?? [];
   const done = targets.filter(target => target.status === 'done').length;
   const allDone = targets.length > 0 && done === targets.length;
-  const current = targets.find(target => target.status !== 'done');
+  const current = targets.find(target => target.status === 'in_progress')
+    ?? targets.find(target => target.status !== 'done');
   const title = allDone ? '所有子任务已完成' : current?.label || reply.taskState?.objective || '进行中';
 
   /** 会话视口的真实剩余空间：临时清零 content 的 min-height 探测内容自然高度。 */
@@ -72,7 +73,7 @@ export function TaskDock({ reply }: { reply: TaskReply }) {
       <div className="task-dock-body">
         <p>{allDone ? '所有子任务已完成' : reply.taskState?.objective || '进行中'}</p>
         <ul>{targets.map((target, index) => <li key={target.key ?? index} className={target.status} title={target.note}>
-          <span className="task-mark">{target.status === 'done' ? <Check size={11} /> : target.status === 'needs_recovery' ? '!' : index + 1}</span>
+          <span className="task-mark">{target.status === 'done' ? <Check size={11} /> : target.status === 'needs_recovery' ? '!' : target.status === 'in_progress' ? '·' : index + 1}</span>
           <span>{target.label || target.key}</span></li>)}</ul>
       </div>
     </div>
