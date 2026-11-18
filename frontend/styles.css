@@ -577,6 +577,8 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
   .composer-area { padding: 8px 9px 7px; }
   .task-dock { width: min(100% - 18px, 756px); }
   .composer-pill.model-pill { max-width: 120px; }
+  /* 窄屏：选择器相对胶囊居中并限宽，避免锚定右缘时越出屏幕被裁剪 */
+  .picker { right: auto; left: 50%; translate: -50% 0; width: min(268px, calc(100vw - 32px)); }
   .global-busy-note { line-height: 1.5; }
   .tool-outcome { display: none; }
   .drawer-content .sidebar-brand .icon-button { display: none; }
