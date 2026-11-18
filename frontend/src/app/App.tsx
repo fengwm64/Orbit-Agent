@@ -80,12 +80,6 @@ export default function App() {
     return undefined;
   }, [projection]);
 
-  const exportEvents = () => {
-    if (!data) return;
-    const url = URL.createObjectURL(new Blob([data.events.map(event => JSON.stringify(event)).join('\n')], { type: 'application/x-ndjson' }));
-    const link = document.createElement('a'); link.href = url; link.download = `orbit-${summary?.title ?? 'events'}-${new Date().toISOString().replaceAll(':', '-')}.jsonl`;
-    link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
-  };
   const openObservation = (reference: ObservationReference, taps: ObservationRequest['taps']) => {
     setObservationRequest({ reference, taps }); setDeviceView('observation');
   };
@@ -95,9 +89,9 @@ export default function App() {
     {(workspace.error || actionError) && <div className="global-notice" role="alert"><AlertCircle size={15} /><span>{actionError || workspace.error}</span>
       <IconButton label="关闭错误提示" onClick={() => { setActionError(''); workspaceStore.clearError(); }}><X size={15} /></IconButton></div>}
     <WorkspaceLayout
-      sidebar={onToggle => <ConversationList conversations={conversations} selectedId={selectedId} connection={workspace.connection}
+      sidebar={onToggle => <ConversationList conversations={conversations} selectedId={selectedId}
         maxTitleLength={workspace.titleMaxLength}
-        onSelect={id => workspaceStore.select(id)} onCreate={() => void create()} onCollapse={onToggle} onExport={exportEvents}
+        onSelect={id => workspaceStore.select(id)} onCreate={() => void create()} onCollapse={onToggle}
         onRename={async (id, title) => { setActionError(''); try { await workspaceStore.rename(id, title); } catch (error) { setActionError(error instanceof Error ? error.message : String(error)); throw error; } }}
         onDelete={async id => { setActionError(''); try { await workspaceStore.delete(id); } catch (error) { setActionError(error instanceof Error ? error.message : String(error)); throw error; } }} />}
       device={onToggle => selectedId ? <PhonePanel conversationId={selectedId} view={deviceView} onViewChange={setDeviceView}

@@ -9,8 +9,8 @@ const conversations: ConversationSummary[] = [
   { id: 'b', title: '普通会话', createdAt: '2026-11-15T08:00:00Z', updatedAt: '2026-11-15T09:00:00Z', model: 'model', status: 'completed', busy: false },
 ];
 function props() {
-  return { conversations, selectedId: 'b', connection: 'online', maxTitleLength: 40,
-    onSelect: vi.fn(), onCreate: vi.fn(), onCollapse: vi.fn(), onExport: vi.fn(),
+  return { conversations, selectedId: 'b', maxTitleLength: 40,
+    onSelect: vi.fn(), onCreate: vi.fn(), onCollapse: vi.fn(),
     onRename: vi.fn().mockResolvedValue(undefined), onDelete: vi.fn().mockResolvedValue(undefined) };
 }
 
