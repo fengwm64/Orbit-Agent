@@ -29,6 +29,8 @@ export interface Bootstrap {
   serverId: string; cursor: number; conversations: ConversationSummary[];
   activeTask?: ActiveTask; models: ModelChoice[]; titleMaxLength?: number;
   capabilities: WorkspaceState['capabilities'];
+  /** 服务端是否配置了语音识别（DeepSeek ASR 代理）。 */
+  asr?: boolean;
 }
 export interface ConversationData {
   snapshot: ConversationSnapshot;

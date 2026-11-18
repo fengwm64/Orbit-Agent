@@ -272,6 +272,13 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 .send-button { width: 34px; height: 34px; display: grid; place-items: center; flex-shrink: 0; border: 0; border-radius: 50%; background: var(--accent); color: #fff; transition: background .15s, transform .15s; }
 .send-button:hover:not(:disabled) { background: var(--accent-hover); transform: translateY(-1px); }
 .send-button:disabled { background: var(--surface-muted); color: var(--faint); opacity: 1; }
+/* 语音输入：空闲为素净图标；录音中 accent 圆钮脉冲；转写中旋转。 */
+.voice-button { width: 34px; height: 34px; display: grid; place-items: center; flex-shrink: 0; border: 0; border-radius: 50%; background: transparent; color: var(--muted); transition: background .15s, color .15s; }
+.voice-button:hover { background: var(--surface-muted); color: var(--ink); }
+.voice-button.recording { background: var(--accent); color: #fff; animation: pulse 1.4s infinite; }
+.voice-button.recording:hover { background: var(--accent-hover); }
+.voice-button.transcribing { color: var(--accent); }
+.voice-spinner { animation: spin .9s linear infinite; }
 /* 模型菜单：选择模型标题 + 模型列表，当前项带勾选。 */
 .model-menu { z-index: 110; width: 236px; max-height: 340px; overflow-y: auto; padding: 6px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: 0 10px 32px #25282118, 0 2px 8px #2528210a; }
 .model-menu-heading { padding: 7px 10px 5px; color: var(--faint); font-size: 11px; }

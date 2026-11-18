@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
-import { ArrowUp, Check, ChevronDown, RotateCcw, Square, X, Zap } from 'lucide-react';
+import { ArrowUp, Check, ChevronDown, LoaderCircle, Mic, RotateCcw, Square, X, Zap } from 'lucide-react';
 import type { ActiveTask, ModelChoice, ThinkingLevel, WorkspaceState } from '../app/types';
 import { workspaceStore } from '../app/store';
 import { IconButton } from '../components/Button';
+import { useVoiceInput } from './useVoiceInput';
 
 export interface ComposerRequest { id: number; text: string; taskId?: string }
 
@@ -43,8 +44,8 @@ function ThinkingSlider({ value, onChange }: { value: ThinkingLevel; onChange(le
   </div>;
 }
 
-export function Composer({ conversationId, state, activeTask, cacheText, promptRequest, editRequest }: {
-  conversationId: string; state: WorkspaceState; activeTask?: ActiveTask; cacheText: string;
+export function Composer({ conversationId, state, activeTask, cacheText, voiceEnabled, promptRequest, editRequest }: {
+  conversationId: string; state: WorkspaceState; activeTask?: ActiveTask; cacheText: string; voiceEnabled?: boolean;
   promptRequest?: ComposerRequest; editRequest?: ComposerRequest;
 }) {
   const [draft, setDraft] = useState('');
@@ -116,6 +117,12 @@ export function Composer({ conversationId, state, activeTask, cacheText, promptR
     if (editing) setDraft(editing.previousDraft);
     setEditing(undefined); editingRevision.current++; textarea.current?.focus();
   };
+  // 转写文本追加进输入框并聚焦，供用户修改后再发送；函数式更新避免闭包里的旧草稿。
+  const appendTranscript = (text: string) => {
+    setDraft(value => value && !/\s$/.test(value) ? `${value} ${text}` : `${value ?? ''}${text}`);
+    textarea.current?.focus();
+  };
+  const voice = useVoiceInput({ enabled: !!voiceEnabled, onText: appendTranscript, onError: setError });
   const models: ModelChoice[] = state.models.length ? state.models : [{ id: state.model, name: state.model }];
   const modelLabel = models.find(choice => choice.id === model)?.name || model;
   return <div className="composer-area">
@@ -129,7 +136,8 @@ export function Composer({ conversationId, state, activeTask, cacheText, promptR
       <div className="composer-row">
         <label className="sr-only" htmlFor="prompt">向 Orbit 发送任务</label>
         <textarea id="prompt" ref={textarea} rows={1} value={draft} maxLength={16000}
-          placeholder={otherActive ? '可以起草，等待另一个会话完成后发送…' : '让 Orbit 帮你操作手机…'}
+          placeholder={voice.state === 'recording' ? '正在聆听…（静音 3 秒自动转写，再次点击立即结束）'
+            : otherActive ? '可以起草，等待另一个会话完成后发送…' : '让 Orbit 帮你操作手机…'}
           onChange={event => setDraft(event.target.value)} onKeyDown={event => {
             if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void submit(); }
           }} />
@@ -169,10 +177,16 @@ export function Composer({ conversationId, state, activeTask, cacheText, promptR
               <ThinkingSlider value={thinking} onChange={level => { setThinking(level); setThinkingDirty(true); }} />
             </div>}
           </div>
+          {voiceEnabled && <button type="button" className={`voice-button ${voice.state}`}
+            aria-label={voice.state === 'recording' ? '结束语音输入' : '语音输入'}
+            title={voice.state === 'recording' ? '结束语音输入（静音 3 秒自动转写）' : '语音输入'}
+            onClick={voice.toggle}>
+            {voice.state === 'transcribing' ? <LoaderCircle size={16} className="voice-spinner" /> : <Mic size={16} />}
+          </button>}
           {busy
             ? <button type="button" className="send-button" disabled={state.status === 'cancelling'} aria-label="停止" title="停止"
               onClick={() => void workspaceStore.cancel().catch(reason => setError(reason.message))}><Square size={13} fill="currentColor" /></button>
-            : <button className="send-button" type="submit" disabled={!draft.trim() || submitting || otherActive}
+            : <button className="send-button" type="submit" disabled={!draft.trim() || submitting || otherActive || voice.state !== 'idle'}
               aria-label={editing ? '保存并重新生成' : '发送'} title={editing ? '保存并重新生成' : '发送'}>
               <ArrowUp size={17} strokeWidth={2} />
             </button>}

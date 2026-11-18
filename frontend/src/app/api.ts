@@ -22,6 +22,7 @@ export const api = {
   cancel: (id: string) => post(`/api/conversations/${encodeURIComponent(id)}/cancel`),
   answer: (id: string, toolCallId: string, answer: string) =>
     post(`/api/conversations/${encodeURIComponent(id)}/questions/${encodeURIComponent(toolCallId)}/answer`, { answer }),
+  asr: (audio: Blob) => request<{ text: string }>('/api/asr', { method: 'POST', headers: { 'Content-Type': 'audio/wav' }, body: audio }),
   observation: (id: string, observationId: string, signal?: AbortSignal) =>
     request<Observation>(`/api/conversations/${encodeURIComponent(id)}/observations/${encodeURIComponent(observationId)}`, { signal }),
   requests: (id: string) => request<ModelRequestMetadata[]>(`/api/conversations/${encodeURIComponent(id)}/model-requests`),

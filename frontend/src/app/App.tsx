@@ -105,6 +105,7 @@ export default function App() {
             {pendingAsk && <AskPanelView card={pendingAsk} onAnswer={(callId, answer) => workspaceStore.answer(callId, answer)} />}
             <Composer conversationId={selectedId} state={state} activeTask={workspace.activeTask}
               cacheText={projection.cache ? `缓存读取 ${projection.cache.toLocaleString()} tokens` : '同一会话内保留上下文'}
+              voiceEnabled={workspace.asrEnabled}
               promptRequest={promptRequest} editRequest={editRequest} />
           </div>
         </> : <div className="conversation-loading"><span className="loading-spinner" /><p>正在读取会话…</p></div>}

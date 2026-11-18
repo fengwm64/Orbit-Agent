@@ -12,6 +12,7 @@ interface StoreState {
   selectedId?: string;
   activeTask?: ActiveTask;
   titleMaxLength: number;
+  asrEnabled?: boolean;
 }
 
 export function applyEvent(data: ConversationData, event: WorkspaceEvent): ConversationData {
@@ -65,7 +66,8 @@ export class WorkspaceStore {
       const selectedId = [urlId, remembered].find(id => id && bootstrap.conversations.some(item => item.id === id))
         ?? bootstrap.conversations[0]?.id;
       this.state = { ...this.state, ready: true, serverId: bootstrap.serverId, conversations,
-        selectedId, activeTask: bootstrap.activeTask, titleMaxLength: bootstrap.titleMaxLength ?? 80, error: undefined };
+        selectedId, activeTask: bootstrap.activeTask, titleMaxLength: bootstrap.titleMaxLength ?? 80,
+        asrEnabled: bootstrap.asr, error: undefined };
       this.cursor = bootstrap.cursor;
       this.syncUrl(selectedId, false);
       window.addEventListener('popstate', this.onPopState);

@@ -19,6 +19,9 @@ try {
     const ui: UiConfig = JSON.parse(await readFile(configUrl, 'utf8'));
     if (values.port && parsePort(values.port) !== ui.port) throw new Error(`工作台固定使用端口 ${ui.port}，不允许通过 --port 启动额外实例。更新服务请先停止旧实例，再使用 npm run ui。`);
     if (ui.host !== '127.0.0.1') throw new Error('当前工作台仅支持监听 127.0.0.1。');
+    if (ui.asr && (!ui.asr.endpoint || !ui.asr.apiKey || !Number.isSafeInteger(ui.asr.maxAudioBytes) || ui.asr.maxAudioBytes < 1
+      || !Number.isSafeInteger(ui.asr.timeoutMs) || ui.asr.timeoutMs < 1))
+      throw new Error('ui.config.json 的 asr 配置不完整：需要 endpoint、apiKey、正整数的 maxAudioBytes 与 timeoutMs。');
     const models = await loadModelChoices(config.modelId);
     if (ui.titleGeneration && !models.some(model => model.id === ui.titleGeneration!.model)) {
       throw new Error(`标题模型 ${ui.titleGeneration.model} 不在工作台可选模型中。`);

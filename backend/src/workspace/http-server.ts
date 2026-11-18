@@ -11,6 +11,7 @@ export interface UiConfig {
   host: string; port: number; browserApplication: string; phoneAddress: string; phoneDevicePort: number; phoneRequestTimeoutMs: number;
   eventRetention: number; observationRetention: number; heartbeatMs: number; maxRequestBytes: number; dataDir?: string;
   titleGeneration?: TitleGenerationConfig;
+  asr?: { endpoint: string; apiKey: string; maxAudioBytes: number; timeoutMs: number };
 }
 const frontend = fileURLToPath(new URL('../../../frontend/dist/', import.meta.url));
 const contentTypes: Record<string, string> = {
@@ -38,7 +39,29 @@ export function createWorkspaceServer(registry: SessionRegistry, config: UiConfi
     if (request.headers.host !== new URL(origin).host) throw new HttpError(403, '请通过工作台的本机地址访问。');
     if (url.pathname === '/api/events') return events(request, response, url);
     if (url.pathname === '/api/video') return video(request, response);
-    if (url.pathname === '/api/bootstrap' && request.method === 'GET') return json(response, 200, registry.bootstrap());
+    if (url.pathname === '/api/bootstrap' && request.method === 'GET') return json(response, 200, { ...registry.bootstrap(), asr: Boolean(config.asr) });
+    if (url.pathname === '/api/asr' && request.method === 'POST') {
+      requireSameOrigin(request, origin);
+      const asr = config.asr;
+      if (!asr) throw new HttpError(503, '未配置语音识别服务。');
+      const audio = await readAudio(request, asr.maxAudioBytes);
+      if (!audio.length) throw new HttpError(400, '缺少音频内容。');
+      const form = new FormData();
+      form.append('file', new Blob([new Uint8Array(audio)], { type: 'audio/wav' }), 'speech.wav');
+      let upstream: Response;
+      try {
+        upstream = await fetch(asr.endpoint, { method: 'POST',
+          headers: { Authorization: `Bearer ${asr.apiKey}` }, body: form, signal: AbortSignal.timeout(asr.timeoutMs) });
+      } catch (error) {
+        throw new HttpError(504, `语音识别服务不可用：${error instanceof Error ? error.message : String(error)}`);
+      }
+      const result = await upstream.json().catch(() => ({})) as Record<string, any>;
+      if (!upstream.ok) {
+        const reason = result?.error?.message ?? result?.message ?? '服务返回错误';
+        throw new HttpError(upstream.status === 429 ? 429 : 502, `语音识别失败：${reason}`);
+      }
+      return json(response, 200, { text: typeof result?.text === 'string' ? result.text : '' });
+    }
     if (url.pathname === '/api/conversations' && request.method === 'POST') {
       requireSameOrigin(request, origin);
       const { workspace, created } = registry.create();
@@ -199,6 +222,16 @@ function requireSameOrigin(request: IncomingMessage, origin: string) {
 function json(response: ServerResponse, status: number, data: unknown) {
   response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
   response.end(JSON.stringify(data));
+}
+async function readAudio(request: IncomingMessage, limit: number): Promise<Buffer> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of request) {
+    size += chunk.length;
+    if (size > limit) throw new HttpError(413, '音频超过大小限制。');
+    chunks.push(chunk as Buffer);
+  }
+  return Buffer.concat(chunks);
 }
 class HttpError extends Error { constructor(readonly status: number, message: string) { super(message); } }
 async function readJson(request: IncomingMessage, limit: number): Promise<Record<string, unknown>> {
