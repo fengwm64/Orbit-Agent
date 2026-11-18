@@ -5,6 +5,9 @@
     <integer name="screenshot_max_edge">1280</integer>
     <integer name="screenshot_max_pixels">921600</integer>
     <integer name="screenshot_min_interval_ms">350</integer>
+    <integer name="observation_stable_pairs">2</integer>
+    <integer name="observation_linked_motion_pairs">3</integer>
+    <integer name="observation_persistent_motion_pairs">4</integer>
     <integer name="screenshot_timeout_ms">3000</integer>
     <integer name="action_snapshot_cache_size">16</integer>
     <integer name="action_snapshot_ttl_ms">120000</integer>

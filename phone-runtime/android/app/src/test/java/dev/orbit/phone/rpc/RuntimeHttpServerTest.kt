@@ -18,7 +18,7 @@ class RuntimeHttpServerTest {
         val screenshots = ScreenshotController(ScreenshotPolicy(0, 1000), System::nanoTime)
         var number = 0
         screenshots.attach { CompletableFuture.completedFuture(testFrame("frame-${++number}")) }
-        val collector = ScreenCapture(screenshots::capture, store::revision, 0)
+        val collector = ScreenCapture(screenshots::capture, store::revision, 0, 2, 3, 4)
         val server = RuntimeHttpServer("127.0.0.1", 0, state, screenshots, actions, object : dev.orbit.phone.apps.AppCatalog { override fun directory() = dev.orbit.phone.apps.AppDirectory(emptyList(), null); override fun label(packageName: String?): String? = null }, collector, 1000, 1000, 30000)
         server.start()
         fun request(path: String, method: String = "GET", body: String? = null): Pair<Int, ByteArray> {

@@ -9,13 +9,30 @@ data class ScreenCaptureResult(val frame: CapturedScreenshot, val stability: Str
 
 /** 有界截图采样；不访问节点、窗口身份或内容事件。 */
 class ScreenCapture(private val image: (Long) -> CapturedScreenshot, private val revision: () -> Long,
-    private val intervalMs: Long, private val uptime: () -> Long = { System.nanoTime() / 1_000_000 }) {
+    private val intervalMs: Long, private val stablePairs: Int, private val linkedMotionPairs: Int,
+    private val persistentMotionPairs: Int, private val uptime: () -> Long = { System.nanoTime() / 1_000_000 }) {
+    init {
+        require(stablePairs > 0 && linkedMotionPairs > 1 && persistentMotionPairs >= linkedMotionPairs) {
+            "观察稳定窗口参数无效。"
+        }
+    }
+
     fun capture(budgetMs: Long, afterGesture: Boolean = false): ScreenCaptureResult {
         val started = uptime()
         val version = revision()
         var previous: CapturedScreenshot? = null
         var attempts = 0
         var lastError: ScreenshotFailure? = null
+        var quietPairs = 0
+        var localMotionPairs = 0
+        var linkedPairs = 0
+        var previousRegions: List<Bounds>? = null
+        fun resetEvidence() {
+            quietPairs = 0
+            localMotionPairs = 0
+            linkedPairs = 0
+            previousRegions = null
+        }
         while (uptime() - started < budgetMs) {
             val remaining = budgetMs - (uptime() - started)
             val frame = try { image(remaining) } catch (error: ScreenshotFailure) {
@@ -30,27 +47,34 @@ class ScreenCapture(private val image: (Long) -> CapturedScreenshot, private val
             val old = previous
             if (old != null && old.screen == frame.screen && old.rotation == frame.rotation && old.displayId == frame.displayId) {
                 val a = VisualEvidence.read(old); val b = VisualEvidence.read(frame)
-                val regions = a.changes(b)
-                // 滚动后的惯性运动需要稳定；普通视频页面只要求仍有可定位的静止区域。
-                val translated = afterGesture && a.translated(b)
-                // 证据平面是裁剪后的内容区，稳定块判定与区域输出都基于该平面。
-                val hasStableCell = (0 until VisualEvidence.HEIGHT step VisualEvidence.TILE).any { y ->
-                    (0 until VisualEvidence.WIDTH step VisualEvidence.TILE).any { x ->
-                        val tile = Bounds(x * b.screen.width / VisualEvidence.WIDTH, y * b.screen.height / VisualEvidence.HEIGHT,
-                            (x + VisualEvidence.TILE) * b.screen.width / VisualEvidence.WIDTH,
-                            (y + VisualEvidence.TILE) * b.screen.height / VisualEvidence.HEIGHT)
-                        regions.none { it.overlaps(tile) }
-                    }
+                if (a.screen != b.screen) {
+                    resetEvidence()
+                } else {
+                    val regions = a.changes(b)
+                    // 滚动后的惯性运动需要稳定；普通视频页面只要求仍有可定位的静止区域。
+                    val translated = afterGesture && a.translated(b)
+                    // 证据平面是裁剪后的内容区，稳定块判定与区域输出都基于该平面。
+                    if (!translated && hasStableCell(b.screen, regions)) {
+                        if (regions.isEmpty()) {
+                            quietPairs++
+                            localMotionPairs = 0
+                            linkedPairs = 0
+                            previousRegions = null
+                            if (quietPairs >= stablePairs && uptime() - started < budgetMs)
+                                return ScreenCaptureResult(frame, "stable", emptyList(), version, uptime() - started, attempts)
+                        } else {
+                            quietPairs = 0
+                            localMotionPairs++
+                            linkedPairs = if (regionsOverlap(previousRegions, regions)) linkedPairs + 1 else 0
+                            previousRegions = regions
+                            val spatiallyContinuous = localMotionPairs >= linkedMotionPairs && linkedPairs >= linkedMotionPairs - 1
+                            if ((spatiallyContinuous || localMotionPairs >= persistentMotionPairs) && uptime() - started < budgetMs)
+                                return ScreenCaptureResult(frame, "partially_stable", imageRegions(frame, b.screen, regions),
+                                    version, uptime() - started, attempts)
+                        }
+                    } else resetEvidence()
                 }
-                if (!translated && hasStableCell && uptime() - started < budgetMs)
-                    return ScreenCaptureResult(frame, if (regions.isEmpty()) "stable" else "partially_stable",
-                        regions.map { region -> Bounds(
-                            region.left * frame.image.width / b.screen.width,
-                            region.top * frame.image.height / b.screen.height,
-                            region.right * frame.image.width / b.screen.width,
-                            region.bottom * frame.image.height / b.screen.height) },
-                        version, uptime() - started, attempts)
-            }
+            } else resetEvidence()
             previous = frame
             val wait = minOf(intervalMs, budgetMs - (uptime() - started))
             if (wait > 0) Thread.sleep(wait)
@@ -58,4 +82,24 @@ class ScreenCapture(private val image: (Long) -> CapturedScreenshot, private val
         val frame = previous ?: throw (lastError ?: ScreenshotFailure("screenshot_timeout", 504, "预算内未取得截图。"))
         return ScreenCaptureResult(frame, "unsettled", emptyList(), version, uptime() - started, attempts)
     }
+
+    private fun hasStableCell(screen: ScreenGeometry, regions: List<Bounds>) =
+        (0 until VisualEvidence.HEIGHT step VisualEvidence.TILE).any { y ->
+            (0 until VisualEvidence.WIDTH step VisualEvidence.TILE).any { x ->
+                val tile = Bounds(x * screen.width / VisualEvidence.WIDTH, y * screen.height / VisualEvidence.HEIGHT,
+                    (x + VisualEvidence.TILE) * screen.width / VisualEvidence.WIDTH,
+                    (y + VisualEvidence.TILE) * screen.height / VisualEvidence.HEIGHT)
+                regions.none { it.overlaps(tile) }
+            }
+        }
+
+    private fun regionsOverlap(previous: List<Bounds>?, current: List<Bounds>) =
+        previous?.any { old -> current.any(old::overlaps) } == true
+
+    private fun imageRegions(frame: CapturedScreenshot, content: ScreenGeometry, regions: List<Bounds>) =
+        regions.map { region -> Bounds(
+            region.left * frame.image.width / content.width,
+            region.top * frame.image.height / content.height,
+            region.right * frame.image.width / content.width,
+            region.bottom * frame.image.height / content.height) }
 }

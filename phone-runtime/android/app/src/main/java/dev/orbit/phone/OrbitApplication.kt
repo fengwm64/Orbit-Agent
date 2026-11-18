@@ -25,7 +25,11 @@ class OrbitApplication : Application() {
     }
     val screenCapture by lazy {
         ScreenCapture(screenshots::capture, snapshots::revision,
-            resources.getInteger(R.integer.screenshot_min_interval_ms).toLong(), android.os.SystemClock::uptimeMillis)
+            resources.getInteger(R.integer.screenshot_min_interval_ms).toLong(),
+            resources.getInteger(R.integer.observation_stable_pairs),
+            resources.getInteger(R.integer.observation_linked_motion_pairs),
+            resources.getInteger(R.integer.observation_persistent_motion_pairs),
+            android.os.SystemClock::uptimeMillis)
     }
     val observationBudgetMs get() = resources.getInteger(R.integer.action_observation_budget_ms).toLong()
     val navigationBudgetMs get() = resources.getInteger(R.integer.action_observation_navigation_budget_ms).toLong()
