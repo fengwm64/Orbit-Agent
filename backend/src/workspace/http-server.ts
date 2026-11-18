@@ -148,10 +148,12 @@ export function createWorkspaceServer(registry: SessionRegistry, config: UiConfi
     }
 
     if (request.method !== 'GET') throw new HttpError(405, '不支持此请求方法。');
-    if (url.pathname === '/favicon.ico') { response.writeHead(204).end(); return; }
-    // /c/<会话 id> 是会话直达路由（ChatGPT 风格），回退到同一入口页面，由前端按地址选中会话。
-    const asset = url.pathname === '/' || /^\/c\/[0-9a-f-]+$/i.test(url.pathname) ? 'index.html' : url.pathname.slice(1);
-    if (!['index.html', 'context.html'].includes(asset) && (!asset.startsWith('assets/') || asset.includes('..'))) {
+    // /c/<会话 id> 是会话直达路由（ChatGPT 风格），回退到同一入口页面，由前端按地址选中会话；
+    // /favicon.ico 是浏览器默认请求路径，映射到 32px PNG 图标。
+    const asset = url.pathname === '/' || /^\/c\/[0-9a-f-]+$/i.test(url.pathname) ? 'index.html'
+      : url.pathname === '/favicon.ico' ? 'favicon-32.png'
+      : url.pathname.slice(1);
+    if (!['index.html', 'context.html', 'favicon.svg', 'favicon-32.png', 'apple-touch-icon.png'].includes(asset) && (!asset.startsWith('assets/') || asset.includes('..'))) {
       throw new HttpError(404, '页面不存在。');
     }
     const file = resolve(frontend, asset);
