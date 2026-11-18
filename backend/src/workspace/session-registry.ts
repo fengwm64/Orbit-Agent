@@ -122,6 +122,11 @@ export class SessionRegistry {
     return this.list().find(item => item.id === id)!;
   }
 
+  /** 手动控制手机前的设备保障：与任务共用 ensureDevice（ADB 转发 + 健康检查）。 */
+  async ensurePhoneDevice(signal: AbortSignal) {
+    await this.options.ensureDevice?.(signal);
+  }
+
   async delete(id: string) {
     const store = this.stores.get(id);
     if (!store) return undefined;

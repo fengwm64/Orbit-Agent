@@ -3,13 +3,18 @@ import { promisify } from 'node:util';
 
 const exec = promisify(execFile);
 
-/** 绑定一台已授权设备；不通过 Shell 拼接命令，不覆盖已有的其他转发。 */
-export async function selectDevice(serial) {
+/** 列出全部已授权设备；多设备场景（模拟器与真机并存）由调用方按健康检查择优。 */
+export async function listDevices() {
   const { stdout } = await exec('adb', ['devices']);
-  const devices = stdout.split('\n').slice(1)
+  return stdout.split('\n').slice(1)
     .map(line => line.trim().split(/\s+/))
     .filter(([, state]) => state === 'device')
     .map(([id]) => id);
+}
+
+/** 绑定一台已授权设备；不通过 Shell 拼接命令，不覆盖已有的其他转发。 */
+export async function selectDevice(serial) {
+  const devices = await listDevices();
   const matches = serial ? devices.filter(id => id === serial) : devices;
   if (matches.length !== 1) throw new Error('需要一台已授权设备；多设备时请传入设备序列号。');
   return matches[0];

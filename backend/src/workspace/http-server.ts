@@ -1,4 +1,7 @@
 import { isThinkingLevel } from '../agent/thinking.js';
+import { PhoneClient, PhoneRequestError } from '@orbit/phone-host';
+import { randomUUID } from 'node:crypto';
+import { harnessConfig } from '../app/harness-config.js';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -40,6 +43,63 @@ export function createWorkspaceServer(registry: SessionRegistry, config: UiConfi
     if (url.pathname === '/api/events') return events(request, response, url);
     if (url.pathname === '/api/video') return video(request, response);
     if (url.pathname === '/api/bootstrap' && request.method === 'GET') return json(response, 200, { ...registry.bootstrap(), asr: Boolean(config.asr) });
+    // 手动控制手机：工作台实时画面上点按/滑动/按键，与 agent 动作走同一设备协议。
+    if (url.pathname === '/api/phone/control' && request.method === 'POST') {
+      requireSameOrigin(request, origin);
+      const body = await readJson(request, config.maxRequestBytes);
+      const keys = ['BACK', 'HOME', 'RECENTS', 'ENTER', 'SEARCH', 'SEND', 'DONE'];
+      if (body.action === 'tap' && (!Number.isFinite(Number(body.x)) || !Number.isFinite(Number(body.y)))) throw new HttpError(400, '点击需要有效的坐标。');
+      if (body.action === 'key' && !keys.includes(String(body.key))) throw new HttpError(400, '不支持的按键。');
+      // 选设备：优先已有转发（健康即用）→ 单设备直连 → 多设备（模拟器并存）逐台探测运行 Orbit Phone 的那台。
+      const healthy = async (base: string) => {
+        try { return (await fetch(`${base}/health`, { signal: AbortSignal.timeout(1500) })).ok; } catch { return false; }
+      };
+      let base = config.phoneAddress;
+      if (!(await healthy(base))) {
+        let ensured = false;
+        try { await registry.ensurePhoneDevice(AbortSignal.timeout(15000)); ensured = true; } catch { /* 多设备等场景转逐台探测 */ }
+        if (!ensured || !(await healthy(base))) {
+          const { listDevices, forwardPhone } = await import('@orbit/phone-host/transport');
+          const candidates = await listDevices();
+          let resolved: string | undefined;
+          for (const [index, serial] of candidates.entries()) {
+            const port = config.phoneDevicePort + 1 + index;
+            try { resolved = await forwardPhone(port, config.phoneDevicePort, serial, { timeoutMs: 1200, requireHealthy: true }); break; }
+            catch { /* 该设备没有运行 Orbit Phone，尝试下一台 */ }
+          }
+          if (!resolved) throw new HttpError(502, '未找到运行 Orbit Phone 的设备：请确认手机端已点击「启动电脑连接」。');
+          base = `http://127.0.0.1:${config.phoneDevicePort + 1 + candidates.indexOf(resolved)}`;
+        }
+      }
+      const client = new PhoneClient(base, config.phoneRequestTimeoutMs);
+      const signal = AbortSignal.timeout(30000);
+      try {
+        const capture = await client.capture(signal, harnessConfig.observation.timeoutMs);
+        const committed = capture.commitEligible ? await client.commitCapture(capture, signal)
+          : { valid: false, reason: capture.reason ?? 'visual_unsettled' };
+        if (!committed.valid) throw new HttpError(409, `当前手机画面不稳定（${committed.reason}），请稍候重试。`);
+        const snapshotId = capture.screenshot.metadata.snapshotId;
+        const requestId = randomUUID();
+        let result: { status: string };
+        if (body.action === 'tap') {
+          const image = capture.screenshot.metadata.image;
+          result = await client.tap({ requestId, snapshotId, x: Number(body.x) * image.width, y: Number(body.y) * image.height, kind: 'tap' }, signal);
+        } else if (body.action === 'swipe') {
+          result = await client.swipe({ requestId, snapshotId,
+            startX: Number(body.startX), startY: Number(body.startY), endX: Number(body.endX), endY: Number(body.endY),
+            durationMs: Math.min(1500, Math.max(100, Math.round(Number(body.durationMs) || 400))) }, signal);
+        } else if (body.action === 'key') {
+          result = await client.key({ requestId, snapshotId, key: String(body.key) as never }, signal);
+        } else throw new HttpError(400, '不支持的控制动作。');
+        return json(response, 200, { status: result.status });
+      } catch (error) {
+        if (error instanceof HttpError) throw error;
+        const message = error instanceof PhoneRequestError ? error.message
+          : error instanceof Error ? error.message : String(error);
+        const friendly = (error as Error).name === 'PhoneUnreachableError' ? '手机不可达，请确认 Orbit Phone 已启动且 USB 连接正常。' : message;
+        throw new HttpError(502, `手机控制失败：${friendly}`);
+      }
+    }
     if (url.pathname === '/api/asr' && request.method === 'POST') {
       requireSameOrigin(request, origin);
       const asr = config.asr;

@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import * as Tabs from '@radix-ui/react-tabs';
-import { Expand, Pause, PanelRightClose, Play, RotateCw, Smartphone } from 'lucide-react';
+import { Expand, Hand, Pause, PanelRightClose, Play, RotateCw, Smartphone } from 'lucide-react';
 import type { ObservationReference, TapRecord } from '../app/types';
+import { api } from '../app/api';
 import { IconButton } from '../components/Button';
 import { ObservationView } from './ObservationView';
 import { PhoneVideo, type VideoConnection } from './player';
@@ -32,6 +33,27 @@ export function PhonePanel({ conversationId, view, onViewChange, observationRequ
   const [resolution, setResolution] = useState({ width: 0, height: 0 });
   const [ready, setReady] = useState(false);
   const [gesture, setGesture] = useState<LiveGesture>();
+  const [manual, setManual] = useState(true);
+  const [controlError, setControlError] = useState('');
+  const controlDrag = useRef<{ x0: number; y0: number; t0: number; moved: boolean } | null>(null);
+  const fingerEl = useRef<HTMLDivElement>(null);
+  const trailLine = useRef<SVGLineElement>(null);
+
+  const showGesture = (gesture: LiveGesture) => {
+    setGesture(gesture);
+    setTimeout(() => setGesture(undefined), gesture.kind === 'swipe' ? 2000 : 1200);
+  };
+  const sendControl = async (action: Parameters<typeof api.phoneControl>[0], feedback: LiveGesture) => {
+    try {
+      const result = await api.phoneControl(action);
+      if (result.status !== 'completed') setControlError(`动作结果未知（${result.status}），请在手机上确认。`);
+      else showGesture(feedback);
+    } catch (error) {
+      setControlError(error instanceof Error ? error.message : String(error));
+    }
+  };
+  const clearControlError = () => { setControlError(''); };
+  useEffect(() => { if (!controlError) return; const timer = setTimeout(clearControlError, 3000); return () => clearTimeout(timer); }, [controlError]);
 
   useEffect(() => {
     if (!canvas.current) return;
@@ -73,12 +95,80 @@ export function PhonePanel({ conversationId, view, onViewChange, observationRequ
     return () => clearTimeout(timer);
   }, [liveGesture]);
 
+  // 手动控制：在实时画面上点按/滑动（映射为屏幕比例坐标下发设备），并配 BACK/HOME/RECENTS 快捷键。
+  const controlDragging = () => Boolean(controlDrag.current);
+  const [dragging, setDragging] = useState(false);
+  const canvasPoint = (event: ReactPointerEvent) => {
+    const rect = canvas.current!.getBoundingClientRect();
+    return {
+      x: Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width)),
+      y: Math.min(1, Math.max(0, (event.clientY - rect.top) / rect.height)),
+    };
+  };
+  const onControlDown = (event: ReactPointerEvent) => {
+    if (!manual || status !== 'live' || !ready) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    const point = canvasPoint(event);
+    controlDrag.current = { x0: point.x, y0: point.y, t0: Date.now(), moved: false };
+    setDragging(true);
+    if (fingerEl.current) {
+      fingerEl.current.style.left = `${point.x * 100}%`;
+      fingerEl.current.style.top = `${point.y * 100}%`;
+      fingerEl.current.style.opacity = '1';
+    }
+    trailLine.current?.setAttribute('x1', String(point.x * 100));
+    trailLine.current?.setAttribute('y1', String(point.y * 100));
+    trailLine.current?.setAttribute('x2', String(point.x * 100));
+    trailLine.current?.setAttribute('y2', String(point.y * 100));
+  };
+  const onControlMove = (event: ReactPointerEvent) => {
+    const drag = controlDrag.current;
+    if (!drag) return;
+    const point = canvasPoint(event);
+    if (!drag.moved && Math.hypot((point.x - drag.x0) * (canvas.current?.clientWidth ?? 1),
+      (point.y - drag.y0) * (canvas.current?.clientHeight ?? 1)) > 10) drag.moved = true;
+    if (fingerEl.current) {
+      fingerEl.current.style.left = `${point.x * 100}%`;
+      fingerEl.current.style.top = `${point.y * 100}%`;
+    }
+    if (drag.moved && trailLine.current) {
+      trailLine.current.setAttribute('x2', String(point.x * 100));
+      trailLine.current.setAttribute('y2', String(point.y * 100));
+    }
+  };
+  const onControlUp = (event: ReactPointerEvent) => {
+    const drag = controlDrag.current;
+    controlDrag.current = null;
+    setDragging(false);
+    if (fingerEl.current) fingerEl.current.style.opacity = '0';
+    if (!drag) return;
+    const point = canvasPoint(event);
+    const duration = Math.min(1500, Math.max(100, Date.now() - drag.t0));
+    const timestamp = new Date().toISOString();
+    if (!drag.moved) {
+      const feedback: LiveGesture = { kind: 'tap', x: point.x * resolution.width, y: point.y * resolution.height, image: resolution, timestamp };
+      showGesture(feedback);
+      void sendControl({ action: 'tap', x: point.x, y: point.y }, feedback);
+    } else {
+      const feedback: LiveGesture = { kind: 'swipe', startX: drag.x0, startY: drag.y0, endX: point.x, endY: point.y, durationMs: duration, timestamp };
+      showGesture(feedback);
+      void sendControl({ action: 'swipe', startX: drag.x0, startY: drag.y0, endX: point.x, endY: point.y, durationMs: duration }, feedback);
+    }
+  };
+  const sendKey = (key: string) => {
+    const feedback: LiveGesture = { kind: 'key', key, timestamp: new Date().toISOString() };
+    showGesture(feedback);
+    void sendControl({ action: 'key', key }, feedback);
+  };
+
   const reference = observationRequest?.reference ?? latestObservation;
   const taps = observationRequest?.taps ?? [];
   return <aside className="device-panel" aria-label="手机实时状态">
     <div className="device-heading"><h2>手机</h2><div className="device-heading-actions">
       <span className={`video-status ${status}`}><i />{labels[status]}</span>
       {view === 'live' && <>
+        <IconButton className="control-toggle" label="手动控制手机" aria-pressed={manual}
+          onClick={() => setManual(value => !value)}><Hand size={15} /></IconButton>
         <IconButton label={status === 'paused' || status === 'error' ? '恢复投屏' : '暂停投屏'} onClick={() => {
           if (status === 'paused' || status === 'error') void video.current?.start(); else video.current?.pause();
         }}>{status === 'paused' || status === 'error' ? <Play size={15} /> : <Pause size={15} />}</IconButton>
@@ -91,15 +181,25 @@ export function PhonePanel({ conversationId, view, onViewChange, observationRequ
     </Tabs.Root>
     <div className="device-content" hidden={view !== 'live'}>
       <div className="phone-stage" ref={stage}>
-        <div className={`phone-shell ${ready && status !== 'live' ? 'disconnected' : ''}`} ref={shell} hidden={!ready}>
+        <div className={`phone-shell ${ready && status !== 'live' ? 'disconnected' : ''} ${manual && ready && status === 'live' ? 'manual' : ''}`} ref={shell} hidden={!ready}
+          onPointerDown={onControlDown} onPointerMove={onControlMove} onPointerUp={event => void onControlUp(event)} onPointerCancel={onControlUp}>
           <canvas ref={canvas} aria-label="手机实时视频画面" />
+          {manual && ready && <svg className={`control-trail ${dragging ? 'active' : ''}`} viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+            <line ref={trailLine} x1="0" y1="0" x2="0" y2="0" pathLength="1" strokeDasharray="1" strokeDashoffset="0" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+          </svg>}
+          {manual && ready && <div className="swipe-finger control-finger" ref={fingerEl} />}
           {gesture?.kind === 'tap' && gesture.image && <span className="tap-marker" style={{ left: `${gesture.x / gesture.image.width * 100}%`, top: `${gesture.y / gesture.image.height * 100}%` }}><i /></span>}
           {gesture?.kind === 'key' && <span className="key-overlay">{gesture.key}</span>}
           {gesture?.kind === 'swipe' && <SwipeOverlay gesture={gesture} />}
         </div>
+        {controlError && <div className="control-error" role="status">{controlError}</div>}
         {status !== 'live' && <div className={`video-placeholder ${ready ? 'overlay' : ''}`}><Smartphone size={38} strokeWidth={1.2} /><h3>{message}</h3><p>{detail}</p>
           {status !== 'connecting' && <button className="retry-button" onClick={() => void video.current?.start()}><RotateCw size={13} />重新连接</button>}</div>}
       </div>
+      {manual && <div className="phone-keys">
+        {['BACK', 'HOME', 'RECENTS'].map(key => <button key={key} type="button" className="phone-key"
+          onClick={() => sendKey(key)}>{key}</button>)}
+      </div>}
     </div>
     {view === 'observation' && <ObservationView conversationId={conversationId} reference={reference} taps={taps} />}
   </aside>;

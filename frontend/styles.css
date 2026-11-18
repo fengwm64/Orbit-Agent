@@ -456,6 +456,17 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 .swipe-finger { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 35%, transparent), 0 2px 8px #00000059; opacity: 0; }
 .swipe-origin { position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--accent) 75%, #fff); background: color-mix(in srgb, var(--accent) 22%, transparent); }
 .swipe-end { position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); opacity: 0; transition: opacity .15s; }
+/* 手动控制：实时画面即遥控器，光标提示 + 拖拽轨迹 + 导航快捷键。 */
+.phone-shell.manual { cursor: crosshair; touch-action: none; }
+.control-toggle[aria-pressed="true"] { background: var(--surface-muted); color: var(--ink); }
+.control-trail { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; opacity: 0; }
+.control-trail.active { opacity: 1; }
+.control-trail line { stroke: var(--accent); stroke-width: 3; stroke-opacity: .75; vector-effect: non-scaling-stroke; filter: drop-shadow(0 1px 2px #ffffffcc); }
+.control-finger { pointer-events: none; opacity: 0; }
+.phone-keys { display: flex; justify-content: center; gap: 8px; padding: 0 14px 10px; }
+.phone-key { padding: 6px 14px; border: 1px solid var(--line-strong); border-radius: 15px; background: var(--surface); color: var(--text); font-size: 11px; transition: background .12s; }
+.phone-key:hover { background: var(--surface-muted); }
+.control-error { position: absolute; top: 10px; left: 50%; translate: -50% 0; z-index: 6; max-width: min(90%, 340px); padding: 6px 10px; border-radius: 8px; background: var(--error-soft); color: var(--error); font-size: 10px; line-height: 1.5; box-shadow: var(--shadow-sm); }
 .phone-stage:fullscreen { height: 100vh; padding: 35px; background: #171916; }
 
 /* Historical observation */

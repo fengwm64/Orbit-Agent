@@ -23,6 +23,9 @@ export const api = {
   answer: (id: string, toolCallId: string, answer: string) =>
     post(`/api/conversations/${encodeURIComponent(id)}/questions/${encodeURIComponent(toolCallId)}/answer`, { answer }),
   asr: (audio: Blob) => request<{ text: string }>('/api/asr', { method: 'POST', headers: { 'Content-Type': 'audio/wav' }, body: audio }),
+  phoneControl: (action: { action: 'tap'; x: number; y: number }
+    | { action: 'swipe'; startX: number; startY: number; endX: number; endY: number; durationMs: number }
+    | { action: 'key'; key: string }) => post<{ status: string }>('/api/phone/control', action),
   observation: (id: string, observationId: string, signal?: AbortSignal) =>
     request<Observation>(`/api/conversations/${encodeURIComponent(id)}/observations/${encodeURIComponent(observationId)}`, { signal }),
   requests: (id: string) => request<ModelRequestMetadata[]>(`/api/conversations/${encodeURIComponent(id)}/model-requests`),
