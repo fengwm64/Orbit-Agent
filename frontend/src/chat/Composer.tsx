@@ -60,14 +60,26 @@ function ThinkingSlider({ value, onChange }: { value: ThinkingLevel; onChange(le
     </div>;
 }
 
-const BAR_COUNT = 44;
-/** 实时波形：rAF 读取 AnalyserNode 时域 RMS 滚动推送为柱状高度；直接写 DOM，避免 60fps 重渲染。 */
+const BAR_PITCH = 5;
+/** 实时波形：按容器宽度自适应柱数铺满整行，rAF 读取 AnalyserNode 时域 RMS 滚动推送柱高；
+    直接写 DOM，避免 60fps 重渲染。 */
 function VoiceWaveform({ source, active }: { source: RefObject<AnalyserNode | null>; active: boolean }) {
+  const wrap = useRef<HTMLDivElement>(null);
   const bars = useRef<(HTMLSpanElement | null)[]>([]);
+  const [count, setCount] = useState(64);
+  useEffect(() => {
+    const node = wrap.current;
+    if (!node) return;
+    const measure = () => setCount(Math.max(24, Math.floor(node.clientWidth / BAR_PITCH)));
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
   useEffect(() => {
     if (!active) return;
     const buffer = new Uint8Array(512);
-    const history = new Array<number>(BAR_COUNT).fill(0);
+    const history = new Array<number>(count).fill(0);
     let smooth = 0;
     let frame = requestAnimationFrame(function tick() {
       const meter = source.current;
@@ -80,15 +92,15 @@ function VoiceWaveform({ source, active }: { source: RefObject<AnalyserNode | nu
       }
       smooth += (level - smooth) * 0.35;
       history.push(smooth); history.shift();
-      for (let index = 0; index < BAR_COUNT; index++) {
+      for (let index = 0; index < count; index++) {
         const bar = bars.current[index];
         if (bar) bar.style.height = `${4 + history[index] * 28}px`;
       }
       frame = requestAnimationFrame(tick);
     });
     return () => cancelAnimationFrame(frame);
-  }, [active, source]);
-  return <div className="voice-bars" aria-hidden="true">{Array.from({ length: BAR_COUNT }, (_, index) =>
+  }, [active, count, source]);
+  return <div className="voice-bars" ref={wrap} aria-hidden="true">{Array.from({ length: count }, (_, index) =>
     <span key={index} ref={node => { bars.current[index] = node; }} />)}</div>;
 }
 
@@ -184,11 +196,7 @@ export function Composer({ conversationId, state, activeTask, voiceEnabled, prom
         {recording ? <>
           <button type="button" className="voice-cancel" aria-label="取消语音输入" title="取消语音输入"
             onClick={voice.cancel}><X size={16} /></button>
-          <div className="voice-wave">
-            <span className="voice-dots" />
-            <VoiceWaveform source={voice.analyser} active={voice.state === 'recording'} />
-            <span className="voice-dots short" />
-          </div>
+          <VoiceWaveform source={voice.analyser} active={voice.state === 'recording'} />
           <button type="button" className="voice-stop" aria-label={voice.state === 'transcribing' ? '正在转写' : '结束并转写'}
             title={voice.state === 'transcribing' ? '正在转写' : '结束并转写'}
             disabled={voice.state === 'transcribing'} onClick={voice.stop}>

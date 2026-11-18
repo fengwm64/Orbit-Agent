@@ -279,11 +279,9 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 .voice-cancel:hover { background: var(--surface-muted); }
 .voice-stop:hover:not(:disabled) { background: var(--surface-muted); }
 .voice-stop:disabled { cursor: default; opacity: .55; }
-.voice-wave { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; }
-.voice-dots { flex: 1; height: 4px; background-image: radial-gradient(circle, #c6c7c0 1.5px, transparent 1.7px); background-size: 11px 4px; background-repeat: repeat-x; background-position: center; }
-.voice-dots.short { flex: none; width: 34px; }
-.voice-bars { display: flex; align-items: center; gap: 3px; height: 36px; flex-shrink: 0; }
-.voice-bars > span { width: 2px; height: 4px; border-radius: 1px; background: #a9aaa3; transition: height .09s linear; }
+/* 语音波形按容器宽度自适应柱数，space-between 均匀铺满取消与停止按钮之间的整行。 */
+.voice-bars { flex: 1; min-width: 0; height: 36px; display: flex; justify-content: space-between; align-items: center; }
+.voice-bars > span { width: 2px; height: 4px; border-radius: 1px; background: #a9aaa3; transition: height .09s linear; flex-shrink: 0; }
 .voice-spinner { animation: spin .9s linear infinite; }
 /* 模型与推理强度组合弹层：思考视图（档位大字 + 滑杆 + 模型入口）与模型列表视图。 */
 .picker { position: absolute; bottom: calc(100% + 10px); right: 0; z-index: 30; width: 268px; padding: 12px 14px 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); box-shadow: 0 10px 32px #25282118, 0 2px 8px #2528210a; }
