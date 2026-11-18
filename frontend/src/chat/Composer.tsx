@@ -24,23 +24,28 @@ function ThinkingSlider({ value, onChange }: { value: ThinkingLevel; onChange(le
     const position = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
     onChange(THINKING_LEVELS[Math.round(position * (THINKING_LEVELS.length - 1))]);
   };
-  return <div className="thinking-slider" ref={track} role="slider" tabIndex={0} aria-label="思考强度"
-    aria-valuemin={0} aria-valuemax={THINKING_LEVELS.length - 1} aria-valuenow={index} aria-valuetext={THINKING_LABELS[value]}
-    onPointerDown={(event: ReactPointerEvent) => { event.currentTarget.setPointerCapture(event.pointerId); pick(event.clientX); }}
-    onPointerMove={event => { if (event.buttons !== 0) pick(event.clientX); }}
-    onKeyDown={event => {
-      const step = { ArrowLeft: -1, ArrowRight: 1 } as Record<string, number>;
-      if (event.key === 'Home') { onChange('off'); event.preventDefault(); }
-      else if (event.key === 'End') { onChange('xhigh'); event.preventDefault(); }
-      else if (step[event.key]) {
-        onChange(THINKING_LEVELS[Math.min(THINKING_LEVELS.length - 1, Math.max(0, index + step[event.key]))]);
-        event.preventDefault();
-      }
-    }}>
-    <div className="thinking-slider-fill" style={{ width: `${ratio * 100}%` }} />
-    {THINKING_LEVELS.map((level, stop) => <span key={level} className="thinking-slider-dot" style={{ left: `${(stop / (THINKING_LEVELS.length - 1)) * 100}%` }} />)}
-    <span className="thinking-slider-knob" style={{ left: `${ratio * 100}%` }} />
-  </div>;
+  return     <div className="thinking-slider" ref={track} role="slider" tabIndex={0} aria-label="思考强度"
+      aria-valuemin={0} aria-valuemax={THINKING_LEVELS.length - 1} aria-valuenow={index} aria-valuetext={THINKING_LABELS[value]}
+      onPointerDown={(event: ReactPointerEvent) => { event.currentTarget.setPointerCapture(event.pointerId); pick(event.clientX); }}
+      onPointerMove={event => { if (event.buttons !== 0) pick(event.clientX); }}
+      onKeyDown={event => {
+        const step = { ArrowLeft: -1, ArrowRight: 1 } as Record<string, number>;
+        if (event.key === 'Home') { onChange('off'); event.preventDefault(); }
+        else if (event.key === 'End') { onChange('xhigh'); event.preventDefault(); }
+        else if (step[event.key]) {
+          onChange(THINKING_LEVELS[Math.min(THINKING_LEVELS.length - 1, Math.max(0, index + step[event.key]))]);
+          event.preventDefault();
+        }
+      }}>
+      {/* 填充延伸到圆钮右缘（中心 + 半径 13px），「关」档无填充；裁剪层防止溢出圆角轨道；
+          圆钮钳制在轨道内，两端不探出。 */}
+      <div className="thinking-slider-clip">
+        <div className="thinking-slider-fill"
+          style={{ width: ratio === 0 ? '0%' : `min(100%, calc(${ratio * 100}% + 13px))` }} />
+      </div>
+      {THINKING_LEVELS.map((level, stop) => <span key={level} className="thinking-slider-dot" style={{ left: `${(stop / (THINKING_LEVELS.length - 1)) * 100}%` }} />)}
+      <span className="thinking-slider-knob" style={{ left: `clamp(13px, ${ratio * 100}%, calc(100% - 13px))` }} />
+    </div>;
 }
 
 const BAR_COUNT = 44;
