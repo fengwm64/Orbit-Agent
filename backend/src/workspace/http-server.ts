@@ -126,7 +126,8 @@ export function createWorkspaceServer(registry: SessionRegistry, config: UiConfi
 
     if (request.method !== 'GET') throw new HttpError(405, '不支持此请求方法。');
     if (url.pathname === '/favicon.ico') { response.writeHead(204).end(); return; }
-    const asset = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
+    // /c/<会话 id> 是会话直达路由（ChatGPT 风格），回退到同一入口页面，由前端按地址选中会话。
+    const asset = url.pathname === '/' || /^\/c\/[0-9a-f-]+$/i.test(url.pathname) ? 'index.html' : url.pathname.slice(1);
     if (!['index.html', 'context.html'].includes(asset) && (!asset.startsWith('assets/') || asset.includes('..'))) {
       throw new HttpError(404, '页面不存在。');
     }

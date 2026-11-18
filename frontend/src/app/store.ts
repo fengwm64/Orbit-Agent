@@ -59,12 +59,16 @@ export class WorkspaceStore {
     try {
       const bootstrap = await api.bootstrap();
       const conversations = Object.fromEntries(bootstrap.conversations.map(item => [item.id, item]));
+      // 地址栏中的 /c/<id> 优先于本地记忆；都不在列表里（已删除/失效链接）则回退到最近会话。
+      const urlId = conversationFromUrl();
       const remembered = localStorage.getItem('orbit.selected-conversation');
-      const selectedId = bootstrap.conversations.some(item => item.id === remembered)
-        ? remembered! : bootstrap.conversations[0]?.id;
+      const selectedId = [urlId, remembered].find(id => id && bootstrap.conversations.some(item => item.id === id))
+        ?? bootstrap.conversations[0]?.id;
       this.state = { ...this.state, ready: true, serverId: bootstrap.serverId, conversations,
         selectedId, activeTask: bootstrap.activeTask, titleMaxLength: bootstrap.titleMaxLength ?? 80, error: undefined };
       this.cursor = bootstrap.cursor;
+      this.syncUrl(selectedId, false);
+      window.addEventListener('popstate', this.onPopState);
       if (selectedId) this.loading.add(selectedId);
       this.connect(bootstrap);
       if (selectedId) await this.load(selectedId);
@@ -124,6 +128,7 @@ export class WorkspaceStore {
       selectedId = replacementId && conversations[replacementId] ? replacementId : Object.keys(conversations)[0];
       if (selectedId) localStorage.setItem('orbit.selected-conversation', selectedId);
       else localStorage.removeItem('orbit.selected-conversation');
+      this.syncUrl(selectedId, false);
     }
     this.state = { ...this.state, conversations, data, selectedId };
   }
@@ -152,12 +157,25 @@ export class WorkspaceStore {
     }
   }
 
-  select(id: string) {
+  /** 地址栏跟随选中会话；push 用于主动切换（可前进后退），replace 用于启动与失效后的校正。 */
+  private syncUrl(id: string | undefined, push: boolean) {
+    const url = id ? `/c/${id}` : '/';
+    if (location.pathname === url) return;
+    if (push) history.pushState(null, '', url); else history.replaceState(null, '', url);
+  }
+  private onPopState = () => {
+    const id = conversationFromUrl();
+    if (id && this.state.conversations[id]) this.applySelection(id, false);
+  };
+  private applySelection(id: string, push: boolean) {
     if (!this.state.conversations[id]) return;
     localStorage.setItem('orbit.selected-conversation', id);
     this.patch({ selectedId: id, error: undefined });
     void this.load(id);
+    this.syncUrl(id, push);
   }
+
+  select(id: string) { this.applySelection(id, true); }
 
   async create() {
     const snapshot = await api.create();
@@ -200,15 +218,23 @@ export class WorkspaceStore {
       let selectedId = this.state.selectedId && conversations[this.state.selectedId] ? this.state.selectedId : bootstrap.conversations[0]?.id;
       if (selectedId) localStorage.setItem('orbit.selected-conversation', selectedId);
       else localStorage.removeItem('orbit.selected-conversation');
+      this.syncUrl(selectedId, false);
       this.state = { ...this.state, serverId: bootstrap.serverId, activeTask: bootstrap.activeTask,
         conversations, data, selectedId };
       await Promise.all(Object.keys(data).map(id => this.load(id, true)));
     } catch (error) { this.patch({ error: message(error) }); }
   }
   clearError() { this.patch({ error: undefined }); }
-  dispose() { this.events?.close(); if (this.frame !== undefined) cancelAnimationFrame(this.frame); this.listeners.clear(); }
+  dispose() {
+    this.events?.close();
+    if (this.frame !== undefined) cancelAnimationFrame(this.frame);
+    window.removeEventListener('popstate', this.onPopState);
+    this.listeners.clear();
+  }
 }
 function message(error: unknown) { return error instanceof Error ? error.message : String(error); }
+/** 会话直达路由（ChatGPT 风格 /c/<id>）：地址栏即当前会话。 */
+const conversationFromUrl = () => /^\/c\/([0-9a-f-]+)\/?$/i.exec(location.pathname)?.[1]?.toLowerCase();
 
 export const workspaceStore = new WorkspaceStore();
 export function useWorkspace() { return useSyncExternalStore(workspaceStore.subscribe, workspaceStore.getState); }
