@@ -276,7 +276,8 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 .jump-latest { position: absolute; bottom: 13px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 5px; padding: 7px 11px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); color: var(--muted); box-shadow: var(--shadow-md); font-size: 10px; z-index: 3; }
 
 /* Plans, execution process and tools */
-/* 任务进度坞：composer 上方的任务卡片；默认折叠只显示进行中的子任务与完成数，点击展开全部。 */
+/* 任务进度坞：composer 上方的任务卡片；运行中按剩余空间自动展开/折叠，
+   结束后折叠；body 常驻 DOM（折叠态 max-height 0）以便测量展开所需高度。 */
 .task-dock { width: min(100% - 48px, 756px); margin: 0 auto 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); box-shadow: var(--shadow-sm); overflow: hidden; animation: appear .18s ease-out; }
 .task-dock-bar { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 11px; border: 0; background: transparent; color: var(--muted); font-size: 10px; text-align: left; transition: background .12s; }
 .task-dock-bar:hover { background: var(--surface-muted); }
@@ -405,6 +406,8 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 .picker-list { max-height: 300px; overflow-y: auto; margin: 0 -6px; padding: 0 6px; }
 .picker-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 8px 10px; border: 0; border-radius: 9px; background: transparent; outline: none; color: var(--text); font-size: 12px; line-height: 1.4; text-align: left; cursor: pointer; transition: background .12s, color .12s; }
 .picker-item:hover, .picker-item.selected { background: var(--surface-muted); color: var(--ink); }
+.task-dock-body-wrap { max-height: 0; overflow: hidden; transition: max-height .22s ease; }
+.task-dock[data-open="true"] .task-dock-body-wrap { max-height: 242px; }
 .edit-banner { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 10px 12px 0; padding: 7px 8px 7px 10px; border-left: 2px solid var(--accent); border-radius: 0 8px 8px 0; background: var(--accent-soft); color: var(--text); font-size: 10px; }
 .edit-banner small { display: block; margin-top: 2px; color: var(--muted); font-size: 8px; }
 .global-busy-note { width: min(100%, 756px); margin: 7px auto 0; display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 9px; }
