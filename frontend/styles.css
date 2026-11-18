@@ -200,7 +200,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 .session-status.success { color: #83a08c; }
 .session-status.active { color: var(--accent); }
 .session-status.error { color: var(--error); }
-.spinning { animation: spin 1.8s linear infinite; color: var(--accent); }
+.spinning { animation: spin .9s linear infinite; color: var(--accent); }
 .history-empty { display: grid; place-items: center; gap: 8px; padding: 50px 0; color: var(--faint); }
 .history-empty p { margin: 0; font-size: 11px; }
 .sidebar-footer { min-height: 43px; padding: 0 10px 0 14px; display: flex; align-items: center; gap: 7px; border-top: 1px solid var(--line); color: var(--muted); font-size: 9px; flex-shrink: 0; }
@@ -263,7 +263,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 .markdown input { accent-color: var(--accent); }
 .streaming .markdown > :last-child::after { content: ""; display: inline-block; width: 5px; height: 13px; margin-left: 5px; background: var(--accent); vertical-align: middle; animation: pulse 1s infinite; }
 /* 思考中：三点波浪起伏，峰值带微光；与 Orbit 卫星动画同一 accent 语言。 */
-.thinking-row { display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: 10px; }
+.thinking-row { display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: 10px; animation: appear .18s ease-out; }
 .thinking-row > span { width: 4px; height: 4px; border-radius: 50%; background: var(--accent); animation: thinking-wave 1.5s ease-in-out infinite; }
 .thinking-row > span:nth-child(2) { animation-delay: .18s; } .thinking-row > span:nth-child(3) { animation-delay: .36s; margin-right: 5px; }
 @keyframes thinking-wave {
@@ -276,7 +276,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 
 /* Plans, execution process and tools */
 /* 任务进度坞：composer 上方的任务卡片；默认折叠只显示进行中的子任务与完成数，点击展开全部。 */
-.task-dock { width: min(100% - 48px, 756px); margin: 0 auto 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); box-shadow: var(--shadow-sm); overflow: hidden; }
+.task-dock { width: min(100% - 48px, 756px); margin: 0 auto 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); box-shadow: var(--shadow-sm); overflow: hidden; animation: appear .18s ease-out; }
 .task-dock-bar { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 11px; border: 0; background: transparent; color: var(--muted); font-size: 10px; text-align: left; transition: background .12s; }
 .task-dock-bar:hover { background: var(--surface-muted); }
 .task-dock-bar > svg { flex-shrink: 0; color: var(--faint); }
@@ -333,7 +333,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 .ask-panel { padding: 11px 12px; border: 1px solid var(--accent-line); border-radius: 8px; background: var(--accent-soft); }
 .composer-dock { position: relative; }
 /* 求助弹窗：悬停在输入框上方，不占用会话流，也不嵌入工具详情。 */
-.ask-popover { position: absolute; bottom: calc(100% + 6px); left: 0; right: 0; width: min(100%, 756px); margin: 0 auto; max-height: min(420px, 60vh); overflow: auto; background: var(--surface); border-color: #a8b7aa; box-shadow: 0 8px 30px #282c2414, 0 2px 8px #282c240a; z-index: 30; }
+.ask-popover { position: absolute; bottom: calc(100% + 6px); left: 0; right: 0; width: min(100%, 756px); margin: 0 auto; max-height: min(420px, 60vh); overflow: auto; background: var(--surface); border-color: #a8b7aa; box-shadow: 0 8px 30px #282c2414, 0 2px 8px #282c240a; z-index: 30; animation: appear .14s ease-out; }
 .ask-question { display: flex; align-items: flex-start; gap: 7px; margin: 0 0 10px; color: var(--ink); font-size: 11px; font-weight: 550; line-height: 1.6; }
 .ask-question svg { margin-top: 1px; flex-shrink: 0; color: var(--accent); }
 .ask-form { display: grid; gap: 8px; }
@@ -384,13 +384,13 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 .voice-bars > span { width: 2px; height: 4px; border-radius: 1px; background: #a9aaa3; transition: height .09s linear; flex-shrink: 0; }
 .voice-spinner { animation: spin .9s linear infinite; }
 /* 模型与推理强度组合弹层：思考视图（档位大字 + 滑杆 + 模型入口）与模型列表视图。 */
-.picker { position: absolute; bottom: calc(100% + 10px); right: 0; z-index: 30; width: 268px; padding: 12px 14px 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); box-shadow: 0 10px 32px #25282118, 0 2px 8px #2528210a; }
+.picker { position: absolute; bottom: calc(100% + 10px); right: 0; z-index: 30; width: 268px; padding: 12px 14px 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); box-shadow: 0 10px 32px #25282118, 0 2px 8px #2528210a; animation: appear .14s ease-out; }
 .picker-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; color: var(--faint); }
 .picker-model { display: flex; flex-direction: column; align-items: center; gap: 1px; }
 .picker-model b { color: var(--ink); font-size: 20px; font-weight: 600; line-height: 1.2; }
-.picker-model-link { display: inline-flex; align-items: center; gap: 3px; padding: 1px 5px; border: 0; border-radius: 5px; background: transparent; color: var(--text); font-size: 11px; }
+.picker-model-link { display: inline-flex; align-items: center; gap: 3px; padding: 1px 5px; border: 0; border-radius: 5px; background: transparent; color: var(--text); font-size: 11px; transition: background .12s, color .12s; }
 .picker-model-link:hover { background: var(--surface-muted); color: var(--ink); }
-.picker-reset { width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 7px; background: transparent; color: var(--muted); }
+.picker-reset { width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 7px; background: transparent; color: var(--muted); transition: background .12s, color .12s; }
 .picker-reset:hover { background: var(--surface-muted); color: var(--text); }
 .thinking-slider { position: relative; height: 34px; margin-top: 6px; border-radius: 17px; background: var(--surface-muted); cursor: pointer; touch-action: none; }
 .thinking-slider:focus-visible { outline: 2px solid #718b79; outline-offset: 2px; }
@@ -402,7 +402,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 .thinking-slider.dragging .thinking-slider-fill, .thinking-slider.dragging .thinking-slider-knob { transition: none; }
 .picker-heading { padding: 2px 8px 6px; color: var(--faint); font-size: 11px; }
 .picker-list { max-height: 300px; overflow-y: auto; margin: 0 -6px; padding: 0 6px; }
-.picker-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 8px 10px; border: 0; border-radius: 9px; background: transparent; outline: none; color: var(--text); font-size: 12px; line-height: 1.4; text-align: left; cursor: pointer; }
+.picker-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 8px 10px; border: 0; border-radius: 9px; background: transparent; outline: none; color: var(--text); font-size: 12px; line-height: 1.4; text-align: left; cursor: pointer; transition: background .12s, color .12s; }
 .picker-item:hover, .picker-item.selected { background: var(--surface-muted); color: var(--ink); }
 .edit-banner { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 10px 12px 0; padding: 7px 8px 7px 10px; border-left: 2px solid var(--accent); border-radius: 0 8px 8px 0; background: var(--accent-soft); color: var(--text); font-size: 10px; }
 .edit-banner small { display: block; margin-top: 2px; color: var(--muted); font-size: 8px; }
