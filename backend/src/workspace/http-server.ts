@@ -43,6 +43,31 @@ export function createWorkspaceServer(registry: SessionRegistry, config: UiConfi
     if (url.pathname === '/api/events') return events(request, response, url);
     if (url.pathname === '/api/video') return video(request, response);
     if (url.pathname === '/api/bootstrap' && request.method === 'GET') return json(response, 200, { ...registry.bootstrap(), asr: Boolean(config.asr) });
+    if (url.pathname === '/api/phone/devices' && request.method === 'GET') {
+      const { listDevicesDetailed, forwardPhone } = await import('@orbit/phone-host/transport');
+      const selected = registry.phoneSerial;
+      const devices = [];
+      for (const [index, device] of (await listDevicesDetailed()).entries()) {
+        let orbit = false;
+        try {
+          await forwardPhone(config.phoneDevicePort + 1 + index, config.phoneDevicePort, device.serial, { timeoutMs: 1200, requireHealthy: true });
+          orbit = true;
+        } catch { /* 该设备没有运行 Orbit Phone */ }
+        devices.push({ serial: device.serial, model: device.model, orbit, active: device.serial === selected });
+      }
+      const active = devices.find(device => device.active) ?? devices.find(device => device.orbit);
+      return json(response, 200, { devices, active: active?.serial });
+    }
+    if (url.pathname === '/api/phone/device' && request.method === 'POST') {
+      requireSameOrigin(request, origin);
+      const body = await readJson(request, config.maxRequestBytes);
+      const { listDevicesDetailed } = await import('@orbit/phone-host/transport');
+      const serial = String(body.serial ?? '');
+      const match = (await listDevicesDetailed()).find(device => device.serial === serial);
+      if (!match) throw new HttpError(400, '该设备不在已授权设备列表中。');
+      registry.setPhoneDevice(serial);
+      return json(response, 200, { ok: true });
+    }
     // 手动控制手机：工作台实时画面上点按/滑动/按键，与 agent 动作走同一设备协议。
     if (url.pathname === '/api/phone/control' && request.method === 'POST') {
       requireSameOrigin(request, origin);
@@ -50,12 +75,15 @@ export function createWorkspaceServer(registry: SessionRegistry, config: UiConfi
       const keys = ['BACK', 'HOME', 'RECENTS', 'ENTER', 'SEARCH', 'SEND', 'DONE'];
       if (body.action === 'tap' && (!Number.isFinite(Number(body.x)) || !Number.isFinite(Number(body.y)))) throw new HttpError(400, '点击需要有效的坐标。');
       if (body.action === 'key' && !keys.includes(String(body.key))) throw new HttpError(400, '不支持的按键。');
-      // 选设备：优先已有转发（健康即用）→ 单设备直连 → 多设备（模拟器并存）逐台探测运行 Orbit Phone 的那台。
+      // 选设备：已在工作台选定 → 强制转发指向它；未选定 → 健康直连 / 单设备直连 / 多设备逐台探测。
       const healthy = async (base: string) => {
         try { return (await fetch(`${base}/health`, { signal: AbortSignal.timeout(1500) })).ok; } catch { return false; }
       };
+      const selected = registry.phoneSerial;
       let base = config.phoneAddress;
-      if (!(await healthy(base))) {
+      if (selected) {
+        await registry.ensurePhoneDevice(AbortSignal.timeout(15000));
+      } else if (!(await healthy(base))) {
         let ensured = false;
         try { await registry.ensurePhoneDevice(AbortSignal.timeout(15000)); ensured = true; } catch { /* 多设备等场景转逐台探测 */ }
         if (!ensured || !(await healthy(base))) {
@@ -255,7 +283,7 @@ export function createWorkspaceServer(registry: SessionRegistry, config: UiConfi
     const controller = new AbortController();
     videoClients.add(controller);
     response.once('close', () => { controller.abort(); videoClients.delete(controller); });
-    const stream = await openVideoStream({ serial: options.serial, signal: controller.signal,
+    const stream = await openVideoStream({ serial: registry.phoneSerial ?? options.serial, signal: controller.signal,
       log: message => console.info(`[video] ${message}`) });
     if (controller.signal.aborted) { await stream.close(); return; }
     response.writeHead(200, { 'Content-Type': 'application/octet-stream', 'X-Device-Serial': stream.serial, 'X-Accel-Buffering': 'no' });

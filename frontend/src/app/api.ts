@@ -26,6 +26,8 @@ export const api = {
   phoneControl: (action: { action: 'tap'; x: number; y: number }
     | { action: 'swipe'; startX: number; startY: number; endX: number; endY: number; durationMs: number }
     | { action: 'key'; key: string }) => post<{ status: string }>('/api/phone/control', action),
+  phoneDevices: () => request<{ devices: { serial: string; model?: string; orbit: boolean; active: boolean }[]; active?: string }>('/api/phone/devices'),
+  setPhoneDevice: (serial: string) => post<{ ok: boolean }>('/api/phone/device', { serial }),
   observation: (id: string, observationId: string, signal?: AbortSignal) =>
     request<Observation>(`/api/conversations/${encodeURIComponent(id)}/observations/${encodeURIComponent(observationId)}`, { signal }),
   requests: (id: string) => request<ModelRequestMetadata[]>(`/api/conversations/${encodeURIComponent(id)}/model-requests`),

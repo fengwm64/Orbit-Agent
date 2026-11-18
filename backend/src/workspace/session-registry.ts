@@ -29,6 +29,8 @@ interface RegistryOptions {
   titleGenerator?: TitleGenerator;
   maxTitleLength?: number;
   ensureDevice?(signal: AbortSignal): Promise<void>;
+  /** 当前使用的手机设备（可变持有者），工作台里可切换。 */
+  phoneDevice?: { serial?: string };
   prepareAgent(workspace: Workspace, signal: AbortSignal, modelId: string, write: EventWriter, sessionManager?: SessionManager): Promise<WorkspaceAgent>;
 }
 
@@ -44,6 +46,7 @@ export class SessionRegistry {
   private cursor = 0;
   private evictedThrough = 0;
   private activeTask?: { conversationId: string; taskId: string };
+  private readonly phoneDevice?: { serial?: string };
   private closing = false;
 
   constructor(private readonly options: RegistryOptions) {
@@ -53,10 +56,14 @@ export class SessionRegistry {
       this.stores.set(store.id, store);
     }
     for (const store of this.stores.values()) if (store.metadata.activeTask) this.get(store.id);
+    this.phoneDevice = options.phoneDevice;
   }
 
   get busy() { return !!this.activeTask; }
   get active() { return this.activeTask ? { ...this.activeTask } : undefined; }
+  get phoneSerial() { return this.phoneDevice?.serial; }
+  /** 切换当前使用的手机设备；投屏、agent 任务与手动控制随即全部跟随。 */
+  setPhoneDevice(serial?: string) { if (this.phoneDevice) this.phoneDevice.serial = serial; }
   models(): readonly ModelChoice[] { return this.options.models ?? [{ id: this.options.model, name: this.options.model }]; }
 
   list(): ConversationSummary[] {

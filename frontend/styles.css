@@ -467,6 +467,10 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 .phone-key { padding: 6px 14px; border: 1px solid var(--line-strong); border-radius: 15px; background: var(--surface); color: var(--text); font-size: 11px; transition: background .12s; }
 .phone-key:hover { background: var(--surface-muted); }
 .control-error { position: absolute; top: 10px; left: 50%; translate: -50% 0; z-index: 6; max-width: min(90%, 340px); padding: 6px 10px; border-radius: 8px; background: var(--error-soft); color: var(--error); font-size: 10px; line-height: 1.5; box-shadow: var(--shadow-sm); }
+/* 设备选择：列出已授权设备并切换，投屏 / agent 任务 / 手动控制全部跟随。 */
+.device-picker { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-bottom: 1px solid var(--line); background: var(--surface-subtle); color: var(--muted); font-size: 11px; }
+.device-picker select { flex: 1; min-width: 0; height: 28px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: 7px; background: var(--surface); color: var(--text); font-size: 11px; }
+.device-picker .connection-dot { flex-shrink: 0; }
 .phone-stage:fullscreen { height: 100vh; padding: 35px; background: #171916; }
 
 /* Historical observation */

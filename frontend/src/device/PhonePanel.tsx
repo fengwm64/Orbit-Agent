@@ -160,6 +160,23 @@ export function PhonePanel({ conversationId, view, onViewChange, observationRequ
     showGesture(feedback);
     void sendControl({ action: 'key', key }, feedback);
   };
+  // 设备选择：列出已授权设备并切换，投屏/agent 任务/手动控制全部跟随所选设备。
+  const [devices, setDevices] = useState<{ serial: string; model?: string; orbit: boolean; active: boolean }[]>();
+  const [selected, setSelected] = useState<string>();
+  const refreshDevices = async () => {
+    try {
+      const response = await api.phoneDevices();
+      setDevices(response.devices); setSelected(response.active);
+    } catch { setDevices(undefined); }
+  };
+  const switchDevice = async (serial: string) => {
+    try {
+      await api.setPhoneDevice(serial);
+      await refreshDevices();
+      void video.current?.start();
+    } catch (error) { setControlError(error instanceof Error ? error.message : String(error)); }
+  };
+  useEffect(() => { if (view === 'live') void refreshDevices(); }, [view]);
 
   const reference = observationRequest?.reference ?? latestObservation;
   const taps = observationRequest?.taps ?? [];
@@ -179,6 +196,18 @@ export function PhonePanel({ conversationId, view, onViewChange, observationRequ
     <Tabs.Root value={view} onValueChange={value => onViewChange(value as 'live' | 'observation')} className="device-tabs-root">
       <Tabs.List className="device-tabs" aria-label="手机画面视图"><Tabs.Trigger value="live">实时画面</Tabs.Trigger><Tabs.Trigger value="observation">观察结果</Tabs.Trigger></Tabs.List>
     </Tabs.Root>
+    {view === 'live' && devices && (() => {
+      const activeOrbit = devices.find(device => device.active)?.orbit ?? false;
+      return <div className="device-picker">
+        <span>设备</span>
+        <select value={devices.find(device => device.active)?.serial ?? ''} onChange={event => void switchDevice(event.target.value)} aria-label="选择控制的手机设备">
+          {devices.map(device => <option key={device.serial} value={device.serial}>
+            {device.model || device.serial}{device.orbit ? '' : '（Orbit 未运行）'}
+          </option>)}
+        </select>
+        <i className={`connection-dot ${activeOrbit ? 'online' : ''}`} title={activeOrbit ? 'Orbit 已连接' : '所选设备未运行 Orbit'} />
+      </div>;
+    })()}
     <div className="device-content" hidden={view !== 'live'}>
       <div className="phone-stage" ref={stage}>
         <div className={`phone-shell ${ready && status !== 'live' ? 'disconnected' : ''} ${manual && ready && status === 'live' ? 'manual' : ''}`} ref={shell} hidden={!ready}

@@ -12,6 +12,18 @@ export async function listDevices() {
     .map(([id]) => id);
 }
 
+/** 列出已授权设备详情（长格式解析出型号）。 */
+export async function listDevicesDetailed() {
+  const { stdout } = await exec('adb', ['devices', '-l']);
+  return stdout.split('\n').slice(1)
+    .map(line => line.trim().split(/\s+/))
+    .filter(([serial, state]) => serial && state === 'device')
+    .map(([serial, , ...props]) => ({
+      serial,
+      model: props.find(token => token.startsWith('model:'))?.slice(6),
+    }));
+}
+
 /** 绑定一台已授权设备；不通过 Shell 拼接命令，不覆盖已有的其他转发。 */
 export async function selectDevice(serial) {
   const devices = await listDevices();
@@ -38,7 +50,9 @@ export async function forwardPhone(localPort, devicePort, serial, options = {}) 
   const remote = `tcp:${devicePort}`;
   const healthUrl = options.healthUrl ?? `http://127.0.0.1:${localPort}/health`;
   const timeoutMs = options.timeoutMs ?? 2000;
-  if (await healthy(healthUrl, timeoutMs)) return id;
+  // force：先移除本机端口上的旧转发再重建，保证转发指向选定的设备（设备切换场景）。
+  if (options.force) await exec('adb', ['-s', id, 'forward', '--remove', local]).catch(() => {});
+  if (!options.force && await healthy(healthUrl, timeoutMs)) return id;
   const { stdout: forwards } = await exec('adb', ['-s', id, 'forward', '--list']);
   const stale = forwards.split('\n').some(line => {
     const [device, from] = line.trim().split(/\s+/);

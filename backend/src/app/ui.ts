@@ -27,16 +27,18 @@ try {
       throw new Error(`标题模型 ${ui.titleGeneration.model} 不在工作台可选模型中。`);
     }
     const titleGenerator = ui.titleGeneration ? await createTitleGenerator(config, ui.titleGeneration) : undefined;
+    // 当前使用的手机设备（可在工作台里切换）：CLI --serial / ANDROID_SERIAL 为初始值。
+    const phoneDevice = { serial: values.serial ?? process.env.ANDROID_SERIAL };
     const registry = new SessionRegistry({ root: fileURLToPath(new URL(ui.dataDir ?? './.data/workbench/', configUrl)),
       model: config.modelId, eventRetention: ui.eventRetention, observationRetention: ui.observationRetention, secrets: [config.apiKey],
-      models, titleGenerator, maxTitleLength: ui.titleGeneration?.maxTitleLength,
+      models, titleGenerator, maxTitleLength: ui.titleGeneration?.maxTitleLength, phoneDevice,
       ensureDevice: async signal => {
         signal.throwIfAborted();
-        await forwardPhone(Number(new URL(ui.phoneAddress).port), ui.phoneDevicePort, values.serial, { requireHealthy: true });
+        await forwardPhone(Number(new URL(ui.phoneAddress).port), ui.phoneDevicePort, phoneDevice.serial, { requireHealthy: true, force: true });
       },
       prepareAgent: (workspace, signal, modelId, write, sessionManager) => prepareWorkspaceAgent({ ...config, modelId },
         { ...ui, askHuman: workspace.askHuman }, signal, write, sessionManager) });
-    const app = createWorkspaceServer(registry, ui, { serial: values.serial });
+    const app = createWorkspaceServer(registry, ui, { serial: phoneDevice.serial });
     await new Promise<void>((resolve, reject) => {
       app.server.once('error', (error: NodeJS.ErrnoException) => reject(error.code === 'EADDRINUSE'
         ? new Error(`端口 ${ui.port} 已有服务运行。请打开 http://${ui.host}:${ui.port}，不会另起实例或自动换端口。`) : error));
