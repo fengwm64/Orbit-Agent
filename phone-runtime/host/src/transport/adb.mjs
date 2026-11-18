@@ -70,3 +70,33 @@ export function parsePort(value) {
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('端口必须为 1 到 65535 的整数。');
   return port;
 }
+
+const ACCESSIBILITY_SUFFIX = '.accessibility.OrbitAccessibilityService';
+
+/**
+ * 任务前的无障碍保障：进程重启后系统不会自动重绑无障碍（redroid 上还会清空设置），
+ * 通过 /capabilities 探测，绑定丢失时用 settings toggle 强制重绑并轮询确认。
+ * 保留设备上其它已启用的无障碍服务，不做覆盖。
+ */
+export async function ensureAccessibility(localPort, serial, options = {}) {
+  const timeoutMs = options.timeoutMs ?? 2000;
+  const capsUrl = `http://127.0.0.1:${localPort}/capabilities`;
+  const caps = async () => fetch(capsUrl, { signal: AbortSignal.timeout(timeoutMs) }).then(r => r.json()).catch(() => null);
+  if ((await caps())?.accessibility?.connected) return false;
+  const id = await selectDevice(serial);
+  const shell = (...args) => exec('adb', ['-s', id, 'shell', 'settings', ...args]);
+  // settings get 对缺失值输出字面量 "null"，视为空。
+  const current = await shell('get', 'secure', 'enabled_accessibility_services').then(r => r.stdout.trim());
+  const others = (current && current !== 'null' ? current.split(':') : []).filter(Boolean)
+    .filter(entry => entry !== 'null' && !entry.endsWith(ACCESSIBILITY_SUFFIX));
+  const services = [...others, 'dev.orbit.phone/.accessibility.OrbitAccessibilityService'].join(':');
+  // toggle：先移除本服务再写入，重复写相同值不会触发系统重绑。
+  await shell('put', 'secure', 'enabled_accessibility_services', others.join(':')).catch(() => {});
+  await shell('put', 'secure', 'enabled_accessibility_services', services);
+  await shell('put', 'secure', 'accessibility_enabled', '1');
+  for (let attempt = 0; attempt < 10; attempt++) {
+    await new Promise(resolve => setTimeout(resolve, 500));
+    if ((await caps())?.accessibility?.connected) return true;
+  }
+  throw new Error('无障碍服务绑定丢失且自动重绑失败：请在设备上手动启用 Orbit Phone 无障碍后重试。');
+}

@@ -6,6 +6,8 @@
     <string name="start_connection">启动电脑连接</string>
     <string name="stop_connection">停止电脑连接</string>
     <string name="open_accessibility">打开无障碍设置</string>
+    <string name="battery_whitelist">请求电池优化白名单</string>
+    <string name="battery_whitelisted">已忽略电池优化</string>
     <string name="running">运行中</string>
     <string name="stopped">已停止</string>
     <string name="connected">已连接</string>

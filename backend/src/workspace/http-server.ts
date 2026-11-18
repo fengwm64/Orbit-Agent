@@ -88,8 +88,9 @@ export function createWorkspaceServer(registry: SessionRegistry, config: UiConfi
         try { return (await fetch(`${base}/health`, { signal: AbortSignal.timeout(1500) })).ok; } catch { return false; }
       };
       const selected = registry.phoneSerial;
-      const { listDevices, forwardPhone } = await import('@orbit/phone-host/transport');
+      const { listDevices, forwardPhone, ensureAccessibility } = await import('@orbit/phone-host/transport');
       let base = config.phoneAddress;
+      let resolvedSerial: string | undefined;
       const devices = await listDevices();
       if (selected && devices.includes(selected)) {
         const scratch = config.phoneDevicePort + 1 + devices.indexOf(selected);
@@ -99,6 +100,7 @@ export function createWorkspaceServer(registry: SessionRegistry, config: UiConfi
           throw new HttpError(409, `所选设备 ${selected} 的 Orbit Phone 不可达，请先在手机上启动 Orbit Phone。`);
         }
         base = `http://127.0.0.1:${scratch}`;
+        resolvedSerial = selected;
       } else if (!(await healthy(config.phoneAddress))) {
         let ensured = false;
         try { await registry.ensurePhoneDevice(AbortSignal.timeout(15000)); ensured = true; } catch { /* 多设备等场景转逐台探测 */ }
@@ -111,8 +113,13 @@ export function createWorkspaceServer(registry: SessionRegistry, config: UiConfi
           }
           if (!resolved) throw new HttpError(502, '未找到运行 Orbit Phone 的设备：请确认手机端已点击「启动电脑连接」。');
           base = `http://127.0.0.1:${config.phoneDevicePort + 1 + devices.indexOf(resolved)}`;
+          resolvedSerial = resolved;
+        } else {
+          resolvedSerial = devices.length === 1 ? devices[0] : selected;
         }
       }
+      // 手动控制与任务共用无障碍保障：绑定丢失时自动重绑（进程重启后系统不会自动恢复）。
+      await ensureAccessibility(Number(new URL(base).port), resolvedSerial);
       const client = new PhoneClient(base, config.phoneRequestTimeoutMs);
       const signal = AbortSignal.timeout(30000);
       try {

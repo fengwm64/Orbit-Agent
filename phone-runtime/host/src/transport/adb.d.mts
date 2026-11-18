@@ -5,3 +5,6 @@ export function forwardPhone(localPort: number, devicePort: number, serial?: str
   healthUrl?: string; timeoutMs?: number; requireHealthy?: boolean; force?: boolean;
 }): Promise<string>;
 export function parsePort(value: unknown): number;
+export function ensureAccessibility(localPort: number, serial?: string, options?: {
+  timeoutMs?: number;
+}): Promise<boolean>;

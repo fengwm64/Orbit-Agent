@@ -4,8 +4,10 @@ import android.app.Activity
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import android.provider.Settings
 import android.view.WindowInsets
 import android.widget.Button
@@ -21,6 +23,7 @@ class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var start: Button
     private lateinit var stop: Button
+    private lateinit var battery: Button
     private var unsubscribe: (() -> Unit)? = null
     private var testClicks = 0
 
@@ -60,6 +63,17 @@ class MainActivity : Activity() {
             setText(R.string.open_accessibility)
             setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         })
+        // 电池优化白名单：厂商 ROM 杀后台更激进，引导用户显式豁免；已豁免时点击无副作用。
+        battery = Button(this).apply {
+            setText(R.string.battery_whitelist)
+            setOnClickListener {
+                val power = getSystemService(PowerManager::class.java)
+                if (!power.isIgnoringBatteryOptimizations(packageName)) {
+                    startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
+                }
+            }
+        }
+        layout.addView(battery)
         layout.addView(Button(this).apply {
             id = R.id.action_test_button
             text = getString(R.string.action_test_label, testClicks)
@@ -89,6 +103,12 @@ class MainActivity : Activity() {
         unsubscribe = (application as OrbitApplication).runtimeState.subscribe(::render)
     }
 
+    override fun onResume() {
+        super.onResume()
+        // 从系统对话框返回不会触发快照更新，手动刷新电池优化按钮状态。
+        renderBattery()
+    }
+
     override fun onStop() {
         unsubscribe?.invoke()
         unsubscribe = null
@@ -102,5 +122,12 @@ class MainActivity : Activity() {
             (snapshot.serverError?.let { "\n$it" } ?: "")
         start.isEnabled = !snapshot.serverRunning
         stop.isEnabled = snapshot.serverRunning
+        renderBattery()
+    }
+
+    private fun renderBattery() {
+        val whitelisted = getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
+        battery.setText(if (whitelisted) R.string.battery_whitelisted else R.string.battery_whitelist)
+        battery.isEnabled = !whitelisted
     }
 }

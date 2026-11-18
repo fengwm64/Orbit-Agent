@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { execFile } from 'node:child_process';
-import { parsePort, forwardPhone } from '@orbit/phone-host/transport';
+import { parsePort, forwardPhone, ensureAccessibility } from '@orbit/phone-host/transport';
 import { loadConfig } from './config.js';
 import { SessionRegistry } from '../workspace/session-registry.js';
 import { prepareWorkspaceAgent } from '../workspace/prepare-agent.js';
@@ -34,7 +34,11 @@ try {
       models, titleGenerator, maxTitleLength: ui.titleGeneration?.maxTitleLength, phoneDevice,
       ensureDevice: async signal => {
         signal.throwIfAborted();
-        await forwardPhone(Number(new URL(ui.phoneAddress).port), ui.phoneDevicePort, phoneDevice.serial, { requireHealthy: true, force: true });
+        const localPort = Number(new URL(ui.phoneAddress).port);
+        await forwardPhone(localPort, ui.phoneDevicePort, phoneDevice.serial, { requireHealthy: true, force: true });
+        // 进程重启后无障碍不会自动重绑（redroid 还可能清空设置）；绑定丢失时自动恢复。
+        signal.throwIfAborted();
+        await ensureAccessibility(localPort, phoneDevice.serial);
       },
       prepareAgent: (workspace, signal, modelId, write, sessionManager) => prepareWorkspaceAgent({ ...config, modelId },
         { ...ui, askHuman: workspace.askHuman }, signal, write, sessionManager) });
