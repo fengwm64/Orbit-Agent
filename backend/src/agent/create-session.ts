@@ -7,8 +7,10 @@ import {
   ModelRuntime,
   SessionManager,
   SettingsManager,
+  type AgentSession,
   type ToolDefinition,
 } from '@earendil-works/pi-coding-agent';
+import type { FetchFunction } from '@earendil-works/pi-ai';
 import type { AppConfig } from '../app/config.js';
 import { backendDirectory } from '../app/config.js';
 import { systemPrompt } from './system-prompt.js';
@@ -49,7 +51,7 @@ export async function createOrbitSession(config: AppConfig, tools: ToolDefinitio
       images: { autoResize: false },
       // 暂不开启上下文压缩；历史观察由 projectContext 原位占位，每次请求只保留最新一张截图。
       compaction: { enabled: false },
-      retry: { enabled: false },
+      retry: { enabled: true, ...harnessConfig.retry },
     });
     const resources = new DefaultResourceLoader({
       cwd: backendDirectory,
@@ -83,7 +85,7 @@ export async function createOrbitSession(config: AppConfig, tools: ToolDefinitio
       if (model.api === 'openai-responses') originalImageDetail(payload);
       return payload;
     };
-    session.agent.streamFunction = diagnostics.wrap(withSessionAffinity(session.agent.streamFunction));
+    session.agent.streamFunction = diagnostics.wrap(withSessionAffinity(withSocketErrorDetails(session.agent.streamFunction)));
 
     const previousFinish = session.agent.finishTurn;
     session.agent.finishTurn = async (turn, signal) => {
@@ -120,6 +122,50 @@ export async function createOrbitSession(config: AppConfig, tools: ToolDefinitio
     await rm(agentDir, { recursive: true, force: true });
     throw error;
   }
+}
+
+function withSocketErrorDetails(stream: AgentSession['agent']['streamFunction']): AgentSession['agent']['streamFunction'] {
+  return (model, context, options) => {
+    const baseFetch = options?.fetch ?? globalThis.fetch;
+    const fetchWithDetails: FetchFunction = async (input, init) => {
+      let response: Response;
+      try {
+        response = await baseFetch(input, init);
+      } catch (error) {
+        throw preserveSocketError(error);
+      }
+      if (!response.body) return response;
+      const reader = response.body.getReader();
+      const body = new ReadableStream<Uint8Array>({
+        async pull(controller) {
+          try {
+            const { done, value } = await reader.read();
+            if (done) controller.close();
+            else controller.enqueue(value);
+          } catch (error) {
+            controller.error(preserveSocketError(error));
+          }
+        },
+        cancel: reason => reader.cancel(reason),
+      });
+      return new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers });
+    };
+    return stream(model, context, { ...options, fetch: fetchWithDetails });
+  };
+}
+
+/** 保留 fetch/Undici 的原始错误、cause 与 socket code，同时让 SDK 重试分类仍能识别原文。 */
+function preserveSocketError(error: unknown): Error {
+  if (!(error instanceof Error)) return new Error(String(error));
+  const details = [`${error.name}: ${error.message}`];
+  if (error.cause instanceof Error) details.push(`${error.cause.name}: ${error.cause.message}`);
+  else if (error.cause !== undefined) details.push(String(error.cause));
+  for (const value of [error, error.cause]) {
+    const code = (value as { code?: unknown } | undefined)?.code;
+    if (typeof code === 'string' || typeof code === 'number') details.push(`code=${code}`);
+  }
+  error.message = [...new Set(details)].join(' | ');
+  return error;
 }
 
 function originalImageDetail(value: unknown): void {

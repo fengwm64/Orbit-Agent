@@ -1,5 +1,6 @@
 {
   "wait": { "maxDurationMs": 300000 },
   "loopDetection": { "repeatThreshold": 3 },
-  "observation": { "timeoutMs": 8000 }
+  "observation": { "timeoutMs": 8000 },
+  "retry": { "maxRetries": 3, "baseDelayMs": 2000, "maxAgentDelayMs": 60000 }
 }

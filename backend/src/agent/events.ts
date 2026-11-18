@@ -49,6 +49,7 @@ export function writeSessionEvent(event: AgentSessionEvent, write: EventWriter, 
         const { input, output, cacheRead, cacheWrite, totalTokens } = event.message.usage;
         write('assistant_message', { messageId: String(event.message.timestamp), model: event.message.model, text, stopReason: event.message.stopReason, durationMs: event.message.durationMs,
           usage: { input, output, cacheRead, cacheWrite, totalTokens },
+          ...(event.message.errorMessage ? { errorMessage: event.message.errorMessage } : {}),
         });
       }
       break;
@@ -57,6 +58,14 @@ export function writeSessionEvent(event: AgentSessionEvent, write: EventWriter, 
       break;
     case 'agent_end':
       write(event.type, { willRetry: event.willRetry });
+      break;
+    case 'auto_retry_start':
+      write(event.type, { attempt: event.attempt, maxAttempts: event.maxAttempts,
+        delayMs: event.delayMs, errorMessage: event.errorMessage });
+      break;
+    case 'auto_retry_end':
+      write(event.type, { attempt: event.attempt, success: event.success,
+        ...(event.finalError ? { finalError: event.finalError } : {}) });
       break;
     case 'agent_settled':
       write(event.type, { aborted: event.aborted });

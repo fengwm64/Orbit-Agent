@@ -36,7 +36,7 @@ test('工作台复用真实 Pi 会话、串行拒绝重复任务；错误/取消
     request.on('end', () => {
       bodies.push(JSON.parse(body));
       if (mode === 'hang') { response.writeHead(200, { 'Content-Type': 'text/event-stream' }); response.flushHeaders(); hanging?.(); }
-      else if (mode === 'fail') { response.writeHead(500); response.end('test upstream failure'); }
+      else if (mode === 'fail') { response.writeHead(401); response.end('test upstream failure'); }
       else complete(response, '测试回复');
     });
   });

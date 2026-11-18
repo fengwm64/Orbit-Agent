@@ -5,6 +5,8 @@ import { createOrbitSession } from '../src/agent/create-session.js';
 import { runTask } from '../src/tasks/run-task.js';
 import { rollDiceTool } from '../src/tools/roll-dice.js';
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
+import { retryDelayMs } from '@earendil-works/pi-ai';
+import { harnessConfig } from '../src/app/harness-config.js';
 import { PhoneClient } from '@orbit/phone-host';
 import { createPhoneRuntime } from '../src/agent/phone-runtime.js';
 
@@ -84,7 +86,7 @@ test('Pi 执行工具并将真实结果送入下一轮模型请求', { timeout: 
   });
 });
 
-test('模型 HTTP 错误让任务失败，且不自动重试', { timeout: 10000 }, async () => {
+test('非重试型模型 HTTP 错误让任务失败，且不自动重试', { timeout: 10000 }, async () => {
   let requests = 0;
   const events: string[] = [];
   await withAgent((_request, response) => {
@@ -97,6 +99,56 @@ test('模型 HTTP 错误让任务失败，且不自动重试', { timeout: 10000 
     assert(events.includes('task_failed'));
     assert(!events.includes('task_completed'));
   });
+});
+
+test('Responses 流中途断开后原生重试，保留 socket 错误且不执行失败工具调用', { timeout: 10000 }, async () => {
+  let requests = 0;
+  const events: { event: string; fields?: Record<string, unknown> }[] = [];
+  await withAgent((request, response) => {
+    request.resume();
+    request.on('end', () => {
+      requests += 1;
+      if (requests === 1) {
+        response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+        const item = { type: 'function_call', id: 'fc_disconnected', call_id: 'call_disconnected',
+          name: 'roll_dice', arguments: '{"sides":20}', status: 'completed' };
+        for (const event of [
+          { type: 'response.created', response: { id: 'resp_disconnected' } },
+          { type: 'response.output_item.done', output_index: 0, item },
+        ]) response.write(`data: ${JSON.stringify(event)}\n\n`);
+        setTimeout(() => {
+          assert(response.socket);
+          response.socket.destroy();
+        }, 10);
+      } else {
+        complete(response, { type: 'message', id: 'msg_recovered', role: 'assistant', status: 'completed',
+          content: [{ type: 'output_text', text: '断流恢复成功', annotations: [] }] });
+      }
+    });
+  }, async ({ session }) => {
+    const result = await runTask(session, '测试断流恢复', new AbortController().signal,
+      (event, fields) => events.push({ event, fields }));
+    assert.equal(requests, 2);
+    assert.equal(result.finalText, '断流恢复成功');
+    const retry = events.find(event => event.event === 'auto_retry_start');
+    assert(retry);
+    assert.equal(retry.fields?.attempt, 1);
+    assert.equal(retry.fields?.maxAttempts, 3);
+    assert.equal(retry.fields?.delayMs, 2000);
+    const errorMessage = String(retry.fields?.errorMessage);
+    assert.match(errorMessage, /TypeError: terminated/);
+    assert.match(errorMessage, /SocketError: other side closed/);
+    assert.match(errorMessage, /UND_ERR_SOCKET/);
+    const finished = events.find(event => event.event === 'auto_retry_end');
+    assert.equal(finished?.fields?.success, true);
+    assert(!events.some(event => event.event === 'tool_execution_start'));
+    assert(!events.some(event => event.event === 'task_failed'));
+    assert.equal(events.at(-1)?.event, 'task_completed');
+  });
+});
+
+test('模型重试使用集中配置的二进制指数退避', () => {
+  assert.deepEqual([1, 2, 3].map(attempt => retryDelayMs(harnessConfig.retry, attempt)), [2000, 4000, 8000]);
 });
 
 test('模型请求进行中可以取消，任务不会被报告为完成', { timeout: 10000 }, async () => {

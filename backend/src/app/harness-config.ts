@@ -4,6 +4,7 @@ interface RawConfig {
   loopDetection?: { repeatThreshold?: unknown };
   wait?: { maxDurationMs?: unknown };
   observation?: { timeoutMs?: unknown };
+  retry?: { maxRetries?: unknown; baseDelayMs?: unknown; maxAgentDelayMs?: unknown };
 }
 
 function positiveInteger(value: unknown, key: string): number {
@@ -19,4 +20,9 @@ export const harnessConfig = {
   loopDetection: { repeatThreshold: positiveInteger(raw.loopDetection?.repeatThreshold, 'loopDetection.repeatThreshold') },
   wait: { maxDurationMs: positiveInteger(raw.wait?.maxDurationMs, 'wait.maxDurationMs') },
   observation: { timeoutMs: positiveInteger(raw.observation?.timeoutMs, 'observation.timeoutMs') },
+  retry: {
+    maxRetries: positiveInteger(raw.retry?.maxRetries, 'retry.maxRetries'),
+    baseDelayMs: positiveInteger(raw.retry?.baseDelayMs, 'retry.baseDelayMs'),
+    maxAgentDelayMs: positiveInteger(raw.retry?.maxAgentDelayMs, 'retry.maxAgentDelayMs'),
+  },
 };

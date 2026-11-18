@@ -24,6 +24,9 @@ export async function runTask(session: AgentSession, prompt: string, signal: Abo
     if (event.type === 'message_end' && event.message.role === 'assistant') {
       if (event.message.stopReason === 'error' || event.message.stopReason === 'aborted') {
         failure = event.message.errorMessage || `模型响应结束：${event.message.stopReason}`;
+      } else {
+        // Pi 原生自动重试会产生失败的中间消息；后续成功响应必须清除它。
+        failure = undefined;
       }
       if (event.message.stopReason === 'stop') {
         finalText = event.message.content.filter(part => part.type === 'text').map(part => part.text).join('');

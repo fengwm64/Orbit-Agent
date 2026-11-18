@@ -101,13 +101,13 @@ npm test
 
 已实测默认模型完成两轮模型调用、一次工具调用：工具返回 9，模型回答 9，总耗时约 10.1 秒。单次结果不代表性能基准。
 
-`npm test` 不读取 `.env`，不访问外部模型。它使用本机 HTTP SSE 服务驱动真实 Pi SDK，覆盖多轮工具结果回传、HTTP 错误不自动重试、请求中取消；另已通过 TypeScript 检查。
+`npm test` 不读取 `.env`，不访问外部模型。它使用本机 HTTP SSE 服务驱动真实 Pi SDK，覆盖多轮工具结果回传、非重试型 HTTP 错误快速失败、流中断后的原生重试与 socket 原因保留、二进制指数退避和请求中取消；另已通过 TypeScript 检查。
 
 后续顺序见 [MVP 路线](docs/mvp-plan.md)。后续模块也从零实现，与学习 demo 保持独立。
 
 ## 观察与设备行为
 
-手机工具按顺序执行。phone_observe 的 best_effort 表示内容变化或来源不确定，不能仅据此循环观察或回退截图。任务统计新增 toolErrors：工具错误交给模型恢复，不再锁存为最终失败；模型错误/取消仍失败，task_completed 只表示循环结束。详见 [观察策略](../phone-runtime/docs/observation.md)。
+手机工具按顺序执行。phone_observe 的 best_effort 表示内容变化或来源不确定，不能仅据此循环观察或回退截图。任务统计新增 toolErrors：工具错误交给模型恢复，不再锁存为最终失败；模型传输错误使用 Pi AgentSession 原生有界重试和二进制指数退避，参数集中在 harness.config.json，重试耗尽或取消才结束任务。task_completed 只表示循环结束。详见 [观察策略](../phone-runtime/docs/observation.md)。
 
 模拟输入工具 phone_input_text 通过输入法通道提交 Unicode 文本。先点击输入框并观察焦点，显式传入 insert/replace；输入不自动提交搜索。详见 [输入工具](../phone-runtime/docs/input-text.md)。
 
