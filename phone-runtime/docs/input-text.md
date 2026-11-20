@@ -6,6 +6,6 @@
 
 Android 13+ 使用 AccessibilityService 的 IME 接口。提交前比较当前焦点的最小身份、边界、编辑能力与密码属性，以及同一个 EditorInfo 对象和包名；无连接、密码字段或焦点变化均拒绝。SEARCH、SEND、DONE、ENTER 使用同一核验。拒绝消息附带恢复指引：重新点击目标输入框取得 inputFocusVerified=true 的新观察，用同一观察重试无效。
 
-insert 调用 commitText 在当前选区输入 Unicode 文本。replace 先全选并读回选区，确认完整选择后再核验焦点并提交。无法确认选区时明确失败，不退回追加或 ACTION_SET_TEXT。无需切换系统输入法或安装键盘 APK。
+insert 调用 commitText 在当前选区输入 Unicode 文本。replace 先全选并读回选区，确认完整选择后再核验焦点并提交；读回用超大请求窗口（前后各 4096 字符，常规输入框的回读块即覆盖全文），确认条件是选中区覆盖整个回读块且块起点为 0 或 -1（部分编辑器如 Fenix 地址栏把块起点报为未知 -1），其余一律按 selection_unconfirmed 明确失败，不退回追加或 ACTION_SET_TEXT。无需切换系统输入法或安装键盘 APK。
 
 全选可能已经改变选区，提交缺少应用成功回执；原生 completed 表示已提交，仍需 backend 后截图确认中文、替换和实际控件效果。网络结果不明只查询原 requestId，不重发输入。

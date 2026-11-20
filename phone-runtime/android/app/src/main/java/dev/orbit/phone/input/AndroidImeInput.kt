@@ -5,6 +5,7 @@ import android.accessibilityservice.InputMethod
 import android.annotation.TargetApi
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.inputmethod.EditorInfo
@@ -21,6 +22,10 @@ class AndroidImeInput(
 ) {
     private val main = Handler(Looper.getMainLooper())
     private data class Session(val editor: EditorInfo, val connection: InputMethod.AccessibilityInputConnection)
+    private companion object {
+        /** 全选读回的请求窗口：常规输入框（地址栏/搜索框）远小于此值，回读块即覆盖全文。 */
+        const val SELECTION_REQUEST_CHARS = 4096
+    }
 
     fun typeText(snapshot: ImageSnapshot, text: String, mode: TextInputMode,
         beforeDispatch: () -> Unit): CompletableFuture<NativeActionResult> {
@@ -51,8 +56,10 @@ class AndroidImeInput(
                 // 同步读回可能等待编辑器响应，不阻塞无障碍事件主线程。
                 io.execute {
                     try {
-                        val surrounding = connection.getSurroundingText(1, 1, 0)
+                        // 超大请求窗口确保回读块覆盖全文；块起点由编辑器回报（部分编辑器报 -1）。
+                        val surrounding = connection.getSurroundingText(SELECTION_REQUEST_CHARS, SELECTION_REQUEST_CHARS, 0)
                         val selection = surrounding?.let { EditorSelection(it.offset, it.text.length, it.selectionStart, it.selectionEnd) }
+                        Log.i("Orbit", "全选读回: offset=${selection?.offset} len=${selection?.length} sel=${selection?.start}..${selection?.end} confirmed=${fullSelection(selection)}")
                         completeOnMain {
                             requireFullSelection(selection)
                             commit(session)
