@@ -110,14 +110,27 @@ class ScreenCaptureTest {
     }
 
     @Test fun persistentNonOverlappingMotionHasBoundedFallback() {
-        val frames = (0..4).map { index ->
+        val frames = (0..5).map { index ->
             val changed = (0 until index).associate { step -> step * 4 to 0xffffff }
             testFrame("${index + 1}", pixels(changed))
         }
         val run = execute(frames)
         assertEquals("partially_stable", run.result.stability)
-        assertEquals(5, run.calls); assertEquals("5", run.result.frame.snapshotId)
-        assertEquals(expectedRegions(frames[3], frames[4]), run.result.dynamicRegions)
+        assertEquals(6, run.calls); assertEquals("6", run.result.frame.snapshotId)
+        assertEquals(expectedRegions(frames[4], frames[5]), run.result.dynamicRegions)
+    }
+
+    @Test fun scatteredBurstEndingAtThresholdReturnsStable() {
+        // 串行加载在阈值对处收尾：4 对散点变化后确认对为空 → stable，不携带过期拖影区域。
+        val tiles = listOf(emptyMap(), mapOf(0 to 0xffffff), mapOf(0 to 0xffffff, 4 to 0xffffff),
+            mapOf(0 to 0xffffff, 4 to 0xffffff, 8 to 0xffffff), mapOf(0 to 0xffffff, 4 to 0xffffff, 8 to 0xffffff, 12 to 0xffffff))
+        val frames = (tiles + tiles.last()).mapIndexed { index, changed ->
+            testFrame("${index + 1}", pixels(changed))
+        }
+        val run = execute(frames)
+        assertEquals("stable", run.result.stability)
+        assertEquals(6, run.calls); assertEquals("6", run.result.frame.snapshotId)
+        assertTrue(run.result.dynamicRegions.isEmpty())
     }
 
     @Test fun fullScreenMotionInvalidatesLocalCandidateBeforeQuietWindow() {
