@@ -39,6 +39,29 @@ is_ours() {
   cmd=$(ps -p "$1" -o command= 2>/dev/null || true)
   [[ "$cmd" == *"src/app/ui.ts"* ]]
 }
+REDROID_LOCAL=15555
+REDROID_REMOTE=192.168.211.230:5555
+REDROID_SSH=pve
+redroid_listening() {
+  lsof -nP -iTCP:"$REDROID_LOCAL" -sTCP:LISTEN -t 2>/dev/null | head -n 1 || true
+}
+ensure_redroid() {
+  local pid
+  pid=$(redroid_listening)
+  if [[ -n "$pid" ]]; then
+    print -r -- "redroid 隧道已在运行：127.0.0.1:$REDROID_LOCAL（PID $pid）"
+  else
+    print -r -- "建立 redroid 隧道：127.0.0.1:$REDROID_LOCAL → $REDROID_REMOTE（经 $REDROID_SSH）..."
+    if ssh -f -N -L "127.0.0.1:$REDROID_LOCAL:$REDROID_REMOTE" \
+        -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=3 \
+        -o ConnectTimeout=8 "$REDROID_SSH" 2>&2; then
+      adb connect "127.0.0.1:$REDROID_LOCAL" >/dev/null 2>&1 || true
+      print -r -- "redroid 隧道已建立，adb connect 127.0.0.1:$REDROID_LOCAL 完成。"
+    else
+      print -r -- "警告：redroid 隧道建立失败（54 或跳板不可达？），工作台将继续启动，仅有实体机可用。" >&2
+    fi
+  fi
+}
 open_browser() {
   if [[ "$(uname)" == "Darwin" ]]; then open -a "$BROWSER" "$URL" || true; fi
 }
@@ -123,6 +146,7 @@ if [[ -n "$pid" ]]; then
 fi
 
 typeset -a ui_args
+ensure_redroid
 ui_args=()
 if (( open )); then ui_args+=(--open); fi
 if [[ -n "$serial" ]]; then ui_args+=(--serial "$serial"); fi

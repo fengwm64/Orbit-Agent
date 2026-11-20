@@ -6,7 +6,7 @@ import { resolve, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
 import { PhoneClient } from './client/phone-client.mjs';
-import { selectDevice, forwardPhone } from './transport/adb.mjs';
+import { selectDevice, forwardPhone, ensureAccessibility } from './transport/adb.mjs';
 import { parseUi, startButton, center } from './deploy/ui.mjs';
 import { installApk } from './deploy/install.mjs';
 
@@ -51,6 +51,7 @@ async function update(values) {
     await adb(['shell', 'am', 'start', '-n', `${config.packageName}/${config.activity}`]);
     const deadline = Date.now() + config.readyTimeoutMs;
     let started = false;
+    let rebound = false;
     let lastState = '等待 HTTP 服务';
     while (Date.now() < deadline) {
       try {
@@ -60,7 +61,19 @@ async function update(values) {
           console.info(JSON.stringify({ status: 'ready', serial, apk, capabilities: state.capabilities.capabilities }));
           return;
         }
-        lastState = 'HTTP 已就绪，但无障碍尚未连接';
+        // 重装后无障碍绑定可能丢失（redroid 上设置还会被清空）：自动 toggle 重绑并轮询确认。
+        if (!rebound) {
+          rebound = true;
+          log('无障碍未连接，自动重绑');
+          try {
+            await ensureAccessibility(config.localPort, serial);
+            log('无障碍已重绑');
+          } catch (error) {
+            lastState = error.message;
+          }
+        } else {
+          lastState = 'HTTP 已就绪，但无障碍尚未连接';
+        }
       } catch {
         if (!started) {
           const button = startButton(await readUi(), config);
