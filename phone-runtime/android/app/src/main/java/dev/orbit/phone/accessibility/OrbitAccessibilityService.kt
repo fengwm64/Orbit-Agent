@@ -3,6 +3,7 @@ package dev.orbit.phone.accessibility
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.Intent
+import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import dev.orbit.phone.OrbitApplication
 import dev.orbit.phone.R
@@ -27,9 +28,11 @@ class OrbitAccessibilityService : AccessibilityService() {
         app.actions.attach(AndroidActionDriver(this,
             resources.getInteger(R.integer.action_gesture_duration_ms).toLong(), app.actionExecutor))
         state.setAccessibility(true)
+        Log.i("Orbit", "无障碍已连接")
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
+        Log.i("Orbit", "无障碍已解绑")
         app.actions.detach()
         app.screenshots.detach()
         state.setAccessibility(false)
@@ -37,6 +40,7 @@ class OrbitAccessibilityService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        Log.i("Orbit", "无障碍服务已销毁")
         app.actions.detach()
         app.screenshots.detach()
         state.setAccessibility(false)
@@ -44,5 +48,7 @@ class OrbitAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
-    override fun onInterrupt() = Unit
+    override fun onInterrupt() {
+        Log.w("Orbit", "无障碍中断")
+    }
 }

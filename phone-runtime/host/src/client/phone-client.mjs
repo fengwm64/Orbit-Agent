@@ -68,6 +68,14 @@ export class PhoneClient {
     return this.request('/apps', signal);
   }
 
+  async logs(signal, options = {}) {
+    const query = new URLSearchParams(Object.entries(options).filter(([, value]) => value !== undefined)).toString();
+    const result = await this.request(query ? '/logs?' + query : '/logs', signal);
+    if (!Array.isArray(result.logs) || result.logs.some(line => typeof line !== 'string'))
+      throw new Error('设备未返回日志行数组，请更新 Orbit Phone。');
+    return result;
+  }
+
   key(request, signal) {
     return this.executeAction({ ...request, kind: 'key' }, signal);
   }

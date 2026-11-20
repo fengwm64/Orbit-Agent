@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
 import android.os.IBinder
+import android.util.Log
 import dev.orbit.phone.MainActivity
 import dev.orbit.phone.OrbitApplication
 import dev.orbit.phone.R
@@ -41,13 +42,16 @@ class RuntimeService : Service() {
             state, (application as OrbitApplication).screenshots,
             (application as OrbitApplication).actions, (application as OrbitApplication).apps,
             (application as OrbitApplication).screenCapture,
+            (application as OrbitApplication).logs,
             (application as OrbitApplication).observationBudgetMs, (application as OrbitApplication).navigationBudgetMs,
             resources.getInteger(R.integer.action_snapshot_ttl_ms).toLong())
         try {
             endpoint.start(NanoHTTPD.SOCKET_READ_TIMEOUT, true)
             server = endpoint
             state.setServer(true)
+            Log.i("Orbit", "RPC 服务已监听 ${getString(R.string.runtime_host)}:${resources.getInteger(R.integer.runtime_port)}")
         } catch (error: IOException) {
+            Log.w("Orbit", "RPC 服务启动失败：${error.message}")
             endpoint.stop()
             state.setServer(false, error.message)
             stopSelf()
@@ -57,11 +61,13 @@ class RuntimeService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         // 显式停止走 START_NOT_STICKY，避免系统复活；其余情况被杀后自动重启。
         val stopping = intent?.action == ACTION_STOP
+        Log.i("Orbit", "onStartCommand stopping=$stopping")
         if (stopping) stopSelf()
         return if (stopping) START_NOT_STICKY else START_STICKY
     }
 
     override fun onDestroy() {
+        Log.i("Orbit", "连接服务销毁")
         server?.stop()
         state.setServer(false, state.snapshot.serverError)
         super.onDestroy()

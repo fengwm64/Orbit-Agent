@@ -14,6 +14,7 @@ export class PhoneClient {
   capture(signal?: AbortSignal, timeoutMs?: number, options?: CaptureOptions): Promise<ScreenCapture>;
   commitCapture(capture: ScreenCapture, signal?: AbortSignal): Promise<{ valid: boolean; reason?: string }>;
   apps(signal?: AbortSignal): Promise<PhoneAppDirectory>;
+  logs(signal?: AbortSignal, options?: LogsOptions): Promise<PhoneLogs>;
   key(request: KeyRequest, signal?: AbortSignal): Promise<PhoneActionResult>;
   openApp(request: OpenAppRequest, signal?: AbortSignal): Promise<PhoneActionResult>;
   tap(request: TapRequest, signal?: AbortSignal): Promise<PhoneActionResult>;
@@ -25,6 +26,8 @@ export class PhoneClient {
 
 export interface PhoneApp { packageName: string; appName: string }
 export interface PhoneAppDirectory { protocolVersion: 2; sessionEpoch: string; apps: PhoneApp[]; homeApp: PhoneApp | null }
+export interface LogsOptions { lines?: number }
+export interface PhoneLogs { protocolVersion: 2; sessionEpoch: string; logs: string[] }
 export type TapKind = 'tap' | 'long_press' | 'double_tap';
 export type PhoneKey = 'BACK' | 'HOME' | 'RECENTS' | 'ENTER' | 'SEARCH' | 'SEND' | 'DONE';
 export interface OpenAppRequest { requestId: string; packageName: string }

@@ -60,6 +60,25 @@ test('状态查询跨进程重启拒绝合并', async t => {
   const client=await serverClient(t,(request,response)=>json(response,{protocolVersion:2,sessionEpoch:request.url}));
   await assert.rejects(client.status(),/进程已重启/);
 });
+test('日志查询透传行数并校验返回数组', async t => {
+  let url='/logs';
+  const client=await serverClient(t,(request,response)=>{
+    assert.equal(request.method,'GET'); assert.equal(request.url,url);
+    json(response,{protocolVersion:2,sessionEpoch:'epoch',logs:['11-20 10:00:00.000 I/Orbit: RPC 服务已监听']});
+  });
+  assert.deepEqual((await client.logs()).logs,['11-20 10:00:00.000 I/Orbit: RPC 服务已监听']);
+  url='/logs?lines=50'; assert.deepEqual((await client.logs(undefined,{lines:50})).logs,['11-20 10:00:00.000 I/Orbit: RPC 服务已监听']);
+});
+test('日志响应畸形与 503 保留错误语义', async t => {
+  let body={protocolVersion:2,sessionEpoch:'epoch',logs:'nope'};
+  const client=await serverClient(t,(_request,response)=>{
+    if (body.logs==='nope') json(response,body);
+    else json(response,body,503);
+  });
+  await assert.rejects(client.logs(),/日志行数组/);
+  body={error:'logcat_unavailable',message:'授权提示'};
+  await assert.rejects(client.logs(),e=>e instanceof PhoneRequestError && e.code==='logcat_unavailable');
+});
 test('采集独立期限覆盖默认超时，取消仍及时结束',async t=>{
   const client=await serverClient(t,(_request,response)=>setTimeout(()=>binary(response,frame()),30),5);
   assert.equal((await client.capture(undefined,1000)).captureId,'capture');

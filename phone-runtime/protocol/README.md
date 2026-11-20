@@ -5,6 +5,7 @@ Host 与 Android 同步使用 v2；旧 APK 明确报错并要求运行一键更�
 - `GET /health`：协议版本、进程 sessionEpoch、服务状态。
 - `GET /capabilities`：无障碍连接及 screen_capture、手势、导航、输入能力。
 - `GET /apps`：可启动应用目录与 homeApp。
+- `GET /logs`：本进程最近日志行（`lines` 查询参数控制条数，默认与上限来自设备配置）。手机端进程常驻 logcat 采集本进程日志写入环形缓冲，本端点只读缓冲，不需要 READ_LOGS 权限。
 - `POST /capture`：纯截图采集。可传 navigation、afterGesture 查询参数选择现有预算与手势后稳定检查。
 - `POST /capture/commit?epoch=...&captureId=...`：登记候选截图；返回 valid 和失败 reason。
 - `POST /actions`：执行动作；`GET /actions/{requestId}` 查询原请求结果。

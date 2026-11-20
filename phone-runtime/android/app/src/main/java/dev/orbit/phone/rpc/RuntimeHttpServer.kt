@@ -1,6 +1,7 @@
 package dev.orbit.phone.rpc
 
 import dev.orbit.phone.runtime.RuntimeState
+import dev.orbit.phone.log.LogsSource
 import dev.orbit.phone.observation.*
 import dev.orbit.phone.screenshot.*
 import dev.orbit.phone.action.*
@@ -12,6 +13,7 @@ import org.json.JSONObject
 class RuntimeHttpServer(host: String, port: Int, private val state: RuntimeState,
     private val screenshots: ScreenshotController, private val actions: ActionController,
     private val apps: dev.orbit.phone.apps.AppCatalog, private val screenCapture: ScreenCapture,
+    private val logs: LogsSource,
     private val observationBudgetMs: Long, private val navigationBudgetMs: Long,
     private val captureCandidateTtlMs: Long) : NanoHTTPD(host, port) {
     private data class PendingCapture(val result: ScreenCaptureResult, val expiresAt: Long)
@@ -41,6 +43,8 @@ class RuntimeHttpServer(host: String, port: Int, private val state: RuntimeState
         return when (session.uri) {
             "/health" -> json(Response.Status.OK, envelope().put("status", "ok"))
             "/apps" -> json(Response.Status.OK, apps.directory().toJson(state.snapshot.sessionEpoch))
+            "/logs" -> json(Response.Status.OK, envelope()
+                .put("logs", JSONArray(logs.recent(session.parameters["lines"]?.firstOrNull()?.toIntOrNull()))))
             "/capabilities" -> json(Response.Status.OK, envelope()
                 .put("accessibility", JSONObject().put("connected", state.snapshot.accessibilityConnected))
                 .put("capabilities", JSONArray(buildList {

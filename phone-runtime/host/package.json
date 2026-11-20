@@ -23,6 +23,7 @@
   "scripts": {
     "connect": "node src/connect.mjs",
     "status": "node src/status.mjs",
+    "logs": "node src/logs.mjs",
     "observe": "node src/observe.mjs",
     "screenshot": "node src/screenshot.mjs",
     "test": "node --test test/*.test.mjs",
