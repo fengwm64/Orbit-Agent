@@ -27,11 +27,13 @@ class ScreenCapture(private val image: (Long) -> CapturedScreenshot, private val
         var localMotionPairs = 0
         var linkedPairs = 0
         var previousRegions: List<Bounds>? = null
+        var pendingConfirmation = false
         fun resetEvidence() {
             quietPairs = 0
             localMotionPairs = 0
             linkedPairs = 0
             previousRegions = null
+            pendingConfirmation = false
         }
         while (uptime() - started < budgetMs) {
             val remaining = budgetMs - (uptime() - started)
@@ -55,6 +57,17 @@ class ScreenCapture(private val image: (Long) -> CapturedScreenshot, private val
                     val translated = afterGesture && a.translated(b)
                     // 证据平面是裁剪后的内容区，稳定块判定与区域输出都基于该平面。
                     if (!translated && hasStableCell(b.screen, regions)) {
+                        // 连续同位动态凑满后先等一对收敛确认：为空说明运动刚停（惯性滚动尾巴），按 stable 返回；
+                        // 仍与上一对重叠才是持续动态（轮播/视频），按 partially_stable 返回最新区域；
+                        // 出现不重叠的新变化说明旧链条已断，重置证据按正常规则继续，不据此宣称静止。
+                        if (pendingConfirmation) {
+                            if (regions.isEmpty() && uptime() - started < budgetMs)
+                                return ScreenCaptureResult(frame, "stable", emptyList(), version, uptime() - started, attempts)
+                            if (regionsOverlap(previousRegions, regions) && uptime() - started < budgetMs)
+                                return ScreenCaptureResult(frame, "partially_stable", imageRegions(frame, b.screen, regions),
+                                    version, uptime() - started, attempts)
+                            resetEvidence()
+                        }
                         if (regions.isEmpty()) {
                             quietPairs++
                             localMotionPairs = 0
@@ -68,7 +81,9 @@ class ScreenCapture(private val image: (Long) -> CapturedScreenshot, private val
                             linkedPairs = if (regionsOverlap(previousRegions, regions)) linkedPairs + 1 else 0
                             previousRegions = regions
                             val spatiallyContinuous = localMotionPairs >= linkedMotionPairs && linkedPairs >= linkedMotionPairs - 1
-                            if ((spatiallyContinuous || localMotionPairs >= persistentMotionPairs) && uptime() - started < budgetMs)
+                            if (spatiallyContinuous) pendingConfirmation = true
+                            // 散点动态逐对换位、没有可确认的连续链条，保留原有的有界返回。
+                            else if (localMotionPairs >= persistentMotionPairs && uptime() - started < budgetMs)
                                 return ScreenCaptureResult(frame, "partially_stable", imageRegions(frame, b.screen, regions),
                                     version, uptime() - started, attempts)
                         }

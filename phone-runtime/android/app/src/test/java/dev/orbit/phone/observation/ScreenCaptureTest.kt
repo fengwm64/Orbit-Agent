@@ -70,12 +70,43 @@ class ScreenCaptureTest {
             testFrame("1"),
             testFrame("2", pixels(mapOf(0 to 0xffffff))),
             testFrame("3", pixels(mapOf(0 to 0x808080, 1 to 0xffffff))),
-            testFrame("4", pixels(mapOf(0 to 0x404040, 1 to 0x808080, 2 to 0xffffff))))
+            testFrame("4", pixels(mapOf(0 to 0x404040, 1 to 0x808080, 2 to 0xffffff))),
+            testFrame("5", pixels(mapOf(0 to 0x202020, 1 to 0x404040, 2 to 0x808080, 3 to 0xffffff))))
         val run = execute(frames)
         assertEquals("partially_stable", run.result.stability)
-        assertEquals(4, run.calls); assertEquals("4", run.result.frame.snapshotId)
-        assertEquals(expectedRegions(frames[2], frames[3]), run.result.dynamicRegions)
-        assertNotEquals(expectedRegions(frames[1], frames[2]), run.result.dynamicRegions)
+        assertEquals(5, run.calls); assertEquals("5", run.result.frame.snapshotId)
+        assertEquals(expectedRegions(frames[3], frames[4]), run.result.dynamicRegions)
+        assertNotEquals(expectedRegions(frames[2], frames[3]), run.result.dynamicRegions)
+    }
+
+    @Test fun convergingMotionReturnsStableWithoutStaleTrailRegions() {
+        // 惯性滚动尾巴：连续同位帧差凑满阈值后，确认对为空 → 按 stable 返回，不再携带拖影区域。
+        val frames = listOf(
+            testFrame("1"),
+            testFrame("2", pixels(mapOf(0 to 0xffffff))),
+            testFrame("3", pixels(mapOf(0 to 0x808080))),
+            testFrame("4", pixels(mapOf(0 to 0x404040))),
+            testFrame("5", pixels(mapOf(0 to 0x404040))))
+        val run = execute(frames, afterGesture = true)
+        assertEquals("stable", run.result.stability)
+        assertEquals(5, run.calls); assertEquals("5", run.result.frame.snapshotId)
+        assertTrue(run.result.dynamicRegions.isEmpty())
+    }
+
+    @Test fun disjointConfirmationChangeResetsChainAndKeepsSampling() {
+        // 确认对出现不重叠的新变化：旧运动链条已断，不据此宣称静止，重置后按正常规则继续采样。
+        val frames = listOf(
+            testFrame("1"),
+            testFrame("2", pixels(mapOf(0 to 0xffffff))),
+            testFrame("3", pixels(mapOf(0 to 0x808080))),
+            testFrame("4", pixels(mapOf(0 to 0x404040))),
+            testFrame("5", pixels(mapOf(0 to 0x404040, 4 to 0xffffff))),
+            testFrame("6", pixels(mapOf(0 to 0x404040, 4 to 0xffffff))),
+            testFrame("7", pixels(mapOf(0 to 0x404040, 4 to 0xffffff))))
+        val run = execute(frames)
+        assertEquals("stable", run.result.stability)
+        assertEquals(7, run.calls); assertEquals("7", run.result.frame.snapshotId)
+        assertTrue(run.result.dynamicRegions.isEmpty())
     }
 
     @Test fun persistentNonOverlappingMotionHasBoundedFallback() {
@@ -118,8 +149,8 @@ class ScreenCaptureTest {
     }
 
     @Test fun croppedFramesReportDynamicRegionsInImageCoordinates() {
-        val frames = (1..4).map { calls ->
-            val color = when (calls) { 1 -> 0; 2 -> 0xffffff; 3 -> 0x808080; else -> 0x404040 }
+        val frames = (1..5).map { calls ->
+            val color = when (calls) { 1 -> 0; 2 -> 0xffffff; 3 -> 0x808080; 4 -> 0x404040; else -> 0x202020 }
             val pixels = pixels(if (color == 0) emptyMap() else mapOf(0 to color))
             CapturedScreenshot("$calls", "now", 0, 1, 1, ImageSize(1080, 2408), 0,
                 ImageSize(644, 1280), Bounds(0, 132, 1080, 2276), byteArrayOf(1),
@@ -127,7 +158,7 @@ class ScreenCaptureTest {
         }
         val run = execute(frames)
         assertEquals("partially_stable", run.result.stability)
-        assertEquals(4, run.calls)
+        assertEquals(5, run.calls)
         // 证据平面 (0,0,75,84) 换算到 644×1280 图片坐标，不添加状态栏偏移。
         assertEquals(listOf(Bounds(0, 0, 44, 50)), run.result.dynamicRegions)
     }
