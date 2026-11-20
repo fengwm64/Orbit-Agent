@@ -165,6 +165,7 @@ export class PhoneRequestError extends Error {
 function commitCaptureProtocol(result) {
   if (result.protocolVersion !== 2 || typeof result.captureId !== 'string' || typeof result.commitEligible !== 'boolean' ||
       !['stable', 'partially_stable', 'unsettled'].includes(result.stability) ||
+      typeof result.inputFocusVerified !== 'boolean' ||
       !Array.isArray(result.dynamicRegions) || !result.screenshot) {
     throw new Error('设备未返回受支持的观察协议，请更新 Orbit Phone。');
   }

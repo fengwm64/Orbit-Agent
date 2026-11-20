@@ -10,6 +10,7 @@ export interface VisibleObservation {
   screen: { width: number; height: number; rotation?: number };
   image: { width: number; height: number };
   actionable: boolean;
+  inputFocusVerified: boolean;
   stability: string;
   actionError?: { code: string; message: string };
   dynamicRegions?: { left: number; top: number; right: number; bottom: number }[];
@@ -40,6 +41,7 @@ export function visibleObservation(result: { content?: readonly ContentPart[]; d
     screen: observation.screen,
     image: observation.image,
     actionable: Boolean(observation.actionable),
+    inputFocusVerified: Boolean(observation.inputFocusVerified),
     stability: observation.stability,
     actionError: observation.actionError,
     dynamicRegions: bounds(observation.dynamicRegions),

@@ -72,6 +72,7 @@ class RuntimeHttpServer(host: String, port: Int, private val state: RuntimeState
             System.nanoTime() + (captureCandidateTtlMs - result.elapsedMs) * 1_000_000)
         val body = envelope().put("captureId", result.frame.snapshotId).put("commitEligible", eligible)
             .put("stability", result.stability).apply { rejection?.let { put("reason", it) } }
+            .put("inputFocusVerified", result.frame.focus != null)
             .put("dynamicRegions", JSONArray(result.dynamicRegions.map { JSONObject().put("left", it.left).put("top", it.top)
                 .put("right", it.right).put("bottom", it.bottom) }))
             .put("screenshot", JSONObject().put("metadata", result.frame.metadata(state.snapshot.sessionEpoch)))

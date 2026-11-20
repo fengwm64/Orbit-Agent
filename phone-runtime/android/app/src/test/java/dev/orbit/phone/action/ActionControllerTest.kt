@@ -70,6 +70,8 @@ class ActionControllerTest {
         val driver = TestDriver(); val controller = controller(store); controller.attach(driver); remember(store)
         val rejected = controller.execute(ActionRequest("input", "frame", ActionTarget.Input("中文", TextInputMode.REPLACE)))
         assertEquals("input_focus_unavailable", rejected.error?.code); assertFalse(rejected.dispatchAttempted)
+        // 拒绝消息必须携带恢复指引：重新点击输入框取得 inputFocusVerified=true 的新观察。
+        assertTrue(rejected.error?.message?.contains("inputFocusVerified=true") == true)
         assertEquals(ActionStatus.COMPLETED, controller.execute(ActionRequest("tap", "frame", ActionTarget.Point(10.0, 20.0))).status)
     }
     @Test fun geometryChangesRejectBeforeDispatch() {

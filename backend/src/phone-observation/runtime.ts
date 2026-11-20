@@ -3,6 +3,8 @@ import type { PhoneActionQueue } from '../devices/phone-action-queue.js';
 
 export interface UnifiedObservation {
   kind: 'phone_observation'; observationId: string; capturedAt: string; actionable: boolean;
+  /** 观察是否带有设备可验证的输入焦点证据；输入文字与输入法按键要求 true，焦点细节始终留在设备端。 */
+  inputFocusVerified: boolean;
   summary: string; stability: ScreenCapture['stability']; actionError?: { code: string; message: string };
   screen: { width: number; height: number; rotation: number }; image: { width: number; height: number };
   /** 动态区域（轮播/视频等），图片像素坐标；stable 时为空数组。 */
@@ -13,7 +15,7 @@ export class ObservationActionError extends Error {
   constructor(readonly code: string, message: string) { super(`${code}: ${message}`); }
 }
 
-/** 最新截图是唯一动作基准；输入焦点的验证只在设备输入链路中进行。 */
+/** 最新截图是唯一动作基准；输入焦点只在设备输入链路核验，观察仅暴露 inputFocusVerified 布尔。 */
 export class ObservationRuntime {
   private frame?: { observation: UnifiedObservation; screenshot: PhoneScreenshot };
   constructor(private client: PhoneClient, private phone: PhoneActionQueue, private deadlineMs: number, private canType = true) {}
@@ -29,8 +31,8 @@ export class ObservationRuntime {
     const source = capture.screenshot.metadata;
     const observation: UnifiedObservation = {
       kind: 'phone_observation', observationId: capture.captureId, capturedAt: source.capturedAt,
-      actionable: committed.valid, summary: '当前手机截图', stability: capture.stability,
-      dynamicRegions: capture.dynamicRegions,
+      actionable: committed.valid, inputFocusVerified: capture.inputFocusVerified, summary: '当前手机截图',
+      stability: capture.stability, dynamicRegions: capture.dynamicRegions,
       ...(!committed.valid ? { actionError: { code: committed.reason ?? 'capture_commit_failed', message: '截图不可用于动作，请根据原因等待或重新观察。' } } : {}),
       screen: source.screen, image: source.image, screenshotAvailable: true,
     };

@@ -5,7 +5,7 @@ import { PhoneClient, PhoneRequestError } from '../src/client/phone-client.mjs';
 const png = Buffer.from([137,80,78,71,13,10,26,10]);
 function frame(overrides = {}, image = png) {
   const metadata = Buffer.from(JSON.stringify({ protocolVersion: 2, sessionEpoch: 'epoch', captureId: 'capture',
-    commitEligible: true, stability: 'stable', dynamicRegions: [],
+    commitEligible: true, stability: 'stable', inputFocusVerified: true, dynamicRegions: [],
     screenshot: { metadata: { mimeType: 'image/png', byteLength: png.length } }, ...overrides }));
   const prefix = Buffer.alloc(4); prefix.writeUInt32BE(metadata.length);
   return Buffer.concat([prefix, metadata, image]);
@@ -28,7 +28,7 @@ test('截图通过单次 POST 传输 PNG 和视觉元数据，不需要根节点
   });
   const capture = await client.capture();
   assert.equal(capture.captureId,'capture'); assert.deepEqual(capture.screenshot.data,new Uint8Array(png));
-  assert.equal(capture.stability,'stable');
+  assert.equal(capture.stability,'stable'); assert.equal(capture.inputFocusVerified,true);
 });
 test('拒绝截断、错误格式、旧版本以及缺少截图的响应', async t => {
   let bytes;
@@ -37,6 +37,13 @@ test('拒绝截断、错误格式、旧版本以及缺少截图的响应', async
     frame({protocolVersion:1}), frame({screenshot:null},Buffer.alloc(0))]) {
     bytes=invalid; await assert.rejects(client.capture());
   }
+});
+test('缺少 inputFocusVerified 布尔的响应按旧观察协议拒绝', async t => {
+  let bytes = frame({inputFocusVerified:undefined});
+  const client = await serverClient(t, (_request,response) => binary(response,bytes));
+  await assert.rejects(client.capture(),/观察协议/);
+  bytes = frame({inputFocusVerified:'true'});
+  await assert.rejects(client.capture(),/观察协议/);
 });
 test('提交失败保留原因，跨进程提交明确失效', async t => {
   let epoch='epoch';

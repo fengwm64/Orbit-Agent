@@ -20,7 +20,7 @@ function setup(taps: Record<string, unknown>[]) {
   };
   const fused: ScreenCapture = {
     protocolVersion: 2, sessionEpoch: 'epoch', captureId: 'capture-1', commitEligible: true,
-    stability: 'stable', dynamicRegions: [], screenshot: { metadata, data: png },
+    stability: 'stable', inputFocusVerified: true, dynamicRegions: [], screenshot: { metadata, data: png },
     timings: { elapsedMs: 3, attempts: 2 },
   };
   const client = { capture: async () => fused, commitCapture: async () => ({ valid: true }) } as unknown as PhoneClient;

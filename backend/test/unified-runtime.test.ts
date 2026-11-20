@@ -10,15 +10,16 @@ import { runTask } from '../src/tasks/run-task.js';
 import { projectContext } from '../src/agent/context/project.js';
 import { harnessConfig } from '../src/app/harness-config.js';
 
-function fixture() {
+function fixture(overrides: Partial<ScreenCapture> = {}) {
   const metadata: ScreenshotMetadata = { protocolVersion: 2, sessionEpoch: 'epoch', snapshotId: 'image', kind: 'screenshot',
     displayId: 0, capturedAt: 'now', capturedUptimeMs: 0, captureMs: 1, processingMs: 1,
     scope: 'display', mimeType: 'image/png', byteLength: 3, screen: { width: 100, height: 200, rotation: 0 },
     image: { width: 50, height: 100 }, crop: { left: 0, top: 0, right: 100, bottom: 200 },
     imageToScreen: { offsetX: 0, offsetY: 0, scaleX: 2, scaleY: 2 } };
   const capture: ScreenCapture = { protocolVersion: 2, sessionEpoch: 'epoch', captureId: 'test-capture', commitEligible: true,
-    stability: 'stable', dynamicRegions: [], screenshot: { metadata, data: new Uint8Array([137,80,78,71]) },
-    timings: { elapsedMs: 3, attempts: 2 } };
+    stability: 'stable', inputFocusVerified: true, dynamicRegions: [],
+    screenshot: { metadata, data: new Uint8Array([137,80,78,71]) },
+    timings: { elapsedMs: 3, attempts: 2 }, ...overrides };
 
   let failure = false;
   let observed = 0;
@@ -81,11 +82,12 @@ test('tap forwards press kinds and phone_key replaces separate navigation keys',
   assert.deepEqual(f.calls.at(-1), { kind: 'key', args: { requestId: 'search', key: 'SEARCH', snapshotId: 'image' } });
 });
 
-test('text input uses the screenshot snapshot without exposing private focus evidence', async () => {
+test('text input exposes only the focus-verified boolean without focus details', async () => {
   const f = fixture();
   const tools = createUnifiedPhoneTools(f.phone, f.runtime);
   const observed = await tools.find(tool => tool.name === 'phone_observe')!.execute('observe', {}, undefined, undefined, context);
   const observation = text(observed);
+  assert.equal(observation.inputFocusVerified, true);
   const input = await tools.find(tool => tool.name === 'phone_input_text')!.execute('type',
     { reason: '根据当前画面执行动作并核验预期变化', observationId: observation.observationId, text: 'query', mode: 'replace' }, undefined, undefined, context);
   assert.equal(text(input).status, 'completed');
@@ -93,6 +95,25 @@ test('text input uses the screenshot snapshot without exposing private focus evi
   const projected = projectContext([{ role: 'toolResult', toolName: 'phone_observe', toolCallId: 'o', isError: false, timestamp: 0,
     content: observed.content as never }]);
   assert(!JSON.stringify(projected).includes('field'));
+  assert(!JSON.stringify(projected).includes('editor'));
+});
+
+test('rejected input keeps the attached observation visibly focus-unverified', async () => {
+  const f = fixture({ inputFocusVerified: false });
+  f.phone.inputText = async () => ({ protocolVersion: 2, sessionEpoch: 'epoch', requestId: 'type',
+    status: 'rejected', dispatchAttempted: false, goalVerified: false,
+    error: { code: 'input_focus_unavailable', message: '观察时没有可验证的输入焦点；重新点击目标输入框取得 inputFocusVerified=true 的新观察后再输入，用同一观察重试无效。' } });
+  const tools = createUnifiedPhoneTools(f.phone, f.runtime);
+  const observed = await tools.find(tool => tool.name === 'phone_observe')!.execute('observe', {}, undefined, undefined, context);
+  const observation = text(observed);
+  assert.equal(observation.inputFocusVerified, false);
+  const result = await tools.find(tool => tool.name === 'phone_input_text')!.execute('type',
+    { reason: '根据当前画面执行动作并核验预期变化', observationId: observation.observationId, text: 'query', mode: 'insert' }, undefined, undefined, context);
+  const value = text(result);
+  assert.equal(value.status, 'rejected');
+  assert.equal(value.error.code, 'input_focus_unavailable');
+  assert.match(value.error.message, /inputFocusVerified=true/);
+  assert.equal(value.afterObservation.inputFocusVerified, false);
 });
 
 test('failed post-action observation keeps completed tap and expires its snapshot', async () => {

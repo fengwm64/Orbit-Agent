@@ -18,7 +18,7 @@ export function createPhoneActionTools(phone: PhoneActionQueue, observations: Ob
   }, { additionalProperties: false });
   const key: ToolDefinition<typeof keyParameters> = {
     name: 'phone_key', label: '手机按键', executionMode: 'sequential',
-    description: '执行一次系统导航或输入法动作并取得后观察。BACK 返回或关闭键盘/弹窗；HOME 回桌面；RECENTS 打开最近任务；ENTER 发送回车；SEARCH、SEND、DONE 在当前输入框执行搜索、发送或完成。每次只执行一次，结果未知时先核验，不盲目重复。需传 observationId 绑定最新观察。',
+    description: '执行一次系统导航或输入法动作并取得后观察。BACK 返回或关闭键盘/弹窗；HOME 回桌面；RECENTS 打开最近任务；ENTER 发送回车；SEARCH、SEND、DONE 在当前输入框执行搜索、发送或完成，要求当前观察 inputFocusVerified=true，否则先点击输入框取得新观察。每次只执行一次，结果未知时先核验，不盲目重复。需传 observationId 绑定最新观察。',
     parameters: keyParameters,
     async execute(requestId, { observationId: id, reason: _reason, ...rest }, signal) {
       const snapshotId = observations.snapshot(id);
@@ -35,7 +35,7 @@ export function createPhoneActionTools(phone: PhoneActionQueue, observations: Ob
   }, { additionalProperties: false });
   const input: ToolDefinition<typeof inputParameters> = {
     name: 'phone_input_text', label: '模拟手机输入', executionMode: 'sequential',
-    description: '先用 phone_tap 点击输入框，并取得输入框已聚焦的新观察，再按 observationId 提交文字；设备核验当前输入焦点与截图快照一致、可编辑且非密码。insert 按当前光标或选区插入；replace 先全选并替换，传空字符串可清空。不会自动聚焦、搜索、发送或按回车，这些动作用 phone_key 明确执行。返回截图后观察。',
+    description: '先用 phone_tap 点击输入框，取得 inputFocusVerified=true 的新观察，再按 observationId 提交文字；观察的 inputFocusVerified=false 时设备会直接拒绝，此时重新点击目标输入框取得新观察，用同一观察重试无效。设备核验当前输入焦点与截图快照一致、可编辑且非密码。insert 按当前光标或选区插入；replace 先全选并替换，传空字符串可清空。不会自动聚焦、搜索、发送或按回车，这些动作用 phone_key 明确执行。返回截图后观察。',
     parameters: inputParameters,
     async execute(requestId, { observationId: id, text, mode }, signal) {
       const result = await observations.input(requestId, id, text, mode, signal);

@@ -96,6 +96,8 @@ export interface ScreenCapture {
   commitEligible: boolean;
   reason?: string;
   stability: 'stable' | 'partially_stable' | 'unsettled';
+  /** The frame carries device-verified input focus evidence; false 时输入类动作会被设备拒绝。 */
+  inputFocusVerified: boolean;
   dynamicRegions: CaptureBounds[];
   screenshot: PhoneScreenshot;
   timings: { elapsedMs: number; attempts: number };
