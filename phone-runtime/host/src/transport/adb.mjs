@@ -65,6 +65,32 @@ export async function forwardPhone(localPort, devicePort, serial, options = {}) 
   return id;
 }
 
+/** 删除本机 ADB 端口转发；多设备在线时必须带 -s，否则 adb 拒绝执行。 */
+export async function removeForward(localPort, serial) {
+  const args = serial ? ['-s', serial, 'forward', '--remove', `tcp:${localPort}`] : ['forward', '--remove', `tcp:${localPort}`];
+  await exec('adb', args).catch(() => {});
+}
+
+/**
+ * 确定会话使用的设备：显式指定优先；单台直接选中；多台时用独立探测口逐台做 Orbit 健康检查，选第一台可用的。
+ * 探测口用完即删，不占用主通道，也不留下逐次漂移的转发。
+ */
+export async function resolveDevice({ serial, devicePort, timeoutMs = 1200, probePort = 8790 } = {}) {
+  const devices = await listDevices();
+  if (serial) return serial;
+  if (!devices.length) return undefined;
+  if (devices.length === 1) return devices[0];
+  for (const [index, id] of devices.entries()) {
+    const port = probePort + index;
+    try {
+      await forwardPhone(port, devicePort, id, { force: true, requireHealthy: true, timeoutMs });
+      return id;
+    } catch { /* 该设备没有运行 Orbit Phone，检查下一台 */ }
+    finally { await removeForward(port, id); }
+  }
+  return undefined;
+}
+
 export function parsePort(value) {
   const port = Number(value);
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('端口必须为 1 到 65535 的整数。');

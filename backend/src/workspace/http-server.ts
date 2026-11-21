@@ -56,15 +56,18 @@ export function createWorkspaceServer(registry: SessionRegistry, config: UiConfi
     if (url.pathname === '/api/video') return video(request, response);
     if (url.pathname === '/api/bootstrap' && request.method === 'GET') return json(response, 200, { ...registry.bootstrap(), asr: Boolean(config.asr) });
     if (url.pathname === '/api/phone/devices' && request.method === 'GET') {
-      const { listDevicesDetailed, forwardPhone } = await import('@orbit/phone-host/transport');
+      const { listDevicesDetailed, forwardPhone, removeForward } = await import('@orbit/phone-host/transport');
       const selected = registry.phoneSerial;
       const devices = [];
       for (const [index, device] of (await listDevicesDetailed()).entries()) {
         let orbit = false;
+        const scratch = await freeProbePort(index);
         try {
-          await forwardPhone(await freeProbePort(index), config.phoneDevicePort, device.serial, { timeoutMs: 1200, requireHealthy: true });
+          // force：探测口会被复用，必须强制指向当前设备，避免复用上一台的健康转发造成误判。
+          await forwardPhone(scratch, config.phoneDevicePort, device.serial, { force: true, timeoutMs: 1200, requireHealthy: true });
           orbit = true;
         } catch { /* 该设备没有运行 Orbit Phone */ }
+        finally { await removeForward(scratch, device.serial); }
         devices.push({ serial: device.serial, model: device.model, orbit, active: device.serial === selected });
       }
       const active = devices.find(device => device.active) ?? devices.find(device => device.orbit);
@@ -73,7 +76,7 @@ export function createWorkspaceServer(registry: SessionRegistry, config: UiConfi
     if (url.pathname === '/api/phone/device' && request.method === 'POST') {
       requireSameOrigin(request, origin);
       const body = await readJson(request, config.maxRequestBytes);
-      const { listDevices, forwardPhone } = await import('@orbit/phone-host/transport');
+      const { listDevices, forwardPhone, removeForward } = await import('@orbit/phone-host/transport');
       const serial = String(body.serial ?? '');
       const candidates = await listDevices();
       if (!candidates.includes(serial)) throw new HttpError(400, '该设备不在已授权设备列表中。');
@@ -83,6 +86,8 @@ export function createWorkspaceServer(registry: SessionRegistry, config: UiConfi
         await forwardPhone(scratch, config.phoneDevicePort, serial, { force: true, requireHealthy: true, timeoutMs: 2000 });
       } catch {
         throw new HttpError(409, `设备 ${serial} 的 Orbit Phone 不可达，请先在手机上启动 Orbit Phone 再切换。`);
+      } finally {
+        await removeForward(scratch, serial);
       }
       registry.setPhoneDevice(serial);
       return json(response, 200, { ok: true });
@@ -100,64 +105,73 @@ export function createWorkspaceServer(registry: SessionRegistry, config: UiConfi
         try { return (await fetch(`${base}/health`, { signal: AbortSignal.timeout(1500) })).ok; } catch { return false; }
       };
       const selected = registry.phoneSerial;
-      const { listDevices, forwardPhone, ensureAccessibility } = await import('@orbit/phone-host/transport');
+      const { listDevices, forwardPhone, removeForward, ensureAccessibility } = await import('@orbit/phone-host/transport');
       let base = config.phoneAddress;
       let resolvedSerial: string | undefined;
-      const devices = await listDevices();
-      if (selected && devices.includes(selected)) {
-        const scratch = await freeProbePort(devices.indexOf(selected));
-        try {
-          await forwardPhone(scratch, config.phoneDevicePort, selected, { force: true, requireHealthy: true, timeoutMs: 2000 });
-        } catch {
-          throw new HttpError(409, `所选设备 ${selected} 的 Orbit Phone 不可达，请先在手机上启动 Orbit Phone。`);
-        }
-        base = `http://127.0.0.1:${scratch}`;
-        resolvedSerial = selected;
-      } else if (!(await healthy(config.phoneAddress))) {
-        let ensured = false;
-        try { await registry.ensurePhoneDevice(AbortSignal.timeout(15000)); ensured = true; } catch { /* 多设备等场景转逐台探测 */ }
-        if (!ensured || !(await healthy(base))) {
-          let resolved: string | undefined;
-          for (const [index, serial] of devices.entries()) {
-            const scratch = await freeProbePort(index);
-            try { resolved = await forwardPhone(scratch, config.phoneDevicePort, serial, { timeoutMs: 1200, requireHealthy: true }); break; }
-            catch { /* 该设备没有运行 Orbit Phone，尝试下一台 */ }
-          }
-          if (!resolved) throw new HttpError(502, '未找到运行 Orbit Phone 的设备：请确认手机端已点击「启动电脑连接」。');
-          base = `http://127.0.0.1:${await freeProbePort(devices.indexOf(resolved))}`;
-          resolvedSerial = resolved;
-        } else {
-          resolvedSerial = devices.length === 1 ? devices[0] : selected;
-        }
-      }
-      // 直发动作：不截图、不校验画面稳定性，坐标为归一化 0..1（相对屏幕），由手机端实时派发。
-      await ensureAccessibility(Number(new URL(base).port), resolvedSerial);
-      const client = new PhoneClient(base, config.phoneRequestTimeoutMs);
-      const signal = AbortSignal.timeout(30000);
+      let scratchPort: number | undefined;
       try {
-        const requestId = randomUUID();
-        let result: { status: string; error?: { code: string; message: string } };
-        if (body.action === 'tap') {
-          result = await client.tap({ requestId, x: Number(body.x), y: Number(body.y), kind: 'tap', direct: true }, signal);
-        } else if (body.action === 'swipe') {
-          result = await client.swipe({ requestId,
-            startX: Number(body.startX), startY: Number(body.startY), endX: Number(body.endX), endY: Number(body.endY),
-            durationMs: Math.min(1500, Math.max(100, Math.round(Number(body.durationMs) || 400))), direct: true }, signal);
-        } else if (body.action === 'key') {
-          result = await client.key({ requestId, key: String(body.key) as never, direct: true }, signal);
-        } else if (body.action === 'text') {
-          const text = typeof body.text === 'string' ? body.text : '';
-          if (!text.trim() || text.length > 500) throw new HttpError(400, '输入文本需为 1-500 个字符。');
-          const mode = body.mode === 'replace' ? 'replace' : 'insert';
-          result = await client.inputText({ requestId, text, mode, direct: true }, signal);
-        } else throw new HttpError(400, '不支持的控制动作。');
-        return json(response, 200, { status: result.status, error: result.error });
-      } catch (error) {
-        if (error instanceof HttpError) throw error;
-        const message = error instanceof PhoneRequestError ? error.message
-          : error instanceof Error ? error.message : String(error);
-        const friendly = (error as Error).name === 'PhoneUnreachableError' ? '手机不可达，请确认 Orbit Phone 已启动且 USB 连接正常。' : message;
-        throw new HttpError(502, `手机控制失败：${friendly}`);
+        const devices = await listDevices();
+        if (selected && devices.includes(selected)) {
+          const scratch = await freeProbePort(devices.indexOf(selected));
+          try {
+            await forwardPhone(scratch, config.phoneDevicePort, selected, { force: true, requireHealthy: true, timeoutMs: 2000 });
+          } catch {
+            throw new HttpError(409, `所选设备 ${selected} 的 Orbit Phone 不可达，请先在手机上启动 Orbit Phone。`);
+          }
+          scratchPort = scratch;
+          base = `http://127.0.0.1:${scratch}`;
+          resolvedSerial = selected;
+        } else if (!(await healthy(config.phoneAddress))) {
+          let ensured = false;
+          try { await registry.ensurePhoneDevice(AbortSignal.timeout(15000)); ensured = true; } catch { /* 多设备等场景转逐台探测 */ }
+          if (!ensured || !(await healthy(base))) {
+            for (const [index, serial] of devices.entries()) {
+              const scratch = await freeProbePort(index);
+              try {
+                await forwardPhone(scratch, config.phoneDevicePort, serial, { force: true, timeoutMs: 1200, requireHealthy: true });
+                scratchPort = scratch;
+                resolvedSerial = serial;
+                break;
+              } catch { /* 该设备没有运行 Orbit Phone，尝试下一台 */ }
+              finally { if (scratchPort !== scratch) await removeForward(scratch, serial); }
+            }
+            if (!resolvedSerial) throw new HttpError(502, '未找到运行 Orbit Phone 的设备：请确认手机端已点击「启动电脑连接」。');
+            base = `http://127.0.0.1:${scratchPort}`;
+          } else {
+            resolvedSerial = devices.length === 1 ? devices[0] : selected;
+          }
+        }
+        // 直发动作：不截图、不校验画面稳定性，坐标为归一化 0..1（相对屏幕），由手机端实时派发。
+        await ensureAccessibility(Number(new URL(base).port), resolvedSerial);
+        const client = new PhoneClient(base, config.phoneRequestTimeoutMs);
+        const signal = AbortSignal.timeout(30000);
+        try {
+          const requestId = randomUUID();
+          let result: { status: string; error?: { code: string; message: string } };
+          if (body.action === 'tap') {
+            result = await client.tap({ requestId, x: Number(body.x), y: Number(body.y), kind: 'tap', direct: true }, signal);
+          } else if (body.action === 'swipe') {
+            result = await client.swipe({ requestId,
+              startX: Number(body.startX), startY: Number(body.startY), endX: Number(body.endX), endY: Number(body.endY),
+              durationMs: Math.min(1500, Math.max(100, Math.round(Number(body.durationMs) || 400))), direct: true }, signal);
+          } else if (body.action === 'key') {
+            result = await client.key({ requestId, key: String(body.key) as never, direct: true }, signal);
+          } else if (body.action === 'text') {
+            const text = typeof body.text === 'string' ? body.text : '';
+            if (!text.trim() || text.length > 500) throw new HttpError(400, '输入文本需为 1-500 个字符。');
+            const mode = body.mode === 'replace' ? 'replace' : 'insert';
+            result = await client.inputText({ requestId, text, mode, direct: true }, signal);
+          } else throw new HttpError(400, '不支持的控制动作。');
+          return json(response, 200, { status: result.status, error: result.error });
+        } catch (error) {
+          if (error instanceof HttpError) throw error;
+          const message = error instanceof PhoneRequestError ? error.message
+            : error instanceof Error ? error.message : String(error);
+          const friendly = (error as Error).name === 'PhoneUnreachableError' ? '手机不可达，请确认 Orbit Phone 已启动且 USB 连接正常。' : message;
+          throw new HttpError(502, `手机控制失败：${friendly}`);
+        }
+      } finally {
+        if (scratchPort !== undefined) await removeForward(scratchPort, resolvedSerial);
       }
     }
     if (url.pathname === '/api/asr' && request.method === 'POST') {

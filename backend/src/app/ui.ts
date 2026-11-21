@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { execFile } from 'node:child_process';
-import { parsePort, forwardPhone, ensureAccessibility } from '@orbit/phone-host/transport';
+import { parsePort, resolveDevice, forwardPhone, ensureAccessibility } from '@orbit/phone-host/transport';
 import { loadConfig } from './config.js';
 import { SessionRegistry } from '../workspace/session-registry.js';
 import { prepareWorkspaceAgent } from '../workspace/prepare-agent.js';
@@ -27,8 +27,14 @@ try {
       throw new Error(`标题模型 ${ui.titleGeneration.model} 不在工作台可选模型中。`);
     }
     const titleGenerator = ui.titleGeneration ? await createTitleGenerator(config, ui.titleGeneration) : undefined;
-    // 当前使用的手机设备（可在工作台里切换）：CLI --serial / ANDROID_SERIAL 为初始值。
-    const phoneDevice = { serial: values.serial ?? process.env.ANDROID_SERIAL };
+    // 当前使用的手机设备（可在工作台里切换）：CLI --serial / ANDROID_SERIAL 优先；
+    // 未指定时在多设备里自动选一台 Orbit 可达的，避免投屏/任务/控制因空 serial 落到多设备歧义。
+    let serial = values.serial ?? process.env.ANDROID_SERIAL;
+    if (!serial) {
+      try { serial = await resolveDevice({ devicePort: ui.phoneDevicePort }); }
+      catch (error) { console.warn(`[ui] 自动选择设备失败：${error instanceof Error ? error.message : String(error)}`); }
+    }
+    const phoneDevice = { serial };
     const registry = new SessionRegistry({ root: fileURLToPath(new URL(ui.dataDir ?? './.data/workbench/', configUrl)),
       model: config.modelId, eventRetention: ui.eventRetention, observationRetention: ui.observationRetention, secrets: [config.apiKey],
       models, titleGenerator, maxTitleLength: ui.titleGeneration?.maxTitleLength, phoneDevice,
