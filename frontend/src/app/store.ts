@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { stripTraceUrl } from '../chat/traceUrl';
 import { api, post } from './api';
 import type { ActiveTask, Bootstrap, ConversationData, ConversationSnapshot, ConversationSummary, GlobalWorkspaceEvent, WorkspaceEvent } from './types';
 
@@ -159,10 +160,13 @@ export class WorkspaceStore {
     }
   }
 
-  /** 地址栏跟随选中会话；push 用于主动切换（可前进后退），replace 用于启动与失效后的校正。 */
+  /** 地址栏跟随选中会话；push 用于主动切换（可前进后退），replace 用于启动与失效后的校正。
+   *  保留其它 query（时间线状态）；主动切换会话时清掉时间线参数，避免旧 sel 串到新会话。 */
   private syncUrl(id: string | undefined, push: boolean) {
-    const url = id ? `/c/${id}` : '/';
-    if (location.pathname === url) return;
+    const path = id ? `/c/${id}` : '/';
+    const search = push ? stripTraceUrl(location.search) : location.search;
+    const url = path + search + location.hash;
+    if (location.pathname + location.search + location.hash === url) return;
     if (push) history.pushState(null, '', url); else history.replaceState(null, '', url);
   }
   private onPopState = () => {

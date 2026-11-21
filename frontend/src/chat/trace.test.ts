@@ -28,6 +28,8 @@ describe('buildTrace', () => {
     expect(model.items.filter(item => item.id.startsWith('model-')).map(item => item.name)).toEqual(['模型请求 #1', '模型请求 #2']);
     const first = model.entries.get('model-4');
     expect(first?.model).toMatchObject({ requestId: 'req-1', no: 1, durationMs: 4000, stopReason: 'toolUse' });
+    expect(first?.id).toBe('model-4'); // 稳定 id 用于 URL 选中还原
+    expect(model.entries.get('task-1:call-1')?.id).toBe('task-1:call-1');
     // items 按时间序排列：模型请求（+2s）先于工具（+4s 开始于 usage 关闭后）……实际排序只看 startTime
     const starts = model.items.map(item => item.startTime ?? 0);
     expect([...starts].sort((a, b) => a - b)).toEqual(starts);
@@ -82,17 +84,146 @@ describe('buildTrace', () => {
     expect(model.items.find(item => item.id === 'harness-loop-15')?.startTime).toBe(20000);
   });
 
-  it('助手正文配对到模型条目并成为行标签', () => {
+  it('助手正文配对到模型条目并成为行标签（真实顺序：usage 先于 assistant_message）', () => {
     const events: WorkspaceEvent[] = [
       { sequence: 3, event: 'model_request', taskId: 'task-1', timestamp: '2026-01-01T00:00:03.000Z', id: 'req-1' },
-      { sequence: 4, event: 'assistant_message', taskId: 'task-1', timestamp: '2026-01-01T00:00:06.000Z',
-        text: '已找到番禺校区地铁路线', stopReason: 'stop', durationMs: 3000, usage: { input: 5 } },
-      { sequence: 5, event: 'model_input_usage', taskId: 'task-1', timestamp: '2026-01-01T00:00:06.000Z',
+      { sequence: 4, event: 'model_input_usage', taskId: 'task-1', timestamp: '2026-01-01T00:00:06.000Z',
         stopReason: 'stop', durationMs: 3000, usage: { input: 5 } },
+      { sequence: 5, event: 'assistant_message', taskId: 'task-1', timestamp: '2026-01-01T00:00:06.000Z',
+        text: '已找到番禺校区地铁路线', stopReason: 'stop', durationMs: 3000, usage: { input: 5 } },
     ];
     const model = buildTrace(events, reply(), '2026-01-01T00:00:00.000Z');
-    expect(model.entries.get('model-5')?.model?.text).toBe('已找到番禺校区地铁路线');
-    expect(model.items.find(item => item.id === 'model-5')?.name).toBe('已找到番禺校区地铁路线');
+    expect(model.entries.get('model-4')?.model?.text).toBe('已找到番禺校区地铁路线');
+    expect(model.items.find(item => item.id === 'model-4')?.name).toBe('已找到番禺校区地铁路线');
+  });
+
+  it('无正文时助手行标签回退到思维链摘录，并保留 thinking 到详情（真实顺序）', () => {
+    const events: WorkspaceEvent[] = [
+      { sequence: 3, event: 'model_request', taskId: 'task-1', timestamp: '2026-01-01T00:00:03.000Z', id: 'req-1' },
+      { sequence: 4, event: 'model_input_usage', taskId: 'task-1', timestamp: '2026-01-01T00:00:06.000Z',
+        stopReason: 'toolUse', durationMs: 3000 },
+      { sequence: 5, event: 'assistant_message', taskId: 'task-1', timestamp: '2026-01-01T00:00:06.000Z',
+        text: '', thinking: 'The user is asking in Chinese about how to mount disks persistently. Let me think...',
+        stopReason: 'toolUse', durationMs: 3000 },
+    ];
+    const model = buildTrace(events, reply(), '2026-01-01T00:00:00.000Z');
+    const name = model.items.find(item => item.id === 'model-4')?.name ?? '';
+    expect(name).toContain('The user is asking in Chinese');
+    expect(name).not.toContain('模型请求 #');
+    expect(model.entries.get('model-4')?.model?.thinking).toContain('mount disks persistently');
+  });
+
+  it('完整保留助手消息的全部内容块（含 toolCall 与签名）到详情', () => {
+    const content = [
+      { type: 'thinking', thinking: '思考', thinkingSignature: 'sig-think' },
+      { type: 'text', text: '正文', textSignature: 'sig-text' },
+      { type: 'toolCall', id: 'call-1', name: 'phone_tap', arguments: { x: 1 }, thoughtSignature: 'sig-tool' },
+    ];
+    const events: WorkspaceEvent[] = [
+      { sequence: 3, event: 'model_request', taskId: 'task-1', timestamp: '2026-01-01T00:00:03.000Z' },
+      { sequence: 4, event: 'model_input_usage', taskId: 'task-1', timestamp: '2026-01-01T00:00:06.000Z' },
+      { sequence: 5, event: 'assistant_message', taskId: 'task-1', timestamp: '2026-01-01T00:00:06.000Z', content },
+    ];
+    const model = buildTrace(events, reply(), '2026-01-01T00:00:00.000Z');
+    expect(model.entries.get('model-4')?.model?.content).toEqual(content);
+  });
+
+  it('无正文且无思维链时才回退到模型请求编号（真实顺序）', () => {
+    const events: WorkspaceEvent[] = [
+      { sequence: 3, event: 'model_request', taskId: 'task-1', timestamp: '2026-01-01T00:00:03.000Z' },
+      { sequence: 4, event: 'model_input_usage', taskId: 'task-1', timestamp: '2026-01-01T00:00:06.000Z' },
+      { sequence: 5, event: 'assistant_message', taskId: 'task-1', timestamp: '2026-01-01T00:00:06.000Z', text: '', thinking: '' },
+    ];
+    const model = buildTrace(events, reply(), '2026-01-01T00:00:00.000Z');
+    expect(model.items.find(item => item.id === 'model-4')?.name).toBe('模型请求 #1');
+  });
+
+  it('从请求窗口内的 delta 算首 token 延迟，生成时长=总时长−首token延迟，吞吐量据此', () => {
+    const events: WorkspaceEvent[] = [
+      { sequence: 3, event: 'model_request', taskId: 'task-1', timestamp: '2026-01-01T00:00:03.000Z' },
+      { sequence: 4, event: 'assistant_delta', taskId: 'task-1', timestamp: '2026-01-01T00:00:05.000Z', delta: '你' },
+      { sequence: 5, event: 'assistant_delta', taskId: 'task-1', timestamp: '2026-01-01T00:00:06.500Z', delta: '好' },
+      { sequence: 6, event: 'model_input_usage', taskId: 'task-1', timestamp: '2026-01-01T00:00:07.000Z',
+        durationMs: 4000, usage: { input: 1, output: 30, cacheRead: 0, totalTokens: 40 } },
+      { sequence: 7, event: 'assistant_message', taskId: 'task-1', timestamp: '2026-01-01T00:00:07.000Z', text: '你好' },
+    ];
+    const model = buildTrace(events, reply(), '2026-01-01T00:00:00.000Z');
+    const m = model.entries.get('model-6')?.model;
+    expect(m?.ttftMs).toBe(2000);
+    expect(m?.generationMs).toBe(2000); // 4000 总时长 − 2000 首 token 延迟
+    expect(m?.throughput).toBeCloseTo(30 / 2, 1);
+    expect(m?.text).toBe('你好'); // 即便 assistant_message 排在 usage 之后也要配到正文
+  });
+
+  it('delta 挤在几毫秒内也不让吞吐量爆表（分母用总时长−TTFT，非 delta 跨度）', () => {
+    const events: WorkspaceEvent[] = [
+      { sequence: 3, event: 'model_request', taskId: 'task-1', timestamp: '2026-01-01T00:00:00.000Z' },
+      // 100 个 delta 全落在 TTFT 附近几毫秒内（模拟上游整段返回后快速 flush）
+      ...Array.from({ length: 100 }, (_, i) => ({
+        sequence: 4 + i, event: 'assistant_delta', taskId: 'task-1',
+        timestamp: `2026-01-01T00:00:03.${String(i).padStart(3, '0')}Z`, delta: 'x',
+      })),
+      { sequence: 200, event: 'model_input_usage', taskId: 'task-1', timestamp: '2026-01-01T00:00:03.353Z',
+        durationMs: 3353, usage: { input: 8269, output: 357, cacheRead: 0, totalTokens: 8626 } },
+    ];
+    const model = buildTrace(events, reply(), '2026-01-01T00:00:00.000Z');
+    const m = model.entries.get('model-200')?.model;
+    expect(m?.ttftMs).toBe(3000);
+    expect(m?.generationMs).toBe(353); // 3353 − 3000，而非 100ms 的 delta 跨度
+    expect(m?.throughput).toBeCloseTo(357 / 0.353, 0);
+    expect(m!.throughput!).toBeLessThan(2000); // 不再出现 15521 tok/s
+  });
+
+  it('无 delta 时首 token 延迟等统计为 undefined（纯工具调用轮次）', () => {
+    const events: WorkspaceEvent[] = [
+      { sequence: 3, event: 'model_request', taskId: 'task-1', timestamp: '2026-01-01T00:00:03.000Z' },
+      { sequence: 6, event: 'model_input_usage', taskId: 'task-1', timestamp: '2026-01-01T00:00:07.000Z', durationMs: 4000 },
+    ];
+    const model = buildTrace(events, reply(), '2026-01-01T00:00:00.000Z');
+    const m = model.entries.get('model-6')?.model;
+    expect(m?.ttftMs).toBeUndefined();
+    expect(m?.generationMs).toBeUndefined();
+    expect(m?.throughput).toBeUndefined();
+  });
+
+  it('会话计时：对全部模型请求的 TTFT/吞吐量算 P50/P95/P99', () => {
+    // 3 个请求，TTFT=1000/2000/4000ms，吞吐=10/20/40 tok/s
+    const events: WorkspaceEvent[] = [];
+    const reqs = [
+      { seq: 1, ttft: 1000, dur: 2000, out: 20, tp: 10 },
+      { seq: 10, ttft: 2000, dur: 4000, out: 80, tp: 20 },
+      { seq: 20, ttft: 4000, dur: 8000, out: 320, tp: 40 },
+    ];
+    for (const r of reqs) {
+      events.push({ sequence: r.seq, event: 'model_request', taskId: 'task-1', timestamp: `2026-01-01T00:00:0${r.seq % 10}.000Z` });
+      events.push({ sequence: r.seq + 1, event: 'assistant_delta', taskId: 'task-1', timestamp: new Date(Date.parse('2026-01-01T00:00:00.000Z') + r.ttft).toISOString(), delta: 'x' });
+      events.push({ sequence: r.seq + 2, event: 'model_input_usage', taskId: 'task-1',
+        timestamp: new Date(Date.parse('2026-01-01T00:00:00.000Z') + r.dur).toISOString(),
+        durationMs: r.dur, usage: { output: r.out } });
+    }
+    const model = buildTrace(events, reply(), '2026-01-01T00:00:00.000Z');
+    const stat = model.entries.get('model-3')?.model?.sessionTiming!;
+    expect(stat.count).toBe(3);
+    expect(stat.ttft.p50).toBe(2000); // 中位数 2000
+    expect(stat.ttft.p95).toBe(3800); // 2000 + (4000-2000)*0.9
+    expect(stat.ttft.p99).toBe(3960); // 2000 + (4000-2000)*0.98
+    expect(stat.throughput.p50).toBe(40); // gen=dur-ttft → 吞吐 20/40/80，中位数 40
+    // 所有模型条目共享同一份会话统计
+    expect(model.entries.get('model-12')?.model?.sessionTiming).toEqual(stat);
+  });
+
+  it('累计用量按请求顺序累加，截止本次请求（含本次）', () => {
+    const usage1 = { input: 100, cacheRead: 200, cacheWrite: 0, output: 50, reasoning: 20, totalInput: 300, totalTokens: 350 };
+    const usage2 = { input: 10, cacheRead: 40, cacheWrite: 5, output: 8, reasoning: 3, totalInput: 55, totalTokens: 63 };
+    const events: WorkspaceEvent[] = [
+      { sequence: 1, event: 'model_request', taskId: 'task-1', timestamp: '2026-01-01T00:00:01.000Z' },
+      { sequence: 2, event: 'model_input_usage', taskId: 'task-1', timestamp: '2026-01-01T00:00:02.000Z', usage: usage1 },
+      { sequence: 3, event: 'model_request', taskId: 'task-1', timestamp: '2026-01-01T00:00:03.000Z' },
+      { sequence: 4, event: 'model_input_usage', taskId: 'task-1', timestamp: '2026-01-01T00:00:04.000Z', usage: usage2 },
+    ];
+    const model = buildTrace(events, reply(), '2026-01-01T00:00:00.000Z');
+    expect(model.entries.get('model-2')?.model?.cumulativeUsage).toMatchObject({ input: 100, cacheRead: 200, output: 50 });
+    expect(model.entries.get('model-4')?.model?.cumulativeUsage).toMatchObject({ input: 110, cacheRead: 240, cacheWrite: 5, output: 58, reasoning: 23, totalInput: 355, totalTokens: 413 });
   });
 
   it('0ms 工具有明确 endTime（零宽 sliver），不产生渐隐长条', () => {

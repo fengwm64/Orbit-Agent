@@ -2,11 +2,48 @@ import type { WaterfallItem, WaterfallMarker } from 'react-waterfall-timeline';
 import type { WorkspaceEvent } from '../app/types';
 import { describeArgs, toolLabels, type TaskReply, type ToolCall } from './projection';
 
-/** 详情数据：工具调用复用投影卡片；模型请求存用量与助手正文；user/harness 为瞬时行。 */
+/** 模型输出的内容块；type 之外的字段按块类型保留，不丢弃。 */
+export interface ContentBlock {
+  type: string;
+  text?: string;
+  thinking?: string;
+  redacted?: boolean;
+  id?: string;
+  name?: string;
+  arguments?: Record<string, unknown>;
+  argumentsError?: string;
+  textSignature?: string;
+  thinkingSignature?: string;
+  thoughtSignature?: string;
+  [key: string]: unknown;
+}
+
+/** 会话级计时统计：本任务内所有模型请求的首 token 延迟与吞吐量分位数。 */
+export interface SessionTiming {
+  count: number;
+  ttft: { p50: number; p95: number; p99: number };
+  throughput: { p50: number; p95: number; p99: number };
+}
+
+/** 线性插值分位数（type-7）；samples 需非空且已为有限数。 */
+function percentile(samples: number[], p: number): number {
+  if (samples.length === 1) return samples[0];
+  const sorted = [...samples].sort((a, b) => a - b);
+  const index = (sorted.length - 1) * p;
+  const lo = Math.floor(index), hi = Math.ceil(index);
+  return sorted[lo] + (sorted[hi] - sorted[lo]) * (index - lo);
+}
+
+/** 详情数据：工具调用复用投影卡片；模型请求存用量与完整输出；user/harness 为瞬时行。 */
 export interface TraceEntry {
+  /** 稳定标识（即 entries 的 key），用于把选中条目序列化到 URL 并在刷新后还原。 */
+  id: string;
   kind: 'tool' | 'model' | 'user' | 'harness';
   card?: ToolCall;
-  model?: { requestId?: string; name: string; no: number; durationMs?: number; stopReason?: string; usage?: Record<string, unknown>; text?: string };
+  model?: { requestId?: string; name: string; no: number; durationMs?: number; stopReason?: string; usage?: Record<string, unknown>;
+    cumulativeUsage?: Record<string, number>;
+    text?: string; thinking?: string; content?: ContentBlock[];
+    ttftMs?: number; generationMs?: number; throughput?: number; sessionTiming?: SessionTiming };
   text?: string;
   label?: string;
   note?: string;
@@ -65,8 +102,8 @@ export function buildTrace(events: WorkspaceEvent[], reply: TaskReply, userTs?: 
   let maxEnd = 0;
 
   const addItem = (id: string, name: string, kind: TraceEntry['kind'], start: number, color: string,
-    entry: Omit<TraceEntry, 'kind' | 'at' | 'offset'>) => {
-    entries.set(id, { ...entry, kind, at: start + origin, offset: start });
+    entry: Omit<TraceEntry, 'id' | 'kind' | 'at' | 'offset'>) => {
+    entries.set(id, { ...entry, id, kind, at: start + origin, offset: start });
     items.push({ id, name, startTime: start, endTime: start, color });
   };
   const items: WaterfallItem[] = [];
@@ -78,19 +115,31 @@ export function buildTrace(events: WorkspaceEvent[], reply: TaskReply, userTs?: 
     const end = card.durationMs === undefined ? undefined : start + card.durationMs;
     if (end !== undefined) maxEnd = Math.max(maxEnd, end);
     items.push({ id: card.key, name: toolItemName(card), startTime: start, endTime: end, color: toolColor(card) });
-    entries.set(card.key, { kind: 'tool', card, at: start + origin, offset: start });
+    entries.set(card.key, { id: card.key, kind: 'tool', card, at: start + origin, offset: start });
   }
 
   interface OpenRequest { no: number; start: number; requestId?: string; name: string; openIndex: number }
   const open: OpenRequest[] = [];
-  /** 助手消息按事件序号配对：取「请求开启之后」的首条未消费消息，天然规避同任务回卷留下的陈旧事件。 */
-  const assistantMsgs: { index: number; text: string }[] = [];
+  /** 助手消息按事件序号配对：取「请求开启之后」的首条未消费消息，天然规避同任务回卷留下的陈旧事件。
+      先预扫描全部消息再配对——后端对 message_end 的两个订阅里 observeUsage 先于 writeSessionEvent，
+      model_input_usage 总在 assistant_message 之前落盘，若边走边收集会永远配不到当前请求的回答。 */
+  const assistantMsgs: { index: number; text: string; thinking: string; content: ContentBlock[] }[] = [];
+  events.forEach((event, index) => {
+    if (event.taskId !== reply.taskId || event.event !== 'assistant_message') return;
+    assistantMsgs.push({ index, text: typeof event.text === 'string' ? event.text : '',
+      thinking: typeof event.thinking === 'string' ? event.thinking : '',
+      content: Array.isArray(event.content) ? event.content as ContentBlock[] : [] });
+  });
+  /** 每个请求的流式 delta 绝对时间，用于算首 token 延迟与生成时长。 */
+  const deltas: { index: number; at: number }[] = [];
   const usedMsgs = new Set<number>();
+  /** 截止本次请求的累计用量（含本次）。input 为未缓存输入，totalInput=input+cacheRead+cacheWrite。 */
+  const cumulative: Record<string, number> = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, reasoning: 0, totalTokens: 0, totalInput: 0 };
   let requests = 0;
   events.forEach((event, index) => {
     if (event.taskId !== reply.taskId) return;
-    if (event.event === 'assistant_message') {
-      assistantMsgs.push({ index, text: typeof event.text === 'string' ? event.text : '' });
+    if (event.event === 'assistant_delta') {
+      deltas.push({ index, at: parseOr(event.timestamp, origin) });
     } else if (event.event === 'model_request') {
       open.push({
         no: ++requests,
@@ -107,22 +156,52 @@ export function buildTrace(events: WorkspaceEvent[], reply: TaskReply, userTs?: 
       const end = request.start + durationMs;
       maxEnd = Math.max(maxEnd, end);
       const msgIndex = assistantMsgs.findIndex((msg, msgNo) => !usedMsgs.has(msgNo) && msg.index > request.openIndex);
-      const text = msgIndex >= 0 ? (usedMsgs.add(msgIndex), assistantMsgs[msgIndex].text) : '';
-      const name = text ? excerpt(text) : `模型请求 #${request.no}`;
+      const msg = msgIndex >= 0 ? (usedMsgs.add(msgIndex), assistantMsgs[msgIndex]) : undefined;
+      const text = msg?.text ?? '';
+      const thinking = msg?.thinking ?? '';
+      const name = text ? excerpt(text) : thinking ? excerpt(thinking) : `模型请求 #${request.no}`;
+      // 首 token 延迟取首个 delta − 请求开始。生成时长 = 总时长 − 首 token 延迟，
+      // 不用「末 delta − 首 delta」：上游整段返回再切成多个 delta 快速 flush 时，
+      // delta 时间戳会挤在几毫秒内，分母趋零导致吞吐量爆表。
+      const windowDeltas = deltas.filter(d => d.index > request.openIndex && d.index < index);
+      const ttftMs = windowDeltas.length ? Math.max(0, windowDeltas[0].at - (request.start + origin)) : undefined;
+      const generationMs = ttftMs !== undefined && durationMs > ttftMs ? durationMs - ttftMs : undefined;
+      const usage = event.usage && typeof event.usage === 'object' ? event.usage as Record<string, unknown> : undefined;
+      for (const key of Object.keys(cumulative)) cumulative[key] += Number(usage?.[key]) || 0;
+      const cumulativeUsage = { ...cumulative };
+      const outputTokens = Number(usage?.output) || 0;
+      const throughput = generationMs && generationMs > 0 ? outputTokens / (generationMs / 1000) : undefined;
       items.push({ id, name, startTime: request.start, endTime: end, color: COLORS.model });
       entries.set(id, {
-        kind: 'model',
+        id, kind: 'model',
         model: {
           requestId: request.requestId, name: request.name,
           no: request.no, durationMs,
           stopReason: typeof event.stopReason === 'string' ? event.stopReason : undefined,
-          usage: event.usage && typeof event.usage === 'object' ? event.usage as Record<string, unknown> : undefined,
-          text,
+          usage, cumulativeUsage, text, thinking, content: msg?.content ?? [],
+          ttftMs, generationMs, throughput,
         },
         at: request.start + origin, offset: request.start,
       });
     }
   });
+
+  // 会话级计时：汇总本任务所有模型请求的 TTFT 与吞吐量样本，算 P50/P95/P99 挂到每个模型条目。
+  const modelEntries = [...entries.values()].filter(entry => entry.kind === 'model' && entry.model);
+  if (modelEntries.length) {
+    const finite = (v?: number): v is number => v !== undefined && Number.isFinite(v);
+    const ttftSamples = modelEntries.map(e => e.model!.ttftMs).filter(finite);
+    const tpSamples = modelEntries.map(e => e.model!.throughput).filter(finite);
+    const quartiles = (samples: number[]) => samples.length
+      ? { p50: percentile(samples, 0.5), p95: percentile(samples, 0.95), p99: percentile(samples, 0.99) }
+      : { p50: 0, p95: 0, p99: 0 };
+    const sessionTiming: SessionTiming = {
+      count: modelEntries.length,
+      ttft: quartiles(ttftSamples),
+      throughput: quartiles(tpSamples),
+    };
+    for (const entry of modelEntries) entry.model!.sessionTiming = sessionTiming;
+  }
 
   for (const event of events) {
     if (event.taskId !== reply.taskId) continue;

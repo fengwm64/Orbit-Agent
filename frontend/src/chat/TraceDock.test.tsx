@@ -48,7 +48,12 @@ describe('TraceDock 底部诊断栏', () => {
     expect(bar).toHaveAttribute('aria-expanded', 'false');
     expect(bar).toHaveTextContent('已完成');
     expect(bar).toHaveTextContent('1 次请求 · 1 次工具');
-    expect(document.querySelector('.trace-mini')).not.toBeNull();
+    const mini = document.querySelector('.trace-mini')!;
+    expect(mini).not.toBeNull();
+    expect([...mini.querySelectorAll('.trace-mini-label')].map(el => el.textContent)).toEqual(['输入', '模型', '工具']);
+    // 全屏按钮在 mini 右侧
+    const fullscreen = document.querySelector('.trace-fullscreen')!;
+    expect(mini.compareDocumentPosition(fullscreen) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('展开瀑布：行标签带类型胶囊与真实内容，dock 内无侧边栏', async () => {
@@ -87,9 +92,17 @@ describe('TraceDock 底部诊断栏', () => {
     expect(document.querySelector('.trace-dock.fullscreen')).toBeNull();
   });
 
-  it('纵向拉伸与标签列宽手柄存在', () => {
+  it('纵向拉伸手柄仅在展开且非全屏时存在', async () => {
+    const user = userEvent.setup();
     render(<Host />);
-    expect(document.querySelector('.trace-resize')).not.toBeNull();
+    // 收起态：无拉伸手柄
+    expect(document.querySelector('.trace-resize')).toBeNull();
     expect(document.querySelector('.trace-body-wrap')).not.toBeNull();
+    // 展开态（非全屏）：恰好一个纵向拉伸手柄
+    await user.click(document.querySelector('.trace-dock-bar')!);
+    expect(document.querySelectorAll('.trace-resize')).toHaveLength(1);
+    // 全屏态：无拉伸手柄
+    await user.click(screen.getByRole('button', { name: '全屏执行时间线' }));
+    expect(document.querySelector('.trace-resize')).toBeNull();
   });
 });

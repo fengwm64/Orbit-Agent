@@ -59,3 +59,26 @@ describe('会话删除与标题更新', () => {
     vi.unstubAllGlobals();
   });
 });
+
+describe('路由同步保留时间线 query', () => {
+  it('启动/校正（replace）保留 trace 参数；切换会话（push）清除，避免旧 sel 串到新会话', () => {
+    const store = new WorkspaceStore();
+    const internal = store as any;
+    const replace = vi.spyOn(history, 'replaceState').mockImplementation(() => {});
+    const push = vi.spyOn(history, 'pushState').mockImplementation(() => {});
+    vi.spyOn(window, 'location', 'get').mockReturnValue({ ...location, pathname: '/c/a', search: '?foo=1&trace=open&sel=model-5', hash: '' } as Location);
+
+    internal.syncUrl('a', false); // 无需变更路径时早退
+    expect(replace).not.toHaveBeenCalled();
+
+    vi.spyOn(window, 'location', 'get').mockReturnValue({ ...location, pathname: '/c/a', search: '?foo=1&trace=open&sel=model-5', hash: '' } as Location);
+    internal.syncUrl(undefined, false); // replace：保留 query
+    expect(replace).toHaveBeenCalledWith(null, '', '/?foo=1&trace=open&sel=model-5');
+
+    vi.spyOn(window, 'location', 'get').mockReturnValue({ ...location, pathname: '/c/a', search: '?foo=1&trace=open&sel=model-5', hash: '' } as Location);
+    internal.syncUrl('b', true); // push：清除时间线参数
+    expect(push).toHaveBeenCalledWith(null, '', '/c/b?foo=1');
+
+    vi.restoreAllMocks();
+  });
+});

@@ -14,8 +14,14 @@ const events: WorkspaceEvent[] = [
   event(1, 'user_message', { text: '观察手机并整理关键信息' }),
   event(2, 'task_started'),
   event(3, 'model_request', { id: 'req-1', model: 'gpt-6-luna' }),
-  event(4, 'assistant_message', { text: '已完成观察', stopReason: 'stop', durationMs: 4000, usage: { input: 100, cacheRead: 50, cacheWrite: 0, output: 20 } }),
-  event(5, 'model_input_usage', { stopReason: 'toolUse', durationMs: 4000, usage: { input: 100, cacheRead: 50, cacheWrite: 0, output: 20 } }),
+  event(4, 'assistant_message', { text: '已完成观察', thinking: '用户要观察手机并整理关键信息，先看当前屏幕。',
+    content: [
+      { type: 'thinking', thinking: '用户要观察手机并整理关键信息，先看当前屏幕。', thinkingSignature: 'sig-think' },
+      { type: 'text', text: '已完成观察' },
+      { type: 'toolCall', id: 'call-1', name: 'phone_observe', arguments: { hint: '全屏' } },
+    ],
+    stopReason: 'stop', durationMs: 4000, usage: { input: 100, cacheRead: 50, cacheWrite: 0, output: 20 } }),
+  event(5, 'model_input_usage', { stopReason: 'toolUse', durationMs: 4000, usage: { input: 100, cacheRead: 50, cacheWrite: 0, output: 20, reasoning: 12, totalInput: 150, totalTokens: 170 } }),
   event(6, 'tool_execution_start', { tool: 'phone_observe', toolCallId: 'call-1', args: { hint: '全屏' } }),
   event(7, 'tool_execution_end', { tool: 'phone_observe', toolCallId: 'call-1', durationMs: 800, result: { kind: 'phone_observation' } }),
   event(8, 'task_completed', { turns: 1, toolCalls: 1, toolErrors: 0, durationMs: 6000 }),
@@ -47,10 +53,75 @@ describe('TraceSidebar 调用详情侧边栏', () => {
       onClose={noop} onObservation={noop} />);
     const sidebar = document.querySelector('.trace-sidebar')!;
     expect(sidebar).toHaveTextContent('模型请求 #1');
-    expect(sidebar).toHaveTextContent('新增输入 100');
-    expect(screen.getByRole('link', { name: /打开请求查看器/ })).toHaveAttribute('href', '/context.html?conversation=c');
+    expect(sidebar).toHaveTextContent('170 tok');
+    expect(sidebar).toHaveTextContent('请求计时');
+    expect(sidebar).toHaveTextContent('首 token 延迟');
+    expect(sidebar).toHaveTextContent('吞吐量');
+    expect(screen.getByRole('link', { name: /原始请求/ })).toHaveAttribute('href', '/context.html?conversation=c');
+    expect(sidebar).toHaveTextContent('思考');
+    expect(sidebar).toHaveTextContent('用户要观察手机并整理关键信息');
+    expect(sidebar).toHaveTextContent('完整输出（3 个内容块）');
+    expect(sidebar).toHaveTextContent('thinkingSignature');
     await user.click(screen.getByRole('tab', { name: '正文' }));
     expect(sidebar).toHaveTextContent('已完成观察');
+  });
+
+  it('用量标签页：本次请求与会话累计分块，命中率/回答/比例条按口径计算', async () => {
+    const user = userEvent.setup();
+    render(<TraceSidebar conversationId="c" entry={model.entries.get('model-5')!}
+      onClose={noop} onObservation={noop} />);
+    await user.click(screen.getByRole('tab', { name: '用量' }));
+    const sidebar = document.querySelector('.trace-sidebar')!;
+    expect(sidebar).toHaveTextContent('本次请求用量');
+    expect(sidebar).toHaveTextContent('会话累计');
+    expect(sidebar).toHaveTextContent('共 170 tokens');
+    expect(sidebar).toHaveTextContent('33.3%'); // 缓存命中 50 / 输入 150
+    expect(sidebar).toHaveTextContent('推理');
+    expect(sidebar).toHaveTextContent('回答');
+    // 回答 = 输出 20 − 推理 12 = 8；千分位格式
+    expect(sidebar.textContent).toContain('8');
+    expect(sidebar.querySelectorAll('.trace-bar-seg.hit').length).toBeGreaterThan(0);
+  });
+
+  it('用量项 ⓘ 点击后展示口径提示，再点收起', async () => {
+    const user = userEvent.setup();
+    render(<TraceSidebar conversationId="c" entry={model.entries.get('model-5')!}
+      onClose={noop} onObservation={noop} />);
+    await user.click(screen.getByRole('tab', { name: '用量' }));
+    const info = screen.getAllByRole('button', { name: '缓存命中口径说明' })[0];
+    expect(document.querySelector('.trace-tip')).toBeNull();
+    await user.click(info);
+    expect(screen.getAllByRole('tooltip')[0]).toHaveTextContent('从缓存读取的输入');
+    await user.click(info);
+    expect(document.querySelector('.trace-tip')).toBeNull();
+  });
+
+  it('点击「请求用量」小标题跳到用量标签页', async () => {
+    const user = userEvent.setup();
+    render(<TraceSidebar conversationId="c" entry={model.entries.get('model-5')!}
+      onClose={noop} onObservation={noop} />);
+    await user.click(screen.getByRole('button', { name: /请求用量/ }));
+    expect(screen.getByRole('tab', { name: '用量' })).toHaveAttribute('aria-selected', 'true');
+    expect(document.querySelector('.trace-sidebar')!).toHaveTextContent('本次请求用量');
+  });
+
+  it('点击「请求计时」小标题跳到计时标签页，含本次请求计时与会话计时分位数', async () => {
+    const user = userEvent.setup();
+    render(<TraceSidebar conversationId="c" entry={model.entries.get('model-5')!}
+      onClose={noop} onObservation={noop} />);
+    await user.click(screen.getByRole('button', { name: /请求计时/ }));
+    expect(screen.getByRole('tab', { name: '计时' })).toHaveAttribute('aria-selected', 'true');
+    const sidebar = document.querySelector('.trace-sidebar')!;
+    expect(sidebar).toHaveTextContent('本次请求计时');
+    expect(sidebar).toHaveTextContent('总时长');
+    expect(sidebar).toHaveTextContent('会话计时');
+    expect(sidebar).toHaveTextContent('首 token 延迟 P50');
+    expect(sidebar).toHaveTextContent('首 token 延迟 P95');
+    expect(sidebar).toHaveTextContent('首 token 延迟 P99');
+    expect(sidebar).toHaveTextContent('吞吐量 P50');
+    expect(sidebar).toHaveTextContent('吞吐量 P95');
+    expect(sidebar).toHaveTextContent('吞吐量 P99');
+    expect(sidebar).not.toHaveTextContent('Token 用量');
   });
 
   it('用户消息条目：单标签页展示内容', () => {

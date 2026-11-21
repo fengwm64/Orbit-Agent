@@ -5,6 +5,34 @@ import 'react-waterfall-timeline/style.css';
 import type { ObservationReference, TapRecord } from '../app/types';
 import { duration, formatElapsed, type TaskReply } from './projection';
 import { TRACE_PILLS, type TraceEntry, type TraceModel } from './trace';
+
+/** 收起态的迷你视图：按类别合并成三行（输入/模型/工具），每行按时间铺色块，复用瀑布的条目颜色。 */
+function TraceMini({ model }: { model: TraceModel }) {
+  const total = model.totalMs || 1;
+  const rows: { label: string; kinds: TraceEntry['kind'][] }[] = [
+    { label: '输入', kinds: ['user'] },
+    { label: '模型', kinds: ['model'] },
+    { label: '工具', kinds: ['tool', 'harness'] },
+  ];
+  return <span className="trace-mini" aria-hidden>
+    {rows.map(row => {
+      const items = model.items.filter(item => row.kinds.includes(model.entries.get(item.id)?.kind ?? 'tool'));
+      return <span className="trace-mini-row" key={row.label}>
+        <span className="trace-mini-label">{row.label}</span>
+        <span className="trace-mini-track">
+          {items.map(item => {
+            const start = item.startTime ?? 0;
+            const end = item.endTime ?? start;
+            return <span key={item.id} className="trace-mini-block" title={item.name}
+              style={{ left: `${start / total * 100}%`, width: `${Math.max((end - start) / total * 100, 1)}%`, background: item.color }} />;
+          })}
+          {model.markers.map(marker =>
+            <span key={marker.id} className="trace-mini-marker" style={{ left: `${marker.time / total * 100}%`, background: marker.color }} />)}
+        </span>
+      </span>;
+    })}
+  </span>;
+}
 import { TraceSidebar } from './TraceSidebar';
 
 const stateText: Record<TaskReply['state'], string> = {
@@ -115,17 +143,15 @@ export function TraceDock({ conversationId, model, reply, open, fullscreen, deta
       <span className="trace-dock-title">执行时间线</span>
       <span className={`trace-state ${reply.state}`}>{stateText[reply.state]}</span>
       <span className="trace-dock-summary">{items.length ? `${elapsed} · ${summary}` : '暂无执行记录'}</span>
+      {!fullscreen && !!items.length && <TraceMini model={model} />}
       <button type="button" className="trace-fullscreen" aria-label={fullscreen ? '退出全屏' : '全屏执行时间线'}
         title={fullscreen ? '退出全屏' : '全屏'} onClick={event => { event.stopPropagation(); onToggleFullscreen(); }}>
         {fullscreen ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
       </button>
-      {!fullscreen && !!items.length && <span className="trace-mini" aria-hidden><Waterfall items={items} mini interactive={false} /></span>}
       <ChevronDown size={13} className="trace-chevron" />
     </div>
     <div className="trace-body-wrap" aria-hidden={!(fullscreen || open)} inert={!(fullscreen || open) || undefined}
       style={fullscreen ? undefined : { height: open ? height : 0 }}>
-      {!fullscreen && <div className="trace-resize" aria-hidden onPointerDown={startResize}
-        onPointerMove={moveResize} onPointerUp={endResize} onPointerCancel={endResize} />}
       <div className="trace-body">
         <div className="trace-waterfall-wrap">
           <div className="trace-waterfall" ref={waterfallRef}>

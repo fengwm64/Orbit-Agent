@@ -10,6 +10,7 @@ import { TaskDock } from '../chat/TaskDock';
 import { TraceDock, HEIGHT_DEFAULT } from '../chat/TraceDock';
 import { TraceSidebar } from '../chat/TraceSidebar';
 import { buildTrace, type TraceEntry } from '../chat/trace';
+import { readTraceUrl, writeTraceUrl } from '../chat/traceUrl';
 import { projectEvents, type ToolCall } from '../chat/projection';
 import { PhonePanel, type LiveGesture, type ObservationRequest } from '../device/PhonePanel';
 import { Brand } from '../components/Brand';
@@ -24,8 +25,12 @@ export default function App() {
   const [deviceView, setDeviceView] = useState<'live' | 'observation'>('live');
   const [observationRequest, setObservationRequest] = useState<ObservationRequest>();
   const [liveGesture, setLiveGesture] = useState<LiveGesture>();
-  const [trace, setTrace] = useState<{ open: boolean; detail?: TraceEntry; fullscreen: boolean; height: number; labelWidth: number }>(
-    { open: false, fullscreen: false, height: HEIGHT_DEFAULT, labelWidth: 220 });
+  const [trace, setTrace] = useState<{ open: boolean; detail?: TraceEntry; selectedId?: string; fullscreen: boolean; height: number; labelWidth: number }>(() => {
+    // 从地址栏还原时间线视图状态；selectedId 是 URL 的真源，detail 在 traceModel 就绪后解析。
+    const url = readTraceUrl(location.search);
+    return { open: url.open, fullscreen: url.fullscreen, selectedId: url.selectedId, height: HEIGHT_DEFAULT, labelWidth: 220 };
+  });
+  const lastSelectedRef = useRef<string | undefined>(undefined);
   const requestId = useRef(0);
   const seen = useRef<Record<string, number>>({});
   const selectedId = workspace.selectedId;
@@ -44,8 +49,14 @@ export default function App() {
     };
     document.addEventListener('keydown', listener); return () => document.removeEventListener('keydown', listener);
   }, [create]);
-  useEffect(() => { setObservationRequest(undefined); setDeviceView('live'); setLiveGesture(undefined);
-    setTrace(value => ({ ...value, open: false, fullscreen: false, detail: undefined })); }, [selectedId]);
+  // 切换会话时重置时间线；首次选中会话保留从地址栏还原的状态（仅后续切换才重置）。
+  useEffect(() => {
+    setObservationRequest(undefined); setDeviceView('live'); setLiveGesture(undefined);
+    const previous = lastSelectedRef.current;
+    lastSelectedRef.current = selectedId;
+    if (previous === undefined || previous === selectedId) return; // 首次选中：保留 URL 还原状态
+    setTrace(value => ({ ...value, open: false, fullscreen: false, detail: undefined, selectedId: undefined }));
+  }, [selectedId]);
   // 捕获最近一次手机动作（点击/按键/滑动），交 phone-stage 做实时可视化。
   const gestureTools: string[] = ['phone_tap', 'phone_key', 'phone_swipe', 'phone_drag'];
   useEffect(() => {
@@ -103,6 +114,18 @@ export default function App() {
     return buildTrace(data?.events ?? [], traceReply, userTs);
   }, [projection, traceReply, data?.events]);
 
+  // 地址栏还原的 selectedId 在 traceModel 就绪后解析为可展示的 detail。
+  useEffect(() => {
+    if (!trace.selectedId) return;
+    const entry = traceModel?.entries.get(trace.selectedId);
+    if (entry) setTrace(value => ({ ...value, detail: entry }));
+  }, [trace.selectedId, traceModel]);
+  // 时间线视图状态写入地址栏；只改 query，不动会话路由，用 replaceState 避免污染前进后退。
+  useEffect(() => {
+    const search = writeTraceUrl(location.search, { open: trace.open, fullscreen: trace.fullscreen, selectedId: trace.selectedId });
+    if (search !== location.search) history.replaceState(history.state, '', location.pathname + search + location.hash);
+  }, [trace.open, trace.fullscreen, trace.selectedId]);
+
   const openObservation = (reference: ObservationReference, taps: ObservationRequest['taps']) => {
     setObservationRequest({ reference, taps }); setDeviceView('observation');
   };
@@ -120,7 +143,7 @@ export default function App() {
       device={onToggle => selectedId ? (trace.fullscreen
         ? <aside className="device-panel trace-device-slot">
             <TraceSidebar conversationId={selectedId} entry={trace.detail}
-              onClose={() => setTrace(value => ({ ...value, detail: undefined }))}
+              onClose={() => setTrace(value => ({ ...value, detail: undefined, selectedId: undefined }))}
               onObservation={openObservation} />
           </aside>
         : <PhonePanel conversationId={selectedId} view={deviceView} onViewChange={setDeviceView}
@@ -133,10 +156,10 @@ export default function App() {
         {selectedId && data && state ? (trace.fullscreen && traceReply && traceModel
           ? <TraceDock conversationId={selectedId} model={traceModel} reply={traceReply} fullscreen
               open detail={trace.detail} height={trace.height} labelWidth={trace.labelWidth}
-              onToggle={() => setTrace(value => ({ ...value, fullscreen: false, open: false, detail: undefined }))}
+              onToggle={() => setTrace(value => ({ ...value, fullscreen: false, open: false, detail: undefined, selectedId: undefined }))}
               onToggleFullscreen={() => setTrace(value => ({ ...value, fullscreen: false, open: true }))}
-              onOpenEntry={entry => setTrace(value => ({ ...value, open: true, detail: entry }))}
-              onCloseDetail={() => setTrace(value => ({ ...value, detail: undefined }))}
+              onOpenEntry={entry => setTrace(value => ({ ...value, open: true, detail: entry, selectedId: entry.id }))}
+              onCloseDetail={() => setTrace(value => ({ ...value, detail: undefined, selectedId: undefined }))}
               onHeight={height => setTrace(value => ({ ...value, height }))}
               onLabelWidth={width => setTrace(value => ({ ...value, labelWidth: width }))}
               onObservation={openObservation} />
@@ -144,7 +167,7 @@ export default function App() {
           <ConversationView conversationId={selectedId} projection={projection} editingEnabled={state.capabilities.messageEditing}
             onPrompt={text => setPromptRequest({ id: ++requestId.current, text })}
             onEdit={({ text, taskId }) => setEditRequest({ id: ++requestId.current, text, taskId })}
-            onOpenCall={(card: ToolCall) => setTrace(value => ({ ...value, open: true, detail: { kind: 'tool', card } }))} />
+            onOpenCall={(card: ToolCall) => setTrace(value => ({ ...value, open: true, detail: { id: card.key, kind: 'tool', card }, selectedId: card.key }))} />
           <div className="composer-dock">
             {taskReply && <TaskDock key={taskReply.taskId} reply={taskReply} />}
             {pendingAsk && <AskPanelView card={pendingAsk} onAnswer={(callId, answer) => workspaceStore.answer(callId, answer)} />}
@@ -156,8 +179,8 @@ export default function App() {
             open={trace.open} fullscreen={trace.fullscreen} detail={trace.detail} height={trace.height} labelWidth={trace.labelWidth}
             onToggle={() => setTrace(value => ({ ...value, open: !value.open }))}
             onToggleFullscreen={() => setTrace(value => ({ ...value, fullscreen: !value.fullscreen, open: true }))}
-            onOpenEntry={entry => setTrace(value => ({ ...value, open: true, detail: entry }))}
-            onCloseDetail={() => setTrace(value => ({ ...value, detail: undefined }))}
+            onOpenEntry={entry => setTrace(value => ({ ...value, open: true, detail: entry, selectedId: entry.id }))}
+            onCloseDetail={() => setTrace(value => ({ ...value, detail: undefined, selectedId: undefined }))}
             onHeight={height => setTrace(value => ({ ...value, height }))}
             onLabelWidth={width => setTrace(value => ({ ...value, labelWidth: width }))}
             onObservation={openObservation} />}
