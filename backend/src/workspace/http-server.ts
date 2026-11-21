@@ -315,13 +315,19 @@ export function createWorkspaceServer(registry: SessionRegistry, config: UiConfi
     const controller = new AbortController();
     videoClients.add(controller);
     response.once('close', () => { controller.abort(); videoClients.delete(controller); });
-    const stream = await openVideoStream({ serial: registry.phoneSerial ?? options.serial, signal: controller.signal,
-      log: message => console.info(`[video] ${message}`) });
-    if (controller.signal.aborted) { await stream.close(); return; }
-    response.writeHead(200, { 'Content-Type': 'application/octet-stream', 'X-Device-Serial': stream.serial, 'X-Accel-Buffering': 'no' });
-    response.flushHeaders();
-    stream.socket.pipe(response);
-    stream.socket.once('close', () => response.end());
+    try {
+      const stream = await openVideoStream({ serial: registry.phoneSerial ?? options.serial, signal: controller.signal,
+        log: message => console.info(`[video] ${message}`) });
+      if (controller.signal.aborted) { await stream.close(); return; }
+      response.writeHead(200, { 'Content-Type': 'application/octet-stream', 'X-Device-Serial': stream.serial, 'X-Accel-Buffering': 'no' });
+      response.flushHeaders();
+      stream.socket.pipe(response);
+      stream.socket.once('close', () => response.end());
+    } catch (error) {
+      // 设备离线/未授权/视频服务退出都发生在响应头发送之前：以 503 + 具体原因回应，前端投屏面板直接展示。
+      if (response.headersSent) { response.destroy(); return; }
+      json(response, 503, { message: error instanceof Error ? error.message : String(error) });
+    }
   }
 
   return {
