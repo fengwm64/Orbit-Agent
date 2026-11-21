@@ -25,7 +25,9 @@ export const api = {
   asr: (audio: Blob) => request<{ text: string }>('/api/asr', { method: 'POST', headers: { 'Content-Type': 'audio/wav' }, body: audio }),
   phoneControl: (action: { action: 'tap'; x: number; y: number }
     | { action: 'swipe'; startX: number; startY: number; endX: number; endY: number; durationMs: number }
-    | { action: 'key'; key: string }) => post<{ status: string }>('/api/phone/control', action),
+    | { action: 'key'; key: string }
+    | { action: 'text'; text: string; mode?: 'insert' | 'replace' }) =>
+    post<{ status: string; error?: { code: string; message: string } }>('/api/phone/control', action),
   phoneDevices: () => request<{ devices: { serial: string; model?: string; orbit: boolean; active: boolean }[]; active?: string }>('/api/phone/devices'),
   setPhoneDevice: (serial: string) => post<{ ok: boolean }>('/api/phone/device', { serial }),
   observation: (id: string, observationId: string, signal?: AbortSignal) =>

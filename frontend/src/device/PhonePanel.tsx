@@ -46,7 +46,7 @@ export function PhonePanel({ conversationId, view, onViewChange, observationRequ
   const sendControl = async (action: Parameters<typeof api.phoneControl>[0], feedback: LiveGesture) => {
     try {
       const result = await api.phoneControl(action);
-      if (result.status !== 'completed') setControlError(`动作结果未知（${result.status}），请在手机上确认。`);
+      if (result.status !== 'completed') setControlError(result.error?.message ?? `动作结果未知（${result.status}），请在手机上确认。`);
       else showGesture(feedback);
     } catch (error) {
       setControlError(error instanceof Error ? error.message : String(error));
@@ -160,6 +160,16 @@ export function PhonePanel({ conversationId, view, onViewChange, observationRequ
     showGesture(feedback);
     void sendControl({ action: 'key', key }, feedback);
   };
+  // 键盘输入：把文本直发到手机当前焦点输入框。
+  const [text, setText] = useState('');
+  const sendText = () => {
+    const value = text.trim();
+    if (!value) return;
+    setText('');
+    const feedback: LiveGesture = { kind: 'key', key: value, timestamp: new Date().toISOString() };
+    showGesture(feedback);
+    void sendControl({ action: 'text', text: value }, feedback);
+  };
   // 设备选择：列出已授权设备并切换，投屏/agent 任务/手动控制全部跟随所选设备。
   const [devices, setDevices] = useState<{ serial: string; model?: string; orbit: boolean; active: boolean }[]>();
   const [selected, setSelected] = useState<string>();
@@ -184,8 +194,8 @@ export function PhonePanel({ conversationId, view, onViewChange, observationRequ
     <div className="device-tabs">
       <Tabs.Root value={view} onValueChange={value => onViewChange(value as 'live' | 'observation')}>
         <Tabs.List className="device-tabs-list" aria-label="手机画面视图">
-          <Tabs.Trigger value="live"><Smartphone size={13} /><span className="tab-label">实时画面</span></Tabs.Trigger>
-          <Tabs.Trigger value="observation"><ScanEye size={13} /><span className="tab-label">观察结果</span></Tabs.Trigger>
+          <Tabs.Trigger value="live" aria-label="实时画面"><Smartphone size={13} /><span className="tab-label">实时画面</span></Tabs.Trigger>
+          <Tabs.Trigger value="observation" aria-label="观察结果"><ScanEye size={13} /><span className="tab-label">观察结果</span></Tabs.Trigger>
         </Tabs.List>
       </Tabs.Root>
       {devices && <div className="device-picker">
@@ -227,6 +237,10 @@ export function PhonePanel({ conversationId, view, onViewChange, observationRequ
           {status !== 'connecting' && <button className="retry-button" onClick={() => void video.current?.start()}><RotateCw size={13} />重新连接</button>}</div>}
       </div>
       {manual && <div className="phone-keys">
+        <input className="phone-text" type="text" value={text} placeholder="输入文本到手机焦点框…"
+          onChange={event => setText(event.target.value)}
+          onKeyDown={event => { if (event.key === 'Enter') sendText(); }} />
+        <button type="button" className="phone-key" onClick={sendText} disabled={!text.trim()}>发送</button>
         {['BACK', 'HOME', 'RECENTS'].map(key => <button key={key} type="button" className="phone-key"
           onClick={() => sendKey(key)}>{key}</button>)}
       </div>}

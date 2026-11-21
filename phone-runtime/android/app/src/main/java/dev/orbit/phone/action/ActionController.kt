@@ -107,6 +107,41 @@ class ActionController(
                     .whenComplete { outcome, error -> finish(entry, source, outcome, error) }
                 return
             }
+            // direct 直发动作（手动遥控）：不绑定快照、不做屏幕几何比对，坐标为相对当前屏幕的归一化 0..1；
+            // 输入动作在派发时实时读取当前焦点。不 claim 快照，不影响观察管线。
+            if (entry.request.direct) {
+                val beforeDispatch = {
+                    synchronized(lock) {
+                        if (active !== entry || driver !== source || entry.done.isDone) throw ActionFailure("action_cancelled", 409, "操作连接已变化。")
+                        if ((nanoTime() - entry.accepted) / 1_000_000 >= policy.dispatchDeadlineMs) throw ActionFailure("dispatch_expired", 409, "操作准备超时，未派发动作。")
+                        entry.attempted = true
+                    }
+                }
+                val screen = source.currentScreen()
+                val width = (screen.width - 1).toDouble()
+                val height = (screen.height - 1).toDouble()
+                val future = when (target) {
+                    is ActionTarget.Point -> {
+                        if (!source.canTap) throw ActionFailure("gesture_unavailable", 503, "系统未授予手势能力。")
+                        if (!target.x.isFinite() || !target.y.isFinite() || target.x !in 0.0..1.0 || target.y !in 0.0..1.0)
+                            throw ActionFailure("invalid_point_region", 400, "直发点击坐标必须为归一化 0..1。")
+                        source.tap(target.x * width, target.y * height, target.kind, beforeDispatch)
+                    }
+                    is ActionTarget.Swipe -> {
+                        if (!source.canTap) throw ActionFailure("gesture_unavailable", 503, "系统未授予手势能力。")
+                        if (listOf(target.startX, target.startY, target.endX, target.endY).any { !it.isFinite() || it !in 0.0..1.0 } ||
+                            target.durationMs !in 100L..1500L || (target.startX == target.endX && target.startY == target.endY))
+                            throw ActionFailure("invalid_swipe", 400, "直发滑动坐标必须为归一化 0..1、起终点不同，时长为 100..1500 毫秒。")
+                        source.swipe(target.startX * width, target.startY * height,
+                            target.endX * width, target.endY * height, target.durationMs, beforeDispatch)
+                    }
+                    is ActionTarget.Key -> source.key(target.key, null, beforeDispatch)
+                    is ActionTarget.Input -> source.inputText(null, target.text, target.mode, beforeDispatch)
+                    else -> throw ActionFailure("invalid_request", 400, "该动作类型不支持直发。")
+                }
+                future.whenComplete { outcome, error -> finish(entry, source, outcome, error) }
+                return
+            }
             val snapshot = snapshots.get(entry.request.snapshotId.orEmpty())
             val beforeDispatch = {
                 val screen = source.currentScreen()
@@ -147,11 +182,11 @@ class ActionController(
                     source.swipe(target.startX * width, target.startY * height,
                         target.endX * width, target.endY * height, target.durationMs, beforeDispatch)
                 }
-                is ActionTarget.Key -> source.key(target.key, snapshot, beforeDispatch)
+                is ActionTarget.Key -> source.key(target.key, snapshot.focus, beforeDispatch)
                 is ActionTarget.OpenApp -> throw ActionFailure("invalid_request", 400, "启动动作不进入快照分支。")
                 is ActionTarget.Input -> {
                     if (!source.canType) throw ActionFailure("input_unavailable", 503, "当前设备未提供模拟输入能力。")
-                    source.inputText(snapshot, target.text, target.mode, beforeDispatch)
+                    source.inputText(snapshot.focus, target.text, target.mode, beforeDispatch)
                 }
                 is ActionTarget.Point -> {
                     if (!source.canTap) throw ActionFailure("gesture_unavailable", 503, "系统未授予手势能力。")

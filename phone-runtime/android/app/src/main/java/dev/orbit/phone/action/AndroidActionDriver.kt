@@ -13,6 +13,7 @@ import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Executor
 import dev.orbit.phone.device.screenGeometry
 import dev.orbit.phone.input.AndroidImeInput
+import dev.orbit.phone.input.InputFocus
 import dev.orbit.phone.input.TextInputMode
 
 class AndroidActionDriver(
@@ -29,20 +30,20 @@ class AndroidActionDriver(
         const val DOUBLE_TAP_INTERVAL_MS = 80L
     }
 
-    override fun inputText(snapshot: ImageSnapshot, text: String, mode: TextInputMode,
+    override fun inputText(expected: InputFocus?, text: String, mode: TextInputMode,
         beforeDispatch: () -> Unit): CompletableFuture<NativeActionResult> {
         if (Build.VERSION.SDK_INT < 33 || !canType) throw ActionFailure("input_unavailable", 503, "模拟输入需要 Android 13 及无障碍输入连接能力。")
         clearNodeCache()
-        return AndroidImeInput(service, io).typeText(snapshot, text, mode, beforeDispatch)
+        return AndroidImeInput(service, io).typeText(expected, text, mode, beforeDispatch)
     }
 
-    override fun key(key: PhoneKey, snapshot: ImageSnapshot, beforeDispatch: () -> Unit): CompletableFuture<NativeActionResult> = when (key) {
+    override fun key(key: PhoneKey, expected: InputFocus?, beforeDispatch: () -> Unit): CompletableFuture<NativeActionResult> = when (key) {
         PhoneKey.BACK -> globalAction(AccessibilityService.GLOBAL_ACTION_BACK, beforeDispatch)
         PhoneKey.HOME -> globalAction(AccessibilityService.GLOBAL_ACTION_HOME, beforeDispatch)
         PhoneKey.RECENTS -> globalAction(AccessibilityService.GLOBAL_ACTION_RECENTS, beforeDispatch)
         else -> {
             if (!canType) throw ActionFailure("ime_key_unavailable", 503, "当前设备未提供无障碍输入法连接能力。")
-            AndroidImeInput(service, io).performKey(snapshot, key, beforeDispatch)
+            AndroidImeInput(service, io).performKey(expected, key, beforeDispatch)
         }
     }
 

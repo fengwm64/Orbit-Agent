@@ -18,6 +18,7 @@ open class TestDriver : ActionDriver {
     var geometry = testScreen
     var calls = 0
     var point: Pair<Double, Double>? = null
+    var focus: InputFocus? = null
     var pending: CompletableFuture<NativeActionResult>? = null
     override val canTap = true
     override val canType = true
@@ -29,12 +30,13 @@ open class TestDriver : ActionDriver {
     override fun tap(x: Double, y: Double, kind: TapKind, beforeDispatch: () -> Unit): CompletableFuture<NativeActionResult> {
         point = x to y; return act(beforeDispatch)
     }
-    override fun inputText(snapshot: ImageSnapshot, text: String, mode: TextInputMode, beforeDispatch: () -> Unit): CompletableFuture<NativeActionResult> {
-        requireInputFocus(snapshot.focus, null, null, null); return act(beforeDispatch)
+    override fun inputText(expected: InputFocus?, text: String, mode: TextInputMode, beforeDispatch: () -> Unit): CompletableFuture<NativeActionResult> {
+        // expected=null（直发）只要求当前存在焦点，等价于真实 AndroidImeInput 的直发语义。
+        requireInputFocus(expected ?: focus, focus, focus?.editor, focus?.packageName); return act(beforeDispatch)
     }
     override fun swipe(startX: Double, startY: Double, endX: Double, endY: Double, durationMs: Long, beforeDispatch: () -> Unit) = act(beforeDispatch)
     override fun drag(startX: Double, startY: Double, endX: Double, endY: Double, holdMs: Long, durationMs: Long, beforeDispatch: () -> Unit, beforeContinue: () -> Unit) = act(beforeDispatch)
-    override fun key(key: PhoneKey, snapshot: ImageSnapshot, beforeDispatch: () -> Unit) = act(beforeDispatch)
+    override fun key(key: PhoneKey, expected: InputFocus?, beforeDispatch: () -> Unit) = act(beforeDispatch)
     override fun openApp(packageName: String, beforeDispatch: () -> Unit) = act(beforeDispatch)
 }
 class ActionControllerTest {
@@ -137,6 +139,27 @@ class ActionControllerTest {
         assertEquals(ActionStatus.UNKNOWN, controller.result("once").status)
         driver.pending!!.complete(NativeActionResult(ActionStatus.COMPLETED))
         assertEquals(ActionStatus.UNKNOWN, controller.result("once").status); assertEquals(1, driver.calls)
+    }
+    @Test fun directActionsNeedNoSnapshotAndScaleNormalizedCoordinates() {
+        val store = SnapshotStore(SnapshotPolicy(4, 30000), System::nanoTime)
+        val driver = TestDriver(); val controller = controller(store); controller.attach(driver)
+        assertEquals(ActionStatus.COMPLETED,
+            controller.execute(ActionRequest("dtap", null, ActionTarget.Point(0.5, 0.5), direct = true)).status)
+        assertEquals(539.5 to 1203.5, driver.point)
+        assertEquals(ActionStatus.COMPLETED,
+            controller.execute(ActionRequest("dswipe", null, ActionTarget.Swipe(0.0, 0.0, 1.0, 1.0, 400), direct = true)).status)
+        // 直发不消费、不创建快照：后续观察快照路径仍可用。
+        remember(store)
+        assertEquals(ActionStatus.COMPLETED, controller.execute(ActionRequest("stap", "frame", ActionTarget.Point(10.0, 20.0))).status)
+    }
+    @Test fun directInputRequiresSomeCurrentFocusButNotASnapshot() {
+        val store = SnapshotStore(SnapshotPolicy(4, 30000), System::nanoTime)
+        val driver = TestDriver(); val controller = controller(store); controller.attach(driver)
+        val rejected = controller.execute(ActionRequest("dtext", null, ActionTarget.Input("hi", TextInputMode.INSERT), direct = true))
+        assertEquals("input_focus_unavailable", rejected.error?.code)
+        driver.focus = InputFocus(7, "app", "field", "EditText", Bounds(1, 2, 3, 4), true, true, true, false, Any())
+        assertEquals(ActionStatus.COMPLETED,
+            controller.execute(ActionRequest("dtext2", null, ActionTarget.Input("hi", TextInputMode.INSERT), direct = true)).status)
     }
     @Test fun captureExcludesActionsAndParametersRemainValidated() {
         val store = SnapshotStore(SnapshotPolicy(4, 30000), System::nanoTime)

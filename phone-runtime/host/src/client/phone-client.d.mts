@@ -32,13 +32,15 @@ export type TapKind = 'tap' | 'long_press' | 'double_tap';
 export type PhoneKey = 'BACK' | 'HOME' | 'RECENTS' | 'ENTER' | 'SEARCH' | 'SEND' | 'DONE';
 export interface OpenAppRequest { requestId: string; packageName: string }
 
-export interface TapRequest { requestId: string; snapshotId: string; x: number; y: number; kind: TapKind; region?: CaptureBounds }
-export interface TextInputRequest { requestId: string; snapshotId: string; text: string; mode: 'insert' | 'replace' }
+export interface TapRequest { requestId: string; snapshotId?: string; x: number; y: number; kind: TapKind; region?: CaptureBounds;
+  /** direct 直发动作：不绑定快照，坐标为相对全屏的归一化 0..1。 */
+  direct?: boolean }
+export interface TextInputRequest { requestId: string; snapshotId?: string; text: string; mode: 'insert' | 'replace'; direct?: boolean }
 /** Coordinates are fractions of the full display, inclusive 0..1; duration is integer 100..1500 ms. */
-export interface SwipeRequest { requestId: string; snapshotId: string; startX: number; startY: number; endX: number; endY: number; durationMs: number }
+export interface SwipeRequest { requestId: string; snapshotId?: string; startX: number; startY: number; endX: number; endY: number; durationMs: number; direct?: boolean }
 /** Same full-display fractions as swipe; holdMs (integer 0..1500) keeps the pointer down before movement. */
 export interface DragRequest extends SwipeRequest { holdMs: number }
-export interface KeyRequest { requestId: string; snapshotId: string; key: PhoneKey }
+export interface KeyRequest { requestId: string; snapshotId?: string; key: PhoneKey; direct?: boolean }
 export interface PhoneActionResult {
   protocolVersion: 2;
   sessionEpoch: string;

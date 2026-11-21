@@ -2,6 +2,7 @@ package dev.orbit.phone.action
 
 import dev.orbit.phone.observation.ScreenGeometry
 import java.util.concurrent.CompletableFuture
+import dev.orbit.phone.input.InputFocus
 import dev.orbit.phone.input.TextInputMode
 
 enum class TapKind { TAP, LONG_PRESS, DOUBLE_TAP }
@@ -17,7 +18,7 @@ sealed class ActionTarget {
     data class Point(val x: Double, val y: Double, val kind: TapKind = TapKind.TAP,
         val region: dev.orbit.phone.observation.Bounds? = null) : ActionTarget()
 }
-data class ActionRequest(val requestId: String, val snapshotId: String?, val target: ActionTarget)
+data class ActionRequest(val requestId: String, val snapshotId: String?, val target: ActionTarget, val direct: Boolean = false)
 enum class ActionStatus { PENDING, COMPLETED, REJECTED, UNKNOWN }
 data class ActionError(val code: String, val message: String, val invalidation: SnapshotInvalidation? = null)
 data class ActionResult(val requestId: String, val status: ActionStatus, val dispatchAttempted: Boolean, val error: ActionError? = null)
@@ -30,10 +31,11 @@ interface ActionDriver {
     val canType: Boolean
     fun currentScreen(): ScreenGeometry
     fun tap(x: Double, y: Double, kind: TapKind, beforeDispatch: () -> Unit): CompletableFuture<NativeActionResult>
-    fun inputText(snapshot: ImageSnapshot, text: String, mode: TextInputMode, beforeDispatch: () -> Unit): CompletableFuture<NativeActionResult>
+    /** expected：观察快照记录的焦点；direct 直发动作传 null，表示只要求当前存在有效焦点。 */
+    fun inputText(expected: InputFocus?, text: String, mode: TextInputMode, beforeDispatch: () -> Unit): CompletableFuture<NativeActionResult>
     fun swipe(startX: Double, startY: Double, endX: Double, endY: Double, durationMs: Long, beforeDispatch: () -> Unit): CompletableFuture<NativeActionResult>
     fun drag(startX: Double, startY: Double, endX: Double, endY: Double, holdMs: Long, durationMs: Long,
         beforeDispatch: () -> Unit, beforeContinue: () -> Unit): CompletableFuture<NativeActionResult>
-    fun key(key: PhoneKey, snapshot: ImageSnapshot, beforeDispatch: () -> Unit): CompletableFuture<NativeActionResult>
+    fun key(key: PhoneKey, expected: InputFocus?, beforeDispatch: () -> Unit): CompletableFuture<NativeActionResult>
     fun openApp(packageName: String, beforeDispatch: () -> Unit): CompletableFuture<NativeActionResult>
 }

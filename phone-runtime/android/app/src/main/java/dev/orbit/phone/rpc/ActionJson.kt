@@ -17,8 +17,9 @@ fun readAction(session: NanoHTTPD.IHTTPSession, maxBytes: Int): ActionRequest {
     try {
         val body = JSONObject(files["postData"] ?: "")
         val requestId = body.getString("requestId")
-        // open_app 不依赖快照几何，不携带 snapshotId；其余动作必须绑定快照。
+        // open_app 与 direct 直发动作不依赖快照几何；其余动作必须绑定快照。
         val snapshotId = body.optString("snapshotId").ifBlank { null }
+        val direct = body.optBoolean("direct")
         val target = when (body.getString("kind")) {
             "input_text" -> {
                 val mode = TextInputMode.entries.find { it.name.lowercase() == body.getString("mode") }
@@ -57,9 +58,9 @@ fun readAction(session: NanoHTTPD.IHTTPSession, maxBytes: Int): ActionRequest {
             }
             else -> throw ActionFailure("invalid_request", 400, "未知动作类型。")
         }
-        if (requestId.isBlank() || (snapshotId == null && target !is ActionTarget.OpenApp))
+        if (requestId.isBlank() || (snapshotId == null && target !is ActionTarget.OpenApp && !direct))
             throw ActionFailure("invalid_request", 400, "缺少请求或快照标识。")
-        return ActionRequest(requestId, snapshotId, target)
+        return ActionRequest(requestId, snapshotId, target, direct)
     } catch (error: JSONException) {
         throw ActionFailure("invalid_request", 400, "动作参数不完整或类型不正确。")
     }

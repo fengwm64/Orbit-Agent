@@ -1,8 +1,8 @@
 import { isThinkingLevel } from '../agent/thinking.js';
 import { PhoneClient, PhoneRequestError } from '@orbit/phone-host';
 import { randomUUID } from 'node:crypto';
-import { harnessConfig } from '../app/harness-config.js';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { createConnection } from 'node:net';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
@@ -25,6 +25,18 @@ const contentTypes: Record<string, string> = {
 export function createWorkspaceServer(registry: SessionRegistry, config: UiConfig, options: { serial?: string } = {}) {
   const videoClients = new Set<AbortController>();
   const eventClients = new Set<ServerResponse>();
+  // 设备探测口固定偏移可能被无关进程占用（如编辑器插件监听本地端口）；本机已监听的口一律跳过。
+  const portOccupied = (port: number) => new Promise<boolean>(resolve => {
+    const socket = createConnection(port, '127.0.0.1');
+    socket.once('connect', () => { socket.destroy(); resolve(true); });
+    socket.once('error', () => resolve(false));
+    socket.setTimeout(500, () => { socket.destroy(); resolve(true); });
+  });
+  const freeProbePort = async (index: number) => {
+    const start = config.phoneDevicePort + 1 + index;
+    for (let port = start; port < start + 16; port++) if (!await portOccupied(port)) return port;
+    throw new HttpError(502, '本机没有空闲的 ADB 探测端口，请检查端口占用。');
+  };
   const server = createServer((request, response) => {
     response.setHeader('Cache-Control', 'no-store');
     response.setHeader('X-Content-Type-Options', 'nosniff');
@@ -50,7 +62,7 @@ export function createWorkspaceServer(registry: SessionRegistry, config: UiConfi
       for (const [index, device] of (await listDevicesDetailed()).entries()) {
         let orbit = false;
         try {
-          await forwardPhone(config.phoneDevicePort + 1 + index, config.phoneDevicePort, device.serial, { timeoutMs: 1200, requireHealthy: true });
+          await forwardPhone(await freeProbePort(index), config.phoneDevicePort, device.serial, { timeoutMs: 1200, requireHealthy: true });
           orbit = true;
         } catch { /* 该设备没有运行 Orbit Phone */ }
         devices.push({ serial: device.serial, model: device.model, orbit, active: device.serial === selected });
@@ -66,7 +78,7 @@ export function createWorkspaceServer(registry: SessionRegistry, config: UiConfi
       const candidates = await listDevices();
       if (!candidates.includes(serial)) throw new HttpError(400, '该设备不在已授权设备列表中。');
       // 健康门槛：只允许切换到 Orbit 可达的设备，杜绝切换后控制落到旧设备。
-      const scratch = config.phoneDevicePort + 1 + candidates.indexOf(serial);
+      const scratch = await freeProbePort(candidates.indexOf(serial));
       try {
         await forwardPhone(scratch, config.phoneDevicePort, serial, { force: true, requireHealthy: true, timeoutMs: 2000 });
       } catch {
@@ -93,7 +105,7 @@ export function createWorkspaceServer(registry: SessionRegistry, config: UiConfi
       let resolvedSerial: string | undefined;
       const devices = await listDevices();
       if (selected && devices.includes(selected)) {
-        const scratch = config.phoneDevicePort + 1 + devices.indexOf(selected);
+        const scratch = await freeProbePort(devices.indexOf(selected));
         try {
           await forwardPhone(scratch, config.phoneDevicePort, selected, { force: true, requireHealthy: true, timeoutMs: 2000 });
         } catch {
@@ -107,40 +119,39 @@ export function createWorkspaceServer(registry: SessionRegistry, config: UiConfi
         if (!ensured || !(await healthy(base))) {
           let resolved: string | undefined;
           for (const [index, serial] of devices.entries()) {
-            const scratch = config.phoneDevicePort + 1 + index;
+            const scratch = await freeProbePort(index);
             try { resolved = await forwardPhone(scratch, config.phoneDevicePort, serial, { timeoutMs: 1200, requireHealthy: true }); break; }
             catch { /* 该设备没有运行 Orbit Phone，尝试下一台 */ }
           }
           if (!resolved) throw new HttpError(502, '未找到运行 Orbit Phone 的设备：请确认手机端已点击「启动电脑连接」。');
-          base = `http://127.0.0.1:${config.phoneDevicePort + 1 + devices.indexOf(resolved)}`;
+          base = `http://127.0.0.1:${await freeProbePort(devices.indexOf(resolved))}`;
           resolvedSerial = resolved;
         } else {
           resolvedSerial = devices.length === 1 ? devices[0] : selected;
         }
       }
-      // 手动控制与任务共用无障碍保障：绑定丢失时自动重绑（进程重启后系统不会自动恢复）。
+      // 直发动作：不截图、不校验画面稳定性，坐标为归一化 0..1（相对屏幕），由手机端实时派发。
       await ensureAccessibility(Number(new URL(base).port), resolvedSerial);
       const client = new PhoneClient(base, config.phoneRequestTimeoutMs);
       const signal = AbortSignal.timeout(30000);
       try {
-        const capture = await client.capture(signal, harnessConfig.observation.timeoutMs);
-        const committed = capture.commitEligible ? await client.commitCapture(capture, signal)
-          : { valid: false, reason: capture.reason ?? 'visual_unsettled' };
-        if (!committed.valid) throw new HttpError(409, `当前手机画面不稳定（${committed.reason}），请稍候重试。`);
-        const snapshotId = capture.screenshot.metadata.snapshotId;
         const requestId = randomUUID();
-        let result: { status: string };
+        let result: { status: string; error?: { code: string; message: string } };
         if (body.action === 'tap') {
-          const image = capture.screenshot.metadata.image;
-          result = await client.tap({ requestId, snapshotId, x: Number(body.x) * image.width, y: Number(body.y) * image.height, kind: 'tap' }, signal);
+          result = await client.tap({ requestId, x: Number(body.x), y: Number(body.y), kind: 'tap', direct: true }, signal);
         } else if (body.action === 'swipe') {
-          result = await client.swipe({ requestId, snapshotId,
+          result = await client.swipe({ requestId,
             startX: Number(body.startX), startY: Number(body.startY), endX: Number(body.endX), endY: Number(body.endY),
-            durationMs: Math.min(1500, Math.max(100, Math.round(Number(body.durationMs) || 400))) }, signal);
+            durationMs: Math.min(1500, Math.max(100, Math.round(Number(body.durationMs) || 400))), direct: true }, signal);
         } else if (body.action === 'key') {
-          result = await client.key({ requestId, snapshotId, key: String(body.key) as never }, signal);
+          result = await client.key({ requestId, key: String(body.key) as never, direct: true }, signal);
+        } else if (body.action === 'text') {
+          const text = typeof body.text === 'string' ? body.text : '';
+          if (!text.trim() || text.length > 500) throw new HttpError(400, '输入文本需为 1-500 个字符。');
+          const mode = body.mode === 'replace' ? 'replace' : 'insert';
+          result = await client.inputText({ requestId, text, mode, direct: true }, signal);
         } else throw new HttpError(400, '不支持的控制动作。');
-        return json(response, 200, { status: result.status });
+        return json(response, 200, { status: result.status, error: result.error });
       } catch (error) {
         if (error instanceof HttpError) throw error;
         const message = error instanceof PhoneRequestError ? error.message
