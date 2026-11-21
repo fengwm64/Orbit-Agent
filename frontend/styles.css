@@ -292,6 +292,71 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 .task-dock-body li.done > span:last-child { color: var(--muted); text-decoration: line-through; }
 .task-dock-body li.in_progress .task-mark { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, #fff); }
 .task-dock-body li.in_progress > span:last-child { color: var(--text); font-weight: 550; }
+/* 诊断时间线坞：面板级底部栏；收起为一行摘要（含 mini 瀑布预览），展开高度可纵向拖拽；
+   条目详情在右侧小侧边栏展示；全屏时占满会话面板（侧边栏移至 device 槽位）。 */
+.trace-dock { position: relative; border-top: 1px solid var(--line); background: var(--surface); }
+.trace-dock.fullscreen { position: absolute; inset: 0; z-index: 30; border-top: 0; display: flex; flex-direction: column; }
+.trace-dock-bar { display: flex; align-items: center; gap: 8px; width: 100%; padding: 3px 14px; cursor: pointer; user-select: none; color: var(--muted); font-size: 10px; text-align: left; transition: background .12s; }
+.trace-dock-bar:hover { background: var(--surface-muted); }
+.trace-dock-bar > svg { flex-shrink: 0; color: var(--faint); }
+.trace-dock.running .trace-dock-bar > svg:first-child { color: var(--accent); animation: pulse 1.2s infinite; }
+.trace-dock-title { flex-shrink: 0; color: var(--text); font-weight: 550; }
+.trace-state { flex-shrink: 0; }
+.trace-state.running { color: var(--accent); }
+.trace-state.completed { color: var(--success); }
+.trace-state.failed, .trace-state.interrupted { color: var(--error); }
+.trace-state.cancelled { color: var(--muted); }
+.trace-dock-summary { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--faint); font-variant-numeric: tabular-nums; }
+.trace-fullscreen { flex-shrink: 0; display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: var(--muted); }
+.trace-fullscreen:hover { background: var(--surface-muted); color: var(--text); }
+.trace-mini { flex-shrink: 0; width: 180px; height: 16px; overflow: hidden; pointer-events: none; }
+.trace-dock[data-open="true"] .trace-mini { display: none; }
+.trace-chevron { transition: transform .15s; }
+.trace-dock-bar[aria-expanded="true"] .trace-chevron { transform: rotate(180deg); }
+.trace-body-wrap { position: relative; overflow: hidden; transition: height .2s ease; }
+.trace-resize { position: absolute; top: -3px; left: 0; right: 0; height: 6px; cursor: row-resize; z-index: 8; }
+.trace-resize:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.trace-dock.resizing .trace-body-wrap { transition: none; }
+.trace-body { display: flex; height: 100%; min-height: 0; border-top: 1px solid var(--line); }
+.trace-dock.fullscreen .trace-body-wrap { flex: 1; min-height: 0; }
+.trace-waterfall-wrap { position: relative; flex: 1; min-width: 0; height: 100%; }
+.trace-waterfall { height: 100%; overflow: auto; }
+.trace-waterfall .waterfall-container { border: 0; border-radius: 0; }
+.trace-label-resize { position: absolute; top: 0; bottom: 0; width: 7px; cursor: col-resize; z-index: 6; transform: translateX(-3px); }
+.trace-label-resize:hover { background: color-mix(in srgb, var(--accent) 20%, transparent); }
+.trace-waterfall .waterfall-item-label { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.trace-pill { display: inline-block; flex: none; margin-right: 6px; padding: 0 7px; border-radius: 999px; font-size: 9px; line-height: 15px; font-weight: 550; vertical-align: 1px; }
+.trace-pill.user { background: #def7ec; color: #046c4e; }
+.trace-pill.model { background: #e6e6fb; color: #4338ca; }
+.trace-pill.tool { background: #fdf1dc; color: #b45309; }
+.trace-pill.harness { background: #e7edf2; color: #475569; }
+.trace-detail { position: absolute; inset: 0; z-index: 5; background: var(--surface); transform: translateY(100%); transition: transform .22s ease; }
+.trace-detail[data-open="true"] { transform: translateY(0); }
+.trace-sidebar { width: 100%; height: 100%; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--surface); }
+.trace-device-slot { padding: 0; }
+.trace-detail-head { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); font-size: 11px; flex: none; }
+.trace-detail-head strong { color: var(--text); font-weight: 550; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trace-close { flex-shrink: 0; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted); }
+.trace-close:hover { background: var(--surface-muted); }
+.trace-tabs { display: flex; gap: 4px; padding: 6px 12px; border-bottom: 1px solid var(--line); flex: none; }
+.trace-tabs button { padding: 3px 11px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); font-size: 10.5px; }
+.trace-tabs button:hover { background: var(--surface-muted); }
+.trace-tabs button.active { background: var(--surface-muted); color: var(--ink); font-weight: 550; }
+.trace-badge { flex-shrink: 0; padding: 1px 7px; border-radius: 9px; font-size: 9px; color: #fff; }
+.trace-badge.done, .trace-badge.completed { background: var(--success); }
+.trace-badge.error, .trace-badge.failed { background: var(--error); }
+.trace-badge.running, .trace-badge.waiting { background: var(--accent); }
+.trace-badge.interrupted, .trace-badge.cancelled { background: var(--muted); }
+.trace-detail-duration { margin-left: auto; color: var(--faint); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.trace-detail-body { flex: 1; overflow: auto; padding: 10px 12px; display: grid; gap: 10px; align-content: start; }
+.trace-section h4 { margin: 0 0 4px; color: var(--faint); font-size: 9px; font-weight: 550; letter-spacing: .5px; }
+.trace-section pre { margin: 0; padding: 9px 11px; max-height: 220px; overflow: auto; border: 1px solid var(--line); border-radius: 7px; background: var(--surface-subtle); color: var(--text); font: 11px/1.65 ui-monospace, SFMono-Regular, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.trace-kv { display: flex; gap: 8px; font-size: 11px; line-height: 1.7; }
+.trace-kv-key { flex: none; width: 64px; color: var(--faint); }
+.trace-kv > span:last-child { min-width: 0; color: var(--text); }
+.trace-prose { font-size: 11.5px; line-height: 1.7; color: var(--text); overflow-wrap: anywhere; }
+.trace-empty { color: var(--faint); font-size: 11px; padding: 4px 0; }
+.trace-request-link { display: inline-flex; align-items: center; gap: 4px; color: var(--accent); font-size: 10px; }
 .execution-process > summary::-webkit-details-marker { display: none; }
 /* 执行过程：无框浅灰文本行；步骤区高度由 JS 量取（任务列表底部到输入框），内容超出内部自滚。 */
 .execution-process { display: flex; flex-direction: column; margin-bottom: 8px; }
@@ -309,14 +374,12 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 .tool-row { min-width: 0; }
 .tool-row-head { display: flex; align-items: center; gap: 6px; width: 100%; padding: 3px 6px 3px 2px; border: 0; border-radius: 6px; background: transparent; color: var(--faint); font-size: 12px; line-height: 1.5; text-align: left; transition: background .12s; }
 .tool-row-head:hover { background: var(--surface-muted); }
-/* 图标槽：默认工具类型图标；悬停换下拉箭头提示可展开，展开后固定为收起箭头。 */
+/* 图标槽：默认工具类型图标；悬停换外跳箭头提示可打开底部详情。 */
 .tool-icon { position: relative; display: inline-flex; flex-shrink: 0; }
-.tool-icon-kind, .tool-icon-hint, .tool-icon-collapse { display: none; }
+.tool-icon-kind, .tool-icon-hint { display: none; }
 .tool-icon-kind { display: inline-flex; }
-.tool-row:not(.open) > .tool-row-head:hover .tool-icon-kind { display: none; }
-.tool-row:not(.open) > .tool-row-head:hover .tool-icon-hint { display: inline-flex; }
-.tool-row.open .tool-icon-kind { display: none; }
-.tool-row.open .tool-icon-collapse { display: inline-flex; }
+.tool-row > .tool-row-head:hover .tool-icon-kind { display: none; }
+.tool-row > .tool-row-head:hover .tool-icon-hint { display: inline-flex; }
 .tool-label { flex-shrink: 0; color: var(--muted); }
 .tool-label::after { content: "·"; margin: 0 6px; color: var(--faint); }
 .tool-summary { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--faint); }
@@ -325,9 +388,6 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 .tool-row.running > .tool-row-head :is(.tool-icon, .tool-label, .tool-outcome),
 .tool-row.waiting > .tool-row-head :is(.tool-icon, .tool-label, .tool-outcome) { color: var(--accent); }
 .tool-row.error > .tool-row-head :is(.tool-icon, .tool-label, .tool-outcome) { color: var(--error); }
-.tool-detail { display: grid; gap: 10px; margin: 3px 0 7px 20px; padding: 10px 12px; border-left: 2px solid var(--line); }
-.tool-section h4 { margin: 0; color: var(--faint); font-size: 9px; font-weight: 550; letter-spacing: .5px; }
-.tool-section pre { margin: 5px 0 0; padding: 9px 11px; max-height: 220px; overflow: auto; border: 1px solid var(--line); border-radius: 7px; background: var(--surface-subtle); color: var(--text); font: 11px/1.65 ui-monospace, SFMono-Regular, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 .view-observation { justify-self: start; display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border: 1px solid var(--accent-line); border-radius: 6px; background: var(--accent-soft); color: var(--accent); font-size: 10px; }
 .view-observation:hover { border-color: var(--accent); }
 .ask-panel { padding: 11px 12px; border: 1px solid var(--accent-line); border-radius: 8px; background: var(--accent-soft); }
@@ -443,7 +503,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 .tap-marker { position: absolute; z-index: 2; width: 28px; height: 28px; margin: -14px 0 0 -14px; border: 2px solid #fff; border-radius: 50%; background: #d55b51a8; box-shadow: 0 0 0 2px #d55b51, 0 2px 10px #0005; pointer-events: none; animation: tap-pulse 1.1s ease-out both; }
 .tap-marker i { position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; border-radius: 50%; background: #fff; transform: translate(-50%,-50%); }
 /* 按键可视化：录屏软件风格的灰色按键弹窗，底部居中弹出后消隐。 */
-.key-overlay { position: absolute; bottom: 7%; left: 50%; translate: -50% 0; padding: 7px 15px; border-radius: 9px; background: #33343dd9; color: #fff; font: 600 12px/1 inherit; letter-spacing: 1.5px; box-shadow: 0 3px 10px #0006; pointer-events: none; animation: key-pop 1.2s ease-out both; }
+.key-overlay { position: absolute; bottom: 7%; left: 50%; translate: -50% 0; max-width: 80%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 7px 15px; border-radius: 9px; background: #33343dd9; color: #fff; font: 600 12px/1 inherit; letter-spacing: 1.5px; box-shadow: 0 3px 10px #0006; pointer-events: none; animation: key-pop 1.2s ease-out both; }
 @keyframes key-pop {
   0% { scale: .7; opacity: 0; }
   15% { scale: 1; opacity: 1; }
@@ -464,7 +524,10 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 .control-trail.active { opacity: 1; }
 .control-trail line { stroke: var(--accent); stroke-width: 3; stroke-opacity: .75; vector-effect: non-scaling-stroke; filter: drop-shadow(0 1px 2px #ffffffcc); }
 .control-finger { pointer-events: none; opacity: 0; }
-.phone-keys { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 8px 14px; }
+.phone-keys { flex-wrap: wrap; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 8px 14px; }
+/* 文本输入独占一行（flex-basis 100%），快捷键在第二行；窄面板（336px 起）不横向溢出。 */
+.phone-text { flex: 1 1 100%; min-width: 0; height: 28px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 15px; background: var(--surface); color: var(--text); font-size: 11px; }
+.phone-text:focus { outline: none; border-color: var(--accent, var(--line-strong)); }
 .phone-key { padding: 6px 14px; border: 1px solid var(--line-strong); border-radius: 15px; background: var(--surface); color: var(--text); font-size: 11px; transition: background .12s; }
 .phone-key:hover { background: var(--surface-muted); }
 .control-error { position: absolute; top: 10px; left: 50%; translate: -50% 0; z-index: 6; max-width: min(90%, 340px); padding: 6px 10px; border-radius: 8px; background: var(--error-soft); color: var(--error); font-size: 10px; line-height: 1.5; box-shadow: var(--shadow-sm); }

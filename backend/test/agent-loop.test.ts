@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createServer, type RequestListener, type ServerResponse } from 'node:http';
 import { test } from 'node:test';
-import { createOrbitSession } from '../src/agent/create-session.js';
+import { createOrbitSession, type SessionOptions } from '../src/agent/create-session.js';
 import { runTask } from '../src/tasks/run-task.js';
 import { rollDiceTool } from '../src/tools/roll-dice.js';
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
@@ -11,7 +11,7 @@ import { PhoneClient } from '@orbit/phone-host';
 import { createPhoneRuntime } from '../src/agent/phone-runtime.js';
 
 // 用本地 Responses SSE 服务测试真实 Pi 循环，不调用外部模型或读取 .env。
-async function withAgent(handler: RequestListener, run: (agent: Awaited<ReturnType<typeof createOrbitSession>>) => Promise<void>, tools: ToolDefinition[] = [rollDiceTool]) {
+async function withAgent(handler: RequestListener, run: (agent: Awaited<ReturnType<typeof createOrbitSession>>) => Promise<void>, tools: ToolDefinition[] = [rollDiceTool], options: SessionOptions = {}) {
   const server = createServer(handler);
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
   const address = server.address();
@@ -21,7 +21,7 @@ async function withAgent(handler: RequestListener, run: (agent: Awaited<ReturnTy
     agent = await createOrbitSession({
       apiKey: 'local-test-key', baseUrl: `http://127.0.0.1:${address.port}/v1`,
       modelId: 'gpt-6-luna',
-    }, tools);
+    }, tools, options);
     await run(agent);
   } finally {
     try {
@@ -250,4 +250,43 @@ test('Pi 下一轮请求收到循环提醒，原始会话不被改写', { timeou
     assert(requests[3].includes('tool_loop_warning'));
     assert(!JSON.stringify(session.agent.state.messages).includes('tool_loop_warning'));
   });
+});
+
+test('连续相同参数调用达到阈值时发布 tool_loop_warning 事件并注入上下文', { timeout: 15000 }, async () => {
+  let requestCount = 0;
+  const requestInputs: Record<string, any>[] = [];
+  const diagnostics: { event: string; fields?: Record<string, unknown> }[] = [];
+  await withAgent((request, response) => {
+    let body = '';
+    request.on('data', chunk => { body += chunk; });
+    request.on('end', () => {
+      requestInputs.push(JSON.parse(body));
+      requestCount += 1;
+      if (requestCount <= 3) {
+        // 前三次返回完全相同参数的 roll_dice 调用（非 phone 动作，严格比较全部参数）
+        complete(response, {
+          type: 'function_call', id: `fc_loop_${requestCount}`, call_id: `call_loop_${requestCount}`,
+          name: 'roll_dice', arguments: '{"sides":20}', status: 'completed',
+        });
+      } else {
+        complete(response, {
+          type: 'message', id: 'msg_loop_stop', role: 'assistant', status: 'completed',
+          content: [{ type: 'output_text', text: '循环观测结束', annotations: [] }],
+        });
+      }
+    });
+  }, async ({ session }) => {
+    const result = await runTask(session, '连续掷骰子三次', new AbortController().signal, () => {});
+    assert.equal(result.turns, 4);
+    assert.equal(result.toolCalls, 3);
+    assert.equal(requestCount, 4);
+    // 第 4 次请求准备上下文时，Harness 检测到 3 次连续相同调用：发布事件 + 注入模型上下文
+    const warnings = diagnostics.filter(entry => entry.event === 'tool_loop_warning');
+    assert.equal(warnings.length, 1);
+    assert.equal(warnings[0].fields?.tool, 'roll_dice');
+    assert.equal(warnings[0].fields?.consecutiveCalls, 3);
+    assert.match(String(warnings[0].fields?.message), /可能陷入循环/);
+    assert.match(JSON.stringify(requestInputs[3].input), /tool_loop_warning/);
+    assert.match(JSON.stringify(requestInputs[3].input), /连续调用相同工具且执行参数相同/);
+  }, [rollDiceTool], { onDiagnostic: (event, fields) => diagnostics.push({ event, fields }) });
 });

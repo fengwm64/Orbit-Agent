@@ -31,3 +31,6 @@ archive/pi-wiki/
 
 # 浏览器验收产物
 .playwright-mcp/
+
+# Playwright 失败产物
+frontend/test-results/

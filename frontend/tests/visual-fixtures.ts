@@ -13,6 +13,39 @@ const summaries = [
   summary('b', '规划周末出行', 'idle', false),
   summary('c', '整理手机相册', 'failed', false),
 ];
+/** 合成 336×640 H.264 片段（ffmpeg lavfi 纯色，Annex B）：base64 内嵌，供 /api/video 确定性供流，
+    替代对真实后端视频流的泄漏依赖。 */
+const h264Clip = Buffer.from([
+  'AAAAAWdCwB7ZAVBRsBEAAAMAAQAAAwA8DxYuSAAAAAFoy4PLIAAAAQYF//9s3EXpvebZSLeWLNgg2SPu73gyNjQgLSBjb3JlIDE2',
+  'NSByMzIyMiBiMzU2MDVhIC0gSC4yNjQvTVBFRy00IEFWQyBjb2RlYyAtIENvcHlsZWZ0IDIwMDMtMjAyNSAtIGh0dHA6Ly93d3cu',
+  'dmlkZW9sYW4ub3JnL3gyNjQuaHRtbCAtIG9wdGlvbnM6IGNhYmFjPTAgcmVmPTMgZGVibG9jaz0xOjA6MCBhbmFseXNlPTB4MTow',
+  'eDExMSBtZT1oZXggc3VibWU9NyBwc3k9MSBwc3lfcmQ9MS4wMDowLjAwIG1peGVkX3JlZj0xIG1lX3JhbmdlPTE2IGNocm9tYV9t',
+  'ZT0xIHRyZWxsaXM9MSA4eDhkY3Q9MCBjcW09MCBkZWFkem9uZT0yMSwxMSBmYXN0X3Bza2lwPTEgY2hyb21hX3FwX29mZnNldD0t',
+  'MiB0aHJlYWRzPTEyIGxvb2thaGVhZF90aHJlYWRzPTIgc2xpY2VkX3RocmVhZHM9MCBucj0wIGRlY2ltYXRlPTEgaW50ZXJsYWNl',
+  'ZD0wIGJsdXJheV9jb21wYXQ9MCBjb25zdHJhaW5lZF9pbnRyYT0wIGJmcmFtZXM9MCB3ZWlnaHRwPTAga2V5aW50PTE1IGtleWlu',
+  'dF9taW49OCBzY2VuZWN1dD00MCBpbnRyYV9yZWZyZXNoPTAgcmNfbG9va2FoZWFkPTE1IHJjPWNyZiBtYnRyZWU9MSBjcmY9MjMu',
+  'MCBxY29tcD0wLjYwIHFwbWluPTAgcXBtYXg9NjkgcXBzdGVwPTQgaXBfcmF0aW89MS40MCBhcT0xOjEuMDAAgAAAAWWIhAvxGKAA',
+  'IwscAAQyo4AAhWycnJycnJycnJycnJycnJycnJycnXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX',
+  'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX',
+  'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX',
+  'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX',
+  'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX',
+  'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX',
+  'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX',
+  'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX',
+  'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXgAAAAAFBmjgX4A0mAAAAAUGaVAX4A0mAAAAAAUGa',
+  'YC/AGkwAAAABQZqAL8AaTAAAAAFBmqAvwBpMAAAAAUGawC/AGkwAAAABQZrgL8AaTAAAAAFBmwAvwBpMAAAAAUGbIC/AGkwAAAAB',
+  'QZtAL8AaTAAAAAFBm2AvwBpMAAAAAUGbgC/AGkwAAAABQZugL8AaTAAAAAFBm8ArwBpMAAAAAWdCwB7ZAVBRsBEAAAMAAQAAAwA8',
+  'DxYuSAAAAAFoy4PLIAAAAWWIggM8RigACNrHAAEOyOAAIZMnJycnJycnJycnJycnJycnJycnJ111111111111111111111111111',
+  '1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111',
+  '1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111',
+  '1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111',
+  '1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111',
+  '1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111',
+  '1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111',
+  '1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111',
+  '111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111114A==',
+].join(''), 'base64');
 const observation = { id: 'observe-call', observationId: 'obs-visual', capturedAt: '2026-11-15T09:59:58.000Z',
   appName: '哔哩哔哩', packageName: 'tv.danmaku.bili', image: { width: 360, height: 780 }, screen: { width: 1080, height: 2340 } };
 const state = (id: string, status: string, busy: boolean) => ({
@@ -45,11 +78,62 @@ function snapshot(id: string) {
 }
 const screenshotSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="360" height="780"><rect width="360" height="780" fill="#f7f7f7"/><rect width="360" height="70" fill="#fff"/><text x="22" y="43" font-family="sans-serif" font-size="20" fill="#222">视频详情</text><rect x="18" y="90" width="324" height="182" rx="12" fill="#363b46"/><rect x="18" y="292" width="220" height="18" rx="5" fill="#d5d7dc"/><rect x="18" y="322" width="290" height="12" rx="4" fill="#e3e4e7"/><rect x="18" y="342" width="250" height="12" rx="4" fill="#e3e4e7"/><rect x="18" y="390" width="324" height="58" rx="12" fill="#fff"/><circle cx="45" cy="419" r="15" fill="#e5a4b6"/><rect x="72" y="405" width="130" height="12" rx="4" fill="#d5d7dc"/><rect x="72" y="425" width="90" height="10" rx="4" fill="#e8e9eb"/><rect x="18" y="470" width="324" height="200" rx="12" fill="#fff"/><text x="34" y="502" font-family="sans-serif" font-size="15" fill="#333">评论</text><rect x="34" y="525" width="270" height="11" rx="4" fill="#dedfe2"/><rect x="34" y="550" width="240" height="11" rx="4" fill="#e7e8ea"/><rect x="34" y="590" width="280" height="11" rx="4" fill="#e7e8ea"/></svg>`;
 
+
+/** 按 scrcpy 5.0.1 封包：h264 魔数 + session(0x80|宽高) + config(0x40|SPS+PPS) + 循环 IDR 关键帧（0x20|PTS）。 */
+function scrcpyVideoStream(frames = 14): Buffer {
+  // 帧数受解码队列上限约束：route.fulfill 的整段 body 会在单次 read 中同步 push，
+  // 超过 30 帧会触发 player 的 decodeQueueSize 保护；首帧解码即置 ready，流末尾的错误态不影响断言。
+  const nals: Buffer[] = [];
+  const marks: number[] = [];
+  for (let i = 0; i + 2 < h264Clip.length; i++) {
+    if (h264Clip[i] === 0 && h264Clip[i + 1] === 0 && h264Clip[i + 2] === 1) { marks.push(i); i += 2; }
+  }
+  marks.forEach((mark, index) => nals.push(h264Clip.subarray(mark + 3, index + 1 < marks.length ? marks[index + 1] : h264Clip.length)));
+  const type = (nal: Buffer) => nal[0] & 31;
+  const sps = nals.find(nal => type(nal) === 7)!;
+  const pps = nals.find(nal => type(nal) === 8)!;
+  const idr = nals.find(nal => type(nal) === 5)!;
+  const sc4 = Buffer.from([0, 0, 0, 1]);
+  const sc3 = Buffer.from([0, 0, 1]);
+  const packet = (flags: number, ptsUs: number, payload: Buffer) => {
+    const head = Buffer.alloc(12);
+    head.writeBigUInt64BE((BigInt(flags) << 56n) | BigInt(ptsUs), 0);
+    head.writeUInt32BE(payload.length, 8);
+    return Buffer.concat([head, payload]);
+  };
+  const session = Buffer.alloc(12);
+  session[0] = 0x80;
+  session.writeUInt32BE(336, 4); session.writeUInt32BE(640, 8);
+  const config = Buffer.concat([sc4, sps, sc4, pps]);
+  const keyPayload = Buffer.concat([sc3, idr]);
+  const parts = [Buffer.from([0x68, 0x32, 0x36, 0x34]), session, packet(0x40, 0, config)];
+  for (let index = 0; index < frames; index++) parts.push(packet(0x20, index * 33333, keyPayload));
+  return Buffer.concat(parts);
+}
+
 export async function mockWorkspace(page: Page) {
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.addInitScript(() => {
     localStorage.setItem('orbit.selected-conversation', 'a');
+    // 假 VideoDecoder：协议解析（ScrcpyPackets/avcCodec）走真实代码，解码层换成立即产出
+    // VideoFrame 的桩，绕开 WebCodecs 对真实硬件/软件解码器的依赖与有限流的 close 竞态。
+    class StubVideoDecoder {
+      constructor(private readonly callbacks: { output(frame: VideoFrame): void; error(error: Error): void }) {}
+      configure(): void {}
+      decode(chunk: EncodedVideoChunk): void {
+        // 同步产出：流的 body 是有限的，读完即 abort；异步输出会撞上 aborted 早退。
+        const canvas = document.createElement('canvas');
+        canvas.width = 336; canvas.height = 640;
+        const context = canvas.getContext('2d');
+        if (context) { context.fillStyle = '#336699'; context.fillRect(0, 0, 336, 640); }
+        this.callbacks.output(new VideoFrame(canvas, { timestamp: chunk.timestamp }));
+      }
+      get decodeQueueSize(): number { return 0; }
+      reset(): void {}
+      close(): void {}
+    }
+    Object.defineProperty(window, 'VideoDecoder', { value: StubVideoDecoder, configurable: true });
     class VisualEventSource extends EventTarget {
       onopen?: (event: Event) => void;
       onmessage?: (event: MessageEvent) => void;
@@ -83,7 +167,8 @@ export async function mockWorkspace(page: Page) {
     if (path === '/api/conversations/a/observations/observe-call') return json({ ...observation, actionable: true, stability: 'stable', screenshotAvailable: true,
       screenshot: { mimeType: 'image/svg+xml', data: Buffer.from(screenshotSvg).toString('base64') } });
     if (path === '/api/conversations/a/cancel') return json({ cancelling: true }, 202);
-    if (path === '/api/video') return route.continue();
+    if (path === '/api/phone/devices') return json({ devices: [{ serial: 'visual-device', model: 'Visual Phone', orbit: true, active: true }], active: 'visual-device' });
+    if (path === '/api/video') return route.fulfill({ contentType: 'application/octet-stream', body: scrcpyVideoStream() });
     if (path === '/' || path === '/index.html') return route.fulfill({ contentType: 'text/html', body: await readFile(resolve(dist, 'index.html'), 'utf8') });
     if (path === '/context.html') return route.fulfill({ contentType: 'text/html', body: await readFile(resolve(dist, 'context.html'), 'utf8') });
     if (path.startsWith('/assets/')) {

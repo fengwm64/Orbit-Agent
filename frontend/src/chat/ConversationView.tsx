@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowUpRight, Check, ChevronRight, Copy, Pencil, Sparkles } from 'lucide-react';
-import type { ObservationReference, TapRecord } from '../app/types';
+import type { ToolCall } from './projection';
 import { Markdown } from './Markdown.tsx';
 import { duration, formatElapsed, type Projection, type TaskReply } from './projection';
 import { ToolRowView } from './ToolRow';
@@ -52,8 +52,8 @@ function UserMessage({ text: value, timestamp, editingEnabled, onEdit }: {
     </div>
   </article>;
 }
-function TaskProcess({ reply, onObservation }: {
-  reply: TaskReply; onObservation(reference: ObservationReference, taps: TapRecord[]): void;
+function TaskProcess({ reply, onOpenCall }: {
+  reply: TaskReply; onOpenCall(card: ToolCall): void;
 }) {
   const mobile = useMedia('(max-width: 759px)');
   // 默认展开：completed 不展开；移动端已取消的任务折叠（小屏执行行占满首屏），桌面保持展开。
@@ -96,17 +96,17 @@ function TaskProcess({ reply, onObservation }: {
     <div className="execution-steps" ref={listRef} style={stepsMax === undefined ? undefined : { maxHeight: stepsMax }} onScroll={event => {
       const node = event.currentTarget;
       stick.current = node.scrollHeight - node.scrollTop - node.clientHeight < 24;
-    }}><div className="execution-steps-inner">{steps.map(segment => <ToolRowView key={segment.tool.key} card={segment.tool} onObservation={onObservation} />)}</div></div>
+    }}><div className="execution-steps-inner">{steps.map(segment => <ToolRowView key={segment.tool.key} card={segment.tool} onOpen={onOpenCall} />)}</div></div>
   </details>;
 }
-function AssistantReply({ reply, onObservation }: {
-  reply: TaskReply; onObservation(reference: ObservationReference, taps: TapRecord[]): void;
+function AssistantReply({ reply, onOpenCall }: {
+  reply: TaskReply; onOpenCall(card: ToolCall): void;
 }) {
   const answers = reply.segments.filter(segment => segment.type === 'message' && !segment.message.archived);
   return <article className={`chat-message assistant-reply ${reply.state}`}>
     <div className="message-heading"><OrbitMark size={22} thinking={reply.state === 'running'} /><strong>Orbit</strong><span className="agent-badge">AGENT</span><time>{time(reply.timestamp)}</time><ReplyMetrics reply={reply} /></div>
     <div className="assistant-content">
-      <TaskProcess reply={reply} onObservation={onObservation} />
+      <TaskProcess reply={reply} onOpenCall={onOpenCall} />
       <div className="reply-answer">{answers.map(segment => segment.type === 'message' &&
         <div className={segment.message.streaming ? 'assistant-message streaming' : 'assistant-message'} key={segment.message.key}><Markdown source={segment.message.text} /></div>)}</div>
       {reply.state === 'running' && !answers.length && <div className="thinking-row"><span /><span /><span />正在规划下一步</div>}
@@ -129,10 +129,10 @@ function Welcome({ onPrompt }: { onPrompt(prompt: string): void }) {
   </div>;
 }
 
-export function ConversationView({ conversationId, projection, editingEnabled, onPrompt, onEdit, onObservation }: {
+export function ConversationView({ conversationId, projection, editingEnabled, onPrompt, onEdit, onOpenCall }: {
   conversationId: string; projection: Projection; editingEnabled: boolean; onPrompt(prompt: string): void;
   onEdit(message: { text: string; taskId: string }): void;
-  onObservation(reference: ObservationReference, taps: TapRecord[]): void;
+  onOpenCall(card: ToolCall): void;
 }) {
   const scroll = useScrollFollow(conversationId);
   return <div className="conversation-area">
@@ -141,7 +141,7 @@ export function ConversationView({ conversationId, projection, editingEnabled, o
         {!projection.items.length ? <Welcome onPrompt={onPrompt} /> : projection.items.map(item => item.type === 'user'
           ? <UserMessage key={item.key} text={item.text} timestamp={item.timestamp} editingEnabled={editingEnabled}
             onEdit={() => onEdit({ text: item.text, taskId: item.taskId })} />
-          : <AssistantReply key={item.reply.taskId} reply={item.reply} onObservation={onObservation} />)}
+          : <AssistantReply key={item.reply.taskId} reply={item.reply} onOpenCall={onOpenCall} />)}
       </div>
     </div>
     <button ref={scroll.jump} className="jump-latest" hidden onClick={scroll.reset}><ArrowDown size={14} />回到最新消息</button>

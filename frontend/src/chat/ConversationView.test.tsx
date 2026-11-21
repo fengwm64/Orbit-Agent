@@ -27,19 +27,19 @@ afterEach(() => vi.unstubAllGlobals());
 describe('执行过程默认展开/折叠', () => {
   it('桌面：已取消任务默认展开', () => {
     stubMatchMedia(false);
-    render(<ConversationView conversationId="c" projection={projection('cancelled')} editingEnabled={false} onPrompt={noop} onEdit={noop} onObservation={noop} />);
+    render(<ConversationView conversationId="c" projection={projection('cancelled')} editingEnabled={false} onPrompt={noop} onEdit={noop} onOpenCall={noop} />);
     expect(document.querySelector('.execution-process')).toHaveAttribute('open');
   });
 
   it('移动端：已取消任务默认折叠', () => {
     stubMatchMedia(true);
-    render(<ConversationView conversationId="c" projection={projection('cancelled')} editingEnabled={false} onPrompt={noop} onEdit={noop} onObservation={noop} />);
+    render(<ConversationView conversationId="c" projection={projection('cancelled')} editingEnabled={false} onPrompt={noop} onEdit={noop} onOpenCall={noop} />);
     expect(document.querySelector('.execution-process')).not.toHaveAttribute('open');
   });
 
   it('移动端：运行中任务仍默认展开', () => {
     stubMatchMedia(true);
-    render(<ConversationView conversationId="c" projection={projection('running')} editingEnabled={false} onPrompt={noop} onEdit={noop} onObservation={noop} />);
+    render(<ConversationView conversationId="c" projection={projection('running')} editingEnabled={false} onPrompt={noop} onEdit={noop} onOpenCall={noop} />);
     expect(document.querySelector('.execution-process')).toHaveAttribute('open');
   });
 });

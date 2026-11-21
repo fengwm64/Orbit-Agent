@@ -12,7 +12,7 @@ test('桌面三栏、折叠、拖拽、会话切换与历史观察视觉检查',
   await expect(page.locator('.device-panel')).toBeVisible();
   await expect(page.locator('.chat-heading')).toHaveCount(0);
   await expect(page.locator('.task-strip')).toHaveCount(0);
-  await expect(page.locator('.tool-details')).toHaveCount(0);
+  await expect(page.locator('.tool-detail')).toHaveCount(0);
   await expect(page.locator('.device-subbar')).toHaveCount(0);
   await expect(page.locator('.stage-caption')).toHaveCount(0);
   await expect(page.locator('.device-controls')).toHaveCount(0);
@@ -22,6 +22,35 @@ test('桌面三栏、折叠、拖拽、会话切换与历史观察视觉检查',
   await page.waitForTimeout(250);
   await page.screenshot({ path: screenshot('desktop-three-column'), fullPage: true });
   expect(await noOverflow(page)).toBe(true);
+
+  // 诊断时间线坞：收起摘要条（mini 预览）→ 展开瀑布（类型胶囊）→ 非全屏点击条目直接进入全屏，侧边栏在 device 槽位
+  await expect(page.locator('.trace-dock-bar')).toBeVisible();
+  await expect(page.locator('.trace-mini')).toBeVisible();
+  await page.locator('.trace-dock-bar').click();
+  await expect(page.locator('.trace-waterfall')).toBeVisible();
+  await expect(page.locator('.trace-waterfall .trace-pill')).toHaveCount(2); // 用户 + 工具（等待任务无模型请求，无循环告警）
+  await expect(page.locator('.trace-sidebar')).toHaveCount(0);
+  await page.locator('.trace-waterfall .waterfall-item-bar.dashed').click();
+  await expect(page.locator('.trace-detail')).toBeVisible();
+  await expect(page.locator('.trace-dock.fullscreen')).toHaveCount(0);
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: screenshot('desktop-trace-detail'), fullPage: true });
+  await page.getByRole('button', { name: '关闭详情' }).click();
+  await expect(page.locator('.trace-detail')).toHaveCount(0);
+  await page.waitForTimeout(250);
+  await page.screenshot({ path: screenshot('desktop-trace-waterfall'), fullPage: true });
+  // 全屏时点击条目：详情侧边栏出现在 device 槽位
+  await page.locator('button.trace-fullscreen').click();
+  await expect(page.locator('.trace-dock.fullscreen')).toBeVisible();
+  await page.locator('.trace-waterfall .waterfall-item-bar.dashed').click();
+  await expect(page.locator('.trace-device-slot .trace-sidebar')).toBeVisible();
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: screenshot('desktop-trace-fullscreen'), fullPage: true });
+  await page.locator('button.trace-fullscreen').click();
+  await expect(page.locator('.trace-dock.fullscreen')).toHaveCount(0);
+  await page.locator('.trace-dock-bar').click();
+  await expect(page.locator('.trace-dock-bar')).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.locator('.trace-body-wrap')).toHaveCSS('height', '0px');
 
   await page.getByRole('button', { name: '折叠会话栏' }).click();
   await expect(page.getByRole('button', { name: '展开会话栏' })).toBeVisible();

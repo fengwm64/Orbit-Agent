@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ChevronDown, ChevronUp, Clock3, ExternalLink, ListChecks, MousePointer2, ScanEye, Wrench } from 'lucide-react';
-import type { ObservationReference, TapRecord } from '../app/types';
+import { ArrowUpRight, Clock3, ListChecks, MousePointer2, ScanEye, Wrench } from 'lucide-react';
 import { toolLabels, formatElapsed, type ToolCall } from './projection';
 
 function ToolIcon({ tool }: { tool: string }) {
@@ -11,18 +10,10 @@ function ToolIcon({ tool }: { tool: string }) {
   return <Wrench size={12} />;
 }
 const outcome = { running: '', waiting: '等待中', done: '', error: '需恢复', interrupted: '已中断' };
-const detailLimit = 2600;
-/** 详情面板用的紧凑 JSON；超长时截断，完整内容走请求查看器。 */
-const pretty = (value: unknown) => {
-  if (value === undefined || value === null || value === '') return '';
-  const json = (() => { try { return JSON.stringify(value, null, 2); } catch { return String(value); } })();
-  return json.length > detailLimit ? `${json.slice(0, detailLimit)}\n…（已截断，完整内容见请求查看器）` : json;
-};
 
-export function ToolRowView({ card, onObservation }: {
-  card: ToolCall; onObservation(reference: ObservationReference, taps: TapRecord[]): void;
+export function ToolRowView({ card, onOpen }: {
+  card: ToolCall; onOpen(card: ToolCall): void;
 }) {
-  const [open, setOpen] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const live = card.status === 'running' || card.status === 'waiting';
   useEffect(() => {
@@ -31,28 +22,18 @@ export function ToolRowView({ card, onObservation }: {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, [live]);
-  const argsText = pretty(card.args);
-  const resultText = pretty(card.result);
   const statusText = outcome[card.status];
   const elapsed = live ? formatElapsed(Math.max(0, now - Date.parse(card.startedAt))) : '';
-  return <div className={`tool-row ${card.status} ${open ? 'open' : ''}`}>
-    <button type="button" className="tool-row-head" aria-expanded={open} onClick={() => setOpen(value => !value)}>
+  return <div className={`tool-row ${card.status}`}>
+    <button type="button" className="tool-row-head" title="查看调用详情" onClick={() => onOpen(card)}>
       <span className="tool-icon">
         <span className="tool-icon-kind"><ToolIcon tool={card.tool} /></span>
-        <ChevronDown size={13} className="tool-icon-hint" />
-        <ChevronUp size={13} className="tool-icon-collapse" />
+        <ArrowUpRight size={13} className="tool-icon-hint" />
       </span>
       <span className="tool-label">{toolLabels[card.tool] ?? card.tool}</span>
       <span className="tool-summary">{card.summary || card.initialSummary}</span>
       {statusText && <span className="tool-outcome">{statusText}</span>}
       {elapsed && <span className="tool-timer">{elapsed}</span>}
     </button>
-    {open && <div className="tool-detail">
-      {argsText && <section className="tool-section"><h4>参数</h4><pre>{argsText}</pre></section>}
-      {resultText && <section className="tool-section"><h4>结果</h4><pre>{resultText}</pre></section>}
-      {card.observation && <button className="view-observation" onClick={event => { event.preventDefault(); event.stopPropagation(); onObservation(card.observation!, card.taps); }}>
-        {card.tool === 'phone_tap' ? '查看点击位置' : '查看观察结果'}<ExternalLink size={12} />
-      </button>}
-    </div>}
   </div>;
 }
