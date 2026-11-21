@@ -117,7 +117,7 @@ export default function App() {
         onSelect={id => workspaceStore.select(id)} onCreate={() => void create()} onCollapse={onToggle}
         onRename={async (id, title) => { setActionError(''); try { await workspaceStore.rename(id, title); } catch (error) { setActionError(error instanceof Error ? error.message : String(error)); throw error; } }}
         onDelete={async id => { setActionError(''); try { await workspaceStore.delete(id); } catch (error) { setActionError(error instanceof Error ? error.message : String(error)); throw error; } }} />}
-      device={onToggle => selectedId ? (trace.fullscreen && trace.detail
+      device={onToggle => selectedId ? (trace.fullscreen
         ? <aside className="device-panel trace-device-slot">
             <TraceSidebar conversationId={selectedId} entry={trace.detail}
               onClose={() => setTrace(value => ({ ...value, detail: undefined }))}

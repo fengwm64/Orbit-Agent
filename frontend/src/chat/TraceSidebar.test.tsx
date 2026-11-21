@@ -59,6 +59,13 @@ describe('TraceSidebar 调用详情侧边栏', () => {
     expect(screen.queryByRole('tab')).toBeNull();
   });
 
+  it('未选中条目：空态占位且无关闭按钮', () => {
+    render(<TraceSidebar conversationId="c" onClose={noop} onObservation={noop} />);
+    const sidebar = document.querySelector('.trace-sidebar')!;
+    expect(sidebar).toHaveTextContent('点击时间线上的条目');
+    expect(screen.queryByRole('button', { name: '关闭详情' })).toBeNull();
+  });
+
   it('关闭按钮触发 onClose', async () => {
     const user = userEvent.setup();
     const onClose = vi.fn();

@@ -39,15 +39,20 @@ test('桌面三栏、折叠、拖拽、会话切换与历史观察视觉检查',
   await expect(page.locator('.trace-detail')).toHaveCount(0);
   await page.waitForTimeout(250);
   await page.screenshot({ path: screenshot('desktop-trace-waterfall'), fullPage: true });
-  // 全屏时点击条目：详情侧边栏出现在 device 槽位
+  // 全屏：device 槽位常驻详情侧边栏（未点条目为空态），点击条目更新内容
   await page.locator('button.trace-fullscreen').click();
   await expect(page.locator('.trace-dock.fullscreen')).toBeVisible();
-  await page.locator('.trace-waterfall .waterfall-item-bar.dashed').click();
   await expect(page.locator('.trace-device-slot .trace-sidebar')).toBeVisible();
+  await expect(page.locator('.trace-device-slot .trace-sidebar')).toContainText('点击时间线上的条目');
+  await page.locator('.trace-waterfall .waterfall-item-bar.dashed').click();
+  await expect(page.locator('.trace-device-slot .trace-sidebar')).toContainText('请求你的确认');
   await page.waitForTimeout(300);
   await page.screenshot({ path: screenshot('desktop-trace-fullscreen'), fullPage: true });
+  await page.getByRole('button', { name: '关闭详情' }).click();
+  await expect(page.locator('.trace-device-slot .trace-sidebar')).toContainText('点击时间线上的条目');
   await page.locator('button.trace-fullscreen').click();
   await expect(page.locator('.trace-dock.fullscreen')).toHaveCount(0);
+  await expect(page.locator('.trace-device-slot')).toHaveCount(0);
   await page.locator('.trace-dock-bar').click();
   await expect(page.locator('.trace-dock-bar')).toHaveAttribute('aria-expanded', 'false');
   await expect(page.locator('.trace-body-wrap')).toHaveCSS('height', '0px');

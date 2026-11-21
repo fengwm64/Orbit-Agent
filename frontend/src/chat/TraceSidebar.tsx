@@ -53,13 +53,17 @@ function Kv({ k, children }: { k: string; children: React.ReactNode }) {
   return <div className="trace-kv"><span className="trace-kv-key">{k}</span><span>{children}</span></div>;
 }
 
-/** 调用详情侧边栏：瀑布条目/消息流工具行点击后展示；dock 内嵌与全屏 device 槽位两种形态复用。 */
+/** 调用详情侧边栏：瀑布条目/消息流工具行点击后展示；全屏 device 槽位常驻（未选中条目时为空态）。 */
 export function TraceSidebar({ conversationId, entry, onClose, onObservation }: {
-  conversationId: string; entry: TraceEntry; onClose(): void;
+  conversationId: string; entry?: TraceEntry; onClose(): void;
   onObservation(reference: ObservationReference, taps: TapRecord[]): void;
 }) {
   const [tab, setTab] = useState('概述');
   useEffect(() => { setTab('概述'); }, [entry]);
+  if (!entry) return <aside className="trace-sidebar" aria-label="调用详情">
+    <div className="trace-detail-head"><strong>调用详情</strong></div>
+    <div className="trace-detail-body"><div className="trace-empty">点击时间线上的条目，在这里查看该次调用的详情。</div></div>
+  </aside>;
   const card = entry.card;
   const model = entry.model;
   const badge = entryBadge(entry);
