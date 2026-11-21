@@ -97,6 +97,30 @@ describe('buildTrace', () => {
     expect(model.items.find(item => item.id === 'model-4')?.name).toBe('已找到番禺校区地铁路线');
   });
 
+  it('回归：usage 先于 message 的连续多轮，最终回答不被误判为工具调用轮次', () => {
+    // 复刻后端真实落盘顺序：每个请求 = model_request → assistant_delta* → model_input_usage → assistant_message
+    // （create-session 的 observeUsage 订阅先于 run-task 的 writeSessionEvent 订阅）
+    const content = [{ type: 'thinking', thinking: '最终思考' }, { type: 'text', text: '最终正文' }];
+    const events: WorkspaceEvent[] = [
+      // 第 1 轮：工具调用，只有 thinking
+      { sequence: 3, event: 'model_request', taskId: 'task-1', timestamp: '2026-01-01T00:00:03.000Z' },
+      { sequence: 4, event: 'model_input_usage', taskId: 'task-1', timestamp: '2026-01-01T00:00:04.000Z', stopReason: 'toolUse', durationMs: 1000 },
+      { sequence: 5, event: 'assistant_message', taskId: 'task-1', timestamp: '2026-01-01T00:00:04.000Z', text: '', thinking: '先观察屏幕', stopReason: 'toolUse' },
+      // 第 2 轮：最终回答，带流式 delta，正文与 thinking 分属不同块
+      { sequence: 6, event: 'model_request', taskId: 'task-1', timestamp: '2026-01-01T00:00:05.000Z' },
+      { sequence: 7, event: 'assistant_delta', taskId: 'task-1', timestamp: '2026-01-01T00:00:05.500Z', delta: '最终' },
+      { sequence: 8, event: 'assistant_delta', taskId: 'task-1', timestamp: '2026-01-01T00:00:05.520Z', delta: '正文' },
+      { sequence: 9, event: 'model_input_usage', taskId: 'task-1', timestamp: '2026-01-01T00:00:06.000Z', stopReason: 'stop', durationMs: 1000, usage: { input: 10, output: 20 } },
+      { sequence: 10, event: 'assistant_message', taskId: 'task-1', timestamp: '2026-01-01T00:00:06.000Z', text: '最终正文', thinking: '', content, stopReason: 'stop' },
+    ];
+    const model = buildTrace(events, reply(), '2026-01-01T00:00:00.000Z');
+    expect(model.entries.get('model-4')?.model).toMatchObject({ text: '', thinking: '先观察屏幕' });
+    const last = model.entries.get('model-9')?.model;
+    expect(last).toMatchObject({ text: '最终正文', thinking: '' });
+    expect(last?.content).toEqual(content);
+    expect(model.items.find(item => item.id === 'model-9')?.name).toBe('最终正文'); // 不再是「模型请求 #2」
+  });
+
   it('无正文时助手行标签回退到思维链摘录，并保留 thinking 到详情（真实顺序）', () => {
     const events: WorkspaceEvent[] = [
       { sequence: 3, event: 'model_request', taskId: 'task-1', timestamp: '2026-01-01T00:00:03.000Z', id: 'req-1' },
