@@ -17,7 +17,7 @@ export const rollDiceTool: ToolDefinition<typeof parameters> = {
     const result = { sides, value: randomInt(1, sides + 1) };
     return {
       content: [{ type: 'text', text: String(result.value) }],
-      details: result,
+      details: { summary: result },
     };
   },
 };

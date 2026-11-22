@@ -100,6 +100,9 @@ test('text input exposes only the focus-verified boolean without focus details',
   const input = await tools.find(tool => tool.name === 'phone_input_text')!.execute('type',
     { reason: '根据当前画面执行动作并核验预期变化', observationId: observation.observationId, text: 'query', mode: 'replace' }, undefined, undefined, context);
   assert.equal(text(input).status, 'completed');
+  const inputText = input.content.find(part => part.type === 'text');
+  assert.match(inputText?.type === 'text' ? inputText.text : '', /^已完成。/);
+  assert(!(inputText?.type === 'text' ? inputText.text : '').includes('protocolVersion'));
   assert.deepEqual(f.calls[0], { kind: 'input', args: { requestId: 'type', snapshotId: 'image', text: 'query', mode: 'replace' } });
   const projected = projectContext([{ role: 'toolResult', toolName: 'phone_observe', toolCallId: 'o', isError: false, timestamp: 0,
     content: observed.content as never }]);
@@ -224,4 +227,6 @@ test('设备 HTTP 拒绝保留未派发事实，不伪装成动作未知', async
   assert.equal(text(result).status, 'rejected');
   assert.equal(text(result).dispatchAttempted, false);
   assert.equal(text(result).error.code, 'action_busy');
+  const errorDetails = result.details as { summary?: { status?: string } };
+  assert.equal(errorDetails.summary?.status, 'rejected');
 });

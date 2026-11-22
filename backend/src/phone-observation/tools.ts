@@ -31,7 +31,8 @@ export function createUnifiedPhoneTools(phone: PhoneActionQueue, observations: O
         return { isError: true,
           content: [{ type: 'text' as const, text: stopTask ? text
             : `${text}\n${JSON.stringify({ status, dispatchAttempted: status === 'unknown', error: failure })}` }],
-          details: { status, dispatchAttempted: status === 'unknown', error: failure, ...(stopTask ? { stopTask } : {}) } };
+          details: { summary: { status, dispatchAttempted: status === 'unknown', error: failure },
+            status, dispatchAttempted: status === 'unknown', error: failure, ...(stopTask ? { stopTask } : {}) } };
       }
       if (!actions.has(tool.name)) return result;
       // 动作与观察分别记录，观察失败绝不覆盖动作已执行/未知的事实。
@@ -49,9 +50,10 @@ export function createUnifiedPhoneTools(phone: PhoneActionQueue, observations: O
             afterObservation: captured.observation, ...(hint ? { observationHint: hint } : {}) } } };
       } catch (error) {
         signal?.throwIfAborted();
-        const message = error instanceof Error ? error.message : String(error);
-        return { isError: true, details: { ...outcome, observationStatus: 'unavailable', stopTask: true, observationError: { code: 'capture_failed', message } },
-          content: [{ type: 'text', text: `后观察失败，任务已停止：${message}` }] };
+        const observationError = { code: 'capture_failed', message: error instanceof Error ? error.message : String(error) };
+        return { isError: true, details: { ...outcome, observationStatus: 'unavailable', stopTask: true, observationError,
+          summary: { ...outcome, observationStatus: 'unavailable', observationError } },
+          content: [{ type: 'text', text: `后观察失败，任务已停止：${observationError.message}` }] };
       }
     } }));
 }

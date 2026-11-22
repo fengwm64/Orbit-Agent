@@ -116,5 +116,5 @@ test('唤醒观察失败：返回 isError 与 stopTask，不假装成功', async
   assert.match(textPart.text, /后观察失败，任务已停止/);
   const details = result.details as { stopTask?: boolean; observationError?: unknown };
   assert.equal(details.stopTask, true);
-  assert.match(String(details.observationError), /observe failed/);
+  assert.match((details.observationError as { message?: string }).message ?? '', /observe failed/);
 });

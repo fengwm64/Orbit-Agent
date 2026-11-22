@@ -24,8 +24,9 @@ function withAfterObservation(tool: ToolDefinition, afterObservation: AfterObser
         details: { ...(observed.details as Record<string, unknown> | undefined), summary: { ...summary, afterObservation: full } } };
     } catch (error) {
       args[2]?.throwIfAborted();
-      return { ...result, isError: true, details: { summary, stopTask: true, observationError: String(error) },
-        content: [{ type: 'text' as const, text: `后观察失败，任务已停止：${String(error)}` }] };
+      const observationError = { code: 'capture_failed', message: String(error) };
+      return { ...result, isError: true, details: { summary: { ...summary, observationError }, stopTask: true, observationError },
+        content: [{ type: 'text' as const, text: `后观察失败，任务已停止：${observationError.message}` }] };
     }
   } };
 }
