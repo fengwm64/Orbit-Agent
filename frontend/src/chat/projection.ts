@@ -2,7 +2,7 @@ import type { ObservationReference, TapRecord, WorkspaceEvent } from '../app/typ
 
 export const toolLabels: Record<string, string> = {
   agent_wait: '等待与恢复', ask_human: '请求你的确认', phone_observe: '观察手机界面', phone_tap: '点击屏幕',
-  phone_key: '执行按键', phone_open_app: '打开应用', phone_input_text: '输入文字', phone_swipe: '滑动屏幕',
+  phone_key: '执行按键', phone_open_app: '打开应用', phone_input_text: '输入文字', phone_scroll: '滚动屏幕',
   phone_drag: '拖拽屏幕', task_state: '更新任务计划', phone_apps: '查看可用应用', roll_dice: '掷骰子',
 };
 export const duration = (ms?: number) => ms === undefined ? '—' : ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`;
@@ -19,11 +19,11 @@ export function describeArgs(tool: string, value: unknown) {
   if (tool === 'phone_tap') return `${({ long_press: '长按', double_tap: '双击' } as Record<string, string>)[text(args.kind)] || '点击'}截图 (${args.x}, ${args.y})`;
   if (tool === 'phone_key') return `执行按键 ${text(args.key)}`;
   if (tool === 'phone_input_text') return `输入「${text(args.text)}」`;
+  if (tool === 'phone_scroll') return `${({ up: '向上', down: '向下', left: '向左', right: '向右' } as Record<string, string>)[text(args.direction)] || ''}滚动 ${args.distance ?? '—'} 屏`;
+  if (tool === 'phone_drag') return `按住 ${args.holdMs ?? '—'} ms，拖动 ${args.durationMs ?? '—'} ms`;
   if (args.packageName) return text(args.appName, text(args.packageName));
   if (args.reason) return text(args.reason);
   if (tool === 'phone_observe') return '读取当前界面截图与观察结果';
-  if (tool === 'phone_swipe') return '执行一次滑动手势';
-  if (tool === 'phone_drag') return `按住 ${args.holdMs ?? '—'} ms，拖动 ${args.durationMs ?? '—'} ms`;
   return Object.entries(args).map(([key, value]) => `${key}: ${typeof value === 'object' ? JSON.stringify(value) : value}`).join(' · ') || '等待执行结果';
 }
 export function describeResult(event: WorkspaceEvent) {

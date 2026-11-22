@@ -58,7 +58,7 @@ export default function App() {
     setTrace(value => ({ ...value, open: false, fullscreen: false, detail: undefined, selectedId: undefined }));
   }, [selectedId]);
   // 捕获最近一次手机动作（点击/按键/滑动），交 phone-stage 做实时可视化。
-  const gestureTools: string[] = ['phone_tap', 'phone_key', 'phone_swipe', 'phone_drag'];
+  const gestureTools: string[] = ['phone_tap', 'phone_key', 'phone_scroll', 'phone_drag'];
   useEffect(() => {
     if (!selectedId || !data) return;
     const previous = seen.current[selectedId];
@@ -74,6 +74,13 @@ export default function App() {
       if (image) setLiveGesture({ kind: 'tap', x: Number(args.x), y: Number(args.y), image, timestamp });
     } else if (event.tool === 'phone_key') {
       setLiveGesture({ kind: 'key', key: String(args.key ?? ''), timestamp });
+    } else if (event.tool === 'phone_scroll') {
+      const half = (Number(args.distance) || 0.5) / 2;
+      const [startX, startY, endX, endY] = args.direction === 'down' ? [0.5, 0.5 - half, 0.5, 0.5 + half]
+        : args.direction === 'left' ? [0.5 + half, 0.5, 0.5 - half, 0.5]
+        : args.direction === 'right' ? [0.5 - half, 0.5, 0.5 + half, 0.5]
+        : [0.5, 0.5 + half, 0.5, 0.5 - half];
+      setLiveGesture({ kind: 'swipe', startX, startY, endX, endY, timestamp });
     } else {
       setLiveGesture({ kind: 'swipe', startX: Number(args.startX), startY: Number(args.startY),
         endX: Number(args.endX), endY: Number(args.endY),

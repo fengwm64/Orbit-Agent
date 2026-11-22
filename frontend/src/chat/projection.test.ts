@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { projectEvents } from './projection';
+import { describeArgs, projectEvents } from './projection';
 import type { WorkspaceEvent } from '../app/types';
 
 const event = (sequence: number, name: string, fields: Record<string, unknown> = {}): WorkspaceEvent => ({
@@ -31,6 +31,11 @@ describe('conversation projection', () => {
     expect(reply?.segments.filter(segment => segment.type === 'tool')).toHaveLength(2);
     expect(result.taps['obs-1'][0]).toMatchObject({ x: 100, y: 200, status: 'ok' });
     expect(reply?.segments.filter(segment => segment.type === 'message').at(-1)).toMatchObject({ message: { text: '已完成', archived: false } });
+  });
+
+  it('工具调用摘要展示滚动与拖拽语义参数而非原因', () => {
+    expect(describeArgs('phone_scroll', { reason: '继续读', direction: 'up', distance: 0.5 })).toBe('向上滚动 0.5 屏');
+    expect(describeArgs('phone_drag', { reason: '调亮度', holdMs: 200, durationMs: 500 })).toBe('按住 200 ms，拖动 500 ms');
   });
 
   it('rewind 只保留活动分支，并继续处理 rewind 后的事件', () => {
