@@ -21,7 +21,7 @@ export function describeArgs(tool: string, value: unknown) {
   if (tool === 'phone_input_text') return `输入「${text(args.text)}」`;
   if (args.packageName) return text(args.appName, text(args.packageName));
   if (args.reason) return text(args.reason);
-  if (tool === 'phone_observe') return '读取当前界面截图与统一观察';
+  if (tool === 'phone_observe') return '读取当前界面截图与观察结果';
   if (tool === 'phone_swipe') return '执行一次滑动手势';
   if (tool === 'phone_drag') return `按住 ${args.holdMs ?? '—'} ms，拖动 ${args.durationMs ?? '—'} ms`;
   return Object.entries(args).map(([key, value]) => `${key}: ${typeof value === 'object' ? JSON.stringify(value) : value}`).join(' · ') || '等待执行结果';
