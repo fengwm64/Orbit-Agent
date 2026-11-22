@@ -219,7 +219,7 @@ test('phone runtime exposes app navigation without package-scope tools', async (
     const url = `http://127.0.0.1:${address.port}`;
     const runtime = await createPhoneRuntime(new PhoneClient(url, 1000));
     const names = runtime.tools.map(tool => tool.name);
-    assert(names.includes('phone_apps'));
+    assert(names.includes('phone_list_apps'));
     assert(names.includes('phone_open_app'));
     assert(!names.includes('phone_app_scope'));
     assert(!names.includes('phone_allow_window'));

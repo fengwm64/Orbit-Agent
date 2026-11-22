@@ -207,7 +207,7 @@ test('每个手机动作声明必填原因，非动作不受影响', () => {
   for (const tool of tools) {
     const schema = tool.parameters as { required?: string[]; properties: Record<string, { minLength?: number }>; additionalProperties?: boolean };
     assert.equal(schema.additionalProperties, false);
-    if (['phone_observe', 'phone_apps'].includes(tool.name)) {
+    if (['phone_observe', 'phone_list_apps'].includes(tool.name)) {
       assert(!schema.properties.reason);
     } else {
       assert(schema.required?.includes('reason'), tool.name);
