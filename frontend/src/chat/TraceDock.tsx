@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Activity, ChevronDown, Maximize2, Minimize2 } from 'lucide-react';
 import { Waterfall } from 'react-waterfall-timeline';
 import 'react-waterfall-timeline/style.css';
-import type { ObservationReference, TapRecord } from '../app/types';
+import type { ObservationReference, TapRecord, ToolMetadata } from '../app/types';
 import { duration, formatElapsed, type TaskReply } from './projection';
 import { TRACE_PILLS, type TraceEntry, type TraceModel } from './trace';
 
@@ -69,10 +69,10 @@ function useTracePills(model: TraceModel, active: boolean, waterfallRef: React.R
 
 /** 底部诊断栏：收起为一行摘要（含 mini 瀑布预览），展开为纵向可拉伸的瀑布视图；
     非全屏点击条目 → 详细页从底部滑入覆盖展开区；全屏点击条目 → 详情侧边栏由 App 渲染在 device 槽位。 */
-export function TraceDock({ conversationId, model, reply, open, fullscreen, detail, height, labelWidth,
+export function TraceDock({ conversationId, model, reply, open, fullscreen, detail, height, labelWidth, tools,
   onToggle, onToggleFullscreen, onOpenEntry, onCloseDetail, onHeight, onLabelWidth, onObservation }: {
   conversationId: string; model: TraceModel; reply: TaskReply; open: boolean; fullscreen: boolean;
-  detail?: TraceEntry; height: number; labelWidth: number;
+  detail?: TraceEntry; height: number; labelWidth: number; tools?: ToolMetadata[];
   onToggle(): void; onToggleFullscreen(): void; onOpenEntry(entry: TraceEntry): void;
   onCloseDetail(): void; onHeight(height: number): void; onLabelWidth(width: number): void;
   onObservation(reference: ObservationReference, taps: TapRecord[]): void;
@@ -164,7 +164,7 @@ export function TraceDock({ conversationId, model, reply, open, fullscreen, deta
       </div>
       {detail && !fullscreen && <div className="trace-detail" data-open={!!detail}>
         <TraceSidebar conversationId={conversationId} entry={detail}
-          toolEntries={[...entries.values()]} onJumpToEntry={onOpenEntry}
+          toolEntries={[...entries.values()]} tools={tools} onJumpToEntry={onOpenEntry}
           onClose={onCloseDetail} onObservation={onObservation} />
       </div>}
     </div>

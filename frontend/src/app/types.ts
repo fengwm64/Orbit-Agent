@@ -25,10 +25,15 @@ export interface ConversationSnapshot extends WorkspaceState {
   conversation: ConversationSummary;
   events: WorkspaceEvent[];
 }
+export interface ToolMetadata {
+  name: string; label: string; description: string; parameters: Record<string, unknown>;
+}
 export interface Bootstrap {
   serverId: string; cursor: number; conversations: ConversationSummary[];
   activeTask?: ActiveTask; models: ModelChoice[]; titleMaxLength?: number;
   capabilities: WorkspaceState['capabilities'];
+  /** 后端声明的工具目录，供时间线 Schema 标签页展示。 */
+  tools: ToolMetadata[];
   /** 服务端是否配置了语音识别（DeepSeek ASR 代理）。 */
   asr?: boolean;
 }

@@ -150,10 +150,9 @@ export default function App() {
       device={onToggle => selectedId ? (trace.fullscreen
         ? <aside className="device-panel trace-device-slot">
             <TraceSidebar conversationId={selectedId} entry={trace.detail}
-              toolEntries={traceModel ? [...traceModel.entries.values()] : undefined}
+              toolEntries={traceModel ? [...traceModel.entries.values()] : undefined} tools={workspace.tools}
               onJumpToEntry={entry => setTrace(value => ({ ...value, detail: entry, selectedId: entry.id }))}
-              onClose={() => setTrace(value => ({ ...value, detail: undefined, selectedId: undefined }))}
-              onObservation={openObservation} />
+              onClose={() => setTrace(value => ({ ...value, detail: undefined, selectedId: undefined }))} />
           </aside>
         : <PhonePanel conversationId={selectedId} view={deviceView} onViewChange={setDeviceView}
         observationRequest={observationRequest} latestObservation={latestObservation} liveGesture={liveGesture} onCollapse={onToggle} />) : <aside />}
@@ -164,7 +163,7 @@ export default function App() {
         {workspace.connection === 'reconnecting' && <div className="connection-notice">工作台连接中断，正在重连。后台任务可能仍在运行，请勿重复发送。</div>}
         {selectedId && data && state ? (trace.fullscreen && traceReply && traceModel
           ? <TraceDock conversationId={selectedId} model={traceModel} reply={traceReply} fullscreen
-              open detail={trace.detail} height={trace.height} labelWidth={trace.labelWidth}
+              open detail={trace.detail} height={trace.height} labelWidth={trace.labelWidth} tools={workspace.tools}
               onToggle={() => setTrace(value => ({ ...value, fullscreen: false, open: false, detail: undefined, selectedId: undefined }))}
               onToggleFullscreen={() => setTrace(value => ({ ...value, fullscreen: false, open: true }))}
               onOpenEntry={entry => setTrace(value => ({ ...value, open: true, detail: entry, selectedId: entry.id }))}
@@ -186,6 +185,7 @@ export default function App() {
           </div>
           {traceReply && traceModel && <TraceDock conversationId={selectedId} model={traceModel} reply={traceReply}
             open={trace.open} fullscreen={trace.fullscreen} detail={trace.detail} height={trace.height} labelWidth={trace.labelWidth}
+            tools={workspace.tools}
             onToggle={() => setTrace(value => ({ ...value, open: !value.open }))}
             onToggleFullscreen={() => setTrace(value => ({ ...value, fullscreen: !value.fullscreen, open: true }))}
             onOpenEntry={entry => setTrace(value => ({ ...value, open: true, detail: entry, selectedId: entry.id }))}

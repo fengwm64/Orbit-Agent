@@ -7,6 +7,7 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 import { openVideoStream } from '@orbit/phone-host/video';
+import { toolCatalog } from '../tools/catalog.js';
 import type { SessionRegistry } from './session-registry.js';
 import type { TitleGenerationConfig } from './title-generator.js';
 
@@ -54,7 +55,7 @@ export function createWorkspaceServer(registry: SessionRegistry, config: UiConfi
     if (request.headers.host !== new URL(origin).host) throw new HttpError(403, '请通过工作台的本机地址访问。');
     if (url.pathname === '/api/events') return events(request, response, url);
     if (url.pathname === '/api/video') return video(request, response);
-    if (url.pathname === '/api/bootstrap' && request.method === 'GET') return json(response, 200, { ...registry.bootstrap(), asr: Boolean(config.asr) });
+    if (url.pathname === '/api/bootstrap' && request.method === 'GET') return json(response, 200, { ...registry.bootstrap(), asr: Boolean(config.asr), tools: toolCatalog() });
     if (url.pathname === '/api/phone/devices' && request.method === 'GET') {
       const { listDevicesDetailed, forwardPhone, removeForward } = await import('@orbit/phone-host/transport');
       const selected = registry.phoneSerial;

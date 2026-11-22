@@ -49,7 +49,7 @@ macOS 双击项目根目录 `Orbit-Workspace.command`，或执行：
 
 ## HTTP 接口
 
-- `GET /api/bootstrap`：serverId、cursor、会话摘要、模型能力和全局活动任务。
+- `GET /api/bootstrap`：serverId、cursor、会话摘要、模型能力、全局活动任务与工具 Schema 目录（名称、标签、描述、参数 schema）。
 - `POST /api/conversations`：新建空会话，已有空会话时复用。
 - `PATCH /api/conversations/:id`：手动重命名。
 - `DELETE /api/conversations/:id`：确认后物理删除会话数据，返回替代会话 ID。

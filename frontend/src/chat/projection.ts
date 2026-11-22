@@ -49,7 +49,8 @@ export function describeResult(event: WorkspaceEvent) {
 export interface ReplyMessage { key: string; text: string; timestamp: string; streaming: boolean; archived: boolean; usage?: Record<string, unknown>; durationMs?: number; model?: string }
 export interface ToolCall {
   key: string; callId: string; tool: string; args: unknown; result: unknown; summary: string; initialSummary: string;
-  startedAt: string; status: 'running' | 'waiting' | 'done' | 'error' | 'interrupted'; durationMs?: number; observation?: ObservationReference;
+  startedAt: string; status: 'running' | 'waiting' | 'done' | 'error' | 'interrupted'; durationMs?: number;
+  observation?: ObservationReference; afterObservation?: ObservationReference;
   taps: TapRecord[]; question?: { text: string; options?: string[] }; answer?: string;
 }
 export type ReplySegment = { type: 'message'; message: ReplyMessage } | { type: 'tool'; tool: ToolCall };
@@ -196,6 +197,7 @@ export function projectEvents(events: WorkspaceEvent[]): Projection {
       if (reference?.observationId) {
         observations[reference.observationId] = reference;
         if (reference.image) screens[reference.observationId] = reference.image;
+        card.afterObservation = reference;
         const tapBase = event.tool === 'phone_tap' ? tapsByCall.get(card.callId) : undefined;
         card.observation = tapBase ? observations[tapBase] ?? reference : reference;
         card.taps = tapBase ? taps[tapBase] ?? [] : [];

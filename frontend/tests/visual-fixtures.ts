@@ -4,6 +4,20 @@ import type { Page } from '@playwright/test';
 
 const dist = resolve(process.cwd(), 'dist');
 const models = [{ id: 'gpt-6-luna', name: 'GPT-6 Luna' }, { id: 'deepseek-flash', name: 'deepseek-flash' }];
+const tools = [
+  { name: 'phone_observe', label: '观察手机', description: '返回当前手机截图（PNG Base64）和统一观察。',
+    parameters: { type: 'object', required: [], additionalProperties: false, properties: {
+      hint: { type: 'string', description: '提示本轮观察关注的内容。' },
+      includeTree: { type: 'boolean', description: '是否同时返回无障碍树。' },
+      maxDepth: { type: 'number', description: '树的最大深度。' },
+      region: { type: 'string', description: '只观察指定区域。' },
+      waitStable: { type: 'boolean', description: '等待画面稳定后再截图。' },
+    } } },
+  { name: 'ask_human', label: '求助人类', description: '向人类用户提问并等待回答。',
+    parameters: { type: 'object', properties: { question: { type: 'string' } }, required: ['question'], additionalProperties: false } },
+  { name: 'task_state', label: '记录任务清单', description: '记录任务步骤与实时进度。',
+    parameters: { type: 'object', properties: { objective: { type: 'string' } }, required: ['objective'], additionalProperties: false } },
+];
 const summary = (id: string, title: string, status: string, busy: boolean) => ({
   id, title, createdAt: '2026-11-15T08:00:00.000Z', updatedAt: '2026-11-15T10:00:00.000Z',
   model: 'gpt-6-luna', status, busy, taskId: busy ? 'task-waiting' : undefined,
@@ -57,8 +71,7 @@ const state = (id: string, status: string, busy: boolean) => ({
   waiting: busy ? { reason: '需要确认是否继续查看评论', question: { text: '评论区需要登录后才能继续查看。要继续查看登录说明，还是返回上一页？', options: ['查看登录说明', '返回上一页'] } } : undefined,
 });
 const events = [
-  { sequence: 1, timestamp: '2026-11-15T09:58:00.000Z', event: 'user_message', taskId: 'task-observe', text: '帮我看看当前手机界面，整理这个页面的关键信息。' },
-  { sequence: 2, timestamp: '2026-11-15T09:58:01.000Z', event: 'task_started', taskId: 'task-observe' },
+  { sequence: 1, timestamp: '2026-11-15T09:58:00.000Z', event: 'user_message', taskId: 'task-observe', text: '帮我看看当前手机界面，整理这个页面的关键信息。' },  { sequence: 2, timestamp: '2026-11-15T09:58:01.000Z', event: 'task_started', taskId: 'task-observe' },
   { sequence: 3, timestamp: '2026-11-15T09:58:02.000Z', event: 'turn_start', taskId: 'task-observe' },
   { sequence: 4, timestamp: '2026-11-15T09:58:03.000Z', event: 'assistant_delta', taskId: 'task-observe', messageId: 'm1', delta: '我先观察当前界面，再整理内容。' },
   { sequence: 5, timestamp: '2026-11-15T09:58:04.000Z', event: 'assistant_message', taskId: 'task-observe', messageId: 'm1', text: '我先观察当前界面，再整理内容。', stopReason: 'toolUse', durationMs: 1200, usage: { input: 1800, output: 90, cacheRead: 420, cacheWrite: 0 } },
@@ -72,11 +85,26 @@ const events = [
   { sequence: 13, timestamp: '2026-11-15T09:59:01.000Z', event: 'task_started', taskId: 'task-waiting' },
   { sequence: 14, timestamp: '2026-11-15T09:59:02.000Z', event: 'tool_execution_update', taskId: 'task-waiting', tool: 'ask_human', toolCallId: 'ask-call', args: { question: '评论区需要登录后才能继续查看。要继续查看登录说明，还是返回上一页？', options: ['查看登录说明', '返回上一页'] }, result: { phase: 'asking', question: '评论区需要登录后才能继续查看。要继续查看登录说明，还是返回上一页？', options: ['查看登录说明', '返回上一页'] } },
 ];
+/** 已完成的一次手机观察：用于工具详情概述的截图与 Schema 布局检查。 */
+const observationEvents = [
+  { sequence: 1, timestamp: '2026-11-15T11:00:00.000Z', event: 'user_message', taskId: 'task-observation', text: '看一下当前路线页面。' },
+  { sequence: 2, timestamp: '2026-11-15T11:00:01.000Z', event: 'task_started', taskId: 'task-observation' },
+  { sequence: 3, timestamp: '2026-11-15T11:00:02.000Z', event: 'tool_execution_start', taskId: 'task-observation', tool: 'phone_observe', toolCallId: 'observe-c', args: {} },
+  { sequence: 4, timestamp: '2026-11-15T11:00:04.000Z', event: 'tool_execution_end', taskId: 'task-observation', tool: 'phone_observe',
+    toolCallId: 'observe-c', durationMs: 2100,
+    result: { kind: 'phone_observation', observationId: 'obs-c', capturedAt: '2026-11-15T11:00:04.000Z', actionable: true,
+      inputFocusVerified: false, stability: 'stable', image: { width: 637, height: 1280 }, screen: { width: 1080, height: 2400 }, summary: '当前手机截图' },
+    observation: { id: 'obs-c', observationId: 'obs-c', capturedAt: '2026-11-15T11:00:04.000Z',
+      image: { width: 637, height: 1280 }, screen: { width: 1080, height: 2400 } } },
+  { sequence: 5, timestamp: '2026-11-15T11:00:05.000Z', event: 'task_completed', taskId: 'task-observation', turns: 1, toolCalls: 1, toolErrors: 0, durationMs: 2100 },
+];
 function snapshot(id: string) {
   const active = id === 'a';
-  return { ...state(id, active ? 'waiting' : 'idle', active), conversation: summaries.find(item => item.id === id), events: active ? events : [] };
+  const eventsFor = id === 'a' ? events : id === 'c' ? observationEvents : [];
+  return { ...state(id, active ? 'waiting' : 'idle', active), conversation: summaries.find(item => item.id === id), events: eventsFor };
 }
 const screenshotSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="360" height="780"><rect width="360" height="780" fill="#f7f7f7"/><rect width="360" height="70" fill="#fff"/><text x="22" y="43" font-family="sans-serif" font-size="20" fill="#222">视频详情</text><rect x="18" y="90" width="324" height="182" rx="12" fill="#363b46"/><rect x="18" y="292" width="220" height="18" rx="5" fill="#d5d7dc"/><rect x="18" y="322" width="290" height="12" rx="4" fill="#e3e4e7"/><rect x="18" y="342" width="250" height="12" rx="4" fill="#e3e4e7"/><rect x="18" y="390" width="324" height="58" rx="12" fill="#fff"/><circle cx="45" cy="419" r="15" fill="#e5a4b6"/><rect x="72" y="405" width="130" height="12" rx="4" fill="#d5d7dc"/><rect x="72" y="425" width="90" height="10" rx="4" fill="#e8e9eb"/><rect x="18" y="470" width="324" height="200" rx="12" fill="#fff"/><text x="34" y="502" font-family="sans-serif" font-size="15" fill="#333">评论</text><rect x="34" y="525" width="270" height="11" rx="4" fill="#dedfe2"/><rect x="34" y="550" width="240" height="11" rx="4" fill="#e7e8ea"/><rect x="34" y="590" width="280" height="11" rx="4" fill="#e7e8ea"/></svg>`;
+const tallScreenshotSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="637" height="1280"><rect width="637" height="1280" fill="#f3f4f6"/><rect width="637" height="220" fill="#fff"/><text x="40" y="90" font-family="sans-serif" font-size="34" fill="#222">路线规划</text><rect x="40" y="250" width="557" height="360" rx="20" fill="#dfe7f5"/><rect x="40" y="640" width="557" height="260" rx="20" fill="#fff"/><text x="70" y="700" font-family="sans-serif" font-size="30" fill="#222">1小时33分</text><rect x="70" y="740" width="420" height="18" rx="6" fill="#d5d7dc"/><rect x="70" y="780" width="360" height="18" rx="6" fill="#e3e4e7"/><rect x="70" y="940" width="497" height="120" rx="16" fill="#eef1f5"/><rect x="40" y="1040" width="557" height="200" rx="20" fill="#fff"/></svg>`;
 
 
 /** 按 scrcpy 5.0.1 封包：h264 魔数 + session(0x80|宽高) + config(0x40|SPS+PPS) + 循环 IDR 关键帧（0x20|PTS）。 */
@@ -155,7 +183,7 @@ export async function mockWorkspace(page: Page) {
     const path = url.pathname;
     const json = (value: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(value) });
     if (path === '/api/bootstrap') return json({ serverId: 'visual-server', cursor: 0, conversations: summaries,
-      activeTask: { conversationId: 'a', taskId: 'task-waiting' }, models, titleMaxLength: 40,
+      activeTask: { conversationId: 'a', taskId: 'task-waiting' }, models, tools, titleMaxLength: 40,
       capabilities: { observations: true, modelSelection: true, messageEditing: true } });
     if (/^\/api\/conversations\/[abc]$/.test(path) && route.request().method() === 'GET') return json(snapshot(path.at(-1)!));
     if (path === '/api/conversations' && route.request().method() === 'POST') return json(snapshot('b'), 201);
@@ -166,6 +194,11 @@ export async function mockWorkspace(page: Page) {
     if (path === '/api/conversations/b' && route.request().method() === 'DELETE') return json({ deletedId: 'b', replacementId: 'a' });
     if (path === '/api/conversations/a/observations/observe-call') return json({ ...observation, actionable: true, stability: 'stable', screenshotAvailable: true,
       screenshot: { mimeType: 'image/svg+xml', data: Buffer.from(screenshotSvg).toString('base64') } });
+    if (path === '/api/conversations/c/observations/obs-c') return json({
+      id: 'obs-c', observationId: 'obs-c', capturedAt: '2026-11-15T11:00:04.000Z',
+      image: { width: 637, height: 1280 }, screen: { width: 1080, height: 2400 },
+      actionable: true, stability: 'stable', screenshotAvailable: true,
+      screenshot: { mimeType: 'image/svg+xml', data: Buffer.from(tallScreenshotSvg).toString('base64') } });
     if (path === '/api/conversations/a/cancel') return json({ cancelling: true }, 202);
     if (path === '/api/phone/devices') return json({ devices: [{ serial: 'visual-device', model: 'Visual Phone', orbit: true, active: true }], active: 'visual-device' });
     if (path === '/api/video') return route.fulfill({ contentType: 'application/octet-stream', body: scrcpyVideoStream() });

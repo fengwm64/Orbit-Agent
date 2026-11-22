@@ -93,6 +93,98 @@ test('桌面三栏、折叠、拖拽、会话切换与历史观察视觉检查',
   expect(errors).toEqual([]);
 });
 
+test('工具详情概述：截图缩略图受限，参数/结果/Schema 不互相压叠', async ({ page }) => {
+  const errors = await mockWorkspace(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await page.locator('.history-select').filter({ hasText: '整理手机相册' }).click();
+  await expect(page.locator('.trace-dock-bar')).toBeVisible();
+  await page.locator('.trace-dock-bar').click();
+  await expect(page.locator('.trace-waterfall')).toBeVisible();
+  await page.locator('.trace-waterfall .waterfall-item-bar').last().click();
+  const sidebar = page.locator('.trace-detail .trace-sidebar');
+  await expect(sidebar).toBeVisible();
+  await expect(sidebar.getByRole('button', { name: '参数' })).toBeVisible();
+  await expect(sidebar.getByRole('button', { name: '结果', exact: true })).toBeVisible();
+  await expect(sidebar.getByRole('button', { name: 'Schema' })).toBeVisible();
+  const previews = sidebar.locator('.trace-json-preview');
+  await expect(previews).toHaveCount(3);
+  await expect(previews.first()).not.toHaveClass(/truncated/); // 短参数 {} 保留完整边框
+  const schemaPreview = previews.last();
+  const schemaInfo = await schemaPreview.evaluate(element => ({
+    length: element.textContent?.length ?? 0,
+    scrollHeight: element.scrollHeight,
+    clientHeight: element.clientHeight,
+    className: element.className,
+  }));
+  // 字符没到 700，但渲染高度超过 176px：必须由真实溢出触发渐隐，而不是硬切。
+  expect(schemaInfo.length).toBeLessThan(700);
+  expect(schemaInfo.scrollHeight).toBeGreaterThan(schemaInfo.clientHeight);
+  expect(schemaInfo.className).toContain('truncated');
+  const thumb = sidebar.locator('.trace-observation-thumb');
+  await thumb.scrollIntoViewIfNeeded();
+  await expect(thumb.getByText('结果截图', { exact: true })).toBeVisible();
+  const image = thumb.locator('img');
+  await expect(image).toBeVisible();
+  const imageBox = await image.boundingBox();
+  const cardBox = await thumb.boundingBox();
+  expect(imageBox).not.toBeNull();
+  expect(cardBox).not.toBeNull();
+  // 637×1280 的截图必须缩进 62×112 的预览槽，不能按原尺寸撑开侧栏。
+  expect(imageBox!.height).toBeLessThanOrEqual(114);
+  expect(imageBox!.width).toBeLessThanOrEqual(64);
+  expect(cardBox!.height).toBeLessThanOrEqual(150);
+  expect(await noOverflow(page)).toBe(true);
+  await page.waitForTimeout(250);
+  await page.screenshot({ path: screenshot('desktop-tool-observation-overview'), fullPage: true });
+  await thumb.click();
+  await expect(sidebar.getByRole('tab', { name: '结果' })).toHaveAttribute('aria-selected', 'true');
+  await expect(sidebar.getByAltText('模型收到的观察截图')).toBeVisible();
+  await page.waitForTimeout(250);
+  await page.screenshot({ path: screenshot('desktop-tool-observation-result'), fullPage: true });
+  const resultPre = sidebar.locator('.trace-detail-body pre').first();
+  const resultStyle = await resultPre.evaluate(element => ({
+    maxHeight: getComputedStyle(element).maxHeight,
+    overflowY: getComputedStyle(element).overflowY,
+    scrollHeight: element.scrollHeight,
+    clientHeight: element.clientHeight,
+    bottom: element.getBoundingClientRect().bottom,
+  }));
+  expect(resultStyle.maxHeight).toBe('none');
+  expect(resultStyle.overflowY).toBe('visible');
+  expect(resultStyle.scrollHeight).toBeLessThanOrEqual(resultStyle.clientHeight + 1);
+  const observationBox = await sidebar.locator('.observation-view').boundingBox();
+  expect(observationBox).not.toBeNull();
+  expect(resultStyle.bottom).toBeLessThanOrEqual(observationBox!.y + 1);
+
+  // 参数标签页不再重复 h4，JSON 在自身 tab 内完整展开，不产生内层滚动。
+  await sidebar.getByRole('tab', { name: '参数' }).click();
+  await expect(sidebar.locator('.trace-detail-body h4')).toHaveCount(0);
+  const argsStyle = await sidebar.locator('.trace-detail-body pre').first().evaluate(element => ({
+    maxHeight: getComputedStyle(element).maxHeight,
+    overflowY: getComputedStyle(element).overflowY,
+    scrollHeight: element.scrollHeight,
+    clientHeight: element.clientHeight,
+  }));
+  expect(argsStyle.maxHeight).toBe('none');
+  expect(argsStyle.overflowY).toBe('visible');
+  expect(argsStyle.scrollHeight).toBeLessThanOrEqual(argsStyle.clientHeight + 1);
+  await page.screenshot({ path: screenshot('desktop-tool-observation-params'), fullPage: true });
+  await sidebar.getByRole('tab', { name: 'Schema' }).click();
+  await expect(sidebar.locator('.trace-detail-body h4')).toHaveCount(0);
+  const schemaStyle = await sidebar.locator('.trace-section pre').last().evaluate(element => ({
+    maxHeight: getComputedStyle(element).maxHeight,
+    overflowY: getComputedStyle(element).overflowY,
+    scrollHeight: element.scrollHeight,
+    clientHeight: element.clientHeight,
+  }));
+  expect(schemaStyle.maxHeight).toBe('none');
+  expect(schemaStyle.overflowY).toBe('visible');
+  expect(schemaStyle.scrollHeight).toBeLessThanOrEqual(schemaStyle.clientHeight + 1);
+  await page.screenshot({ path: screenshot('desktop-tool-observation-schema'), fullPage: true });
+  expect(errors).toEqual([]);
+});
+
 test('1024 与 390 宽度下的抽屉、单视图和手机画面', async ({ page }) => {
   const errors = await mockWorkspace(page);
   await page.setViewportSize({ width: 1024, height: 768 });

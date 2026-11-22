@@ -346,8 +346,9 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 .trace-detail-head strong { color: var(--ink); font-weight: 650; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .trace-close { flex-shrink: 0; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted); }
 .trace-close:hover { background: var(--surface-muted); }
-.trace-tabs { display: flex; gap: 4px; padding: 7px 12px; border-bottom: 1px solid var(--line); flex: none; }
-.trace-tabs button { padding: 4px 12px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); font-size: 12px; }
+.trace-tabs { display: flex; gap: 4px; padding: 7px 12px; border-bottom: 1px solid var(--line); flex: none; overflow-x: auto; scrollbar-width: none; }
+.trace-tabs::-webkit-scrollbar { display: none; }
+.trace-tabs button { flex: none; padding: 4px 12px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); font-size: 12px; }
 .trace-tabs button:hover { background: var(--surface-muted); }
 .trace-tabs button.active { background: var(--surface-muted); color: var(--ink); font-weight: 650; }
 .trace-badge { flex-shrink: 0; padding: 2px 8px; border-radius: 9px; font-size: 10px; color: #fff; }
@@ -362,7 +363,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 .trace-block + .trace-block { padding-top: 14px; border-top: 1px solid var(--line); }
 .trace-block .trace-section-jump:first-child { margin-top: 0; }
 .trace-section h4 { margin: 0 0 5px; color: var(--muted); font-size: 11px; font-weight: 650; letter-spacing: .5px; }
-.trace-section pre { margin: 0; padding: 10px 12px; max-height: 220px; overflow: auto; border: 1px solid var(--line); border-radius: 7px; background: var(--surface-subtle); color: var(--text); font: 12px/1.65 ui-monospace, SFMono-Regular, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.trace-section pre { margin: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface-subtle); color: var(--text); font: 12px/1.65 ui-monospace, SFMono-Regular, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 .trace-kv { display: flex; gap: 8px; width: 100%; font-size: 12.5px; line-height: 1.7; }
 .trace-kv-key { flex: none; min-width: 88px; white-space: nowrap; color: var(--faint); }
 .trace-kv > span:last-child { flex: 1; min-width: 0; color: var(--text); font-weight: 500; text-align: right; }
@@ -392,6 +393,32 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 .trace-section-jump svg { color: var(--faint); transition: transform .12s; }
 .trace-section-jump:hover, .trace-section-jump:hover svg { color: var(--accent); }
 .trace-section-jump:hover svg { transform: translateX(2px); }
+/* 工具概述预览：完整内容在对应标签页，这里只给可扫读的摘要。 */
+.trace-json-preview { margin: 0; padding: 10px 12px; max-height: 176px; overflow: hidden; border: 1px solid var(--line); border-radius: 7px; background: var(--surface-subtle); color: var(--text); font: 12px/1.65 ui-monospace, SFMono-Regular, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.trace-json-preview.truncated { -webkit-mask-image: linear-gradient(180deg, #000 72%, transparent); mask-image: linear-gradient(180deg, #000 72%, transparent); }
+.trace-schema-head { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.trace-schema-head code { color: var(--text); font: 600 12.5px/1.6 ui-monospace, SFMono-Regular, Consolas, monospace; overflow-wrap: anywhere; }
+.trace-schema-head span { flex: none; color: var(--faint); font-size: 11px; }
+.trace-schema-desc { margin: 6px 0 8px; color: var(--muted); font-size: 12px; line-height: 1.65; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.trace-schema-desc.full { display: block; -webkit-line-clamp: unset; overflow: visible; }
+.trace-result-summary { margin: 8px 0; color: var(--muted); font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+/* 观察截图缩略卡：点击进入结果标签页。 */
+.trace-observation-thumb { display: flex; align-items: center; gap: 10px; width: 100%; margin: 2px 0 4px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-subtle); color: var(--text); text-align: left; cursor: pointer; overflow: hidden; }
+.trace-observation-thumb:hover { border-color: var(--accent-line); background: var(--accent-soft); }
+.trace-observation-preview { flex: none; width: 62px; min-width: 62px; height: 112px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.trace-observation-preview .observation-frame { margin: 0; border: 0; background: transparent; overflow: hidden; }
+.trace-observation-thumb .trace-observation-media { max-height: 112px; overflow: hidden; }
+.trace-observation-thumb .trace-observation-media img { display: block; width: auto; height: auto; max-width: 62px; max-height: 112px; object-fit: contain; }
+.trace-observation-placeholder { width: 62px; height: 112px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; border: 1px dashed var(--line-strong); border-radius: 6px; color: var(--faint); font-size: 9px; }
+.trace-observation-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; color: var(--muted); font-size: 11px; line-height: 1.4; }
+.trace-observation-meta strong { color: var(--text); font-size: 12px; font-weight: 600; }
+.trace-observation-open { display: inline-flex; align-items: center; gap: 2px; margin-top: 3px; color: var(--accent); font-size: 10.5px; }
+.trace-observation-thumb .tap-pin { width: 13px; height: 13px; border-width: 1px; font-size: 6px; }
+/* 结果标签页内嵌完整观察：去掉独立面板的滚动与内边距，跟随详情栏滚动。 */
+.trace-detail-body .observation-view { flex: none; overflow: visible; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-subtle); }
+.trace-detail-body .observation-view:fullscreen { overflow: auto; }
+.trace-detail-body .observation-heading { min-height: 0; padding: 9px 12px; }
+.trace-detail-body .observation-content { padding: 10px 12px; }
 .trace-raw-block > summary { display: flex; align-items: center; gap: 4px; cursor: pointer; list-style: none; margin-bottom: 5px; color: var(--faint); font-size: 12px; font-weight: 600; }
 .trace-raw-block > summary::-webkit-details-marker { display: none; }
 .trace-raw-block > summary svg { transition: transform .12s; }
@@ -736,6 +763,8 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
   .picker { right: auto; left: 50%; translate: -50% 0; width: min(268px, calc(100vw - 32px)); }
   .global-busy-note { line-height: 1.5; }
   .tool-outcome { display: none; }
+  /* 窄屏收起态空间不足：保留摘要文字，隐藏 mini 瀑布预览，避免撑出横向滚动。 */
+  .trace-mini { display: none; }
   .drawer-content .sidebar-brand .icon-button { display: none; }
   .drawer-close { display: grid; }
   .observation-view { height: 100%; }

@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { stripTraceUrl } from '../chat/traceUrl';
 import { api, post } from './api';
-import type { ActiveTask, Bootstrap, ConversationData, ConversationSnapshot, ConversationSummary, GlobalWorkspaceEvent, WorkspaceEvent } from './types';
+import type { ActiveTask, Bootstrap, ConversationData, ConversationSnapshot, ConversationSummary, GlobalWorkspaceEvent, ToolMetadata, WorkspaceEvent } from './types';
 
 interface StoreState {
   ready: boolean;
@@ -13,6 +13,7 @@ interface StoreState {
   selectedId?: string;
   activeTask?: ActiveTask;
   titleMaxLength: number;
+  tools: ToolMetadata[];
   asrEnabled?: boolean;
 }
 
@@ -36,7 +37,7 @@ export function initialData(snapshot: ConversationSnapshot): ConversationData {
 
 /** 全局事件流按 conversation 分桶；快照与实时事件通过 sequence 合并。 */
 export class WorkspaceStore {
-  private state: StoreState = { ready: false, connection: 'connecting', conversations: {}, data: {}, titleMaxLength: 80 };
+  private state: StoreState = { ready: false, connection: 'connecting', conversations: {}, data: {}, titleMaxLength: 80, tools: [] };
   private listeners = new Set<() => void>();
   private pending = new Map<string, GlobalWorkspaceEvent[]>();
   private loading = new Set<string>();
@@ -68,7 +69,7 @@ export class WorkspaceStore {
         ?? bootstrap.conversations[0]?.id;
       this.state = { ...this.state, ready: true, serverId: bootstrap.serverId, conversations,
         selectedId, activeTask: bootstrap.activeTask, titleMaxLength: bootstrap.titleMaxLength ?? 80,
-        asrEnabled: bootstrap.asr, error: undefined };
+        tools: bootstrap.tools, asrEnabled: bootstrap.asr, error: undefined };
       this.cursor = bootstrap.cursor;
       this.syncUrl(selectedId, false);
       window.addEventListener('popstate', this.onPopState);
@@ -226,7 +227,7 @@ export class WorkspaceStore {
       else localStorage.removeItem('orbit.selected-conversation');
       this.syncUrl(selectedId, false);
       this.state = { ...this.state, serverId: bootstrap.serverId, activeTask: bootstrap.activeTask,
-        conversations, data, selectedId };
+        conversations, data, selectedId, tools: bootstrap.tools };
       await Promise.all(Object.keys(data).map(id => this.load(id, true)));
     } catch (error) { this.patch({ error: message(error) }); }
   }
