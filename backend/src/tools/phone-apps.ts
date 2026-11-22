@@ -8,12 +8,12 @@ export function createPhoneAppTools(phone: PhoneActionQueue): ToolDefinition[] {
   const appsParameters = Type.Object({ query: Type.Optional(Type.String({ description: '按显示名称或包名筛选；省略时列出可启动应用。' })) }, { additionalProperties: false });
   const launchParameters = Type.Object({
     reason: actionReason,
-    packageName: Type.String({ minLength: 1, description: 'phone_apps 返回的确切应用包名。' }),
+    packageName: Type.String({ minLength: 1, description: 'phone_apps 返回的应用包名。' }),
   }, { additionalProperties: false });
   return [
     {
       name: 'phone_apps', label: '查找手机应用', executionMode: 'sequential', parameters: appsParameters,
-      description: '读取设备可启动应用的显示名称和包名。不会启动应用，不改变屏幕，因此不需要 observationId，也不产生后观察。',
+      description: '列出可启动应用的显示名称与包名，可按名称或包名筛选。只读，不改变画面，不需要 observationId。',
       async execute(_id, { query }, signal) {
         const directory = await phone.apps(signal);
         const needle = query?.trim().toLocaleLowerCase();
@@ -23,7 +23,7 @@ export function createPhoneAppTools(phone: PhoneActionQueue): ToolDefinition[] {
     } satisfies ToolDefinition<typeof appsParameters>,
     {
       name: 'phone_open_app', label: '打开手机应用', executionMode: 'sequential', parameters: launchParameters,
-      description: '启动指定 packageName 的应用，通常先用 phone_apps 查找准确包名。启动不依赖屏幕内容，不需要 observationId，也不消费已有观察。返回派发结果与截图后观察，依据截图确认是否到达目标应用；completed 只表示启动请求已提交，不保证最终停留在目标应用。',
+      description: '按包名启动应用，返回启动结果与启动后的新观察。通常先用 phone_apps 确认包名。',
       async execute(requestId, { packageName }, signal) {
         return actionContent(await phone.openApp({ requestId, packageName }, signal));
       },

@@ -10,7 +10,7 @@ const parameters = Type.Object({
 export const rollDiceTool: ToolDefinition<typeof parameters> = {
   name: 'roll_dice',
   label: '掷骰子',
-  description: '实际掷一次指定面数的公平骰子，返回 1 到 sides 之间的随机整数。',
+  description: '掷一次指定面数的骰子，返回 1..sides 的均匀随机整数。',
   parameters,
   async execute(_toolCallId, { sides }, signal) {
     signal?.throwIfAborted();
