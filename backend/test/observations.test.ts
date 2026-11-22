@@ -16,37 +16,41 @@ import { join } from 'node:path';
 
 const observation = {
   kind: 'phone_observation', observationId: 'obs-1', capturedAt: '2026-11-06T00:00:00Z',
-  actionable: true, app: { packageName: 'test.app', appName: '测试应用' },
-  summary: '当前手机观察', screenshotAvailable: true, stability: 'stable',
+  actionable: true, inputFocusVerified: false, summary: '当前手机观察', screenshotAvailable: true, stability: 'stable',
   screen: { width: 1080, height: 2408, rotation: 0 }, image: { width: 574, height: 1280 },
 };
+const modelObservation = { observationId: 'obs-1', image: observation.image,
+  actionable: true, inputFocusVerified: false, stability: 'stable' };
 const imagePart = { type: 'image' as const, mimeType: 'image/png', data: 'aGVsbG8=' };
-const content = (value: unknown, image = false) => ({
-  content: [{ type: 'text' as const, text: JSON.stringify(value) }, ...(image ? [imagePart] : [])],
+const result = (value: unknown, options: { image?: boolean; summary?: unknown; capture?: unknown } = {}) => ({
+  content: [{ type: 'text' as const, text: typeof value === 'string' ? value : JSON.stringify(value) },
+    ...(options.image ? [imagePart] : [])],
+  details: { summary: options.summary ?? value, ...(options.capture ? { capture: options.capture } : {}) },
 });
 
-test('只从模型可见结果提取观察，附带截图，不读取 details 诊断树', () => {
-  const result = { ...content(observation, true), details: { summary: { nodes: [{ text: 'private-tree' }] } } };
-  const visible = visibleObservation(result)!;
+test('工作台从 details.summary 提取观察与截图，不暴露诊断树', () => {
+  const value = result(modelObservation, { image: true, summary: observation, capture: { nodes: [{ text: 'private-tree' }] } });
+  const visible = visibleObservation(value)!;
   assert.equal(visible.observationId, 'obs-1');
   assert.deepEqual(visible.image, { width: 574, height: 1280 });
   assert.deepEqual(visible.screenshot, { mimeType: 'image/png', data: 'aGVsbG8=' });
   assert(!JSON.stringify(visible).includes('private-tree'));
-  const after = visibleObservation({ ...content({ status: 'completed', afterObservation: observation }), details: {} })!;
+  const after = visibleObservation(result({ status: 'completed' },
+    { summary: { status: 'completed', afterObservation: observation } }))!;
   assert.equal(after.observationId, 'obs-1');
-  assert.equal(visibleObservation(content({ status: 'completed' })), undefined);
+  assert.equal(visibleObservation(result({ status: 'completed' })), undefined);
   assert.equal(visibleObservation({ content: [{ type: 'text', text: 'not-json' }] }), undefined);
 });
 
-test('工作台结果只取模型 content，忽略 details 里的完整观察', () => {
-  const result = { ...content(observation), details: { summary: { kind: 'ui_tree', nodes: 42 } } };
-  assert.deepEqual(visibleResult(result), observation);
-  assert(!JSON.stringify(visibleResult(result)).includes('ui_tree'));
+test('工作台结果读取 details.summary，不回退到诊断树', () => {
+  const value = result(modelObservation, { summary: observation, capture: { kind: 'ui_tree', nodes: 42 } });
+  assert.deepEqual(visibleResult(value), observation);
+  assert(!JSON.stringify(visibleResult(value)).includes('ui_tree'));
 });
 
 test('显示缓存有界、脱敏，不修改模型原始结果；过期和清空不冒充新快照', () => {
   const store = new ObservationStore(2, ['test-secret']);
-  const visible = visibleObservation({ ...content({ ...observation, summary: 'test-secret' }) })!;
+  const visible = visibleObservation(result(modelObservation, { summary: { ...observation, summary: 'test-secret' } }))!;
   const reference = store.add('call|1', visible);
   assert.equal(reference.id, 'call|1');
   assert.equal(reference.observationId, 'obs-1');
@@ -61,9 +65,9 @@ test('显示缓存有界、脱敏，不修改模型原始结果；过期和清�
   store.clear(); assert.equal(store.get('call3'), undefined);
 });
 
-test('CLI 保留轻量摘要；工作台显式订阅时附带模型可见观察', () => {
-  const result = { ...content(observation, true), details: { summary: { nodes: 1 } } };
-  const event = { type: 'tool_execution_end' as const, toolCallId: 'call1', toolName: 'phone_observe', result, isError: false };
+test('CLI 保留轻量摘要；工作台显式订阅时附带观察', () => {
+  const value = result(modelObservation, { image: true, summary: observation, capture: { nodes: 1 } });
+  const event = { type: 'tool_execution_end' as const, toolCallId: 'call1', toolName: 'phone_observe', result: value, isError: false };
   let fields: Record<string, unknown> = {};
   const write = (_event: string, value = {}) => { fields = value; };
   writeSessionEvent(event, write);
@@ -95,8 +99,9 @@ test('真实 Pi 观察变为懒加载引用；内存淘汰后仍可从持久化 
   const root = await mkdtemp(join(tmpdir(), 'orbit-observations-'));
   const registry = new SessionRegistry({ root, model: 'gpt-6-luna', eventRetention: 1000, observationRetention: 1,
     prepareAgent: (_workspace, _signal, _modelId, write, sessionManager) => createOrbitSession({ apiKey: 'local-test-key', baseUrl: `http://127.0.0.1:${upstreamAddress.port}/v1`, modelId: 'gpt-6-luna' },
-      [{ name: 'phone_observe', label: '观察', description: '测试观察', parameters: Type.Object({}), execute: async () => ({
-        ...content(observation, true), details: { summary: { kind: 'ui_tree', nodes: 999 } } }) }], { sessionManager, onDiagnostic: write }),
+      [{ name: 'phone_observe', label: '观察', description: '测试观察', parameters: Type.Object({}), execute: async () => (
+        result(modelObservation, { image: true, summary: observation, capture: { kind: 'ui_tree', nodes: 999 } })) }],
+      { sessionManager, onDiagnostic: write }),
   });
   const id = registry.list()[0].id;
   const workspace = registry.get(id)!;

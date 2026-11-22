@@ -54,7 +54,5 @@ test('模型只见 observationId，宿主解析快照并在派发前使旧观察
     { requestId: 'sdk-drag-call', snapshotId: 'current', startX: 0.25, startY: 0.5, endX: 0.75, endY: 0.5, holdMs: 200, durationMs: 500 },
   ]);
   assert.equal(backResult.content[0].type, 'text');
-  const value = JSON.parse(backResult.content[0].type === 'text' ? backResult.content[0].text : '');
-  assert.equal(value.status, 'completed');
-  assert.equal(value.goalVerified, false);
+  assert.match(backResult.content[0].type === 'text' ? backResult.content[0].text : '', /^已完成/);
 });

@@ -11,9 +11,9 @@ const imageHash = (base64: string) => hash(Buffer.from(base64, 'base64'));
 export function describeContext(messages: ContextMessages) {
   const evidence = collectEvidence(messages);
   const observations = messages.flatMap(message => message.role === 'toolResult' ? message.content.flatMap(part => {
-    const value = part.type === 'text' ? jsonObject(part.text) : undefined;
-    const observation = value?.kind === 'phone_observation' ? value : value?.afterObservation as Record<string, unknown> | undefined;
-    return observation?.kind === 'phone_observation' ? [observation] : [];
+    if (part.type !== 'text') return [];
+    return part.text.split('\n').map(line => jsonObject(line))
+      .filter((value): value is Record<string, unknown> => typeof value?.observationId === 'string' && !!value.image);
   }) : []);
   const roles: Record<string, number> = {};
   const images: Record<string, unknown>[] = [];

@@ -73,7 +73,7 @@ test('真实 Pi 等待只在到时调用下一轮，支持停止，并由 schema
         } else {
           const result = ended.result as { phase: string; elapsedMs: number };
           assert.equal(result.phase, 'resumed'); assert(result.elapsedMs >= 110);
-          assert(JSON.stringify(bodies[1]).includes('resumed'));
+          assert(JSON.stringify(bodies[1]).includes('已等待'));
         }
       }
     } finally {
@@ -84,20 +84,22 @@ test('真实 Pi 等待只在到时调用下一轮，支持停止，并由 schema
 });
 
 test('唤醒附带观察：保留 resumed 摘要、观察内容、截图与诊断', async () => {
+  const full = { kind: 'phone_observation', observationId: 'obs-1', capturedAt: 'now', actionable: true,
+    inputFocusVerified: false, stability: 'stable', screenshotAvailable: true, summary: '当前手机截图',
+    screen: { width: 1080, height: 2408, rotation: 0 }, image: { width: 100, height: 200 } };
   const [tool] = createHarnessTools(async () => ({
     content: [
-      { type: 'text' as const, text: JSON.stringify({ kind: 'phone_observation', observationId: 'obs-1', actionable: true }) },
+      { type: 'text' as const, text: JSON.stringify({ observationId: 'obs-1', image: full.image, actionable: true, inputFocusVerified: false, stability: 'stable' }) },
       { type: 'image' as const, mimeType: 'image/png', data: 'aW1hZ2U=' },
     ],
-    details: { summary: { observationId: 'obs-1' }, capture: { tree: { nodes: [] } } },
+    details: { summary: full, capture: { tree: { nodes: [] } } },
   }));
   const context = {} as Parameters<typeof tool.execute>[4];
   const result = await tool.execute('wait-1', { durationMs: 5, reason: '等待下载后检查' }, new AbortController().signal, undefined, context);
   const textPart = result.content.find(part => part.type === 'text');
   assert(textPart?.type === 'text');
-  const payload = JSON.parse(textPart.text);
-  assert.equal(payload.phase, 'resumed');
-  assert.deepEqual(payload.afterObservation, { kind: 'phone_observation', observationId: 'obs-1', actionable: true });
+  assert.match(textPart.text, /^已等待 5 毫秒/);
+  assert.match(textPart.text, /"observationId":"obs-1"/);
   assert(result.content.some(part => part.type === 'image'));
   const details = result.details as { summary: { afterObservation: { observationId: string } }; capture: unknown };
   assert.equal(details.summary.afterObservation.observationId, 'obs-1');
@@ -111,7 +113,8 @@ test('唤醒观察失败：返回 isError 与 stopTask，不假装成功', async
   assert.equal(result.isError, true);
   const textPart = result.content.find(part => part.type === 'text');
   assert(textPart?.type === 'text');
-  const payload = JSON.parse(textPart.text);
-  assert.equal(payload.stopTask, true);
-  assert.match(payload.observationError, /observe failed/);
+  assert.match(textPart.text, /后观察失败，任务已停止/);
+  const details = result.details as { stopTask?: boolean; observationError?: unknown };
+  assert.equal(details.stopTask, true);
+  assert.match(String(details.observationError), /observe failed/);
 });

@@ -18,7 +18,8 @@ export function createPhoneAppTools(phone: PhoneActionQueue): ToolDefinition[] {
         const directory = await phone.apps(signal);
         const needle = query?.trim().toLocaleLowerCase();
         const apps = needle ? directory.apps.filter(app => `${app.appName}\n${app.packageName}`.toLocaleLowerCase().includes(needle)) : directory.apps;
-        return { content: [{ type: 'text', text: JSON.stringify({ ...directory, apps }) }], details: { summary: { apps, homeApp: directory.homeApp } } };
+        return { content: [{ type: 'text', text: apps.map(app => `${app.appName} (${app.packageName})`).join('\n') || '没有匹配的可启动应用。' }],
+          details: { summary: { apps, homeApp: directory.homeApp } } };
       },
     } satisfies ToolDefinition<typeof appsParameters>,
     {

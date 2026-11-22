@@ -8,6 +8,8 @@ import { createPhoneObserveTools } from '../tools/phone-observe.js';
 import { ObservationRuntime, ObservationActionError } from './runtime.js';
 
 const actions = new Set(['phone_tap', 'phone_input_text', 'phone_key', 'phone_open_app', 'phone_scroll', 'phone_drag']);
+const textOf = (result: { content: ReadonlyArray<{ type: string; text?: string }> }) =>
+  result.content.filter(part => part.type === 'text').map(part => part.text ?? '').join('\n');
 
 export function createUnifiedPhoneTools(phone: PhoneActionQueue, observations: ObservationRuntime): ToolDefinition[] {
   const actionTools = [...createPhoneActionTools(phone, observations), ...createPhoneAppTools(phone)];
@@ -20,30 +22,36 @@ export function createUnifiedPhoneTools(phone: PhoneActionQueue, observations: O
       catch (error) {
         signal?.throwIfAborted();
         const rejected = error instanceof ObservationActionError || error instanceof PhoneRequestError;
-        result = { isError: true, details: {}, content: [{ type: 'text' as const, text: JSON.stringify({ error: {
-          code: rejected ? error.code : 'phone_action_failed', message: error instanceof Error ? error.message : String(error) },
-          status: actions.has(tool.name) && !rejected ? 'unknown' : 'rejected', dispatchAttempted: actions.has(tool.name) && !rejected,
-          ...(tool.name === 'phone_observe' ? { stopTask: true } : {}) }) }] };
+        const status = actions.has(tool.name) && !rejected ? 'unknown' : 'rejected';
+        const failure = { code: rejected ? error.code : 'phone_action_failed',
+          message: error instanceof Error ? error.message : String(error) };
+        const stopTask = tool.name === 'phone_observe';
+        const text = stopTask ? `观察失败，任务已停止：${failure.code} — ${failure.message}`
+          : `${status === 'unknown' ? '动作结果未知' : '动作被拒绝'}：${failure.code} — ${failure.message}`;
+        return { isError: true,
+          content: [{ type: 'text' as const, text: stopTask ? text
+            : `${text}\n${JSON.stringify({ status, dispatchAttempted: status === 'unknown', error: failure })}` }],
+          details: { status, dispatchAttempted: status === 'unknown', error: failure, ...(stopTask ? { stopTask } : {}) } };
       }
       if (!actions.has(tool.name)) return result;
       // 动作与观察分别记录，观察失败绝不覆盖动作已执行/未知的事实。
-      const original = result.content.filter(part => part.type === 'text').map(part => JSON.parse(part.text));
-      const action = original[0] ?? {};
-      const outcome = action;
+      const outcome = (result.details as { summary?: Record<string, unknown> } | undefined)?.summary ?? {};
       try {
         const captured = await observations.observe(signal, { navigation, afterGesture }), observed = observationResult(captured);
-        const summary = { ...outcome, observationStatus: captured.observation.actionable ? 'ready' : 'unavailable',
-          afterObservation: captured.observation,
-          ...(!captured.observation.actionable ? { observationHint: outcome.dispatchAttempted ? '动作已派发，后观察暂不可操作；请核验，不要重复动作。' : '动作未派发，当前观察不可操作；请根据原因恢复。' } : {}) };
+        const hint = captured.observation.actionable ? undefined
+          : outcome.dispatchAttempted ? '动作已派发，后观察暂不可操作；请核验，不要重复动作。' : '动作未派发，当前观察不可操作；请根据原因恢复。';
+        const text = [textOf(result), JSON.stringify({ status: outcome.status, ...modelObservation(captured.observation) }), ...(hint ? [`提示：${hint}`] : [])]
+          .filter(Boolean).join('\n');
         // 后观察只读不代表动作失败；误判会让模型重复点击已完成的动作。
         return { ...result, isError: outcome.status === 'rejected',
-          content: [{ type: 'text', text: JSON.stringify({ ...summary, afterObservation: modelObservation(captured.observation) }) }, ...observed.content.filter(part => part.type === 'image')],
-          details: { ...(result.details as Record<string, unknown> | undefined), ...observed.details, summary } };
+          content: [{ type: 'text', text }, ...observed.content.filter(part => part.type === 'image')],
+          details: { ...observed.details, summary: { ...outcome, observationStatus: captured.observation.actionable ? 'ready' : 'unavailable',
+            afterObservation: captured.observation, ...(hint ? { observationHint: hint } : {}) } } };
       } catch (error) {
         signal?.throwIfAborted();
-        return { isError: true, details: {}, content: [{ type: 'text', text: JSON.stringify({ ...outcome,
-          observationStatus: 'unavailable', observationError: { code: 'capture_failed',
-            message: error instanceof Error ? error.message : String(error) }, stopTask: true }) }] };
+        const message = error instanceof Error ? error.message : String(error);
+        return { isError: true, details: { ...outcome, observationStatus: 'unavailable', stopTask: true, observationError: { code: 'capture_failed', message } },
+          content: [{ type: 'text', text: `后观察失败，任务已停止：${message}` }] };
       }
     } }));
 }

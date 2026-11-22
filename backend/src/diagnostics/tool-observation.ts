@@ -1,8 +1,6 @@
-import { jsonObject } from '../agent/context/evidence.js';
-
 type ContentPart = { type: string; text?: string; mimeType?: string; data?: string };
 
-/** 模型实际收到的观察：精简元数据 + PNG Base64 截图，不含无障碍树与组件。 */
+/** 工作台观察：完整观察 + PNG Base64 截图，不含无障碍树与组件。 */
 export interface VisibleObservation {
   id?: string;
   observationId: string;
@@ -19,17 +17,15 @@ export interface VisibleObservation {
   screenshot?: { mimeType: string; data: string };
 }
 
-/** 工作台只呈现模型 content 里的结果，不读取 details 诊断树。 */
+/** 工作台与诊断读取宿主 details 的完整结果；模型 content 只保留高信号字段。 */
 export function visibleResult(result: { content?: readonly ContentPart[]; details?: unknown }): unknown {
-  const text = result.content?.find(part => part.type === 'text');
-  return (text?.text ? jsonObject(text.text) : undefined) ?? result.content ?? null;
+  return (result.details as { summary?: unknown } | undefined)?.summary ?? null;
 }
 
-/** 从模型可见结果里提取观察：phone_observe 的正文，或动作结果的 afterObservation。 */
+/** 从 details.summary 提取观察：phone_observe 的正文，或动作结果的 afterObservation。 */
 export function visibleObservation(result: { content?: readonly ContentPart[]; details?: unknown }): VisibleObservation | undefined {
-  const text = result.content?.find(part => part.type === 'text');
-  const value = text?.text ? jsonObject(text.text) : undefined;
-  const observation = (value?.kind === 'phone_observation' ? value : value?.afterObservation) as Record<string, any> | undefined;
+  const summary = (result.details as { summary?: Record<string, any> } | undefined)?.summary;
+  const observation = (summary?.kind === 'phone_observation' ? summary : summary?.afterObservation) as Record<string, any> | undefined;
   if (!observation || typeof observation.observationId !== 'string') return undefined;
   const image = result.content?.find(part => part.type === 'image');
   const bounds = (value: unknown) =>

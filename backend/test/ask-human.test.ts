@@ -20,11 +20,13 @@ test('只读时可挂起人工接管，回答后才获取新观察并保留仍�
   let answer!: (value: { answer: string }) => void;
   let observations = 0;
   const updates: unknown[] = [];
+  const full = { kind: 'phone_observation', observationId: 'after-human', capturedAt: 'now', actionable: false,
+    inputFocusVerified: false, stability: 'stable', screenshotAvailable: true, summary: '当前手机截图',
+    screen: { width: 1080, height: 2408, rotation: 0 }, image: { width: 100, height: 200 } };
   const tools = createHarnessTools(async () => {
     observations++;
-    return { content: [{ type: 'text', text: JSON.stringify({
-      kind: 'phone_observation', observationId: 'after-human', actionable: false,
-    }) }], details: {} };
+    return { content: [{ type: 'text', text: JSON.stringify({ observationId: 'after-human', image: full.image,
+      actionable: false, inputFocusVerified: false, stability: 'stable' }) }], details: { summary: full } };
   }, request => {
     assert.match(request.question, /位置权限/);
     return new Promise(resolve => { answer = resolve; });
@@ -39,10 +41,11 @@ test('只读时可挂起人工接管，回答后才获取新观察并保留仍�
   const result = await resultPromise;
   const part = result.content.find(part => part.type === 'text');
   assert(part?.type === 'text');
-  const payload = JSON.parse(part.text);
-  assert.equal(payload.answer, '已处理');
-  assert.equal(payload.phase, 'answered');
-  assert.equal(payload.afterObservation.observationId, 'after-human');
-  assert.equal(payload.afterObservation.actionable, false);
+  assert.match(part.text, /^用户回答：已处理/);
+  const details = result.details as { summary: { answer: string; phase: string; afterObservation: { observationId: string; actionable: boolean } } };
+  assert.equal(details.summary.answer, '已处理');
+  assert.equal(details.summary.phase, 'answered');
+  assert.equal(details.summary.afterObservation.observationId, 'after-human');
+  assert.equal(details.summary.afterObservation.actionable, false);
   assert.equal(observations, 1);
 });

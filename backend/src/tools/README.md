@@ -2,6 +2,8 @@
 
 将设备能力包装为 Pi 工具：名称、描述、参数 schema、执行函数、模型可见结果和宿主 details。参数验证在工具入口完成，设备状态与快照验证由执行层继续负责。
 
+模型结果与宿主结果分离：`content` 只放一句结论和模型下一步需要的紧凑字段（例如观察的 observationId、image、actionable、inputFocusVerified、stability），完整观察、动作状态、截图和计时放在 `details`，工作台不解析模型文本。
+
 此目录不包含 ADB 命令或 HTTP 实现。MCP 工具与本地工具可以注册给同一个 Agent，但不必先把本地工具全部转成 MCP。
 
 当前 `roll-dice.ts` 是第一个实现：TypeBox schema 声明面数，Pi 校验参数后调用 execute，本机生成随机整数，content 返回模型，details 供宿主使用。

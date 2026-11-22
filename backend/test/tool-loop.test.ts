@@ -4,7 +4,7 @@ import type { AssistantMessage } from '@earendil-works/pi-ai';
 import { warnToolLoop } from '../src/agent/context/tool-loop.js';
 import { projectContext } from '../src/agent/context/project.js';
 import type { ContextMessages } from '../src/agent/context/evidence.js';
-import { result } from './context-fixtures.js';
+import { compact, result } from './context-fixtures.js';
 
 function history(args: Record<string, unknown>[], name = 'phone_tap'): ContextMessages {
   return args.flatMap((arguments_, index) => [
@@ -12,7 +12,7 @@ function history(args: Record<string, unknown>[], name = 'phone_tap'): ContextMe
       api: 'openai-responses', provider: 'openai', model: 'test', stopReason: 'toolUse', timestamp: index,
       usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0,
         cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } } } as AssistantMessage,
-    result(name, String(index), { status: 'completed', afterObservation: { kind: 'phone_observation', observationId: String(index) } }, 'image'),
+    result(name, String(index), `已完成。\n${JSON.stringify(compact(String(index)))}`, 'image'),
   ]);
 }
 const warned = (messages: ContextMessages) => JSON.stringify(messages).includes('tool_loop_warning');

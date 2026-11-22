@@ -30,7 +30,7 @@ test('自定义 deepseek-flash 使用 Responses 并完成原生工具循环', as
     } else {
       const result = body.input.find((item: { type: string }) => item.type === 'function_call_output');
       assert(result);
-      const value = JSON.parse(result.output).value;
+      const value = Number(result.output);
       stream(response, { type: 'message', id: 'msg_result', role: 'assistant', status: 'completed', content: [{ type: 'output_text', text: `点数是 ${value}`, annotations: [] }] });
     }
   });

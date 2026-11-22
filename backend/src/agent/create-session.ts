@@ -89,9 +89,14 @@ export async function createOrbitSession(config: AppConfig, tools: ToolDefinitio
 
     const previousFinish = session.agent.finishTurn;
     session.agent.finishTurn = async (turn, signal) => {
-      const failure = turn.toolResults.flatMap(result => result.content)
-        .find(part => part.type === 'text' && jsonObject(part.text)?.stopTask === true);
-      if (failure?.type === 'text') throw new Error(`观察失败，任务已停止；不要重做动作。${failure.text}`);
+      const failure = turn.toolResults.find(result =>
+        (result.details as { stopTask?: boolean } | undefined)?.stopTask === true);
+      if (failure) {
+        const details = failure.details as { observationError?: unknown };
+        const error = details.observationError;
+        const message = typeof error === 'string' ? error : (error as { message?: string } | undefined)?.message ?? '';
+        throw new Error(`观察失败，任务已停止；不要重做动作。${message}`);
+      }
       return await previousFinish?.(turn, signal) || undefined;
     };
 

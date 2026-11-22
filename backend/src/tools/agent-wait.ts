@@ -15,10 +15,10 @@ export function createAgentWaitTool(policy: { maxDurationMs: number }): ToolDefi
     async execute(_id, { durationMs, reason }, signal, onUpdate) {
       const result = await waitForTimer(durationMs, signal, schedule => {
         const summary = { kind: 'agent_wait', phase: 'waiting', durationMs, reason, ...schedule };
-        onUpdate?.({ content: [{ type: 'text', text: JSON.stringify(summary) }], details: { summary } });
+        onUpdate?.({ content: [{ type: 'text', text: `等待 ${durationMs} 毫秒…` }], details: { summary } });
       });
       const summary = { kind: 'agent_wait', phase: 'resumed', durationMs, reason, ...result };
-      return { content: [{ type: 'text', text: JSON.stringify(summary) }], details: { summary } };
+      return { content: [{ type: 'text', text: `已等待 ${durationMs} 毫秒。` }], details: { summary } };
     },
   };
 }

@@ -38,7 +38,11 @@ function fixture(overrides: Partial<ScreenCapture> = {}) {
 const context = {} as Parameters<ReturnType<typeof createUnifiedPhoneTools>[number]['execute']>[4];
 const text = (result: Awaited<ReturnType<ReturnType<typeof createUnifiedPhoneTools>[number]['execute']>>) => {
   const part = result.content.find(part => part.type === 'text');
-  return part?.type === 'text' ? JSON.parse(part.text) : null;
+  if (part?.type !== 'text') return null;
+  for (const line of part.text.split('\n')) {
+    try { return JSON.parse(line); } catch { /* 非 JSON 的文本结果 */ }
+  }
+  return { text: part.text };
 };
 
 test('phone_observe gives the Agent a screenshot and has no accessibility tree even in diagnostics', async () => {
@@ -46,8 +50,10 @@ test('phone_observe gives the Agent a screenshot and has no accessibility tree e
   assert(!tools.some(tool => ['phone_click', 'phone_read_ui'].includes(tool.name)));
   const result = await tools.find(tool => tool.name === 'phone_observe')!.execute('observe', {}, undefined, undefined, context);
   const observation = text(result);
-  assert.equal(observation.kind, 'phone_observation');
-  assert.equal(observation.screenshotAvailable, true);
+  const full = (result.details as { summary: Record<string, unknown> }).summary;
+  assert.equal(full.kind, 'phone_observation');
+  assert.equal(full.screenshotAvailable, true);
+  assert.equal(typeof observation.observationId, 'string');
   assert.equal('sourceMode' in observation, false);
   assert.equal('sources' in observation, false);
   assert.equal('components' in observation, false);
@@ -109,11 +115,11 @@ test('rejected input keeps the attached observation visibly focus-unverified', a
   assert.equal(observation.inputFocusVerified, false);
   const result = await tools.find(tool => tool.name === 'phone_input_text')!.execute('type',
     { reason: '根据当前画面执行动作并核验预期变化', observationId: observation.observationId, text: 'query', mode: 'insert' }, undefined, undefined, context);
-  const value = text(result);
-  assert.equal(value.status, 'rejected');
-  assert.equal(value.error.code, 'input_focus_unavailable');
-  assert.match(value.error.message, /inputFocusVerified=true/);
-  assert.equal(value.afterObservation.inputFocusVerified, false);
+  const details = result.details as { summary: { status: string; error: { code: string; message: string }; afterObservation: { inputFocusVerified: boolean } } };
+  assert.equal(details.summary.status, 'rejected');
+  assert.equal(details.summary.error.code, 'input_focus_unavailable');
+  assert.match(details.summary.error.message, /inputFocusVerified=true/);
+  assert.equal(details.summary.afterObservation.inputFocusVerified, false);
 });
 
 test('failed post-action observation keeps completed tap and expires its snapshot', async () => {
@@ -123,10 +129,10 @@ test('failed post-action observation keeps completed tap and expires its snapsho
   f.failCapture();
   const result = await tools.find(tool => tool.name === 'phone_tap')!.execute('tap',
     { reason: '根据当前画面执行动作并核验预期变化', observationId: observation.observationId, x: 4, y: 8 }, undefined, undefined, context);
-  const value = text(result);
-  assert.equal(value.status, 'completed');
-  assert.equal(value.stopTask, true);
-  assert.equal(value.observationStatus, 'unavailable');
+  const details = result.details as { status: string; observationStatus: string; stopTask?: boolean };
+  assert.equal(details.status, 'completed');
+  assert.equal(details.stopTask, true);
+  assert.equal(details.observationStatus, 'unavailable');
   assert.equal(f.calls.length, 1);
   assert.throws(() => f.runtime.snapshot(observation.observationId), /observation_required/);
 });
@@ -140,6 +146,11 @@ function complete(response: ServerResponse, item: object) {
 
 test('Pi receives screenshot-only observation, taps it, and replaces stale context', { timeout: 10000 }, async () => {
   const f = fixture(), bodies: any[] = [];
+  const parseOutput = (item: any) => {
+    const value = typeof item.output === 'string' ? item.output : item.output.find((part: any) => part.type === 'input_text').text;
+    for (const line of value.split('\n')) { try { return JSON.parse(line); } catch { /* 文本行 */ } }
+    return {};
+  };
   const server = createServer(async (request, response) => {
     let raw = ''; for await (const bytes of request) raw += bytes;
     const body = JSON.parse(raw); bodies.push(body);
@@ -147,17 +158,16 @@ test('Pi receives screenshot-only observation, taps it, and replaces stale conte
       name: 'phone_observe', arguments: '{}', status: 'completed' });
     if (bodies.length === 2) {
       const output = body.input.find((item: any) => item.type === 'function_call_output');
-      const observation = JSON.parse(typeof output.output === 'string' ? output.output : output.output.find((part: any) => part.type === 'input_text').text);
-      assert.equal(observation.kind, 'phone_observation');
+      const observation = parseOutput(output);
+      assert.equal(typeof observation.observationId, 'string');
       assert.equal('components' in observation, false);
       assert.equal('actionSpace' in observation, false);
       return complete(response, { type: 'function_call', id: 'fc_t', call_id: 'call_t', name: 'phone_tap',
         arguments: JSON.stringify({ reason: '根据当前画面执行动作并核验预期变化', observationId: observation.observationId, x: 10, y: 20 }), status: 'completed' });
     }
-    const results = body.input.filter((item: any) => item.type === 'function_call_output').map((item: any) => JSON.parse(typeof item.output === 'string' ? item.output : item.output.find((part: any) => part.type === 'input_text').text));
-    assert.equal(results[0].kind, 'observation_placeholder');
-    assert.equal(results[1].afterObservation.kind, 'phone_observation');
-    assert.equal('components' in results[1].afterObservation, false);
+    assert(raw.includes('该观察已被替换'));
+    assert(raw.includes('observationId'));
+    assert(raw.includes('completed'));
     assert(raw.includes('input_image'));
     assert.equal((raw.match(/"type":"input_image"/g) ?? []).length, 1, '请求中只保留最新一张观察截图');
     assert(raw.includes('"detail":"original"'));

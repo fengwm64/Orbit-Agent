@@ -39,10 +39,11 @@ export function jsonObject(text: string): Record<string, unknown> | undefined {
 }
 
 export function toolValues(message: ContextMessage) {
-  return message.role === 'toolResult' ? message.content.flatMap(part => {
-    const value = part.type === 'text' ? jsonObject(part.text) : undefined;
-    return value ? [value] : [];
-  }) : [];
+  return message.role === 'toolResult' ? message.content.flatMap(part => part.type === 'text'
+    ? part.text.split('\n').flatMap(line => {
+      const value = jsonObject(line);
+      return value ? [value] : [];
+    }) : []) : [];
 }
 
 /** 仅解析已有工具事实，不查询手机，也不从自然语言推断任务目标或完成状态。 */
@@ -55,14 +56,15 @@ export function collectEvidence(messages: ContextMessages) {
     if (message.role !== 'toolResult') continue;
     toolStep++;
     const values = toolValues(message);
-    if (values.some(value => value.dispatchAttempted === true)) {
+    if (['phone_tap', 'phone_input_text', 'phone_key', 'phone_open_app', 'phone_scroll', 'phone_drag'].includes(message.toolName)) {
       actionStep++;
       actions.push({ messageIndex, toolStep, actionStep, tool: message.toolName, callId: message.toolCallId,
         status: values.find(value => value.status !== undefined)?.status });
     }
-    for (const value of values) {
-      if (value.kind === 'task_state') {
-        lastTask = value as unknown as TaskState;
+    if (message.toolName === 'task_state') {
+      const value = values.find(item => typeof item.objective === 'string' && Array.isArray(item.targets));
+      if (value) {
+        lastTask = { kind: 'task_state', ...value } as unknown as TaskState;
         if (messageIndex > taskBoundary) task = lastTask;
       }
     }
@@ -71,7 +73,7 @@ export function collectEvidence(messages: ContextMessages) {
       latestScreenshotIndex = messageIndex;
       if (!message.isError) images.push({ messageIndex, toolStep, actionStep, callId: message.toolCallId,
         metadata: values.flatMap(value => {
-          const observation = value.kind === 'phone_observation' ? value : value.afterObservation as Record<string, unknown> | undefined;
+          const observation = typeof value.observationId === 'string' ? value : value.afterObservation as Record<string, unknown> | undefined;
           return typeof observation?.observationId === 'string' ? [{ snapshotId: observation.observationId, capturedAt: observation.capturedAt as string | undefined }] : [];
         })[0] });
     }

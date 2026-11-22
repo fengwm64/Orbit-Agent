@@ -6,7 +6,7 @@ import { observationResult } from '../phone-observation/result.js';
 
 export function createPhoneObserveTools(observations: ObservationRuntime): ToolDefinition[] {
   const observe: ToolDefinition = { name: 'phone_observe', label: '观察手机', executionMode: 'sequential',
-    description: '截取当前手机画面，返回 PNG 截图与观察结果：observationId、image（图片像素尺寸）、screen（屏幕尺寸与旋转）、stability（stable / partially_stable / unsettled）、dynamicRegions（截图中仍在变化的区域，图片像素坐标）、actionable（该观察能否用于动作）与 inputFocusVerified（是否带有设备核验的输入焦点），不可用于动作时附 actionError。后续手机动作以 observationId 绑定这次观察。',
+    description: '截取当前手机画面，返回 PNG 截图与观察结果：observationId、image（图片像素尺寸）、stability（stable / partially_stable / unsettled）、actionable（该观察能否用于动作）与 inputFocusVerified（是否带有设备核验的输入焦点），不可用于动作时附 actionError。后续手机动作以 observationId 绑定这次观察。',
     parameters: Type.Object({}, { additionalProperties: false }), async execute(_id, _params, signal) { return observationResult(await observations.observe(signal)); } };
   const tapParameters = Type.Object({ observationId: id, reason: actionReason,
     x: Type.Number({ description: '截图像素横坐标，0..image.width。' }),

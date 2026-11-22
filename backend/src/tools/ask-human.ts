@@ -24,10 +24,10 @@ export function createAskHumanTool(askHuman: AskHumanChannel): ToolDefinition {
     async execute(toolCallId, { question, options }, signal, onUpdate) {
       signal?.throwIfAborted();
       const asking = { kind: 'ask_human', phase: 'asking', question, ...(options ? { options } : {}), askedAt: new Date().toISOString() };
-      onUpdate?.({ content: [{ type: 'text', text: JSON.stringify(asking) }], details: { summary: asking } });
+      onUpdate?.({ content: [{ type: 'text', text: '等待用户回答。' }], details: { summary: asking } });
       const { answer } = await askHuman({ toolCallId, question, options }, signal);
       const summary = { kind: 'ask_human', phase: 'answered', question, ...(options ? { options } : {}), answer, answeredAt: new Date().toISOString() };
-      return { content: [{ type: 'text', text: JSON.stringify(summary) }], details: { summary } };
+      return { content: [{ type: 'text', text: `用户回答：${answer}` }], details: { summary } };
     },
   };
 }

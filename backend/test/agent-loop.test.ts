@@ -63,7 +63,7 @@ test('Pi 执行工具并将真实结果送入下一轮模型请求', { timeout: 
         });
       } else {
         const result = input.input.find((item: { type: string }) => item.type === 'function_call_output');
-        returnedValue = JSON.parse(result.output).value;
+        returnedValue = Number(result.output);
         complete(response, {
           type: 'message', id: 'msg_test', role: 'assistant', status: 'completed',
           content: [{ type: 'output_text', text: `结果是 ${returnedValue}。`, annotations: [] }],

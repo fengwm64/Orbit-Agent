@@ -26,7 +26,6 @@ export const taskStateTool: ToolDefinition<typeof parameters> = {
   description: '记录或更新本轮任务的完整有序步骤、目标位置、进度与验收条件，不操作手机。两个及以上步骤时，在第一次设备动作前提交清单；执行中把当前步骤标为 in_progress，每次核验后更新为 done 或 needs_recovery，再进入下一步。多个对象的任务在动作前固定清单，界面变化不重新定义目标。',
   async execute(_id, parameters) {
     if (new Set(parameters.targets.map(target => target.key)).size !== parameters.targets.length) throw new Error('任务目标 key 必须唯一。');
-    const value = { kind: 'task_state', ...parameters };
-    return { content: [{ type: 'text', text: JSON.stringify(value) }], details: { summary: value } };
+    return { content: [{ type: 'text', text: JSON.stringify(parameters) }], details: { summary: { kind: 'task_state', ...parameters } } };
   },
 };

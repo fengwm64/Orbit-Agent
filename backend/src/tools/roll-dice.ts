@@ -16,7 +16,7 @@ export const rollDiceTool: ToolDefinition<typeof parameters> = {
     signal?.throwIfAborted();
     const result = { sides, value: randomInt(1, sides + 1) };
     return {
-      content: [{ type: 'text', text: JSON.stringify(result) }],
+      content: [{ type: 'text', text: String(result.value) }],
       details: result,
     };
   },
