@@ -171,6 +171,16 @@ class ActionController(
                         }
                     }
                 }
+                is ActionTarget.Scroll -> {
+                    if (!source.canTap) throw ActionFailure("gesture_unavailable", 503, "系统未授予手势能力。")
+                    if (!target.distance.isFinite() || target.distance !in 0.1..0.9)
+                        throw ActionFailure("invalid_scroll", 400, "滚动距离必须在 0.1..0.9 之间。")
+                    // 横向超出 0.8 时端点会落入左右系统返回手势区。
+                    if ((target.direction == ScrollDirection.LEFT || target.direction == ScrollDirection.RIGHT) && target.distance > 0.8)
+                        throw ActionFailure("invalid_scroll", 400, "横向滚动距离最大为 0.8。")
+                    val segment = scrollSegment(snapshot.crop, target.direction, target.distance)
+                    source.scroll(segment.startX, segment.startY, segment.endX, segment.endY, beforeDispatch)
+                }
                 is ActionTarget.Swipe -> {
                     if (!source.canTap) throw ActionFailure("gesture_unavailable", 503, "系统未授予手势能力。")
                     if (listOf(target.startX, target.startY, target.endX, target.endY).any { !it.isFinite() || it !in 0.0..1.0 } ||
@@ -212,6 +222,20 @@ class ActionController(
 
     private fun gestureBounds(x1: Double, y1: Double, x2: Double, y2: Double) =
         Bounds(minOf(x1, x2).toInt(), minOf(y1, y2).toInt(), maxOf(x1, x2).toInt() + 1, maxOf(y1, y2).toInt() + 1)
+
+    /** 以内容区中心为基准按方向与距离生成手势线段；纵向 0.9 保留 5%，横向 0.8 保留 10% 边距。 */
+    private fun scrollSegment(crop: Bounds, direction: ScrollDirection, distance: Double): ScrollSegment {
+        val width = (crop.right - crop.left).toDouble()
+        val height = (crop.bottom - crop.top).toDouble()
+        val centerX = crop.left + width / 2
+        val centerY = crop.top + height / 2
+        val dx = if (direction == ScrollDirection.LEFT || direction == ScrollDirection.RIGHT) distance * width / 2 else 0.0
+        val dy = if (direction == ScrollDirection.UP || direction == ScrollDirection.DOWN) distance * height / 2 else 0.0
+        val sign = if (direction == ScrollDirection.UP || direction == ScrollDirection.LEFT) 1.0 else -1.0
+        return ScrollSegment(centerX + sign * dx, centerY + sign * dy, centerX - sign * dx, centerY - sign * dy)
+    }
+
+    private data class ScrollSegment(val startX: Double, val startY: Double, val endX: Double, val endY: Double)
 
     private fun finish(entry: Entry, source: ActionDriver, outcome: NativeActionResult?, error: Throwable?) {
         val cause = if (error is ExecutionException || error is CompletionException) error.cause else error

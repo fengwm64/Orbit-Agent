@@ -29,12 +29,14 @@ test('点击与返回分别发送目标，保留请求 ID、原生派发状态',
   await client.key({ key: 'BACK', requestId: 'back', snapshotId: 'current' });
   await client.inputText({ requestId: 'input', snapshotId: 'focused', text: '广州美食攻略', mode: 'insert' });
   await client.swipe({ requestId: 'swipe', snapshotId: 'current', startX: 0.5, startY: 0.8, endX: 0.5, endY: 0.3, durationMs: 400 });
+  await client.scroll({ requestId: 'scroll', snapshotId: 'current', direction: 'up', distance: 0.5 });
   await client.drag({ requestId: 'drag', snapshotId: 'current', startX: 0.25, startY: 0.5, endX: 0.75, endY: 0.5, holdMs: 200, durationMs: 500 });
   assert.deepEqual(requests, [
     { requestId: 'point', snapshotId: 'image', x: 287, y: 640, kind: 'tap', tapKind: 'long_press' },
     { key: 'BACK', requestId: 'back', snapshotId: 'current', kind: 'key' },
     { requestId: 'input', snapshotId: 'focused', text: '广州美食攻略', mode: 'insert', kind: 'input_text' },
     { requestId: 'swipe', snapshotId: 'current', startX: 0.5, startY: 0.8, endX: 0.5, endY: 0.3, durationMs: 400, kind: 'swipe' },
+    { requestId: 'scroll', snapshotId: 'current', direction: 'up', distance: 0.5, kind: 'scroll' },
     { requestId: 'drag', snapshotId: 'current', startX: 0.25, startY: 0.5, endX: 0.75, endY: 0.5, holdMs: 200, durationMs: 500, kind: 'drag' },
   ]);
   assert.equal(point.goalVerified, false);

@@ -35,6 +35,10 @@ open class TestDriver : ActionDriver {
         requireInputFocus(expected ?: focus, focus, focus?.editor, focus?.packageName); return act(beforeDispatch)
     }
     override fun swipe(startX: Double, startY: Double, endX: Double, endY: Double, durationMs: Long, beforeDispatch: () -> Unit) = act(beforeDispatch)
+    var scrollPath: List<Double>? = null
+    override fun scroll(startX: Double, startY: Double, endX: Double, endY: Double, beforeDispatch: () -> Unit): CompletableFuture<NativeActionResult> {
+        scrollPath = listOf(startX, startY, endX, endY); return act(beforeDispatch)
+    }
     override fun drag(startX: Double, startY: Double, endX: Double, endY: Double, holdMs: Long, durationMs: Long, beforeDispatch: () -> Unit, beforeContinue: () -> Unit) = act(beforeDispatch)
     override fun key(key: PhoneKey, expected: InputFocus?, beforeDispatch: () -> Unit) = act(beforeDispatch)
     override fun openApp(packageName: String, beforeDispatch: () -> Unit) = act(beforeDispatch)
@@ -173,6 +177,71 @@ class ActionControllerTest {
         driver.focus = InputFocus(7, "app", "field", "EditText", Bounds(1, 2, 3, 4), true, true, true, false, Any())
         assertEquals(ActionStatus.COMPLETED,
             controller.execute(ActionRequest("dtext2", null, ActionTarget.Input("hi", TextInputMode.INSERT), direct = true)).status)
+    }
+    @Test fun semanticScrollUsesVisibleContentGeometry() {
+        val store = SnapshotStore(SnapshotPolicy(4, 30000), System::nanoTime)
+        val driver = TestDriver(); val controller = controller(store); controller.attach(driver)
+        val frame = CapturedScreenshot("scroll", "now", 0, 1, 1, ImageSize(1080, 2408), 0,
+            ImageSize(602, 1280), Bounds(0, 114, 1080, 2408), byteArrayOf(1),
+            visual = VisualEvidence(ScreenGeometry(1080, 2294, 0), IntArray(144 * 256)))
+        assertTrue(store.remember(frame, store.revision(), SnapshotEvidence(emptyList(), frame.visual!!)))
+        assertEquals(ActionStatus.COMPLETED,
+            controller.execute(ActionRequest("scroll-up", "scroll", ActionTarget.Scroll(ScrollDirection.UP, 0.5))).status)
+        // 内容区 (0,114)-(1080,2408)：中心 (540,1261)，0.5 屏的半程为 573.5。
+        assertEquals(listOf(540.0, 1834.5, 540.0, 687.5), driver.scrollPath)
+    }
+    @Test fun horizontalScrollUsesContentWidthAndDirection() {
+        val store = SnapshotStore(SnapshotPolicy(4, 30000), System::nanoTime)
+        val driver = TestDriver(); val controller = controller(store); controller.attach(driver)
+        val frame = CapturedScreenshot("scroll-left", "now", 0, 1, 1, ImageSize(1080, 2408), 0,
+            ImageSize(602, 1280), Bounds(0, 114, 1080, 2408), byteArrayOf(1),
+            visual = VisualEvidence(ScreenGeometry(1080, 2294, 0), IntArray(144 * 256)))
+        assertTrue(store.remember(frame, store.revision(), SnapshotEvidence(emptyList(), frame.visual!!)))
+        assertEquals(ActionStatus.COMPLETED,
+            controller.execute(ActionRequest("scroll-left", "scroll-left", ActionTarget.Scroll(ScrollDirection.LEFT, 0.5))).status)
+        // 内容区宽 1080，半程 270：起点 (810,1261)，终点 (270,1261)。
+        assertEquals(listOf(810.0, 1261.0, 270.0, 1261.0), driver.scrollPath)
+    }
+    @Test fun scrollDistanceOutsideTheRangeIsRejected() {
+        val store = SnapshotStore(SnapshotPolicy(4, 30000), System::nanoTime)
+        val driver = TestDriver(); val controller = controller(store); controller.attach(driver); remember(store)
+        assertEquals(ActionStatus.REJECTED,
+            controller.execute(ActionRequest("bad-scroll", "frame", ActionTarget.Scroll(ScrollDirection.UP, 0.95))).status)
+        assertNull(driver.scrollPath)
+    }
+    @Test fun verticalScrollHonorsDirectionAndFullRange() {
+        val store = SnapshotStore(SnapshotPolicy(4, 30000), System::nanoTime)
+        val driver = TestDriver(); val controller = controller(store); controller.attach(driver)
+        val frame = CapturedScreenshot("scroll-down", "now", 0, 1, 1, ImageSize(1080, 2408), 0,
+            ImageSize(602, 1280), Bounds(0, 114, 1080, 2408), byteArrayOf(1),
+            visual = VisualEvidence(ScreenGeometry(1080, 2294, 0), IntArray(144 * 256)))
+        assertTrue(store.remember(frame, store.revision(), SnapshotEvidence(emptyList(), frame.visual!!)))
+        assertEquals(ActionStatus.COMPLETED,
+            controller.execute(ActionRequest("scroll-down", "scroll-down", ActionTarget.Scroll(ScrollDirection.DOWN, 0.9))).status)
+        // 0.9 距离：中心 1261 ± 1032.3，两端各留 5%。
+        val path = driver.scrollPath!!
+        assertEquals(540.0, path[0], 0.001)
+        assertEquals(228.7, path[1], 0.001)
+        assertEquals(540.0, path[2], 0.001)
+        assertEquals(2293.3, path[3], 0.001)
+    }
+    @Test fun rightScrollMovesInTheOppositeDirectionOfLeft() {
+        val store = SnapshotStore(SnapshotPolicy(4, 30000), System::nanoTime)
+        val driver = TestDriver(); val controller = controller(store); controller.attach(driver)
+        val frame = CapturedScreenshot("scroll-right", "now", 0, 1, 1, ImageSize(1080, 2408), 0,
+            ImageSize(602, 1280), Bounds(0, 114, 1080, 2408), byteArrayOf(1),
+            visual = VisualEvidence(ScreenGeometry(1080, 2294, 0), IntArray(144 * 256)))
+        assertTrue(store.remember(frame, store.revision(), SnapshotEvidence(emptyList(), frame.visual!!)))
+        assertEquals(ActionStatus.COMPLETED,
+            controller.execute(ActionRequest("scroll-right", "scroll-right", ActionTarget.Scroll(ScrollDirection.RIGHT, 0.5))).status)
+        assertEquals(listOf(270.0, 1261.0, 810.0, 1261.0), driver.scrollPath)
+    }
+    @Test fun horizontalDistanceAboveTheSafeRangeIsRejected() {
+        val store = SnapshotStore(SnapshotPolicy(4, 30000), System::nanoTime)
+        val driver = TestDriver(); val controller = controller(store); controller.attach(driver); remember(store)
+        assertEquals(ActionStatus.REJECTED,
+            controller.execute(ActionRequest("wide-scroll", "frame", ActionTarget.Scroll(ScrollDirection.LEFT, 0.9))).status)
+        assertNull(driver.scrollPath)
     }
     @Test fun captureExcludesActionsAndParametersRemainValidated() {
         val store = SnapshotStore(SnapshotPolicy(4, 30000), System::nanoTime)

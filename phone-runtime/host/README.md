@@ -19,7 +19,7 @@ connect 参数为电脑端口、手机端口、请求超时毫秒；第四个可
 - `src/transport/adb.mjs`：设备选择与 USB 转发。
 - `src/connect.mjs`、`src/status.mjs`：薄 CLI 入口。
 
-包导出 PhoneClient 及类型声明，backend 通过本地 file 依赖调用。客户端提供 status、capture、commitCapture、tap、key、openApp、inputText、swipe、drag、apps、actionResult。动作的 requestId 由调用方提供并在查询/重试时保留；网络异常只查原结果，不重复 POST。
+包导出 PhoneClient 及类型声明，backend 通过本地 file 依赖调用。客户端提供 status、capture、commitCapture、tap、key、openApp、inputText、scroll、swipe、drag、apps、actionResult。动作的 requestId 由调用方提供并在查询/重试时保留；网络异常只查原结果，不重复 POST。
 
 observe CLI 输出截图采集元数据；screenshot CLI 保存 PNG 和旁边的 .json 元数据，已有文件不会覆盖。模型、Pi 会话与任务规划仍在 [backend](../../backend/README.md)。点击与返回语义见 [动作模块](../docs/actions.md)。
 

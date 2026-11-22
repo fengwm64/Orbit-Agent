@@ -11,6 +11,7 @@ import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Executor
+import kotlin.math.hypot
 import dev.orbit.phone.device.screenGeometry
 import dev.orbit.phone.input.AndroidImeInput
 import dev.orbit.phone.input.InputFocus
@@ -19,8 +20,12 @@ import dev.orbit.phone.input.TextInputMode
 class AndroidActionDriver(
     private val service: AccessibilityService,
     private val gestureDurationMs: Long,
+    private val scrollPolicy: ScrollGesturePolicy,
     private val io: Executor,
 ) : ActionDriver {
+    init {
+        require(scrollPolicy.speedPxPerS > 0 && scrollPolicy.minMs > 0 && scrollPolicy.settleMs > 0) { "滚动手势参数必须为正数。" }
+    }
     override val canTap = service.serviceInfo.capabilities and AccessibilityServiceInfo.CAPABILITY_CAN_PERFORM_GESTURES != 0
     override val canType = Build.VERSION.SDK_INT >= 33 && service.serviceInfo.flags and AccessibilityServiceInfo.FLAG_INPUT_METHOD_EDITOR != 0
     override fun currentScreen() = service.screenGeometry()
@@ -87,6 +92,22 @@ class AndroidActionDriver(
         beforeDispatch: () -> Unit): CompletableFuture<NativeActionResult> {
         val path = Path().apply { moveTo(startX.toFloat(), startY.toFloat()); lineTo(endX.toFloat(), endY.toFloat()) }
         return dispatchGesture(path, durationMs, beforeDispatch)
+    }
+
+    override fun scroll(startX: Double, startY: Double, endX: Double, endY: Double,
+        beforeDispatch: () -> Unit): CompletableFuture<NativeActionResult> {
+        val travel = hypot(endX - startX, endY - startY)
+        val durationMs = scrollDurationMs(travel, scrollPolicy)
+        val movement = Path().apply { moveTo(startX.toFloat(), startY.toFloat()); lineTo(endX.toFloat(), endY.toFloat()) }
+        // 沿原方向再走 2px 并低速续接：UP 前的采样速度归零，ScrollView 不会把滚动放大成 fling。
+        val settle = Path().apply {
+            moveTo(endX.toFloat(), endY.toFloat())
+            lineTo((endX + (endX - startX) / travel * 2).toFloat(), (endY + (endY - startY) / travel * 2).toFloat())
+        }
+        val stroke = GestureDescription.StrokeDescription(movement, 0, durationMs, true)
+        // 与拖拽相同：移动笔画结束后在独立手势里续接收尾笔画，保持触点不抬起。
+        return dispatchStrokes(listOf(stroke, stroke.continueStroke(settle, 0, scrollPolicy.settleMs, false)),
+            0, beforeDispatch, {})
     }
 
     override fun drag(startX: Double, startY: Double, endX: Double, endY: Double, holdMs: Long, durationMs: Long,

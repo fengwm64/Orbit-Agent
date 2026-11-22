@@ -49,6 +49,16 @@ class RuntimeHttpServerTest {
                 .put("kind", "tap").put("tapKind", "tap").put("x", 10).put("y", 20).toString()).second))
             assertEquals("completed", result.getString("status")); assertEquals(1, driver.calls)
             assertFalse(result.has("afterObservation"))
+            val scrollBytes = request("/capture", "POST").second
+            val scrollSize = java.nio.ByteBuffer.wrap(scrollBytes).int
+            val scrollCapture = JSONObject(String(scrollBytes, 4, scrollSize))
+            val scrollId = scrollCapture.getString("captureId")
+            assertTrue(JSONObject(String(request("/capture/commit?captureId=$scrollId&epoch=$epoch", "POST").second)).getBoolean("valid"))
+            val scrolled = JSONObject(String(request("/actions", "POST", JSONObject().put("requestId", "scroll").put("snapshotId", scrollId)
+                .put("kind", "scroll").put("direction", "up").put("distance", 0.5).toString()).second))
+            assertEquals("completed", scrolled.getString("status")); assertNotNull(driver.scrollPath)
+            assertEquals(400, request("/actions", "POST", JSONObject().put("requestId", "bad-scroll").put("snapshotId", scrollId)
+                .put("kind", "scroll").put("direction", "diagonal").put("distance", 0.5).toString()).first)
             val nextBytes = request("/capture", "POST").second
             val nextSize = java.nio.ByteBuffer.wrap(nextBytes).int
             val next = JSONObject(String(nextBytes, 4, nextSize))

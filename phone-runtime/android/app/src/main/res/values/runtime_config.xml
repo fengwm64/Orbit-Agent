@@ -16,6 +16,9 @@
     <integer name="action_result_cache_size">128</integer>
     <integer name="action_max_request_bytes">4096</integer>
     <integer name="action_gesture_duration_ms">50</integer>
+    <integer name="action_scroll_speed_px_per_s">1800</integer>
+    <integer name="action_scroll_min_ms">250</integer>
+    <integer name="action_scroll_settle_ms">100</integer>
     <integer name="action_observation_budget_ms">6500</integer>
     <integer name="action_observation_navigation_budget_ms">6500</integer>
     <integer name="logs_default_lines">400</integer>

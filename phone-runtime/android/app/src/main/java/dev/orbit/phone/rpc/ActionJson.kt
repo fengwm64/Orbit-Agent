@@ -26,6 +26,11 @@ fun readAction(session: NanoHTTPD.IHTTPSession, maxBytes: Int): ActionRequest {
                     ?: throw ActionFailure("invalid_request", 400, "输入 mode 必须为 insert 或 replace。")
                 ActionTarget.Input(body.getString("text"), mode)
             }
+            "scroll" -> {
+                val direction = ScrollDirection.entries.find { it.name.lowercase() == body.getString("direction") }
+                    ?: throw ActionFailure("invalid_request", 400, "滚动方向必须为 up、down、left 或 right。")
+                ActionTarget.Scroll(direction, body.getDouble("distance"))
+            }
             "swipe", "drag" -> {
                 val duration = body.getDouble("durationMs")
                 if (!duration.isFinite() || duration != duration.toLong().toDouble())

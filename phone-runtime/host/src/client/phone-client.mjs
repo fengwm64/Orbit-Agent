@@ -96,6 +96,10 @@ export class PhoneClient {
     return this.executeAction({ ...request, kind: 'swipe' }, signal);
   }
 
+  scroll(request, signal) {
+    return this.executeAction({ ...request, kind: 'scroll' }, signal);
+  }
+
   drag(request, signal) {
     return this.executeAction({ ...request, kind: 'drag' }, signal);
   }

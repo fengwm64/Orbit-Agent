@@ -13,6 +13,7 @@ import dev.orbit.phone.screenshot.BitmapEncoder
 import dev.orbit.phone.screenshot.ImagePolicy
 import dev.orbit.phone.screenshot.SystemBarCrop
 import dev.orbit.phone.action.AndroidActionDriver
+import dev.orbit.phone.action.ScrollGesturePolicy
 
 class OrbitAccessibilityService : AccessibilityService() {
     private val state get() = (application as OrbitApplication).runtimeState
@@ -27,7 +28,11 @@ class OrbitAccessibilityService : AccessibilityService() {
                 resources.getInteger(R.integer.screenshot_min_interval_ms).toLong()))
         }
         app.actions.attach(AndroidActionDriver(this,
-            resources.getInteger(R.integer.action_gesture_duration_ms).toLong(), app.actionExecutor))
+            resources.getInteger(R.integer.action_gesture_duration_ms).toLong(),
+            ScrollGesturePolicy(resources.getInteger(R.integer.action_scroll_speed_px_per_s),
+                resources.getInteger(R.integer.action_scroll_min_ms).toLong(),
+                resources.getInteger(R.integer.action_scroll_settle_ms).toLong()),
+            app.actionExecutor))
         state.setAccessibility(true)
         Log.i("Orbit", "无障碍已连接")
     }

@@ -63,7 +63,7 @@ npm run screenshot -- http://127.0.0.1:8765 5000 ../artifacts/screen.png
 
 模拟输入已接入现有动作管线：phone_input_text 使用 IME commitText（Android 13+），支持插入/全选核验后替换。无需安装键盘 APK 或切换默认输入法。详见 [输入工具](docs/input-text.md)。
 
-单次滑动已接入 `phone_swipe`：接受截图快照，使用全画面比例坐标，通过真实手势浏览列表和正文。详见 [滑动工具](docs/swipe.md)。
+滚动已接入 `phone_scroll`：接受截图快照，按方向和可见内容比例生成真实手势，用于浏览列表与正文。详见 [滚动工具](docs/scroll.md)。
 
 控件拖拽已接入 `phone_drag`：使用同样的全画面比例坐标，支持按住后连续移动并松开，适合亮度、音量等滑块。详见 [拖拽工具](docs/drag.md)。
 

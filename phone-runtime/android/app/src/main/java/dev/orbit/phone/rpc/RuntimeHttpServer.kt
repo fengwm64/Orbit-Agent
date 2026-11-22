@@ -51,7 +51,7 @@ class RuntimeHttpServer(host: String, port: Int, private val state: RuntimeState
                     if (screenshots.available) add("screen_capture")
                     add("apps")
                     if (actions.available) { add("key"); add("open_app") }
-                    if (actions.canTap) { add("tap"); add("long_press"); add("double_tap"); add("swipe"); add("drag") }
+                    if (actions.canTap) { add("tap"); add("long_press"); add("double_tap"); add("scroll"); add("swipe"); add("drag") }
                     if (actions.canType) { add("input_text"); add("ime_key") }
                 })))
             else -> json(Response.Status.NOT_FOUND, JSONObject().put("error", "not_found"))

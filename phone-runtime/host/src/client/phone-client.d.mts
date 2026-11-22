@@ -20,6 +20,7 @@ export class PhoneClient {
   tap(request: TapRequest, signal?: AbortSignal): Promise<PhoneActionResult>;
   inputText(request: TextInputRequest, signal?: AbortSignal): Promise<PhoneActionResult>;
   swipe(request: SwipeRequest, signal?: AbortSignal): Promise<PhoneActionResult>;
+  scroll(request: ScrollRequest, signal?: AbortSignal): Promise<PhoneActionResult>;
   drag(request: DragRequest, signal?: AbortSignal): Promise<PhoneActionResult>;
   actionResult(requestId: string, signal?: AbortSignal): Promise<PhoneActionResult>;
 }
@@ -38,6 +39,9 @@ export interface TapRequest { requestId: string; snapshotId?: string; x: number;
 export interface TextInputRequest { requestId: string; snapshotId?: string; text: string; mode: 'insert' | 'replace'; direct?: boolean }
 /** Coordinates are fractions of the full display, inclusive 0..1; duration is integer 100..1500 ms. */
 export interface SwipeRequest { requestId: string; snapshotId?: string; startX: number; startY: number; endX: number; endY: number; durationMs: number; direct?: boolean }
+/** 语义滚动：direction 为滚动方向，distance 是可见内容区域的比例（0.1..0.9），设备生成手势。 */
+export type ScrollDirection = 'up' | 'down' | 'left' | 'right';
+export interface ScrollRequest { requestId: string; snapshotId?: string; direction: ScrollDirection; distance: number }
 /** Same full-display fractions as swipe; holdMs (integer 0..1500) keeps the pointer down before movement. */
 export interface DragRequest extends SwipeRequest { holdMs: number }
 export interface KeyRequest { requestId: string; snapshotId?: string; key: PhoneKey; direct?: boolean }
