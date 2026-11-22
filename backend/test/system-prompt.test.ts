@@ -15,7 +15,7 @@ test('system prompt does not hardcode tool names', () => {
 });
 
 test('system prompt keeps cross-tool observation and action semantics', () => {
-  for (const term of ['observationId', 'actionable=false', 'afterObservation', 'completed', 'unknown/pending']) {
+  for (const term of ['observationId', 'actionable=false', '新观察', 'completed', 'unknown/pending']) {
     assert.ok(systemPrompt.includes(term), `systemPrompt should include ${term}`);
   }
 });

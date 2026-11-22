@@ -30,7 +30,7 @@ export function describeContext(messages: ContextMessages) {
       } else if (part.type === 'image') {
         const source = evidence.images.find(image => image.messageIndex === index);
         images.push({ messageIndex: index, toolStep: source?.toolStep, callId: source?.callId,
-          snapshotId: source?.metadata?.snapshotId, capturedAt: source?.metadata?.capturedAt,
+          snapshotId: source?.metadata?.snapshotId,
           mimeType: part.mimeType, bytes: Buffer.from(part.data, 'base64').length, sha256: imageHash(part.data),
           actionsSinceCapture: source ? evidence.actionStep - source.actionStep : null,
           beforeLatestAction: source ? evidence.actionStep > source.actionStep : null,

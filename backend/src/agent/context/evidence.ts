@@ -28,7 +28,7 @@ export interface ImageEvidence {
   toolStep: number;
   actionStep: number;
   callId: string;
-  metadata?: { snapshotId: string; capturedAt?: string };
+  metadata?: { snapshotId: string };
 }
 
 export function jsonObject(text: string): Record<string, unknown> | undefined {
@@ -74,7 +74,7 @@ export function collectEvidence(messages: ContextMessages) {
       if (!message.isError) images.push({ messageIndex, toolStep, actionStep, callId: message.toolCallId,
         metadata: values.flatMap(value => {
           const observation = typeof value.observationId === 'string' ? value : value.afterObservation as Record<string, unknown> | undefined;
-          return typeof observation?.observationId === 'string' ? [{ snapshotId: observation.observationId, capturedAt: observation.capturedAt as string | undefined }] : [];
+          return typeof observation?.observationId === 'string' ? [{ snapshotId: observation.observationId }] : [];
         })[0] });
     }
   }
