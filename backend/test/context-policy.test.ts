@@ -32,6 +32,13 @@ test('动作或观察失败不复用旧观察，任务卡与普通执行事实�
   assert.equal(describeContext(projected).observationSnapshots, 0);
 });
 
+test('失败的 task_state 不覆盖上一份有效清单', () => {
+  const bad = { ...result('task_state', 'bad', '任务清单无效：key 重复'), isError: true };
+  const projected = projectContext([taskResult('task', task), bad]);
+  assert.equal(jsonOf(projected[0]).objective, task.objective);
+  assert.match(textOf(projected[1]), /任务清单无效/);
+});
+
 test('更新任务卡只保留最新版本，不搬移清单或注入运行时工作区', () => {
   const messages = [taskResult('old', task), shot('one'), taskResult('new', { ...task, acceptance: '新条件' })];
   const projected = projectContext(messages);
