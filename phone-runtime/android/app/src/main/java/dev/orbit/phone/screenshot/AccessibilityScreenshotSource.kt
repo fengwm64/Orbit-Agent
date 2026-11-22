@@ -14,6 +14,7 @@ class AccessibilityScreenshotSource(
     private val service: AccessibilityService,
     private val executor: Executor,
     private val encoder: BitmapEncoder,
+    private val bars: SystemBarCrop,
     private val minIntervalMs: Long,
 ) : ScreenshotSource {
     @Suppress("DEPRECATION")
@@ -25,6 +26,7 @@ class AccessibilityScreenshotSource(
         try {
             val initialRotation = rotation()
             val focus = service.readInputFocus()
+            val initialBars = bars.read()
             service.takeScreenshot(Display.DEFAULT_DISPLAY, executor, object : AccessibilityService.TakeScreenshotCallback {
                 override fun onSuccess(result: AccessibilityService.ScreenshotResult) {
                     // 超时或断开后的迟到回调也必须释放缓冲区，不再进行编码。
@@ -34,7 +36,8 @@ class AccessibilityScreenshotSource(
                         val capturedAt = Instant.now().minusMillis(SystemClock.uptimeMillis() - result.timestamp).toString()
                         try {
                             if (initialRotation != rotation()) throw ScreenshotFailure("screenshot_changed", 409, "截图期间屏幕发生旋转。")
-                            val encoded = encoder.encode(buffer, result.colorSpace, initialRotation)
+                            if (initialBars != bars.read()) throw ScreenshotFailure("screenshot_changed", 409, "截图期间系统栏状态发生变化。")
+                            val encoded = encoder.encode(buffer, result.colorSpace, initialRotation, initialBars)
                             if (initialRotation != rotation()) throw ScreenshotFailure("screenshot_changed", 409, "截图编码期间屏幕发生旋转。")
                             future.complete(CapturedScreenshot(UUID.randomUUID().toString(), capturedAt, result.timestamp,
                                 (received - started) / 1_000_000, (System.nanoTime() - received) / 1_000_000,

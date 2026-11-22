@@ -106,6 +106,19 @@ class ActionControllerTest {
         assertTrue(result.dispatchAttempted)
         assertEquals(540.0 to 1204.0, driver.point)
     }
+    @Test fun sideNavigationCropMapsImagePointsThroughLeftOffset() {
+        val store = SnapshotStore(SnapshotPolicy(4, 30000), System::nanoTime)
+        val driver = TestDriver().apply { geometry = ScreenGeometry(2408, 1080, 1) }
+        val controller = controller(store); controller.attach(driver)
+        // 横屏单侧导航栏 126px：内容区 (126,0,2408,1080) 缩为 1280×600。
+        val frame = CapturedScreenshot("side", "now", 0, 1, 1, ImageSize(2408, 1080), 1,
+            ImageSize(1280, 600), Bounds(126, 0, 2408, 1080), byteArrayOf(1),
+            visual = VisualEvidence(ScreenGeometry(2282, 1080, 1), IntArray(144 * 256)))
+        assertTrue(store.remember(frame, store.revision(), SnapshotEvidence(emptyList(), frame.visual!!)))
+        val result = controller.execute(ActionRequest("side-tap", "side", ActionTarget.Point(640.0, 300.0)))
+        assertEquals(ActionStatus.COMPLETED, result.status)
+        assertEquals(1267.0 to 540.0, driver.point)
+    }
     @Test fun dynamicAllowanceDoesNotCoverAdjacentStaticChange() {
         val evidence = SnapshotEvidence(listOf(Bounds(10, 10, 30, 30)), testFrame().visual!!)
         assertTrue(evidence.isDynamic(Bounds(12, 12, 28, 28)))

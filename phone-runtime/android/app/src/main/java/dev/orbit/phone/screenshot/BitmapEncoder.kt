@@ -9,9 +9,9 @@ import dev.orbit.phone.observation.VisualEvidence
 
 data class EncodedImage(val screen: ImageSize, val crop: Bounds, val image: ImageSize, val png: ByteArray, val visual: VisualEvidence)
 
-class BitmapEncoder(private val policy: ImagePolicy, private val bars: SystemBarCrop) {
-    /** HardwareBuffer 由调用方持有；此处负责释放所有 Bitmap。 */
-    fun encode(buffer: HardwareBuffer, colorSpace: ColorSpace, rotation: Int): EncodedImage {
+class BitmapEncoder(private val policy: ImagePolicy) {
+    /** HardwareBuffer 由调用方持有；此处负责释放所有 Bitmap。bars 是截图前后的同一份系统栏读数。 */
+    fun encode(buffer: HardwareBuffer, colorSpace: ColorSpace, rotation: Int, bars: SystemBars): EncodedImage {
         val hardware = Bitmap.wrapHardwareBuffer(buffer, colorSpace)
             ?: throw ScreenshotFailure("screenshot_encoding_failed", 503, "无法读取系统截图缓冲区。")
         try {
@@ -19,7 +19,9 @@ class BitmapEncoder(private val policy: ImagePolicy, private val bars: SystemBar
                 ?: throw ScreenshotFailure("screenshot_encoding_failed", 503, "无法转换系统截图。")
             try {
                 val screen = ImageSize(software.width, software.height)
-                val crop = bars.contentRect(screen)
+                // 系统栏读数属于窗口度量的整屏坐标系，与截图尺寸不一致时不能套用。
+                if (screen != bars.screen) throw ScreenshotFailure("screenshot_changed", 409, "截图尺寸与窗口度量不一致。")
+                val crop = contentBounds(screen, bars.insets)
                 val content = if (crop.left == 0 && crop.top == 0 && crop.right == screen.width && crop.bottom == screen.height)
                     software
                 else Bitmap.createBitmap(software, crop.left, crop.top, crop.right - crop.left, crop.bottom - crop.top)

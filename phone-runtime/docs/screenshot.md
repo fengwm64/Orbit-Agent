@@ -24,14 +24,14 @@
 
 配置集中在 Android runtime_config.xml，不在实现中提供回退值：最长边 1280、总像素最多 921600、PNG 无损编码、最小请求间隔 350ms、系统截图等待超时 3000ms。客户端请求超时由调用方传入，覆盖响应体读取。
 
-缩放不放大图片，按比例四舍五入到整数像素。编码前固定裁掉系统栏：状态栏与底部导航栏的条带（高度来自系统资源 `status_bar_height`、`navigation_bar_height`）不进入观察截图，全屏/沉浸内容会损失边缘同高条带；裁剪按当前朝向无条件执行。元数据包括原始 screen、内容区 crop、返回 image、rotation 和 imageToScreen。由于取整，X/Y 比例应分别使用：
+缩放不放大图片，按比例向下取整到整数像素。编码时按系统当前上报的可见系统栏内缩裁剪：状态栏、导航栏与手势条实际占用的条带（含侧边导航栏）不进入观察截图，内缩取自整屏窗口的 insets，随旋转、三键/手势导航和沉浸全屏状态变化；系统栏不可见时内缩为 0，不裁掉应用内容。厂商自绘的手势条若未上报为导航栏 insets，不在裁剪范围内。系统栏读数在截图前后各取一次，两者不一致视为截图期间界面变化并返回 409。元数据包括原始 screen、内容区 crop、返回 image、rotation 和 imageToScreen。由于取整，X/Y 比例应分别使用：
 
 ```text
 screenX = imageToScreen.offsetX + imageX × imageToScreen.scaleX
 screenY = imageToScreen.offsetY + imageY × imageToScreen.scaleY
 ```
 
-坐标按图片平面边界约定，原点位于内容区左上角；crop 是 image 在原始屏幕上的内容区矩形（裁掉系统栏后）。示例：1080×2408 裁掉上下各 132px 后为 1080×2144，可缩为 644×1280，不能只用单一近似缩放比例推算两个轴。旋转在捕获/编码期间发生变化时返回 409。
+坐标按图片平面边界约定，原点位于内容区左上角；crop 是 image 在原始屏幕上的内容区矩形（去掉可见系统栏后）。示例：1080×2408 在三键导航下裁掉状态栏 114px 与导航栏 126px 后为 1080×2168；同一设备改用手势导航时只有状态栏被裁掉，内容区为 1080×2294。两者缩放后的宽度不同，不能只用单一近似缩放比例推算两个轴。旋转在捕获/编码期间发生变化时返回 409。
 
 capturedUptimeMs 来自 Android ScreenshotResult.timestamp。capturedAt 使用同设备 uptime 差值换算为近似墙上时间，不用于跨设备直接计算延迟。captureMs 与 processingMs 分别记录系统回调等待和图像处理耗时。
 
@@ -60,8 +60,8 @@ npm run screenshot -- http://127.0.0.1:8765 5000 ../artifacts/screen.png
 
 - 429 screenshot_rate_limited：包含 retryAfterMs；采集器只在现有预算内等待后重采。
 - 504 screenshot_timeout：结束本次等待，迟到回调不能恢复成成功。
-- 409 screenshot_changed：捕获期间发生旋转。
-- 503 accessibility_unavailable / screenshot_permission_denied / screenshot_invalid_display / screenshot_encoding_failed：明确说明不可用或失败。
+- 409 screenshot_changed：捕获期间发生旋转，或系统栏可见状态与截图尺寸发生变化。
+- 503 accessibility_unavailable / screenshot_insets_unavailable / screenshot_permission_denied / screenshot_invalid_display / screenshot_encoding_failed：明确说明不可用或失败。
 - 403 screenshot_secure_content：Android 返回保护错误时透传；整屏 API 也可能由系统遮盖受保护区域，不能保证所有保护内容都会产生错误。本实现不尝试恢复保护内容，不生成占位黑图。
 
 单次图像就是某一时刻的显示器内容，不能代表后续画面。当前仅支持默认显示器；复杂多屏、长期后台/熄屏表现尚未验收。
