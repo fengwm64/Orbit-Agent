@@ -51,6 +51,7 @@ export interface ToolCall {
   key: string; callId: string; tool: string; args: unknown; result: unknown; summary: string; initialSummary: string;
   startedAt: string; status: 'running' | 'waiting' | 'done' | 'error' | 'interrupted'; durationMs?: number;
   observation?: ObservationReference; afterObservation?: ObservationReference;
+  modelOutput?: { text: string; images: number };
   taps: TapRecord[]; question?: { text: string; options?: string[] }; answer?: string;
 }
 export type ReplySegment = { type: 'message'; message: ReplyMessage } | { type: 'tool'; tool: ToolCall };
@@ -185,6 +186,8 @@ export function projectEvents(events: WorkspaceEvent[]): Projection {
       const value = reply(taskId, event.timestamp); const card = tool(event, value); calls++;
       if (card.status !== 'error' && event.isError) value.toolErrors++;
       card.status = event.isError ? 'error' : 'done'; const duration = Number(event.durationMs); card.durationMs = Number.isFinite(duration) ? duration : undefined; card.result = event.result;
+      const modelOutput = record(event.modelOutput);
+      if (typeof modelOutput.text === 'string') card.modelOutput = { text: modelOutput.text, images: Number(modelOutput.images) || 0 };
       card.summary = describeResult(event) || card.initialSummary;
       if (event.tool === 'phone_tap') {
         const observationId = tapsByCall.get(card.callId);

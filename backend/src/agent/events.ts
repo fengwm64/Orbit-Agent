@@ -2,6 +2,13 @@ import type { AgentSessionEvent } from '@earendil-works/pi-coding-agent';
 import { visibleObservation, visibleResult } from '../diagnostics/tool-observation.js';
 
 export type EventWriter = (event: string, fields?: Record<string, unknown>) => void;
+/** 模型实际收到的工具结果：文本与图片数量，不含 Base64；宿主 details 另存。 */
+function modelToolOutput(result: { content?: readonly { type: string; text?: string }[] }) {
+  return {
+    text: result.content?.filter(part => part.type === 'text').map(part => part.text ?? '').join('\n') ?? '',
+    images: result.content?.filter(part => part.type === 'image').length ?? 0,
+  };
+}
 export interface SessionEventOptions { streamText?: boolean; includeObservations?: boolean }
 
 /** JSON Lines 便于观察顺序；不输出配置、请求头或完整 SDK 事件。 */
@@ -31,12 +38,13 @@ export function writeSessionEvent(event: AgentSessionEvent, write: EventWriter, 
         toolCallId: event.toolCallId, tool: event.toolName,
         isError: event.isError, durationMs: event.durationMs,
         result: visibleResult(event.result),
+        modelOutput: modelToolOutput(event.result),
         ...(options.includeObservations ? { observation: visibleObservation(event.result) } : {}),
       });
       break;
     case 'tool_execution_update':
       write(event.type, { toolCallId: event.toolCallId, tool: event.toolName,
-        result: visibleResult(event.partialResult) });
+        result: visibleResult(event.partialResult), modelOutput: modelToolOutput(event.partialResult) });
       break;
     case 'message_update':
       if (options.streamText && event.assistantMessageEvent.type === 'text_delta') {

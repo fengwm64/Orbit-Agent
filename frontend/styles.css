@@ -346,11 +346,12 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 .trace-detail-head strong { color: var(--ink); font-weight: 650; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .trace-close { flex-shrink: 0; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted); }
 .trace-close:hover { background: var(--surface-muted); }
-.trace-tabs { display: flex; gap: 4px; padding: 7px 12px; border-bottom: 1px solid var(--line); flex: none; overflow-x: auto; scrollbar-width: none; }
+.trace-tabs { display: flex; flex-wrap: wrap; gap: 4px; padding: 7px 12px; border-bottom: 1px solid var(--line); flex: none; }
 .trace-tabs::-webkit-scrollbar { display: none; }
 .trace-tabs button { flex: none; padding: 4px 12px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); font-size: 12px; }
 .trace-tabs button:hover { background: var(--surface-muted); }
 .trace-tabs button.active { background: var(--surface-muted); color: var(--ink); font-weight: 650; }
+.trace-model-output { white-space: pre-wrap; overflow-wrap: anywhere; }
 .trace-badge { flex-shrink: 0; padding: 2px 8px; border-radius: 9px; font-size: 10px; color: #fff; }
 .trace-badge.done, .trace-badge.completed { background: var(--success); }
 .trace-badge.error, .trace-badge.failed { background: var(--error); }

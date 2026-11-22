@@ -97,8 +97,11 @@ const excerpt = (text: string, limit = 64) => {
   return flat.length > limit ? `${flat.slice(0, limit)}…` : flat;
 };
 
-const toolItemName = (card: ToolCall) =>
-  excerpt(`${card.tool} · ${describeArgs(card.tool, card.args)}`, 72);
+const toolItemName = (card: ToolCall) => {
+  const input = describeArgs(card.tool, card.args);
+  const output = card.modelOutput?.text ? ` → ${excerpt(card.modelOutput.text.replace(/\s+/g, ' '), 40)}` : '';
+  return excerpt(`${card.tool} · ${input}${output}`, 96);
+};
 
 
 /** 组装最近一次任务的瀑布数据：工具 span 来自投影卡片，模型 span 由 model_request→model_input_usage 顺序配对，

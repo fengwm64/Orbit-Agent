@@ -277,8 +277,8 @@ function UsageBlock({ title, data }: { title: string; data: Record<string, unkno
   </section>;
 }
 
-type TabName = '概述' | '参数' | '结果' | 'Schema' | '计时' | '预览' | '原始内容' | '用量';
-const TOOL_TABS: TabName[] = ['概述', '参数', '结果', 'Schema', '计时'];
+type TabName = '概述' | '模型' | '参数' | '结果' | 'Schema' | '计时' | '预览' | '原始内容' | '用量';
+const TOOL_TABS: TabName[] = ['概述', '模型', '参数', '结果', 'Schema', '计时'];
 const MODEL_TABS: TabName[] = ['概述', '预览', '原始内容', '用量', '计时'];
 const SIMPLE_TABS: TabName[] = ['概述'];
 
@@ -319,6 +319,8 @@ export function TraceSidebar({ conversationId, entry, onClose, onObservation, to
     : undefined;
   const argsText = jsonText(card?.args);
   const resultText = jsonText(card?.result);
+  const modelText = card?.modelOutput?.text;
+  const modelPreview = modelText && modelText.length > 480 ? `${modelText.slice(0, 480)}…` : modelText;
   const schemaText = jsonText(metadata?.parameters);
   return <aside className="trace-sidebar" aria-label="调用详情">
     <div className="trace-detail-head">
@@ -372,6 +374,10 @@ export function TraceSidebar({ conversationId, entry, onClose, onObservation, to
             href={`/context.html?conversation=${encodeURIComponent(conversationId)}`} />
         </div>}
         {entry.kind === 'tool' && card && <>
+          {modelText && <div className="trace-block">
+            <SectionJump title="模型输出" onClick={() => setTab('模型')} />
+            <pre className="trace-model-output">{modelPreview}</pre>
+          </div>}
           <div className="trace-block">
             <SectionJump title="参数" onClick={() => setTab('参数')} />
             <JsonPreview value={card.args} limit={480} empty="无参数" />
@@ -410,6 +416,13 @@ export function TraceSidebar({ conversationId, entry, onClose, onObservation, to
       {activeTab === '用量' && entry.kind === 'model' && <>
         <UsageBlock title="本次请求用量" data={usage} />
         <UsageBlock title="会话累计" data={model?.cumulativeUsage} />
+      </>}
+      {activeTab === '模型' && entry.kind === 'tool' && <>
+        <Section title="输入（模型参数）">{argsText ? <pre>{argsText}</pre> : <div className="trace-empty">无参数</div>}</Section>
+        <Section title="输出（模型收到）">
+          {modelText ? <pre className="trace-model-output">{modelText}</pre> : <div className="trace-empty">该记录未包含模型输出</div>}
+          {card?.modelOutput?.images ? <div className="trace-empty">附 {card.modelOutput.images} 张截图（见“结果”页）</div> : null}
+        </Section>
       </>}
       {activeTab === '参数' && entry.kind === 'tool' && <Section>{argsText ? <pre>{argsText}</pre> : <div className="trace-empty">无参数</div>}</Section>}
       {activeTab === '结果' && entry.kind === 'tool' && <>
