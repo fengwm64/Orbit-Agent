@@ -5,7 +5,7 @@ import type { ObservationReference, TapRecord } from '../app/types';
 import { ObservationView } from '../device/ObservationView';
 import { Markdown } from './Markdown';
 import { duration, toolLabels, type ToolCall } from './projection';
-import { TRACE_PILLS, type TraceEntry } from './trace';
+import { TRACE_PILLS, type ContentBlock, type TraceEntry } from './trace';
 
 const detailLimit = 2600;
 /** 详情面板用的紧凑 JSON；超长时截断，完整内容走请求查看器。 */
@@ -65,7 +65,8 @@ function TimingRows({ entry, model }: { entry: TraceEntry; model?: TraceEntry['m
     <Kv k="开始时间">{clock(entry.at)}</Kv>
     <Kv k="总时长">{timing(model?.durationMs)}</Kv>
     <Kv k="首 token 延迟">{timing(model?.ttftMs)}</Kv>
-    <Kv k="吞吐量">{model?.throughput === undefined ? '—' : `${model.throughput.toFixed(1)} tok/s`}</Kv>
+    <Kv k="Prefill 速度">{model?.prefillThroughput === undefined ? '—' : `${model.prefillThroughput.toFixed(1)} tok/s`}</Kv>
+    <Kv k="生成速度">{model?.genThroughput === undefined ? '—' : `${model.genThroughput.toFixed(1)} tok/s`}</Kv>
   </>;
 }
 
@@ -133,16 +134,85 @@ function UsageGroup({ label, total }: { label: string; total: number }) {
   return <div className="trace-usage-group"><strong>{label}</strong><span className="trace-usage-num">{nf.format(total)}</span></div>;
 }
 
-/** 通用统计行：左标签、右对齐值（任意格式化内容）。 */
-function StatRow({ label, value }: { label: string; value: React.ReactNode }) {
-  return <div className="trace-usage-row"><span className="trace-usage-label">{label}</span><span className="trace-usage-num">{value}</span></div>;
+/** 工具调用预览行：链接图标 + 工具名 + 参数摘要，点击跳到时间线对应的工具条目。 */
+function ToolPreviewRow({ tool, onJump }: { tool: ToolCall; onJump?(): void }) {
+  const args = JSON.stringify(tool.args ?? {});
+  return <button type="button" className="trace-preview-tool" onClick={onJump}
+    title="跳转到时间线中的工具调用">
+    <span className="trace-preview-tool-link">↗</span>
+    <span className="trace-preview-tool-name">{tool.tool}</span>
+    <span className="trace-preview-tool-args">{args}</span>
+  </button>;
+}
+
+/** 原始内容块：按 type 展示 thinking/text/toolCall 等的原始载荷，等宽字体、可折叠。 */
+function RawBlock({ index, block }: { index: number; block: ContentBlock }) {
+  const body = block.type === 'thinking' ? block.thinking ?? ''
+    : block.type === 'text' ? block.text ?? ''
+    : JSON.stringify(block, null, 2);
+  return <details className="trace-raw-block" open>
+    <summary>块 #{index + 1} {block.type} <ChevronRight size={11} /></summary>
+    <pre>{body}</pre>
+  </details>;
+}
+
+/** 思考引用块：带左竖线的可折叠引用，样式对齐参考面板。 */
+function ThoughtBlock({ text }: { text: string }) {
+  return <details className="trace-thought" open>
+    <summary><ChevronRight size={12} />思考</summary>
+    <div className="trace-prose">{text}</div>
+  </details>;
+}
+
+/** 预览内容：严格按模型 content 块的真实顺序渲染 thinking/text/toolCall，不再硬编码分组顺序。 */
+function PreviewContent({ model, entries, onJump }: {
+  model?: TraceEntry['model']; entries?: TraceEntry[]; onJump?(entry: TraceEntry): void;
+}) {
+  const content = model?.content ?? [];
+  if (!content.length) {
+    // 历史数据无 content 时回退到旧的派生字段
+    return <>
+      {model?.thinking && <ThoughtBlock text={model.thinking} />}
+      {model?.text && <div className="trace-prose trace-preview"><Markdown source={model.text} /></div>}
+    </>;
+  }
+  const toolCard = (block: ContentBlock): ToolCall => {
+    const match = entries?.find(item => item.kind === 'tool' && item.card?.callId === block.id)
+      ?? entries?.find(item => item.kind === 'tool' && item.card?.tool === block.name);
+    if (match?.card) return match.card;
+    // 无匹配条目时也按块渲染，保证预览顺序与内容完整（此时仅无跳转目标）
+    return { key: String(block.id ?? block.name ?? 'tool'), callId: String(block.id ?? ''), tool: String(block.name ?? '?'),
+      args: block.arguments ?? {}, result: undefined, summary: '', initialSummary: '', startedAt: '', status: 'done', taps: [] };
+  };
+  return <>
+    {content.map((block, index) => {
+      if (block.type === 'thinking' && block.thinking) return <ThoughtBlock key={index} text={block.thinking} />;
+      if (block.type === 'text' && block.text)
+        return <div key={index} className="trace-prose trace-preview"><Markdown source={block.text} /></div>;
+      if (block.type === 'toolCall') {
+        const card = toolCard(block);
+        const entry = entries?.find(item => item.kind === 'tool' && item.card?.key === card.key)
+          ?? { id: card.key, kind: 'tool' as const, card };
+        return <ToolPreviewRow key={index} tool={card} onJump={() => onJump?.(entry)} />;
+      }
+      return null;
+    })}
+  </>;
+}
+
+/** 速度分位数值格式化：无值显示「—」，否则 tok/s。 */
+const qv = (value?: number) => value === undefined ? '—' : `${value.toFixed(1)} tok/s`;
+
+/** 通用统计行：左标签、右对齐值（任意格式化内容），可选口径提示。 */
+function StatRow({ label, value, hint }: { label: string; value: React.ReactNode; hint?: string }) {
+  return <div className="trace-usage-row"><span className="trace-usage-label">{label}{hint && <InfoTip label={label} text={hint} />}</span><span className="trace-usage-num">{value}</span></div>;
 }
 
 /** 一块计时统计（本次请求计时 / 会话计时），复用用量块的视觉样式。 */
-function TimingBlock({ title, meta, rows }: { title: string; meta?: string; rows: { label: string; value: React.ReactNode }[] }) {
+function TimingBlock({ title, meta, rows }: { title: string; meta?: string; rows: { label: string; value: React.ReactNode; hint?: string }[] }) {
   return <section className="trace-usage-block">
     <div className="trace-usage-block-head"><strong>{title}</strong>{meta && <span>{meta}</span>}</div>
-    {rows.map(row => <StatRow key={row.label} label={row.label} value={row.value} />)}
+    {rows.map(row => <StatRow key={row.label} label={row.label} value={row.value} hint={row.hint} />)}
   </section>;
 }
 
@@ -190,9 +260,10 @@ function UsageBlock({ title, data }: { title: string; data: Record<string, unkno
 }
 
 /** 调用详情侧边栏：瀑布条目/消息流工具行点击后展示；全屏 device 槽位常驻（未选中条目时为空态）。 */
-export function TraceSidebar({ conversationId, entry, onClose, onObservation }: {
+export function TraceSidebar({ conversationId, entry, onClose, onObservation, toolEntries, onJumpToEntry }: {
   conversationId: string; entry?: TraceEntry; onClose(): void;
   onObservation(reference: ObservationReference, taps: TapRecord[]): void;
+  toolEntries?: TraceEntry[]; onJumpToEntry?(entry: TraceEntry): void;
 }) {
   const [tab, setTab] = useState('概述');
   useEffect(() => { setTab('概述'); }, [entry]);
@@ -205,7 +276,7 @@ export function TraceSidebar({ conversationId, entry, onClose, onObservation }: 
   const badge = entryBadge(entry);
   const dur = duration(entry.kind === 'model' ? model?.durationMs : card?.durationMs);
   const tabs = entry.kind === 'tool' ? ['概述', '参数', '结果', '计时']
-    : entry.kind === 'model' ? ['概述', '正文', '用量', '计时'] : ['概述'];
+    : entry.kind === 'model' ? ['概述', '预览', '原始内容', '用量', '计时'] : ['概述'];
   const usage = model?.usage ?? {};
   const title = entryTitle(entry);
   return <aside className="trace-sidebar" aria-label="调用详情">
@@ -238,17 +309,9 @@ export function TraceSidebar({ conversationId, entry, onClose, onObservation }: 
             {entry.kind === 'harness' && entry.note && <Kv k="说明">{entry.note}</Kv>}
           </Section>
         </div>
-        {entry.kind === 'model' && model?.thinking && <div className="trace-block">
-          <details className="trace-thinking" open>
-            <summary>思考</summary>
-            <div className="trace-prose">{model.thinking}</div>
-          </details>
-        </div>}
-        {entry.kind === 'model' && !!model?.content?.length && <div className="trace-block">
-          <details className="trace-thinking">
-            <summary>完整输出（{model.content.length} 个内容块）</summary>
-            <pre>{JSON.stringify(model.content, null, 2)}</pre>
-          </details>
+        {entry.kind === 'model' && (model?.content?.length || model?.thinking) && <div className="trace-block">
+          <SectionJump title="预览" onClick={() => setTab('预览')} />
+          <PreviewContent model={model} entries={toolEntries} onJump={onJumpToEntry} />
         </div>}
         {entry.kind === 'model' && <>
           <div className="trace-block">
@@ -279,9 +342,12 @@ export function TraceSidebar({ conversationId, entry, onClose, onObservation }: 
           <Section title="正文"><div className="trace-prose"><Markdown source={entry.text} /></div></Section>
         </div>}
       </>}
-      {tab === '正文' && entry.kind === 'model' && (model?.text
-        ? <Section title="助手正文"><div className="trace-prose"><Markdown source={model.text} /></div></Section>
-        : <div className="trace-empty">本次为工具调用轮次，没有助手正文。</div>)}
+      {tab === '预览' && entry.kind === 'model' && <PreviewContent model={model} entries={toolEntries} onJump={onJumpToEntry} />}
+      {tab === '原始内容' && entry.kind === 'model' && (
+        model?.content?.length
+          ? model.content.map((block, index) => <RawBlock key={index} index={index} block={block} />)
+          : <div className="trace-empty">本次响应没有内容块。</div>
+      )}
       {tab === '用量' && entry.kind === 'model' && <>
         <UsageBlock title="本次请求用量" data={usage} />
         <UsageBlock title="会话累计" data={model?.cumulativeUsage} />
@@ -293,15 +359,19 @@ export function TraceSidebar({ conversationId, entry, onClose, onObservation }: 
           { label: '开始时间', value: clock(entry.at) },
           { label: '总时长', value: timing(model?.durationMs) },
           { label: '首 token 延迟', value: timing(model?.ttftMs) },
-          { label: '吞吐量', value: model?.throughput === undefined ? '—' : `${model.throughput.toFixed(1)} tok/s` },
+          { label: 'Prefill 速度', value: model?.prefillThroughput === undefined ? '—' : `${model.prefillThroughput.toFixed(1)} tok/s`, hint: '实际计算的输入 tokens（不含缓存命中）÷ 首 token 延迟，含网络与排队，为估算值。' },
+          { label: '生成速度', value: model?.genThroughput === undefined ? '—' : `${model.genThroughput.toFixed(1)} tok/s`, hint: '(输出 tokens − 1) ÷ (总时长 − 首 token 延迟)，扣除首个 prefill 产出的 token。' },
         ]} />
         <TimingBlock title="会话计时" meta={`${model?.sessionTiming?.count ?? 0} 次请求`} rows={[
           { label: '首 token 延迟 P50', value: timing(model?.sessionTiming?.ttft.p50) },
           { label: '首 token 延迟 P95', value: timing(model?.sessionTiming?.ttft.p95) },
           { label: '首 token 延迟 P99', value: timing(model?.sessionTiming?.ttft.p99) },
-          { label: '吞吐量 P50', value: model?.sessionTiming?.throughput.p50 ? `${model.sessionTiming.throughput.p50.toFixed(1)} tok/s` : '—' },
-          { label: '吞吐量 P95', value: model?.sessionTiming?.throughput.p95 ? `${model.sessionTiming.throughput.p95.toFixed(1)} tok/s` : '—' },
-          { label: '吞吐量 P99', value: model?.sessionTiming?.throughput.p99 ? `${model.sessionTiming.throughput.p99.toFixed(1)} tok/s` : '—' },
+          ...([
+            { name: 'Prefill 速度', q: model?.sessionTiming?.prefillThroughput },
+            { name: '生成速度', q: model?.sessionTiming?.genThroughput },
+          ]).flatMap(({ name, q }) =>
+            ([['P50', 'p50'], ['P95', 'p95'], ['P99', 'p99']] as const)
+              .map(([label, key]) => ({ label: `${name} ${label}`, value: qv(q?.[key]) }))),
         ]} />
       </>}
       {tab === '计时' && entry.kind !== 'model' && <Section title="请求计时"><TimingRows entry={entry} model={model} /></Section>}

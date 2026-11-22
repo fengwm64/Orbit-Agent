@@ -164,6 +164,7 @@ export function TraceDock({ conversationId, model, reply, open, fullscreen, deta
       </div>
       {detail && !fullscreen && <div className="trace-detail" data-open={!!detail}>
         <TraceSidebar conversationId={conversationId} entry={detail}
+          toolEntries={[...entries.values()]} onJumpToEntry={onOpenEntry}
           onClose={onCloseDetail} onObservation={onObservation} />
       </div>}
     </div>

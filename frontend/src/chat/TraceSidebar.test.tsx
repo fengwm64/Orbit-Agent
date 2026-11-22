@@ -56,14 +56,45 @@ describe('TraceSidebar 调用详情侧边栏', () => {
     expect(sidebar).toHaveTextContent('170 tok');
     expect(sidebar).toHaveTextContent('请求计时');
     expect(sidebar).toHaveTextContent('首 token 延迟');
-    expect(sidebar).toHaveTextContent('吞吐量');
+    expect(sidebar).toHaveTextContent('Prefill 速度');
+    expect(sidebar).toHaveTextContent('生成速度');
     expect(screen.getByRole('link', { name: /原始请求/ })).toHaveAttribute('href', '/context.html?conversation=c');
     expect(sidebar).toHaveTextContent('思考');
     expect(sidebar).toHaveTextContent('用户要观察手机并整理关键信息');
-    expect(sidebar).toHaveTextContent('完整输出（3 个内容块）');
-    expect(sidebar).toHaveTextContent('thinkingSignature');
-    await user.click(screen.getByRole('tab', { name: '正文' }));
+    expect(sidebar).toHaveTextContent('phone_observe'); // 预览块的工具调用行
+    expect(sidebar).not.toHaveTextContent('完整输出');
+    await user.click(screen.getByRole('tab', { name: '预览' }));
     expect(sidebar).toHaveTextContent('已完成观察');
+  });
+
+  it('预览标签页：工具调用显示为链接行，点击跳转到对应工具条目', async () => {
+    const user = userEvent.setup();
+    const onJump = vi.fn();
+    render(<TraceSidebar conversationId="c" entry={model.entries.get('model-5')!}
+      toolEntries={[...model.entries.values()]} onJumpToEntry={onJump}
+      onClose={noop} onObservation={noop} />);
+    await user.click(screen.getByRole('tab', { name: '预览' }));
+    const tool = screen.getByTitle('跳转到时间线中的工具调用');
+    expect(tool).toHaveTextContent('phone_observe');
+    expect(tool).toHaveTextContent('hint');
+    // 顺序：text 正文在 toolCall 之前（content 块真实顺序 thinking→text→toolCall）
+    const prose = document.querySelector('.trace-preview')!;
+    expect(prose.compareDocumentPosition(tool) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await user.click(tool);
+    expect(onJump).toHaveBeenCalledTimes(1);
+  });
+
+  it('原始内容标签页：按块展示 thinking/text/toolCall 的原始载荷', async () => {
+    const user = userEvent.setup();
+    render(<TraceSidebar conversationId="c" entry={model.entries.get('model-5')!}
+      onClose={noop} onObservation={noop} />);
+    await user.click(screen.getByRole('tab', { name: '原始内容' }));
+    const sidebar = document.querySelector('.trace-sidebar')!;
+    expect(sidebar).toHaveTextContent('块 #1 thinking');
+    expect(sidebar).toHaveTextContent('块 #2 text');
+    expect(sidebar).toHaveTextContent('块 #3 toolCall');
+    expect(sidebar).toHaveTextContent('用户要观察手机并整理关键信息'); // thinking 原文
+    expect(sidebar).toHaveTextContent('phone_observe'); // toolCall 原始 JSON
   });
 
   it('用量标签页：本次请求与会话累计分块，命中率/回答/比例条按口径计算', async () => {
@@ -118,9 +149,12 @@ describe('TraceSidebar 调用详情侧边栏', () => {
     expect(sidebar).toHaveTextContent('首 token 延迟 P50');
     expect(sidebar).toHaveTextContent('首 token 延迟 P95');
     expect(sidebar).toHaveTextContent('首 token 延迟 P99');
-    expect(sidebar).toHaveTextContent('吞吐量 P50');
-    expect(sidebar).toHaveTextContent('吞吐量 P95');
-    expect(sidebar).toHaveTextContent('吞吐量 P99');
+    expect(sidebar).toHaveTextContent('Prefill 速度 P50');
+    expect(sidebar).toHaveTextContent('Prefill 速度 P95');
+    expect(sidebar).toHaveTextContent('Prefill 速度 P99');
+    expect(sidebar).toHaveTextContent('生成速度 P50');
+    expect(sidebar).toHaveTextContent('生成速度 P95');
+    expect(sidebar).toHaveTextContent('生成速度 P99');
     expect(sidebar).not.toHaveTextContent('Token 用量');
   });
 

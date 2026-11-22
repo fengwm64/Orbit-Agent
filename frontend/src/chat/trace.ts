@@ -18,11 +18,14 @@ export interface ContentBlock {
   [key: string]: unknown;
 }
 
-/** 会话级计时统计：本任务内所有模型请求的首 token 延迟与吞吐量分位数。 */
+type Quantiles = { p50: number; p95: number; p99: number };
+
+/** 会话级计时统计：本任务内所有模型请求的首 token 延迟与两项速度分位数。 */
 export interface SessionTiming {
   count: number;
-  ttft: { p50: number; p95: number; p99: number };
-  throughput: { p50: number; p95: number; p99: number };
+  ttft: Quantiles;
+  prefillThroughput: Quantiles;
+  genThroughput: Quantiles;
 }
 
 /** 线性插值分位数（type-7）；samples 需非空且已为有限数。 */
@@ -42,8 +45,9 @@ export interface TraceEntry {
   card?: ToolCall;
   model?: { requestId?: string; name: string; no: number; durationMs?: number; stopReason?: string; usage?: Record<string, unknown>;
     cumulativeUsage?: Record<string, number>;
-    text?: string; thinking?: string; content?: ContentBlock[];
-    ttftMs?: number; generationMs?: number; throughput?: number; sessionTiming?: SessionTiming };
+    text?: string; thinking?: string; content?: ContentBlock[]; tools?: ToolCall[];
+    ttftMs?: number; generationMs?: number;
+    prefillThroughput?: number; genThroughput?: number; sessionTiming?: SessionTiming };
   text?: string;
   label?: string;
   note?: string;
@@ -72,6 +76,9 @@ const COLORS = {
   running: '#6366f1', done: '#10b981', error: '#ef4444', interrupted: '#94a3b8',
   state: '#94a3b8', human: '#a855f7', user: '#10b981',
 };
+
+/** 生成速度物理上限（tok/s）：超过即判定计时被 delta flush 污染，回退到 durationMs 分母。 */
+const MAX_GEN_TOKENS_PER_SEC = 500;
 
 const toolColor = (card: ToolCall) => {
   if (card.status === 'error') return COLORS.error;
@@ -133,6 +140,8 @@ export function buildTrace(events: WorkspaceEvent[], reply: TaskReply, userTs?: 
   /** 每个请求的流式 delta 绝对时间，用于算首 token 延迟与生成时长。 */
   const deltas: { index: number; at: number }[] = [];
   const usedMsgs = new Set<number>();
+  /** model 条目的事件窗口起点（openIndex），用于把工具调用归属到触发它的请求。 */
+  const modelOpenIndex = new Map<string, number>();
   /** 截止本次请求的累计用量（含本次）。input 为未缓存输入，totalInput=input+cacheRead+cacheWrite。 */
   const cumulative: Record<string, number> = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, reasoning: 0, totalTokens: 0, totalInput: 0 };
   let requests = 0;
@@ -170,8 +179,22 @@ export function buildTrace(events: WorkspaceEvent[], reply: TaskReply, userTs?: 
       for (const key of Object.keys(cumulative)) cumulative[key] += Number(usage?.[key]) || 0;
       const cumulativeUsage = { ...cumulative };
       const outputTokens = Number(usage?.output) || 0;
-      const throughput = generationMs && generationMs > 0 ? outputTokens / (generationMs / 1000) : undefined;
+      // Prefill 速度 = 实际计算的输入 tokens（不算已缓存的 cacheRead，含新写入的 cacheWrite）÷ 首 token 延迟。
+      const prefillTokens = (Number(usage?.input) || 0) + (Number(usage?.cacheWrite) || 0);
+      const prefillThroughput = ttftMs && ttftMs > 0 && prefillTokens > 0 ? prefillTokens / (ttftMs / 1000) : undefined;
+      // 生成速度 = (输出 tokens − 1) ÷ (结束 − 首 token 时间)。首 token 归 prefill，故减 1；output≤1 时无定义。
+      // delta 时间戳是「写出时刻」非「生成时刻」：上游整段返回再 flush 时首 delta 逼近结束，
+      // generationMs 被压到极小使速度爆表。超过物理上限即判定计时失真，回退到可靠的 durationMs 作保守分母。
+      const genTokens = Math.max(0, outputTokens - 1);
+      let genThroughput: number | undefined;
+      if (genTokens > 0 && generationMs && generationMs > 0) {
+        const rate = genTokens / (generationMs / 1000);
+        genThroughput = rate > MAX_GEN_TOKENS_PER_SEC && durationMs > 0
+          ? genTokens / (durationMs / 1000) // 回退：用整段墙钟，避免爆表
+          : rate;
+      }
       items.push({ id, name, startTime: request.start, endTime: end, color: COLORS.model });
+      modelOpenIndex.set(id, request.openIndex);
       entries.set(id, {
         id, kind: 'model',
         model: {
@@ -179,26 +202,56 @@ export function buildTrace(events: WorkspaceEvent[], reply: TaskReply, userTs?: 
           no: request.no, durationMs,
           stopReason: typeof event.stopReason === 'string' ? event.stopReason : undefined,
           usage, cumulativeUsage, text, thinking, content: msg?.content ?? [],
-          ttftMs, generationMs, throughput,
+          ttftMs, generationMs, prefillThroughput, genThroughput,
         },
         at: request.start + origin, offset: request.start,
       });
     }
   });
 
-  // 会话级计时：汇总本任务所有模型请求的 TTFT 与吞吐量样本，算 P50/P95/P99 挂到每个模型条目。
-  const modelEntries = [...entries.values()].filter(entry => entry.kind === 'model' && entry.model);
+  // 把每个工具调用归属到「触发它」的模型请求：用 tool_execution_start 的事件序号落入哪个请求窗口判定。
+  const toolStartIndex = new Map<string, number>();
+  events.forEach((event, index) => {
+    if (event.taskId === reply.taskId && event.event === 'tool_execution_start' && event.toolCallId) {
+      toolStartIndex.set(String(event.toolCallId), index);
+    }
+  });
+  const toolCards = reply.segments.filter(seg => seg.type === 'tool').map(seg => (seg as { type: 'tool'; tool: ToolCall }).tool);
+  for (const modelEntry of modelEntriesForTools()) {
+    const open = modelOpenIndex.get(modelEntry.id) ?? -1;
+    const next = nextRequestIndex(open);
+    const ownTools = toolCards.filter(card => {
+      const idx = toolStartIndex.get(card.callId);
+      return idx !== undefined && idx > open && idx < next;
+    });
+    if (ownTools.length) modelEntry.model!.tools = ownTools;
+  }
+  function modelEntriesForTools() {
+    return [...entries.values()].filter(entry => entry.kind === 'model' && entry.model);
+  }
+  function nextRequestIndex(open: number) {
+    const later = [...modelOpenIndex.values()].filter(idx => idx > open);
+    return later.length ? Math.min(...later) : Infinity;
+  }
+
+  // 会话级计时：汇总本任务所有模型请求的 TTFT 与两项速度样本，算 P50/P95/P99 挂到每个模型条目。
+  const modelEntries = modelEntriesForTools();
   if (modelEntries.length) {
     const finite = (v?: number): v is number => v !== undefined && Number.isFinite(v);
     const ttftSamples = modelEntries.map(e => e.model!.ttftMs).filter(finite);
-    const tpSamples = modelEntries.map(e => e.model!.throughput).filter(finite);
-    const quartiles = (samples: number[]) => samples.length
-      ? { p50: percentile(samples, 0.5), p95: percentile(samples, 0.95), p99: percentile(samples, 0.99) }
-      : { p50: 0, p95: 0, p99: 0 };
+    const prefillTpSamples = modelEntries.map(e => e.model!.prefillThroughput).filter(finite);
+    const genTpSamples = modelEntries.map(e => e.model!.genThroughput).filter(finite);
+    // 延迟（TTFT）：高分位=最慢=差情况，取高端。速度（Prefill/生成）：高分位应=最慢=差情况，取低端（1−p）。
+    const quartiles = (samples: number[], lowerTail = false): Quantiles => {
+      if (!samples.length) return { p50: 0, p95: 0, p99: 0 };
+      const at = (p: number) => percentile(samples, lowerTail ? 1 - p : p);
+      return { p50: percentile(samples, 0.5), p95: at(0.95), p99: at(0.99) };
+    };
     const sessionTiming: SessionTiming = {
       count: modelEntries.length,
       ttft: quartiles(ttftSamples),
-      throughput: quartiles(tpSamples),
+      prefillThroughput: quartiles(prefillTpSamples, true),
+      genThroughput: quartiles(genTpSamples, true),
     };
     for (const entry of modelEntries) entry.model!.sessionTiming = sessionTiming;
   }

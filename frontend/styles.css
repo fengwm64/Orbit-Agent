@@ -254,8 +254,11 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 .markdown pre { margin: .8em 0; padding: 12px 14px; max-width: 100%; overflow: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-subtle); white-space: pre; }
 .markdown pre code { padding: 0; background: transparent; font-size: 11px; }
 .markdown blockquote { margin: .7em 0; padding: .25em .9em; border-left: 2px solid var(--accent-line); color: var(--muted); }
-.markdown table { display: block; max-width: 100%; margin: .8em 0; overflow: auto; border-collapse: collapse; font-size: 11px; }
-.markdown :is(th,td) { padding: 7px 10px; border: 1px solid var(--line); text-align: left; }
+.markdown table { display: block; max-width: 100%; width: 100%; margin: .8em 0; overflow: auto; border-collapse: collapse; font-size: 11px; }
+.markdown :is(th,td) { padding: 7px 10px; border: 1px solid var(--line); text-align: left; overflow-wrap: anywhere; word-break: break-word; }
+.markdown pre, .markdown table { box-sizing: border-box; }
+.markdown :is(p,li,td,th) { overflow-wrap: anywhere; word-break: break-word; }
+.markdown code { overflow-wrap: anywhere; word-break: break-all; }
 .markdown th { background: var(--surface-muted); }
 .markdown input { accent-color: var(--accent); }
 .streaming .markdown > :last-child::after { content: ""; display: inline-block; width: 5px; height: 13px; margin-left: 5px; background: var(--accent); vertical-align: middle; animation: pulse 1s infinite; }
@@ -353,26 +356,47 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 .trace-badge.running, .trace-badge.waiting { background: var(--accent); }
 .trace-badge.interrupted, .trace-badge.cancelled { background: var(--muted); }
 .trace-detail-duration { margin-left: auto; color: var(--faint); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.trace-detail-body { flex: 1; overflow: auto; padding: 12px 14px; display: grid; gap: 12px; align-content: start; }
-.trace-block { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px 12px; background: var(--surface-subtle); min-width: 0; }
+.trace-detail-body { flex: 1; min-width: 0; overflow: auto; padding: 12px 14px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-content: start; }
+/* 概述各区域之间用细分割线区分，风格与用量块之间一致（非卡片）。 */
+.trace-block { min-width: 0; max-width: 100%; }
+.trace-block + .trace-block { padding-top: 14px; border-top: 1px solid var(--line); }
 .trace-block .trace-section-jump:first-child { margin-top: 0; }
-.trace-block .trace-thinking { background: var(--surface); border: 0; padding: 0; }
 .trace-section h4 { margin: 0 0 5px; color: var(--muted); font-size: 11px; font-weight: 650; letter-spacing: .5px; }
 .trace-section pre { margin: 0; padding: 10px 12px; max-height: 220px; overflow: auto; border: 1px solid var(--line); border-radius: 7px; background: var(--surface-subtle); color: var(--text); font: 12px/1.65 ui-monospace, SFMono-Regular, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 .trace-kv { display: flex; gap: 8px; width: 100%; font-size: 12.5px; line-height: 1.7; }
 .trace-kv-key { flex: none; min-width: 88px; white-space: nowrap; color: var(--faint); }
 .trace-kv > span:last-child { flex: 1; min-width: 0; color: var(--text); font-weight: 500; text-align: right; }
 .trace-prose { font-size: 12.5px; line-height: 1.7; color: var(--text); overflow-wrap: anywhere; }
+.trace-preview { max-height: min(60vh, 640px); overflow: auto; padding-right: 4px; }
+.trace-thinking, .trace-thinking pre { max-width: 100%; overflow-wrap: anywhere; }
+.trace-thinking pre { overflow-x: auto; }
+.trace-preview-tool { display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0; padding: 4px 6px; border: 0; border-radius: 5px; background: transparent; color: var(--muted); font-size: 11px; text-align: left; cursor: pointer; }
+.trace-preview-tool:hover { background: var(--surface-muted); color: var(--text); }
+.trace-preview-tool-link { flex: none; color: var(--faint); font-size: 12px; }
+.trace-preview-tool-name { flex: none; color: var(--text); font-weight: 550; }
+.trace-preview-tool { align-items: flex-start; flex-wrap: wrap; }
+.trace-preview-tool-args { flex: 1 1 100%; min-width: 0; white-space: normal; overflow-wrap: anywhere; word-break: break-all; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 10px; color: var(--faint); line-height: 1.5; }
 .trace-thinking { border: 1px solid var(--line); border-radius: 7px; background: var(--surface-subtle); padding: 7px 10px; }
 .trace-thinking > summary { cursor: pointer; list-style: none; color: var(--muted); font-size: 11px; font-weight: 650; letter-spacing: .5px; }
 .trace-thinking > summary::-webkit-details-marker { display: none; }
 .trace-thinking > summary::before { content: '▸ '; }
 .trace-thinking[open] > summary::before { content: '▾ '; }
 .trace-thinking > .trace-prose { margin-top: 7px; white-space: pre-wrap; color: var(--muted); }
+.trace-thought { border-left: 2px solid var(--line); padding-left: 9px; margin-bottom: 6px; }
+.trace-thought > summary { display: flex; align-items: center; gap: 2px; cursor: pointer; list-style: none; color: var(--faint); font-size: 11px; font-weight: 600; }
+.trace-thought > summary::-webkit-details-marker { display: none; }
+.trace-thought > summary svg { transition: transform .12s; }
+.trace-thought[open] > summary svg { transform: rotate(90deg); }
+.trace-thought > .trace-prose { margin-top: 5px; white-space: pre-wrap; color: var(--muted); }
 .trace-section-jump { display: flex; align-items: center; gap: 4px; width: 100%; margin: 14px 0 7px; padding: 0; border: 0; background: none; color: var(--ink); font-size: 13px; font-weight: 650; letter-spacing: .3px; cursor: pointer; text-align: left; text-decoration: none; }
 .trace-section-jump svg { color: var(--faint); transition: transform .12s; }
 .trace-section-jump:hover, .trace-section-jump:hover svg { color: var(--accent); }
 .trace-section-jump:hover svg { transform: translateX(2px); }
+.trace-raw-block > summary { display: flex; align-items: center; gap: 4px; cursor: pointer; list-style: none; margin-bottom: 5px; color: var(--faint); font-size: 12px; font-weight: 600; }
+.trace-raw-block > summary::-webkit-details-marker { display: none; }
+.trace-raw-block > summary svg { transition: transform .12s; }
+.trace-raw-block[open] > summary svg { transform: rotate(90deg); }
+.trace-raw-block > pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .trace-timing { display: grid; gap: 2px; }
 /* 用量标签页：分组加粗、子项灰字缩进、数字右对齐等宽、堆叠比例条。 */
 .trace-usage-block + .trace-usage-block { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }

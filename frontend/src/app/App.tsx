@@ -143,6 +143,8 @@ export default function App() {
       device={onToggle => selectedId ? (trace.fullscreen
         ? <aside className="device-panel trace-device-slot">
             <TraceSidebar conversationId={selectedId} entry={trace.detail}
+              toolEntries={traceModel ? [...traceModel.entries.values()] : undefined}
+              onJumpToEntry={entry => setTrace(value => ({ ...value, detail: entry, selectedId: entry.id }))}
               onClose={() => setTrace(value => ({ ...value, detail: undefined, selectedId: undefined }))}
               onObservation={openObservation} />
           </aside>
