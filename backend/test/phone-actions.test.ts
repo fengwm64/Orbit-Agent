@@ -4,20 +4,20 @@ import type { ExtensionToolContext } from '@earendil-works/pi-coding-agent';
 import { createPhoneActionTools } from '../src/tools/phone-actions.js';
 import type { PhoneActionQueue } from '../src/devices/phone-action-queue.js';
 import type { ObservationRuntime } from '../src/phone-observation/runtime.js';
-import type { KeyRequest, SwipeRequest, DragRequest, TextInputRequest, PhoneActionResult } from '@orbit/phone-host';
+import type { KeyRequest, ScrollRequest, DragRequest, TextInputRequest, PhoneActionResult } from '@orbit/phone-host';
 import { actionContent } from '../src/tools/phone-action-result.js';
 
 const completed: PhoneActionResult = { protocolVersion: 2, sessionEpoch: 'test', requestId: 'once', status: 'completed',
   dispatchAttempted: true, goalVerified: false,
 };
 
-type Requests = (KeyRequest | SwipeRequest | DragRequest | TextInputRequest)[];
+type Requests = (KeyRequest | ScrollRequest | DragRequest | TextInputRequest)[];
 
 function harness() {
   const requests: Requests = [];
   const phone = {
     key: async (request: KeyRequest) => { requests.push(request); return { ...completed, requestId: request.requestId }; },
-    swipe: async (request: SwipeRequest) => { requests.push(request); return { ...completed, requestId: request.requestId }; },
+    scroll: async (request: ScrollRequest) => { requests.push(request); return { ...completed, requestId: request.requestId }; },
     drag: async (request: DragRequest) => { requests.push(request); return { ...completed, requestId: request.requestId }; },
   } as unknown as PhoneActionQueue;
   const observations = {
@@ -42,15 +42,15 @@ test('模型只见 observationId，宿主解析快照并在派发前使旧观察
     assert.equal((tool.parameters as { additionalProperties?: boolean }).additionalProperties, false);
     assert.equal(tool.executionMode, 'sequential');
   }
-  const [key, input, swipe, drag] = tools;
+  const [key, input, scroll, drag] = tools;
   const backResult = await key.execute('sdk-back-call', { reason: '根据当前画面执行动作并核验预期变化', observationId: 'current', key: 'BACK' }, undefined, undefined, context);
   await input.execute('sdk-input-call', { reason: '根据当前画面执行动作并核验预期变化', observationId: 'focused', text: '广州美食攻略', mode: 'replace' }, undefined, undefined, context);
-  await swipe.execute('sdk-swipe-call', { reason: '根据当前画面执行动作并核验预期变化', observationId: 'current', startX: 0.5, startY: 0.8, endX: 0.5, endY: 0.3, durationMs: 400 }, undefined, undefined, context);
+  await scroll.execute('sdk-scroll-call', { reason: '根据当前画面执行动作并核验预期变化', observationId: 'current', direction: 'up', distance: 0.5 }, undefined, undefined, context);
   await drag.execute('sdk-drag-call', { reason: '根据当前画面执行动作并核验预期变化', observationId: 'current', startX: 0.25, startY: 0.5, endX: 0.75, endY: 0.5, holdMs: 200, durationMs: 500 }, undefined, undefined, context);
   assert.deepEqual(requests, [
     { requestId: 'sdk-back-call', snapshotId: 'current', key: 'BACK' },
     { requestId: 'sdk-input-call', snapshotId: 'focused', text: '广州美食攻略', mode: 'replace' },
-    { requestId: 'sdk-swipe-call', snapshotId: 'current', startX: 0.5, startY: 0.8, endX: 0.5, endY: 0.3, durationMs: 400 },
+    { requestId: 'sdk-scroll-call', snapshotId: 'current', direction: 'up', distance: 0.5 },
     { requestId: 'sdk-drag-call', snapshotId: 'current', startX: 0.25, startY: 0.5, endX: 0.75, endY: 0.5, holdMs: 200, durationMs: 500 },
   ]);
   assert.equal(backResult.content[0].type, 'text');

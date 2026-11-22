@@ -43,29 +43,35 @@ export function createPhoneActionTools(phone: PhoneActionQueue, observations: Ob
     },
   };
 
-  const swipeParameters = Type.Object({
+  const scrollParameters = Type.Object({
+    observationId,
+    reason: actionReason,
+    direction: Type.Union(['up', 'down', 'left', 'right'].map(direction => Type.Literal(direction)), {
+      description: 'up 查看下方内容，down 查看上方内容；left/right 横向切换。',
+    }),
+    distance: Type.Number({ minimum: 0.1, maximum: 0.9,
+      description: '滚动距离占可见内容的比例；阅读常用 0.4–0.6，整屏翻页可用 0.8–0.9，横向最大 0.8。' }),
+  }, { additionalProperties: false });
+  const scroll: ToolDefinition<typeof scrollParameters> = {
+    name: 'phone_scroll', label: '滚动手机画面', executionMode: 'sequential',
+    description: '按方向滚动当前画面，distance 为滚动距离占可见内容的比例（0.1–0.9，横向最大 0.8）。用于阅读长内容、翻页或横向切换，返回动作结果与新观察。',
+    parameters: scrollParameters,
+    async execute(requestId, { observationId: id, reason: _reason, ...rest }, signal) {
+      const snapshotId = observations.snapshot(id);
+      observations.reset();
+      return actionContent(await phone.scroll({ requestId, snapshotId, ...rest }, signal));
+    },
+  };
+
+  const dragParameters = Type.Object({
     observationId,
     reason: actionReason,
     startX: fraction('起点横坐标，占画面宽度的比例（0..1）。'),
     startY: fraction('起点纵坐标，占画面高度的比例（0..1），顶部为 0。'),
     endX: fraction('终点横坐标，占画面宽度的比例（0..1）。'),
     endY: fraction('终点纵坐标，占画面高度的比例（0..1）；向上滑动时小于 startY。'),
-    durationMs: Type.Integer({ minimum: 100, maximum: 1500, description: '本次移动时长（毫秒）；普通阅读可用 400。' }),
-  }, { additionalProperties: false });
-  const swipe: ToolDefinition<typeof swipeParameters> = {
-    name: 'phone_swipe', label: '滑动手机画面', executionMode: 'sequential',
-    description: '在当前画面上滑动一次，用于滚动、翻页或横向切换，返回动作结果与新观察。起终点为整屏 0..1 比例坐标，durationMs 为移动时长。',
-    parameters: swipeParameters,
-    async execute(requestId, { observationId: id, reason: _reason, ...rest }, signal) {
-      const snapshotId = observations.snapshot(id);
-      observations.reset();
-      return actionContent(await phone.swipe({ requestId, snapshotId, ...rest }, signal));
-    },
-  };
-
-  const dragParameters = Type.Object({
-    ...swipeParameters.properties,
     holdMs: Type.Integer({ minimum: 0, maximum: 1500, description: '开始移动前按住的毫秒数。滑块可用 0 或短暂停留；需要长按激活的目标按界面选择。' }),
+    durationMs: Type.Integer({ minimum: 100, maximum: 1500, description: '本次移动时长（毫秒）；普通阅读可用 400。' }),
   }, { additionalProperties: false });
   const drag: ToolDefinition<typeof dragParameters> = {
     name: 'phone_drag', label: '拖拽手机控件', executionMode: 'sequential',
@@ -77,5 +83,5 @@ export function createPhoneActionTools(phone: PhoneActionQueue, observations: Ob
       return actionContent(await phone.drag({ requestId, snapshotId, ...rest }, signal));
     },
   };
-  return [key, input, swipe, drag];
+  return [key, input, scroll, drag];
 }

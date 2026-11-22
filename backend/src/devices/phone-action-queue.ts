@@ -1,5 +1,5 @@
 import type {
-  PhoneClient, PhoneActionResult, TapRequest, TextInputRequest, SwipeRequest, DragRequest, KeyRequest, OpenAppRequest,
+  PhoneClient, PhoneActionResult, TapRequest, TextInputRequest, SwipeRequest, ScrollRequest, DragRequest, KeyRequest, OpenAppRequest,
 } from '@orbit/phone-host';
 import type { AppLauncher } from './app-launcher.js';
 
@@ -29,6 +29,9 @@ export class PhoneActionQueue {
   }
   swipe(request: SwipeRequest, signal?: AbortSignal) {
     return this.action(() => this.phone.swipe(request, signal), signal);
+  }
+  scroll(request: ScrollRequest, signal?: AbortSignal) {
+    return this.action(() => this.phone.scroll(request, signal), signal);
   }
   drag(request: DragRequest, signal?: AbortSignal) {
     return this.action(() => this.phone.drag(request, signal), signal);

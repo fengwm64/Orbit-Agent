@@ -1,6 +1,6 @@
 import type { ContextMessages } from './evidence.js';
 
-const phoneActions = new Set(['phone_tap', 'phone_swipe', 'phone_drag', 'phone_key', 'phone_input_text', 'phone_open_app']);
+const phoneActions = new Set(['phone_tap', 'phone_scroll', 'phone_drag', 'phone_key', 'phone_input_text', 'phone_open_app']);
 
 const LOOP_MESSAGE = '可能陷入循环：连续调用相同工具且执行参数相同。先对照动作原因与最新观察核验实际进展，不要把 completed 当作业务成功。异步任务进行中应等待，不要重复点击进度控件；若无进展，请改变策略或向用户求助。有证据支持的合理重复可以继续。';
 

@@ -7,13 +7,13 @@ import { createPhoneAppTools } from '../tools/phone-apps.js';
 import { createPhoneObserveTools } from '../tools/phone-observe.js';
 import { ObservationRuntime, ObservationActionError } from './runtime.js';
 
-const actions = new Set(['phone_tap', 'phone_input_text', 'phone_key', 'phone_open_app', 'phone_swipe', 'phone_drag']);
+const actions = new Set(['phone_tap', 'phone_input_text', 'phone_key', 'phone_open_app', 'phone_scroll', 'phone_drag']);
 
 export function createUnifiedPhoneTools(phone: PhoneActionQueue, observations: ObservationRuntime): ToolDefinition[] {
   const actionTools = [...createPhoneActionTools(phone, observations), ...createPhoneAppTools(phone)];
   return [...createPhoneObserveTools(observations), ...actionTools].map(tool => ({ ...tool,
     async execute(requestId, params, signal, update, context) {
-      const afterGesture = ['phone_swipe', 'phone_drag'].includes(tool.name);
+      const afterGesture = ['phone_scroll', 'phone_drag'].includes(tool.name);
       const navigation = ['phone_key', 'phone_open_app'].includes(tool.name);
       let result;
       try { result = await tool.execute(requestId, params, signal, update, context); }

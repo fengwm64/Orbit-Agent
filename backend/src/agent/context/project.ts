@@ -1,7 +1,7 @@
 import type { ImageContent, TextContent } from '@earendil-works/pi-ai';
 import { jsonObject, type ContextMessages } from './evidence.js';
 
-const changesScreen = new Set(['phone_observe', 'phone_tap', 'phone_swipe', 'phone_drag',
+const changesScreen = new Set(['phone_observe', 'phone_tap', 'phone_scroll', 'phone_drag',
   'phone_input_text', 'phone_key', 'phone_open_app']);
 const isObservation = (value: Record<string, unknown> | undefined) => value?.kind === 'phone_observation';
 const placeholder = { kind: 'observation_placeholder', message: '该观察已被替换；仅完整观察代表最新状态。' };

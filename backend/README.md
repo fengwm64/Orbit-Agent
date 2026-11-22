@@ -84,14 +84,14 @@ npm test
 
 | 工具 | 职责 |
 |---|---|
-| `phone_observe` | 采集截图与统一观察，返回 `observationId` 与 `image` 图片尺寸 |
+| `phone_observe` | 采集截图与观察结果，返回 `observationId` 与 `image` 图片尺寸 |
 | `phone_tap` | 按模型看到的截图图片坐标点击、长按、双击（后端负责映射） |
 | `phone_key` | BACK/HOME/RECENTS/ENTER/SEARCH/SEND/DONE |
 | `phone_input_text` | 经 IME 向唯一焦点输入框提交文字 |
-| `phone_swipe` / `phone_drag` | 整屏 0..1 比例坐标滑动、按住拖拽 |
+| `phone_scroll` / `phone_drag` | 按方向与可见内容比例滚动、整屏 0..1 坐标按住拖拽 |
 | `phone_apps` / `phone_open_app` | 查询可启动应用、按包名启动 |
 
-动作类工具统一要求 `observationId`，结果附带 `afterObservation`；`phone_apps` 不改变屏幕，无需观察 ID。工具入口与执行边界见 [工具模块](src/tools/README.md) 和 [统一观察](src/phone-observation/README.md)。不加载全局 Skills、扩展或内置文件/Shell 工具。
+动作类工具统一要求 `observationId`，结果附带 `afterObservation`；`phone_apps` 不改变屏幕，无需观察 ID。工具入口与执行边界见 [工具模块](src/tools/README.md) 和 [截图观察](src/phone-observation/README.md)。不加载全局 Skills、扩展或内置文件/Shell 工具。
 
 手机端截图先按系统当前可见的系统栏内缩去掉状态栏与导航栏（手势导航按系统上报的条带裁剪，沉浸全屏不裁），再按 720P 预算（`screenshot_max_edge=1280`、`screenshot_max_pixels=921600`）缩放并输出 PNG，后端原样以 PNG Base64 发送（`detail: original`），不做二次缩放。模型用 `phone_observe` 返回的 `image.width/height` 坐标系给 `phone_tap` 传坐标，后端原样透传给设备，手机端按 `imageToScreen`（含内容区偏移）映射回原始屏幕；模型不做换算。上下文投影每次请求只保留最新一张观察截图，暂不开启上下文压缩。
 

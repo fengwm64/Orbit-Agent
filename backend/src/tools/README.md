@@ -6,9 +6,9 @@
 
 当前 `roll-dice.ts` 是第一个实现：TypeBox schema 声明面数，Pi 校验参数后调用 execute，本机生成随机整数，content 返回模型，details 供宿主使用。
 
-手机动作共用 phone-action-result.ts；统一观察层在动作后附加同一路径采集的截图和元数据，保留原生派发事实。PhoneActionQueue 将原生与 ADB 动作放在同一个串行队列中。
+手机动作共用 phone-action-result.ts；观察层在动作后附加同一路径采集的截图和元数据，保留原生派发事实。PhoneActionQueue 将原生与 ADB 动作放在同一个串行队列中。
 
-phone_drag 调整滑块和移动对象；phone_swipe 滚动内容。两者均使用整屏 0..1 比例坐标，拖拽额外要求显式 holdMs，设备在按住和移动之间不抬手。详见 [拖拽说明](../../../phone-runtime/docs/drag.md)。
+phone_drag 调整滑块和移动对象，使用整屏 0..1 比例坐标，额外要求显式 holdMs，设备在按住和移动之间不抬手。phone_scroll 只接受方向与可见内容比例，由设备按内容区生成手势并消除 fling。详见 [拖拽说明](../../../phone-runtime/docs/drag.md) 与 [滚动说明](../../../phone-runtime/docs/scroll.md)。
 
 task_state 保存模型提交的完整、有序步骤清单、初始位置和验收条件，不操作设备。步骤状态为 `pending`、`in_progress`、`done` 或 `needs_recovery`；多步任务必须在首次设备动作前建表，并在每步核验后重新提交完整清单，避免只在结束时一次性报完成。模型依据工具证据更新进度，运行时不将 completed 手势自动转换为 done 目标。evidence 投影会引用本轮最新清单；latest 与 evidence 注册相同工具。
 
