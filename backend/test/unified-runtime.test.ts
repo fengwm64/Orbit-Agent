@@ -68,7 +68,10 @@ test('screen actions are bound to the current screenshot observation', async () 
   const observed = await tools.find(tool => tool.name === 'phone_observe')!.execute('observe', {}, undefined, undefined, context);
   const observation = text(observed);
   const tap = tools.find(tool => tool.name === 'phone_tap')!;
-  await tap.execute('tap', { reason: '根据当前画面执行动作并核验预期变化', observationId: observation.observationId, x: 30, y: 40 }, undefined, undefined, context);
+  const tapped = await tap.execute('tap', { reason: '根据当前画面执行动作并核验预期变化', observationId: observation.observationId, x: 30, y: 40 }, undefined, undefined, context);
+  const tapText = tapped.content.find(part => part.type === 'text');
+  assert.match(tapText?.type === 'text' ? tapText.text : '', /^已完成。/);
+  assert(!(tapText?.type === 'text' ? tapText.text : '').includes('protocolVersion'));
   assert.deepEqual(f.calls[0], { kind: 'tap', args: { requestId: 'tap', snapshotId: 'image', x: 30, y: 40, kind: 'tap' } });
   await assert.rejects(f.runtime.tap('stale', observation.observationId, 60, 80, 'tap'), /observation_required/);
 });

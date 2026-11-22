@@ -39,7 +39,7 @@ export function createPhoneActionTools(phone: PhoneActionQueue, observations: Ob
     parameters: inputParameters,
     async execute(requestId, { observationId: id, text, mode }, signal) {
       const result = await observations.input(requestId, id, text, mode, signal);
-      return { content: [{ type: 'text' as const, text: JSON.stringify(result) }], isError: result.status === 'rejected', details: { summary: result } };
+      return actionContent(result);
     },
   };
 

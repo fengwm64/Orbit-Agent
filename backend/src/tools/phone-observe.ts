@@ -3,6 +3,7 @@ import { Type } from 'typebox';
 import { observationId as id, actionReason } from './phone-tool-schema.js';
 import type { ObservationRuntime } from '../phone-observation/runtime.js';
 import { observationResult } from '../phone-observation/result.js';
+import { actionContent } from './phone-action-result.js';
 
 export function createPhoneObserveTools(observations: ObservationRuntime): ToolDefinition[] {
   const observe: ToolDefinition = { name: 'phone_observe', label: '观察手机', executionMode: 'sequential',
@@ -18,7 +19,7 @@ export function createPhoneObserveTools(observations: ObservationRuntime): ToolD
     description: '在最新观察的截图上点击、长按或双击，坐标为 phone_observe 返回的 image 像素坐标；kind 默认为 tap。返回动作结果与动作后的新观察。',
     parameters: tapParameters, async execute(requestId, params, signal) {
       const result = await observations.tap(requestId, params.observationId, params.x, params.y, params.kind ?? 'tap', signal);
-      return { content: [{ type: 'text', text: JSON.stringify(result) }], isError: result.status === 'rejected', details: { summary: result } };
+      return actionContent(result);
     } };
   return [observe, tap];
 }
