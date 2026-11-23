@@ -2,10 +2,8 @@ import { PhoneClient } from '@orbit/phone-host';
 import { createOrbitSession } from '../agent/create-session.js';
 import { createPhoneRuntime } from '../agent/phone-runtime.js';
 import { createAdbAppLauncher } from '../devices/app-launcher.js';
-import { rollDiceTool } from '../tools/roll-dice.js';
 import type { AppConfig } from '../app/config.js';
 import type { EventWriter } from '../agent/events.js';
-import { observationResult } from '../phone-observation/result.js';
 import { createHarnessTools } from '../agent/harness-tools.js';
 import type { AskHumanChannel } from '../tools/ask-human.js';
 import type { SessionManager } from '@earendil-works/pi-coding-agent';
@@ -19,7 +17,7 @@ export async function prepareWorkspaceAgent(config: AppConfig, options: {
   const appLauncher = await createAdbAppLauncher(options.phoneAddress, phone, options.phoneRequestTimeoutMs);
   const runtime = await createPhoneRuntime(phone, { appLauncher });
   signal.throwIfAborted();
-  const harnessTools = createHarnessTools(async signal => observationResult(await runtime.observe(signal)), options.askHuman);
-  const agent = await createOrbitSession(config, [rollDiceTool, ...harnessTools, ...runtime.tools], { onDiagnostic: write, sessionManager });
+  const harnessTools = createHarnessTools(runtime.observe, options.askHuman);
+  const agent = await createOrbitSession(config, [...harnessTools, ...runtime.tools], { onDiagnostic: write, sessionManager });
   return Object.assign(agent, { resetContext: runtime.reset });
 }

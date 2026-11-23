@@ -18,7 +18,6 @@ import { withSessionAffinity } from './session-affinity.js';
 import { harnessConfig } from '../app/harness-config.js';
 import { applyToolLoopWarnings, detectToolLoop } from './context/tool-loop.js';
 import { projectContext } from './context/project.js';
-import { jsonObject } from './context/evidence.js';
 import { ModelInputDiagnostics } from '../diagnostics/model-input.js';
 import type { EventWriter } from './events.js';
 

@@ -3,15 +3,22 @@ import { createServer, type RequestListener, type ServerResponse } from 'node:ht
 import { test } from 'node:test';
 import { createOrbitSession, type SessionOptions } from '../src/agent/create-session.js';
 import { runTask } from '../src/tasks/run-task.js';
-import { rollDiceTool } from '../src/tools/roll-dice.js';
+import { echoTool } from './echo-tool.js';
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { retryDelayMs } from '@earendil-works/pi-ai';
 import { harnessConfig } from '../src/app/harness-config.js';
 import { PhoneClient } from '@orbit/phone-host';
 import { createPhoneRuntime } from '../src/agent/phone-runtime.js';
+import { TaskTracker } from '../src/tools/task-state.js';
+import { systemPrompt } from '../src/agent/system-prompt.js';
+import { createHarnessTools } from '../src/agent/harness-tools.js';
+import { createUnifiedPhoneTools } from '../src/phone-observation/tools.js';
+import type { ObservationRuntime } from '../src/phone-observation/runtime.js';
+import type { PhoneActionQueue } from '../src/devices/phone-action-queue.js';
+import { toolCatalog } from '../src/tools/catalog.js';
 
 // 用本地 Responses SSE 服务测试真实 Pi 循环，不调用外部模型或读取 .env。
-async function withAgent(handler: RequestListener, run: (agent: Awaited<ReturnType<typeof createOrbitSession>>) => Promise<void>, tools: ToolDefinition[] = [rollDiceTool], options: SessionOptions = {}) {
+async function withAgent(handler: RequestListener, run: (agent: Awaited<ReturnType<typeof createOrbitSession>>) => Promise<void>, tools: ToolDefinition[] = [echoTool], options: SessionOptions = {}) {
   const server = createServer(handler);
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
   const address = server.address();
@@ -48,7 +55,7 @@ test('Pi 执行工具并将真实结果送入下一轮模型请求', { timeout: 
   const requests: Record<string, any>[] = [];
   const events: string[] = [];
   const affinityIds: unknown[] = [];
-  let returnedValue: number | undefined;
+  let returnedValue: string | undefined;
   await withAgent((request, response) => {
     let body = '';
     request.on('data', chunk => { body += chunk; });
@@ -59,11 +66,11 @@ test('Pi 执行工具并将真实结果送入下一轮模型请求', { timeout: 
       if (requests.length === 1) {
         complete(response, {
           type: 'function_call', id: 'fc_test', call_id: 'call_test',
-          name: 'roll_dice', arguments: '{"sides":20}', status: 'completed',
+          name: 'echo_test', arguments: '{"text":"ok"}', status: 'completed',
         });
       } else {
         const result = input.input.find((item: { type: string }) => item.type === 'function_call_output');
-        returnedValue = Number(result.output);
+        returnedValue = result.output;
         complete(response, {
           type: 'message', id: 'msg_test', role: 'assistant', status: 'completed',
           content: [{ type: 'output_text', text: `结果是 ${returnedValue}。`, annotations: [] }],
@@ -71,19 +78,90 @@ test('Pi 执行工具并将真实结果送入下一轮模型请求', { timeout: 
       }
     });
   }, async ({ session }) => {
-    assert.deepEqual(session.getActiveToolNames(), ['roll_dice']);
-    const result = await runTask(session, '掷一次二十面骰子', new AbortController().signal, event => events.push(event));
+    assert.deepEqual(session.getActiveToolNames(), ['echo_test']);
+    const result = await runTask(session, '调用测试工具', new AbortController().signal, event => events.push(event));
     assert.equal(result.turns, 2);
     assert.equal(result.toolCalls, 1);
     assert.equal(requests.length, 2);
     assert.deepEqual(affinityIds, [session.sessionId, session.sessionId]);
     assert(requests.every(request => request.prompt_cache_key === session.sessionId));
     assert(requests.every(request => request.max_output_tokens === 128000));
-    assert(Number.isInteger(returnedValue) && returnedValue! >= 1 && returnedValue! <= 20);
+    assert.equal(returnedValue, 'ok');
     assert.equal(result.finalText, `结果是 ${returnedValue}。`);
     assert.deepEqual(events.filter(event => event.startsWith('tool_execution')), ['tool_execution_start', 'tool_execution_end']);
     assert.equal(events.at(-1), 'task_completed');
   });
+});
+
+test('任务计划与进度经过 Pi 工具循环，完整快照只供宿主使用', { timeout: 10000 }, async () => {
+  const requests: { input: { type: string; output?: string }[] }[] = [];
+  const calls = [
+    ['task_plan', { objective: '整理图标', steps: [{ id: 'move', title: '移动图标' }, { id: 'verify', title: '核验文件夹' }] }],
+    ['task_progress', { stepId: 'move', status: 'done', evidence: '图标已移动' }],
+  ] as const;
+  const results: unknown[] = [];
+  await withAgent(async (request, response) => {
+    let raw = '';
+    for await (const chunk of request) raw += chunk;
+    const index = requests.length;
+    requests.push(JSON.parse(raw));
+    const call = calls[index];
+    complete(response, call ? {
+      type: 'function_call', id: `fc_plan_${index}`, call_id: `call_plan_${index}`, status: 'completed',
+      name: call[0], arguments: JSON.stringify(call[1]),
+    } : {
+      type: 'message', id: 'msg_plan_done', role: 'assistant', status: 'completed',
+      content: [{ type: 'output_text', text: '准备核验文件夹', annotations: [] }],
+    });
+  }, async ({ session }) => {
+    const task = await runTask(session, '整理手机图标', new AbortController().signal, (event, fields) => {
+      if (event === 'tool_execution_end') results.push(fields?.result);
+    });
+    assert.equal(task.toolCalls, 2);
+    assert.equal(task.toolErrors, 0);
+    assert.deepEqual(requests[2].input.filter(item => item.type === 'function_call_output').map(item => item.output),
+      ['此前的进度回执已归档。', '步骤已完成：移动图标\n下一步：核验文件夹（verify）']);
+    assert.equal(JSON.stringify(requests).includes('task_snapshot'), false);
+    assert.deepEqual(results[1], {
+      kind: 'task_snapshot', revision: 2, objective: '整理图标', steps: [
+        { id: 'move', title: '移动图标', status: 'done', evidence: '图标已移动' },
+        { id: 'verify', title: '核验文件夹', status: 'in_progress' },
+      ],
+    });
+  }, new TaskTracker().tools());
+});
+
+test('Pi 请求分别发送系统策略和工作台目录中的工具声明', { timeout: 10000 }, async () => {
+  type WireTool = Pick<ToolDefinition, 'name' | 'description' | 'parameters'>;
+  const requests: {
+    instructions?: string;
+    tools?: WireTool[];
+    input: { type?: string; role?: string; content?: string; tools?: WireTool[] }[];
+  }[] = [];
+  const registered = [
+    ...createHarnessTools(undefined, async () => ({ answer: '继续' })),
+    ...createUnifiedPhoneTools({} as PhoneActionQueue, {} as ObservationRuntime),
+    ...new TaskTracker().tools(),
+  ];
+  await withAgent(async (request, response) => {
+    let raw = '';
+    for await (const chunk of request) raw += chunk;
+    requests.push(JSON.parse(raw));
+    complete(response, { type: 'message', id: 'msg_prompt_layers', role: 'assistant', status: 'completed',
+      content: [{ type: 'output_text', text: '收到', annotations: [] }] });
+  }, async ({ session }) => {
+    await runTask(session, '查看当前界面', new AbortController().signal, () => {});
+    assert.equal(requests.length, 1);
+    const { instructions, tools, input } = requests[0];
+    const policy = [instructions, ...input.filter(item => item.role === 'developer' || item.role === 'system')
+      .map(item => item.content)].filter(value => typeof value === 'string').join('\n');
+    assert.equal(policy.split(systemPrompt).length - 1, 1);
+
+    const wireTools = [...(tools ?? []), ...input.filter(item => item.type === 'additional_tools').flatMap(item => item.tools ?? [])];
+    const project = ({ name, description, parameters }: WireTool) => ({ name, description, parameters });
+    assert.deepEqual(wireTools.map(project), JSON.parse(JSON.stringify(toolCatalog().map(project))));
+    for (const tool of wireTools) assert(!policy.includes(tool.description), `${tool.name} 的工具说明不应重复出现在系统提示`);
+  }, registered);
 });
 
 test('非重试型模型 HTTP 错误让任务失败，且不自动重试', { timeout: 10000 }, async () => {
@@ -111,7 +189,7 @@ test('Responses 流中途断开后原生重试，保留 socket 错误且不执�
       if (requests === 1) {
         response.writeHead(200, { 'Content-Type': 'text/event-stream' });
         const item = { type: 'function_call', id: 'fc_disconnected', call_id: 'call_disconnected',
-          name: 'roll_dice', arguments: '{"sides":20}', status: 'completed' };
+          name: 'echo_test', arguments: '{"text":"ok"}', status: 'completed' };
         for (const event of [
           { type: 'response.created', response: { id: 'resp_disconnected' } },
           { type: 'response.output_item.done', output_index: 0, item },
@@ -239,16 +317,16 @@ test('Pi 下一轮请求收到循环提醒，原始会话不被改写', { timeou
       requests.push(body);
       const n = requests.length;
       if (n <= 3) complete(response, { type: 'function_call', id: `fc_${n}`, call_id: `call_${n}`,
-        name: 'roll_dice', arguments: '{"sides":20}', status: 'completed' });
+        name: 'echo_test', arguments: '{"text":"ok"}', status: 'completed' });
       else complete(response, { type: 'message', id: 'msg_done', role: 'assistant', status: 'completed',
         content: [{ type: 'output_text', text: '已核验重复调用。', annotations: [] }] });
     });
   }, async ({ session }) => {
     await runTask(session, '连续掷三次骰子', new AbortController().signal, () => {});
     assert.equal(requests.length, 4);
-    assert(!requests[2].includes('tool_loop_warning'));
-    assert(requests[3].includes('tool_loop_warning'));
-    assert(!JSON.stringify(session.agent.state.messages).includes('tool_loop_warning'));
+    assert(!requests[2].includes('循环提醒（'));
+    assert(requests[3].includes('循环提醒（'));
+    assert(!JSON.stringify(session.agent.state.messages).includes('循环提醒（'));
   });
 });
 
@@ -263,10 +341,10 @@ test('连续相同参数调用达到阈值时发布 tool_loop_warning 事件并�
       requestInputs.push(JSON.parse(body));
       requestCount += 1;
       if (requestCount <= 3) {
-        // 前三次返回完全相同参数的 roll_dice 调用（非 phone 动作，严格比较全部参数）
+        // 前三次返回完全相同参数的 echo_test 调用（非 phone 动作，严格比较全部参数）
         complete(response, {
           type: 'function_call', id: `fc_loop_${requestCount}`, call_id: `call_loop_${requestCount}`,
-          name: 'roll_dice', arguments: '{"sides":20}', status: 'completed',
+          name: 'echo_test', arguments: '{"text":"ok"}', status: 'completed',
         });
       } else {
         complete(response, {
@@ -283,10 +361,10 @@ test('连续相同参数调用达到阈值时发布 tool_loop_warning 事件并�
     // 第 4 次请求准备上下文时，Harness 检测到 3 次连续相同调用：发布事件 + 注入模型上下文
     const warnings = diagnostics.filter(entry => entry.event === 'tool_loop_warning');
     assert.equal(warnings.length, 1);
-    assert.equal(warnings[0].fields?.tool, 'roll_dice');
+    assert.equal(warnings[0].fields?.tool, 'echo_test');
     assert.equal(warnings[0].fields?.consecutiveCalls, 3);
     assert.match(String(warnings[0].fields?.message), /可能陷入循环/);
-    assert.match(JSON.stringify(requestInputs[3].input), /tool_loop_warning/);
+    assert.match(JSON.stringify(requestInputs[3].input), /循环提醒（echo_test，连续 3 次）/);
     assert.match(JSON.stringify(requestInputs[3].input), /连续调用相同工具且执行参数相同/);
-  }, [rollDiceTool], { onDiagnostic: (event, fields) => diagnostics.push({ event, fields }) });
+  }, [echoTool], { onDiagnostic: (event, fields) => diagnostics.push({ event, fields }) });
 });

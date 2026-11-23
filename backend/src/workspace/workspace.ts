@@ -232,7 +232,6 @@ export class Workspace {
             const result = await this.agent.session.navigateTree(checkpoint, { summarize: false });
             if (result.cancelled || result.aborted) throw new Error('会话回退未完成，请重试。');
           }
-          this.agent?.resetContext?.();
           for (const event of discarded) if (event.taskId) this.checkpoints.delete(event.taskId);
           this.journal = this.journal.filter(event => event.sequence < original.sequence && event.event !== 'history_rewound');
           this.requests.clear();
@@ -257,6 +256,7 @@ export class Workspace {
           this.publish('model_changed', { model: modelId, sessionId: agent.session.sessionId });
         }
         controller.signal.throwIfAborted();
+        agent.resetContext?.();
         agent.session.setThinkingLevel(thinkingLevel, { persist: false });
         this.thinkingLevel = thinkingLevel;
         this.status = 'running';

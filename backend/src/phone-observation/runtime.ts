@@ -47,12 +47,34 @@ export class ObservationRuntime {
     return this.frame;
   }
   snapshot(id: string) { return this.current(id).screenshot.metadata.snapshotId; }
+  private point(frame: { observation: UnifiedObservation; screenshot: PhoneScreenshot }, x: number, y: number) {
+    const { image } = frame.observation;
+    if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0 || x >= image.width || y >= image.height)
+      throw new ObservationActionError('point_out_of_bounds', '坐标超出截图范围。');
+    return { x, y };
+  }
   async tap(requestId: string, observationId: string, x: number, y: number, kind: TapKind, signal?: AbortSignal) {
     const frame = this.current(observationId), { image } = frame.observation;
     if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0 || x >= image.width || y >= image.height)
       throw new ObservationActionError('point_out_of_bounds', '点击坐标超出截图范围。');
     this.reset();
     return this.phone.tap({ requestId, snapshotId: frame.screenshot.metadata.snapshotId, x, y, kind }, signal);
+  }
+  async drag(requestId: string, observationId: string,
+    points: { startX: number; startY: number; endX: number; endY: number; holdMs: number; durationMs: number }, signal?: AbortSignal) {
+    const frame = this.current(observationId), metadata = frame.screenshot.metadata;
+    this.point(frame, points.startX, points.startY);
+    this.point(frame, points.endX, points.endY);
+    if (points.startX === points.endX && points.startY === points.endY)
+      throw new ObservationActionError('invalid_drag', '拖拽起点和终点不能相同。');
+    // 模型统一使用截图像素；设备拖拽 RPC 仍接收整屏比例。
+    const map = metadata.imageToScreen;
+    const screen = (x: number, y: number) => ({ x: map.offsetX + x * map.scaleX, y: map.offsetY + y * map.scaleY });
+    const start = screen(points.startX, points.startY), end = screen(points.endX, points.endY);
+    this.reset();
+    return this.phone.drag({ requestId, snapshotId: metadata.snapshotId, holdMs: points.holdMs, durationMs: points.durationMs,
+      startX: start.x / Math.max(1, metadata.screen.width - 1), startY: start.y / Math.max(1, metadata.screen.height - 1),
+      endX: end.x / Math.max(1, metadata.screen.width - 1), endY: end.y / Math.max(1, metadata.screen.height - 1) }, signal);
   }
   async input(requestId: string, observationId: string, text: string, mode: 'insert' | 'replace', signal?: AbortSignal) {
     const snapshotId = this.snapshot(observationId);

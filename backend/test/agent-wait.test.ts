@@ -33,7 +33,7 @@ test('真实 Pi 等待只在到时调用下一轮，支持停止，并由 schema
       bodies.push(JSON.parse(body));
       const item = bodies.length === 1
         ? { type: 'function_call', id: 'fc_timer', call_id: 'call_timer', name: 'agent_wait',
-            arguments: JSON.stringify({ durationMs: mode === 'invalid' ? 300001 : mode === 'cancel' ? 300 : 120, reason: '到时检查' }), status: 'completed' }
+            arguments: JSON.stringify({ durationSeconds: mode === 'invalid' ? 301 : mode === 'cancel' ? 0.3 : 0.12, reason: '到时检查' }), status: 'completed' }
         : { type: 'message', id: 'msg_done', role: 'assistant', status: 'completed',
             content: [{ type: 'output_text', text: '已恢复', annotations: [] }] };
       response.writeHead(200, { 'Content-Type': 'text/event-stream' });
@@ -88,18 +88,15 @@ test('唤醒附带观察：保留 resumed 摘要、观察内容、截图与诊�
     inputFocusVerified: false, stability: 'stable', screenshotAvailable: true, summary: '当前手机截图',
     screen: { width: 1080, height: 2408, rotation: 0 }, image: { width: 100, height: 200 } };
   const [tool] = createHarnessTools(async () => ({
-    content: [
-      { type: 'text' as const, text: JSON.stringify({ observationId: 'obs-1', image: full.image, actionable: true, inputFocusVerified: false, stability: 'stable' }) },
-      { type: 'image' as const, mimeType: 'image/png', data: 'aW1hZ2U=' },
-    ],
-    details: { summary: full, capture: { tree: { nodes: [] } } },
-  }));
+    observation: full,
+    raw: { screenshot: { metadata: {}, data: new Uint8Array([1]) }, timings: { elapsedMs: 1, attempts: 1 } },
+  }) as never);
   const context = {} as Parameters<typeof tool.execute>[4];
-  const result = await tool.execute('wait-1', { durationMs: 5, reason: '等待下载后检查' }, new AbortController().signal, undefined, context);
+  const result = await tool.execute('wait-1', { durationSeconds: 0.005, reason: '等待下载后检查' }, new AbortController().signal, undefined, context);
   const textPart = result.content.find(part => part.type === 'text');
   assert(textPart?.type === 'text');
-  assert.match(textPart.text, /^已等待 5 毫秒/);
-  assert.match(textPart.text, /"observationId":"obs-1"/);
+  assert.match(textPart.text, /^已等待 0.005 秒/);
+  assert.match(textPart.text, /观察：obs-1/);
   assert(result.content.some(part => part.type === 'image'));
   const details = result.details as { summary: { afterObservation: { observationId: string } }; capture: unknown };
   assert.equal(details.summary.afterObservation.observationId, 'obs-1');
@@ -109,7 +106,7 @@ test('唤醒附带观察：保留 resumed 摘要、观察内容、截图与诊�
 test('唤醒观察失败：返回 isError 与 stopTask，不假装成功', async () => {
   const [tool] = createHarnessTools(async () => { throw new Error('observe failed'); });
   const context = {} as Parameters<typeof tool.execute>[4];
-  const result = await tool.execute('wait-2', { durationMs: 5, reason: '等待后检查' }, new AbortController().signal, undefined, context);
+  const result = await tool.execute('wait-2', { durationSeconds: 0.005, reason: '等待后检查' }, new AbortController().signal, undefined, context);
   assert.equal(result.isError, true);
   const textPart = result.content.find(part => part.type === 'text');
   assert(textPart?.type === 'text');

@@ -5,7 +5,7 @@ import { once } from 'node:events';
 import { Workspace, type WorkspaceEvent } from '../src/workspace/workspace.js';
 import { createWorkspaceServer, type UiConfig } from '../src/workspace/http-server.js';
 import { createOrbitSession } from '../src/agent/create-session.js';
-import { rollDiceTool } from '../src/tools/roll-dice.js';
+import { echoTool } from './echo-tool.js';
 import { SessionRegistry } from '../src/workspace/session-registry.js';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -46,7 +46,7 @@ test('工作台复用真实 Pi 会话、串行拒绝重复任务；错误/取消
   const workspace = new Workspace({ model: 'gpt-6-luna', eventRetention: 1000, observationRetention: 2, secrets: ['secret-marker'],
     async prepareAgent() {
       preparations++;
-      return createOrbitSession({ apiKey: 'local-test-key', baseUrl: `http://127.0.0.1:${address.port}/v1`, modelId: 'gpt-6-luna' }, [rollDiceTool]);
+      return createOrbitSession({ apiKey: 'local-test-key', baseUrl: `http://127.0.0.1:${address.port}/v1`, modelId: 'gpt-6-luna' }, [echoTool]);
     },
   });
   const events: WorkspaceEvent[] = []; workspace.subscribe(event => events.push(event));

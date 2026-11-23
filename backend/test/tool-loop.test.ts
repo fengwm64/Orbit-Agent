@@ -4,7 +4,7 @@ import type { AssistantMessage } from '@earendil-works/pi-ai';
 import { warnToolLoop } from '../src/agent/context/tool-loop.js';
 import { projectContext } from '../src/agent/context/project.js';
 import type { ContextMessages } from '../src/agent/context/evidence.js';
-import { compact, result } from './context-fixtures.js';
+import { observed } from './context-fixtures.js';
 
 function history(args: Record<string, unknown>[], name = 'phone_tap'): ContextMessages {
   return args.flatMap((arguments_, index) => [
@@ -12,22 +12,21 @@ function history(args: Record<string, unknown>[], name = 'phone_tap'): ContextMe
       api: 'openai-responses', provider: 'openai', model: 'test', stopReason: 'toolUse', timestamp: index,
       usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0,
         cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } } } as AssistantMessage,
-    result(name, String(index), `已完成。\n${JSON.stringify(compact(String(index)))}`, 'image'),
+    observed(name, String(index), String(index), String(index)),
   ]);
 }
-const warned = (messages: ContextMessages) => JSON.stringify(messages).includes('tool_loop_warning');
+const warned = (messages: ContextMessages) => JSON.stringify(messages).includes('循环提醒（');
 
-test('相同执行参数跨观察/原因变化触发提醒，键顺序不影响；保留原因及最新截图且不修改原记录', () => {
+test('相同执行参数跨观察变化触发提醒，键顺序不影响；保留最新截图且不修改原记录', () => {
   const messages = history([
-    { observationId: 'a', reason: '启动下载，预期显示进度', x: 10, y: 20 },
-    { y: 20, x: 10, observationId: 'b', reason: '发现暂停，恢复下载' },
-    { x: 10, y: 20, observationId: 'c', reason: '重复点击' },
+    { observationId: 'a', x: 10, y: 20 },
+    { y: 20, x: 10, observationId: 'b' },
+    { x: 10, y: 20, observationId: 'c' },
   ]);
   const projected = warnToolLoop(projectContext(messages), 3);
   assert(warned(projected));
   assert(!warned(messages));
-  assert.equal(JSON.stringify(projected).match(/tool_loop_warning/g)?.length, 1);
-  assert.match(JSON.stringify(projected), /发现暂停，恢复下载/);
+  assert.equal(JSON.stringify(projected).match(/循环提醒（/g)?.length, 1);
   assert.equal(projected.reduce((count, m) => count + (m.role === 'toolResult' ? m.content.filter(p => p.type === 'image').length : 0), 0), 1);
   assert.deepEqual(projected[0], messages[0]);
 });

@@ -2,7 +2,8 @@ import { createHash } from 'node:crypto';
 import type { AgentSession } from '@earendil-works/pi-coding-agent';
 import type { AssistantMessage } from '@earendil-works/pi-ai';
 import type { EventWriter } from '../agent/events.js';
-import { collectEvidence, jsonObject, type ContextMessages } from '../agent/context/evidence.js';
+import { collectEvidence, type ContextMessages } from '../agent/context/evidence.js';
+import { observationOf } from '../tools/result.js';
 
 type SessionStream = AgentSession['agent']['streamFunction'];
 const hash = (value: string | Uint8Array) => createHash('sha256').update(value).digest('hex');
@@ -10,15 +11,12 @@ const imageHash = (base64: string) => hash(Buffer.from(base64, 'base64'));
 
 export function describeContext(messages: ContextMessages) {
   const evidence = collectEvidence(messages);
-  const observations = messages.flatMap(message => message.role === 'toolResult' ? message.content.flatMap(part => {
-    if (part.type !== 'text') return [];
-    return part.text.split('\n').map(line => jsonObject(line))
-      .filter((value): value is Record<string, unknown> => typeof value?.observationId === 'string' && !!value.image);
-  }) : []);
+  const observations = messages.flatMap(message => message.role === 'toolResult' && message.content.some(part => part.type === 'text' && part.text.includes('观察：'))
+    ? [observationOf(message)].filter((value): value is NonNullable<typeof value> => !!value) : []);
   const roles: Record<string, number> = {};
   const images: Record<string, unknown>[] = [];
   let textBytes = 0;
-  const taskTargets = evidence.task?.targets.length ?? 0;
+  const taskTargets = evidence.task?.steps.length ?? 0;
   for (const [index, message] of messages.entries()) {
     roles[message.role] = (roles[message.role] ?? 0) + 1;
     if (!('content' in message)) continue;

@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { SessionRegistry } from '../src/workspace/session-registry.js';
 import { ConversationStore } from '../src/workspace/conversation-store.js';
 import { createOrbitSession } from '../src/agent/create-session.js';
-import { rollDiceTool } from '../src/tools/roll-dice.js';
+import { echoTool } from './echo-tool.js';
 
 async function upstream() {
   const bodies: any[] = [];
@@ -46,7 +46,7 @@ test('持久化会话跨重启恢复独立 Pi 上下文，重生成后继续沿�
   const makeRegistry = () => new SessionRegistry({ root, model: 'gpt-6-luna', eventRetention: 1000, observationRetention: 2,
     prepareAgent: (_workspace, _signal, _modelId, write, sessionManager) => createOrbitSession({
       apiKey: 'local-test-key', baseUrl: model.url, modelId: 'gpt-6-luna',
-    }, [rollDiceTool], { sessionManager, onDiagnostic: write }) });
+    }, [echoTool], { sessionManager, onDiagnostic: write }) });
   let registry = makeRegistry();
   t.after(async () => {
     await registry.close();

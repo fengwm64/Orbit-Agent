@@ -5,7 +5,7 @@ import { once } from 'node:events';
 import { loadModelChoices } from '../src/agent/model-choices.js';
 import { createOrbitSession } from '../src/agent/create-session.js';
 import { Workspace } from '../src/workspace/workspace.js';
-import { rollDiceTool } from '../src/tools/roll-dice.js';
+import { echoTool } from './echo-tool.js';
 
 test('模型选项来自项目配置，默认模型去重，自定义模型保留协议与图像能力', async () => {
   const choices = await loadModelChoices('gpt-6-luna');
@@ -43,7 +43,7 @@ test('选择初始模型与切换模型使用同一 Pi 会话，保留历史、�
   const prepared: Awaited<ReturnType<typeof createOrbitSession>>[] = [];
   const workspace = new Workspace({ model: 'gpt-6-luna', models: choices, eventRetention: 1000, observationRetention: 2,
     async prepareAgent(_signal, modelId) {
-      const agent = await createOrbitSession({ apiKey: 'local-test-key', baseUrl: `http://127.0.0.1:${address.port}/v1`, modelId }, [rollDiceTool]);
+      const agent = await createOrbitSession({ apiKey: 'local-test-key', baseUrl: `http://127.0.0.1:${address.port}/v1`, modelId }, [echoTool]);
       prepared.push(agent); return agent;
     },
   });
@@ -64,7 +64,7 @@ test('选择初始模型与切换模型使用同一 Pi 会话，保留历史、�
     assert.equal(prepared[0].model.id, choices[0].id);
     await run('切回 DeepSeek 后继续', choices[1].id);
     assert.equal(prepared.length, 1); assert.equal(workspace.state().sessionId, sessionId);
-    assert.deepEqual(prepared[0].session.getActiveToolNames(), ['roll_dice']);
+    assert.deepEqual(prepared[0].session.getActiveToolNames(), ['echo_test']);
     assert.deepEqual(requests.map(request => request.body.model), [choices[1].id, choices[0].id, choices[1].id]);
     assert.deepEqual(requests.map(request => request.affinity), [sessionId, sessionId, sessionId]);
     assert.match(JSON.stringify(requests[1].body.input), /记住这条最初的消息/);

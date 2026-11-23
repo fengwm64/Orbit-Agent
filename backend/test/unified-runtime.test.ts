@@ -9,6 +9,9 @@ import { createOrbitSession } from '../src/agent/create-session.js';
 import { runTask } from '../src/tasks/run-task.js';
 import { projectContext } from '../src/agent/context/project.js';
 import { harnessConfig } from '../src/app/harness-config.js';
+import { observationOf, summaryOf } from '../src/tools/result.js';
+import { Value } from 'typebox/value';
+import { phoneScrollMetadata } from '../src/tools/phone-actions.js';
 
 function fixture(overrides: Partial<ScreenCapture> = {}) {
   const metadata: ScreenshotMetadata = { protocolVersion: 2, sessionEpoch: 'epoch', snapshotId: 'image', kind: 'screenshot',
@@ -38,11 +41,9 @@ function fixture(overrides: Partial<ScreenCapture> = {}) {
 const context = {} as Parameters<ReturnType<typeof createUnifiedPhoneTools>[number]['execute']>[4];
 const text = (result: Awaited<ReturnType<ReturnType<typeof createUnifiedPhoneTools>[number]['execute']>>) => {
   const part = result.content.find(part => part.type === 'text');
-  if (part?.type !== 'text') return null;
-  for (const line of part.text.split('\n')) {
-    try { return JSON.parse(line); } catch { /* 非 JSON 的文本结果 */ }
-  }
-  return { text: part.text };
+  if (part?.type !== 'text') return { text: '', observationId: undefined, inputFocusVerified: undefined } as Record<string, any>;
+  return { text: part.text, observationId: observationOf(result)?.observationId,
+    inputFocusVerified: observationOf(result)?.inputFocusVerified, ...summaryOf(result) } as Record<string, any>;
 };
 
 test('phone_observe gives the Agent a screenshot and has no accessibility tree even in diagnostics', async () => {
@@ -53,7 +54,7 @@ test('phone_observe gives the Agent a screenshot and has no accessibility tree e
   const full = (result.details as { summary: Record<string, unknown> }).summary;
   assert.equal(full.kind, 'phone_observation');
   assert.equal(full.screenshotAvailable, true);
-  assert.equal(typeof observation.observationId, 'string');
+  assert.equal(typeof observation.observationId!, 'string');
   assert.equal('sourceMode' in observation, false);
   assert.equal('sources' in observation, false);
   assert.equal('components' in observation, false);
@@ -68,12 +69,12 @@ test('screen actions are bound to the current screenshot observation', async () 
   const observed = await tools.find(tool => tool.name === 'phone_observe')!.execute('observe', {}, undefined, undefined, context);
   const observation = text(observed);
   const tap = tools.find(tool => tool.name === 'phone_tap')!;
-  const tapped = await tap.execute('tap', { reason: '根据当前画面执行动作并核验预期变化', observationId: observation.observationId, x: 30, y: 40 }, undefined, undefined, context);
+  const tapped = await tap.execute('tap', { observationId: observation.observationId!, x: 30, y: 40 }, undefined, undefined, context);
   const tapText = tapped.content.find(part => part.type === 'text');
-  assert.match(tapText?.type === 'text' ? tapText.text : '', /^已完成。/);
+  assert.match(tapText?.type === 'text' ? tapText.text : '', /^设备动作：已提交/);
   assert(!(tapText?.type === 'text' ? tapText.text : '').includes('protocolVersion'));
   assert.deepEqual(f.calls[0], { kind: 'tap', args: { requestId: 'tap', snapshotId: 'image', x: 30, y: 40, kind: 'tap' } });
-  await assert.rejects(f.runtime.tap('stale', observation.observationId, 60, 80, 'tap'), /observation_required/);
+  await assert.rejects(f.runtime.tap('stale', observation.observationId!, 60, 80, 'tap'), /observation_required/);
 });
 
 test('tap forwards press kinds and phone_key replaces separate navigation keys', async () => {
@@ -82,12 +83,12 @@ test('tap forwards press kinds and phone_key replaces separate navigation keys',
   for (const kind of ['long_press', 'double_tap'] as const) {
     const observed = await tools.find(tool => tool.name === 'phone_observe')!.execute(`observe-${kind}`, {}, undefined, undefined, context);
     await tools.find(tool => tool.name === 'phone_tap')!.execute(kind,
-      { reason: '根据当前画面执行动作并核验预期变化', observationId: text(observed).observationId, x: 30, y: 40, kind }, undefined, undefined, context);
+      { observationId: text(observed).observationId, x: 30, y: 40, kind }, undefined, undefined, context);
     assert.deepEqual(f.calls.at(-1), { kind: 'tap', args: { requestId: kind, snapshotId: 'image', x: 30, y: 40, kind } });
   }
   const observed = await tools.find(tool => tool.name === 'phone_observe')!.execute('observe-key', {}, undefined, undefined, context);
   await tools.find(tool => tool.name === 'phone_key')!.execute('search',
-    { reason: '根据当前画面执行动作并核验预期变化', observationId: text(observed).observationId, key: 'SEARCH' }, undefined, undefined, context);
+    { observationId: text(observed).observationId, key: 'SEARCH' }, undefined, undefined, context);
   assert.deepEqual(f.calls.at(-1), { kind: 'key', args: { requestId: 'search', key: 'SEARCH', snapshotId: 'image' } });
 });
 
@@ -98,10 +99,10 @@ test('text input exposes only the focus-verified boolean without focus details',
   const observation = text(observed);
   assert.equal(observation.inputFocusVerified, true);
   const input = await tools.find(tool => tool.name === 'phone_input_text')!.execute('type',
-    { reason: '根据当前画面执行动作并核验预期变化', observationId: observation.observationId, text: 'query', mode: 'replace' }, undefined, undefined, context);
+    { observationId: observation.observationId!, text: 'query', mode: 'replace' }, undefined, undefined, context);
   assert.equal(text(input).status, 'completed');
   const inputText = input.content.find(part => part.type === 'text');
-  assert.match(inputText?.type === 'text' ? inputText.text : '', /^已完成。/);
+  assert.match(inputText?.type === 'text' ? inputText.text : '', /^设备动作：已提交/);
   assert(!(inputText?.type === 'text' ? inputText.text : '').includes('protocolVersion'));
   assert.deepEqual(f.calls[0], { kind: 'input', args: { requestId: 'type', snapshotId: 'image', text: 'query', mode: 'replace' } });
   const projected = projectContext([{ role: 'toolResult', toolName: 'phone_observe', toolCallId: 'o', isError: false, timestamp: 0,
@@ -120,7 +121,7 @@ test('rejected input keeps the attached observation visibly focus-unverified', a
   const observation = text(observed);
   assert.equal(observation.inputFocusVerified, false);
   const result = await tools.find(tool => tool.name === 'phone_input_text')!.execute('type',
-    { reason: '根据当前画面执行动作并核验预期变化', observationId: observation.observationId, text: 'query', mode: 'insert' }, undefined, undefined, context);
+    { observationId: observation.observationId!, text: 'query', mode: 'insert' }, undefined, undefined, context);
   const details = result.details as { summary: { status: string; error: { code: string; message: string }; afterObservation: { inputFocusVerified: boolean } } };
   assert.equal(details.summary.status, 'rejected');
   assert.equal(details.summary.error.code, 'input_focus_unavailable');
@@ -134,13 +135,13 @@ test('failed post-action observation keeps completed tap and expires its snapsho
   const observation = text(observed);
   f.failCapture();
   const result = await tools.find(tool => tool.name === 'phone_tap')!.execute('tap',
-    { reason: '根据当前画面执行动作并核验预期变化', observationId: observation.observationId, x: 4, y: 8 }, undefined, undefined, context);
+    { observationId: observation.observationId!, x: 4, y: 8 }, undefined, undefined, context);
   const details = result.details as { status: string; observationStatus: string; stopTask?: boolean };
   assert.equal(details.status, 'completed');
   assert.equal(details.stopTask, true);
   assert.equal(details.observationStatus, 'unavailable');
   assert.equal(f.calls.length, 1);
-  assert.throws(() => f.runtime.snapshot(observation.observationId), /observation_required/);
+  assert.throws(() => f.runtime.snapshot(observation.observationId!), /observation_required/);
 });
 
 function complete(response: ServerResponse, item: object) {
@@ -154,8 +155,10 @@ test('Pi receives screenshot-only observation, taps it, and replaces stale conte
   const f = fixture(), bodies: any[] = [];
   const parseOutput = (item: any) => {
     const value = typeof item.output === 'string' ? item.output : item.output.find((part: any) => part.type === 'input_text').text;
-    for (const line of value.split('\n')) { try { return JSON.parse(line); } catch { /* 文本行 */ } }
-    return {};
+    const observationId = /^观察：(.+)$/m.exec(value)?.[1];
+    if (!observationId) throw new Error(`模型输出缺少纯文本观察 ID：${value}`);
+    assert(!value.includes('{'));
+    return { observationId };
   };
   const server = createServer(async (request, response) => {
     let raw = ''; for await (const bytes of request) raw += bytes;
@@ -165,15 +168,15 @@ test('Pi receives screenshot-only observation, taps it, and replaces stale conte
     if (bodies.length === 2) {
       const output = body.input.find((item: any) => item.type === 'function_call_output');
       const observation = parseOutput(output);
-      assert.equal(typeof observation.observationId, 'string');
+      assert.equal(typeof observation.observationId!, 'string');
       assert.equal('components' in observation, false);
       assert.equal('actionSpace' in observation, false);
       return complete(response, { type: 'function_call', id: 'fc_t', call_id: 'call_t', name: 'phone_tap',
-        arguments: JSON.stringify({ reason: '根据当前画面执行动作并核验预期变化', observationId: observation.observationId, x: 10, y: 20 }), status: 'completed' });
+        arguments: JSON.stringify({ observationId: observation.observationId!, x: 10, y: 20 }), status: 'completed' });
     }
     assert(raw.includes('该观察已被替换'));
-    assert(raw.includes('observationId'));
-    assert(raw.includes('completed'));
+    assert(raw.includes('观察：'));
+    assert(raw.includes('设备动作：已提交'));
     assert(raw.includes('input_image'));
     assert.equal((raw.match(/"type":"input_image"/g) ?? []).length, 1, '请求中只保留最新一张观察截图');
     assert(raw.includes('"detail":"original"'));
@@ -199,23 +202,32 @@ test('稳定截图提交失败保留真实稳定性与失败原因', async () =>
   assert.equal(observation.actionable, false);
   assert.equal(observation.stability, 'stable');
   assert.equal(observation.actionError?.code, 'snapshot_changed');
-  assert.throws(() => runtime.snapshot(observation.observationId), /snapshot_changed/);
+  assert.throws(() => runtime.snapshot(observation.observationId!), /snapshot_changed/);
 });
 
-test('每个手机动作声明必填原因，非动作不受影响', () => {
+test('所有工具 Schema 拒绝额外参数，手机动作不包含诊断 reason', () => {
   const f = fixture(), tools = createUnifiedPhoneTools(f.phone, f.runtime);
   for (const tool of tools) {
-    const schema = tool.parameters as { required?: string[]; properties: Record<string, { minLength?: number }>; additionalProperties?: boolean };
-    assert.equal(schema.additionalProperties, false);
-    if (['phone_observe', 'phone_list_apps'].includes(tool.name)) {
-      assert(!schema.properties.reason);
-    } else {
-      assert(schema.required?.includes('reason'), tool.name);
-      assert.equal(schema.properties.reason.minLength, 1);
+    const schema = tool.parameters as { properties?: Record<string, unknown>; anyOf?: { properties: Record<string, unknown>; additionalProperties: boolean }[]; additionalProperties?: boolean };
+    const variants = schema.anyOf ?? [schema as { properties: Record<string, unknown>; additionalProperties?: boolean }];
+    for (const variant of variants) {
+      assert(!('reason' in variant.properties), tool.name);
+      assert.equal(variant.additionalProperties, false, tool.name);
     }
   }
 });
 
+
+test('滚动 Schema 分别约束纵向与横向距离', () => {
+  const check = (direction: string, distance: number) => Value.Check(phoneScrollMetadata.parameters,
+    { observationId: 'current', direction, distance });
+  assert.equal(check('up', 0.9), true);
+  assert.equal(check('down', 0.9), true);
+  assert.equal(check('right', 0.8), true);
+  assert.equal(check('right', 0.9), false);
+  assert.equal(check('left', 0.81), false);
+  assert.equal(check('up', 0.09), false);
+});
 
 test('设备 HTTP 拒绝保留未派发事实，不伪装成动作未知', async () => {
   const f = fixture();
@@ -223,10 +235,10 @@ test('设备 HTTP 拒绝保留未派发事实，不伪装成动作未知', async
   const tools = createUnifiedPhoneTools(f.phone, f.runtime);
   const { observation } = await f.runtime.observe();
   const result = await tools.find(tool => tool.name === 'phone_tap')!.execute('busy',
-    { reason: '核验拒绝', observationId: observation.observationId, x: 4, y: 8 }, undefined, undefined, context);
+    { observationId: observation.observationId!, x: 4, y: 8 }, undefined, undefined, context);
   assert.equal(text(result).status, 'rejected');
   assert.equal(text(result).dispatchAttempted, false);
-  assert.equal(text(result).error.code, 'action_busy');
+  assert.equal(text(result).error?.code, 'action_busy');
   const errorDetails = result.details as { summary?: { status?: string } };
   assert.equal(errorDetails.summary?.status, 'rejected');
 });

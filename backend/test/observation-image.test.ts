@@ -29,6 +29,10 @@ function setup(taps: Record<string, unknown>[]) {
       taps.push(request);
       return { status: 'completed', dispatchAttempted: true };
     },
+    drag: async (request: Record<string, unknown>) => {
+      taps.push(request);
+      return { status: 'completed', dispatchAttempted: true };
+    },
   } as unknown as PhoneActionQueue;
   return new ObservationRuntime(client, phone, harnessConfig.observation.timeoutMs);
 }
@@ -51,4 +55,17 @@ test('模型按图片尺寸给坐标，后端原样透传；越界按图片尺�
   assert.equal(taps[0].x, 287);
   assert.equal(taps[0].y, 640);
   assert.equal(taps[0].snapshotId, 'image');
+});
+
+test('拖拽使用截图像素，后端按 imageToScreen 转换为设备整屏比例', async () => {
+  const requests: Record<string, unknown>[] = [];
+  const runtime = setup(requests);
+  const { observation } = await runtime.observe();
+  await runtime.drag('drag-1', observation.observationId,
+    { startX: 100, startY: 200, endX: 300, endY: 400, holdMs: 100, durationMs: 400 });
+  assert.deepEqual(requests[0], { requestId: 'drag-1', snapshotId: 'image', holdMs: 100, durationMs: 400,
+    startX: (100 * 1080 / 574) / 1079, startY: (132 + 200 * 2144 / 1280) / 2407,
+    endX: (300 * 1080 / 574) / 1079, endY: (132 + 400 * 2144 / 1280) / 2407 });
+  await assert.rejects(runtime.drag('drag-2', observation.observationId,
+    { startX: 100, startY: 200, endX: 300, endY: 400, holdMs: 100, durationMs: 400 }), /observation_required/);
 });

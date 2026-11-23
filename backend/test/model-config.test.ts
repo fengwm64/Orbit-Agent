@@ -3,7 +3,7 @@ import { createServer, type ServerResponse } from 'node:http';
 import { test } from 'node:test';
 import { createOrbitSession } from '../src/agent/create-session.js';
 import { runTask } from '../src/tasks/run-task.js';
-import { rollDiceTool } from '../src/tools/roll-dice.js';
+import { echoTool } from './echo-tool.js';
 
 const modelId = 'deepseek-flash';
 function stream(response: ServerResponse, item: object) {
@@ -26,27 +26,27 @@ test('自定义 deepseek-flash 使用 Responses 并完成原生工具循环', as
     assert.equal(request.url, '/v1/responses');
     assert.equal(body.model, modelId);
     if (++requests === 1) {
-      stream(response, { type: 'function_call', id: 'fc_roll', call_id: 'call_roll', name: 'roll_dice', arguments: '{"sides":6}', status: 'completed' });
+      stream(response, { type: 'function_call', id: 'fc_roll', call_id: 'call_roll', name: 'echo_test', arguments: '{"text":"ok"}', status: 'completed' });
     } else {
       const result = body.input.find((item: { type: string }) => item.type === 'function_call_output');
       assert(result);
-      const value = Number(result.output);
-      stream(response, { type: 'message', id: 'msg_result', role: 'assistant', status: 'completed', content: [{ type: 'output_text', text: `点数是 ${value}`, annotations: [] }] });
+      const value = result.output;
+      stream(response, { type: 'message', id: 'msg_result', role: 'assistant', status: 'completed', content: [{ type: 'output_text', text: `回显 ${value}`, annotations: [] }] });
     }
   });
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
   const address = server.address();
   assert(address && typeof address !== 'string');
-  const agent = await createOrbitSession({ apiKey: 'test-key', baseUrl: `http://127.0.0.1:${address.port}/v1`, modelId }, [rollDiceTool]);
+  const agent = await createOrbitSession({ apiKey: 'test-key', baseUrl: `http://127.0.0.1:${address.port}/v1`, modelId }, [echoTool]);
   try {
     assert.deepEqual(agent.model.input, ['text', 'image']);
     assert.equal(agent.model.contextWindow, 1000000);
-    const result = await runTask(agent.session, '掷骰子', new AbortController().signal, () => {});
+    const result = await runTask(agent.session, '调用测试工具', new AbortController().signal, () => {});
     assert.equal(requests, 2);
     assert.deepEqual(affinityIds, [agent.session.sessionId, agent.session.sessionId]);
     assert.equal(result.toolCalls, 1);
     assert.equal(result.toolErrors, 0);
-    assert.match(result.finalText, /^点数是 [1-6]$/);
+    assert.match(result.finalText, /^回显 ok$/);
   } finally {
     await agent.dispose();
     server.closeAllConnections();

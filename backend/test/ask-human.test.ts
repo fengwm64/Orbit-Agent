@@ -1,19 +1,20 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { systemPrompt } from '../src/agent/system-prompt.js';
-import { createAskHumanTool } from '../src/tools/ask-human.js';
+import { askHumanMetadata } from '../src/tools/ask-human.js';
 import { createHarnessTools } from '../src/agent/harness-tools.js';
 
-test('权限与条款交给人类，系统提示保留完整规则，工具描述给出提问口径', () => {
-  const tool = createAskHumanTool(async () => ({ answer: '已处理' }));
-  for (const term of ['通知、位置', '隐私政策', '服务条款', '优先于只读重试', 'actionable=false', '新观察核验'])
-    assert.ok(systemPrompt.includes(term), term);
-  assert.match(systemPrompt, /不要.*点击允许、拒绝、同意/);
-  assert.doesNotMatch(systemPrompt, /每次提问前先尝试自主推进/);
-  assert.match(systemPrompt, /下载或打开应用不代表用户授权完成首次设置/);
-  assert.match(systemPrompt, /观察失败且没有已识别的人工接管事项时/);
-  for (const term of ['权限授权', '隐私政策', '服务条款']) assert.ok(tool.description.includes(term), term);
-  assert.match(tool.description, /不要自行点允许、拒绝或同意/);
+test('人工接管政策在系统提示，工具和字段只描述提问交互', () => {
+  assert.match(systemPrompt, /账号、支付、隐私、删除、发布.*先用 ask_human 取得用户明确确认/);
+  assert.match(systemPrompt, /权限授权（包括通知、位置）、隐私政策或服务条款.*在手机上处理/);
+  assert.match(systemPrompt, /禁止代点允许、拒绝或同意.*禁止通过返回或关闭绕过/);
+  assert.match(systemPrompt, /人工接管优先于等待和只读重试.*画面不可操作也立即提问/);
+  assert.match(systemPrompt, /登录、密码、验证码和支付请用户在手机上完成.*禁止在对话中索取敏感信息/);
+  assert.match(systemPrompt, /回复后，用工具附带的新观察核验实际状态/);
+  assert.match(askHumanMetadata.description, /返回用户回答，手机会话附带新观察/);
+  const options = askHumanMetadata.parameters.properties.options as { description?: string };
+  assert.match(options.description ?? '', /可直接点选.*自由输入/);
+  assert.doesNotMatch(JSON.stringify(askHumanMetadata), /权限授权|隐私政策|服务条款|登录|密码|验证码|支付/);
 });
 
 test('只读时可挂起人工接管，回答后才获取新观察并保留仍只读的事实', async () => {
@@ -25,8 +26,7 @@ test('只读时可挂起人工接管，回答后才获取新观察并保留仍�
     screen: { width: 1080, height: 2408, rotation: 0 }, image: { width: 100, height: 200 } };
   const tools = createHarnessTools(async () => {
     observations++;
-    return { content: [{ type: 'text', text: JSON.stringify({ observationId: 'after-human', image: full.image,
-      actionable: false, inputFocusVerified: false, stability: 'stable' }) }], details: { summary: full } };
+    return { observation: full, raw: { screenshot: undefined, timings: {} } } as never;
   }, request => {
     assert.match(request.question, /位置权限/);
     return new Promise(resolve => { answer = resolve; });
