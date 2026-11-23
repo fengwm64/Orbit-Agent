@@ -21,7 +21,7 @@ test('clampThinkingLevel：空集合兜底返回原值', () => {
 
 test('defaultThinkingLevel：各模型中档，off/on 两档取开', () => {
   assert.equal(defaultThinkingLevel(['off', 'low', 'medium', 'high', 'xhigh']), 'medium'); // luna 五档
-  assert.equal(defaultThinkingLevel(['off', 'minimal', 'low', 'medium', 'high', 'xhigh']), 'low'); // terra 六档取偏下中位
+  assert.equal(defaultThinkingLevel(['off', 'minimal', 'low', 'medium', 'high', 'xhigh']), 'low'); // 六档取偏下中位（逻辑覆盖）
   assert.equal(defaultThinkingLevel(['off', 'low', 'high']), 'low'); // deepseek 三档
   assert.equal(defaultThinkingLevel(['low', 'high']), 'low'); // kimi 两档无 off
   assert.equal(defaultThinkingLevel(['off', 'high']), 'high'); // mimo 开关两档取开

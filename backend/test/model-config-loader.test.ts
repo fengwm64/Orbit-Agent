@@ -30,13 +30,13 @@ test('按 provider 分组解析，模型字段继承 Pi 内置定义，api 锁�
   assert.equal(config.providerOf.get('deepseek-flash'), 'deepseek');
 });
 
-test('contextWindow/maxTokens 回退内置，thinkingLevelMap 覆盖与 name 显示名生效', () => {
+test('contextWindow/maxTokens 与 thinkingLevelMap 回退内置，name 显示名生效', () => {
   const config = loadModelConfig();
   const terra = config.entries.find(entry => entry.id === 'gpt-5.6-terra')!;
   const terraDef = terra.definition as unknown as Record<string, unknown>;
   assert.equal(terraDef.contextWindow, 272000, '未在 TOML 覆盖时取 Pi 内置值');
   assert.equal(terraDef.maxTokens, 128000, '未在 TOML 覆盖时取 Pi 内置值');
-  assert.equal((terraDef.thinkingLevelMap as Record<string, unknown>).minimal, 'low', 'TOML 覆盖的档位映射生效');
+  assert.equal((terraDef.thinkingLevelMap as Record<string, unknown>).minimal, null, '沿用 Pi 内置档位映射，不用 TOML 覆盖');
   const mimo = config.entries.find(entry => entry.id === 'mimo-v2.6-flash')!;
   const mimoDef = mimo.definition as unknown as Record<string, unknown>;
   assert.equal(mimoDef.contextWindow, 1048576, '未在 TOML 覆盖时取 Pi 内置值');
