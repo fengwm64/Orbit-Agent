@@ -92,3 +92,23 @@ describe('执行流与回答区的消息分工', () => {
     expect(screen.queryByText('思考')).toBeNull();
   });
 });
+
+describe('回复指标：Output 与实时花费', () => {
+  it('message-heading 显示 Input/Cache/Output 和花费，cost 按消息累加', () => {
+    stubMatchMedia(false);
+    const withUsage = (cost: number): ReplyMessage => ({
+      key: 'm-cost', text: '回复', timestamp: '2026-11-18T00:00:00Z', streaming: false, archived: false,
+      usage: { input: 100, cacheRead: 50, cacheWrite: 20, output: 30,
+        cost: { input: 0.00001, output: 0.00002, cacheRead: 0.000005, cacheWrite: 0.000001, total: cost } },
+    });
+    render(<ConversationView conversationId="c" projection={projection('completed', [
+      { type: 'message', message: withUsage(0.000035) },
+      { type: 'message', message: withUsage(0.000015) },
+    ])} editingEnabled={false} onPrompt={noop} onEdit={noop} onOpenCall={noop} />);
+    const metrics = document.querySelector('.reply-metrics')!;
+    expect(metrics).toHaveTextContent('Input 340'); // 每条 100+50+20=170，两条合计
+    expect(metrics).toHaveTextContent('Cache 100');
+    expect(metrics).toHaveTextContent('Output 60');
+    expect(metrics).toHaveTextContent('$0.000050'); // 两条消息 cost 累加
+  });
+});

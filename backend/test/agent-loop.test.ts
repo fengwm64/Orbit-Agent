@@ -273,9 +273,14 @@ test('会话亲和跨用户轮次稳定，新任务独立；缓存用量进入�
       const messages = events.filter(event => event.event === 'assistant_message');
       assert.equal(messages.length, 2);
       for (const message of messages) assert.equal(typeof message.fields?.durationMs, 'number');
-      for (const message of messages) assert.deepEqual(message.fields?.usage, {
-        input: 476, output: 2, cacheRead: 1024, cacheWrite: 0, totalTokens: 1502,
-      });
+      for (const message of messages) {
+        const usage = message.fields?.usage as Record<string, unknown>;
+        assert.deepEqual({ input: usage.input, output: usage.output, cacheRead: usage.cacheRead, cacheWrite: usage.cacheWrite, totalTokens: usage.totalTokens }, {
+          input: 476, output: 2, cacheRead: 1024, cacheWrite: 0, totalTokens: 1502,
+        });
+        // SDK 算出的花费随 usage 一起透传到事件，不再被解构丢弃。
+        assert.equal(typeof (usage.cost as Record<string, unknown>).total, 'number');
+      }
     });
   }
   assert.notEqual(sessions[0], sessions[1]);

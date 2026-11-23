@@ -8,6 +8,13 @@ export const toolLabels: Record<string, string> = {
 export const duration = (ms?: number) => ms === undefined ? '—' : ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`;
 /** 进行中任务的实时计时；满一分钟改用 m+s 组合，长任务更易读。 */
 export const formatElapsed = (ms: number) => ms < 60_000 ? `${Math.floor(ms / 1000)}s` : `${Math.floor(ms / 60_000)}m${String(Math.floor((ms % 60_000) / 1000)).padStart(2, '0')}s`;
+/** 金额很小：小额保留到 6 位小数，大额 4 位，避免 $0.0000 或过长小数。undefined 表示无数据（旧事件未记录 cost）。 */
+export const formatCost = (value: number | undefined | null): string => {
+  if (value === undefined || value === null || !Number.isFinite(value)) return '—';
+  if (value <= 0) return '$0';
+  const digits = value < 0.01 ? 6 : 4;
+  return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: digits, maximumFractionDigits: digits }).format(value);
+};
 const record = (value: unknown) => (value && typeof value === 'object' ? value as Record<string, any> : {});
 const text = (value: unknown, fallback = '') => typeof value === 'string' ? value : fallback;
 

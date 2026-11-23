@@ -369,8 +369,10 @@ describe('buildTrace', () => {
   });
 
   it('累计用量按请求顺序累加，截止本次请求（含本次）', () => {
-    const usage1 = { input: 100, cacheRead: 200, cacheWrite: 0, output: 50, reasoning: 20, totalInput: 300, totalTokens: 350 };
-    const usage2 = { input: 10, cacheRead: 40, cacheWrite: 5, output: 8, reasoning: 3, totalInput: 55, totalTokens: 63 };
+    const usage1 = { input: 100, cacheRead: 200, cacheWrite: 0, output: 50, reasoning: 20, totalInput: 300, totalTokens: 350,
+      cost: { input: 0.00001, output: 0.00002, cacheRead: 0.000003, cacheWrite: 0, total: 0.000033 } };
+    const usage2 = { input: 10, cacheRead: 40, cacheWrite: 5, output: 8, reasoning: 3, totalInput: 55, totalTokens: 63,
+      cost: { input: 0.000001, output: 0.000002, cacheRead: 0.000001, cacheWrite: 0.0000005, total: 0.0000045 } };
     const events: WorkspaceEvent[] = [
       { sequence: 1, event: 'model_request', taskId: 'task-1', timestamp: '2026-01-01T00:00:01.000Z' },
       { sequence: 2, event: 'model_input_usage', taskId: 'task-1', timestamp: '2026-01-01T00:00:02.000Z', usage: usage1 },
@@ -380,6 +382,8 @@ describe('buildTrace', () => {
     const model = buildTrace(events, reply(), '2026-01-01T00:00:00.000Z');
     expect(model.entries.get('model-2')?.model?.cumulativeUsage).toMatchObject({ input: 100, cacheRead: 200, output: 50 });
     expect(model.entries.get('model-4')?.model?.cumulativeUsage).toMatchObject({ input: 110, cacheRead: 240, cacheWrite: 5, output: 58, reasoning: 23, totalInput: 355, totalTokens: 413 });
+    // 花费随用量累计（嵌套 cost 展开为扁平 costTotal）。
+    expect(model.entries.get('model-4')?.model?.cumulativeUsage?.costTotal).toBeCloseTo(0.0000375, 9);
   });
 
   it('工具调用按事件窗口归属到触发它的模型请求，供预览行展示', () => {

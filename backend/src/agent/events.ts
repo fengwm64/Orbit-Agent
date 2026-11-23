@@ -57,9 +57,9 @@ export function writeSessionEvent(event: AgentSessionEvent, write: EventWriter, 
         const thinking = event.message.content.filter(part => part.type === 'thinking').map(part => part.thinking).join('');
         // 完整保留模型输出的每个内容块（text/thinking/toolCall 及签名、argumentsError 等），任何块都不丢弃。
         const content = event.message.content;
-        const { input, output, cacheRead, cacheWrite, totalTokens } = event.message.usage;
+        const { input, output, cacheRead, cacheWrite, totalTokens, cost } = event.message.usage;
         write('assistant_message', { messageId: String(event.message.timestamp), model: event.message.model, text, thinking, content, stopReason: event.message.stopReason, durationMs: event.message.durationMs,
-          usage: { input, output, cacheRead, cacheWrite, totalTokens },
+          usage: { input, output, cacheRead, cacheWrite, totalTokens, cost },
           ...(event.message.errorMessage ? { errorMessage: event.message.errorMessage } : {}),
         });
       }

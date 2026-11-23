@@ -24,7 +24,8 @@ const events: WorkspaceEvent[] = [
       { type: 'toolCall', id: 'call-1', name: 'phone_observe', arguments: { hint: '全屏' } },
     ],
     stopReason: 'stop', durationMs: 4000, usage: { input: 100, cacheRead: 50, cacheWrite: 0, output: 20 } }),
-  event(5, 'model_input_usage', { stopReason: 'toolUse', durationMs: 4000, usage: { input: 100, cacheRead: 50, cacheWrite: 0, output: 20, reasoning: 12, totalInput: 150, totalTokens: 170 } }),
+  event(5, 'model_input_usage', { stopReason: 'toolUse', durationMs: 4000, usage: { input: 100, cacheRead: 50, cacheWrite: 0, output: 20, reasoning: 12, totalInput: 150, totalTokens: 170,
+    cost: { input: 0.00001, output: 0.00002, cacheRead: 0.000005, cacheWrite: 0, total: 0.000035 } } }),
   event(6, 'tool_execution_start', { tool: 'phone_observe', toolCallId: 'call-1', args: { hint: '全屏' } }),
   event(7, 'tool_execution_end', { tool: 'phone_observe', toolCallId: 'call-1', durationMs: 800, result: { kind: 'phone_observation' },
     modelOutput: { text: '观察：obs-1\n截图尺寸：720 × 1600\n可操作：是', images: 1 } }),
@@ -342,6 +343,11 @@ describe('TraceSidebar 调用详情侧边栏', () => {
     expect(sidebar).toHaveTextContent('本次请求用量');
     expect(sidebar).toHaveTextContent('会话累计');
     expect(sidebar).toHaveTextContent('共 170 tokens');
+    // 本次请求与会话累计都显示花费（小额 6 位小数）。
+    const costRows = sidebar.querySelectorAll('.trace-usage-cost');
+    expect(costRows).toHaveLength(2);
+    expect(costRows[0]).toHaveTextContent('$0.000035');
+    expect(costRows[1]).toHaveTextContent('$0.000035');
     expect(sidebar).toHaveTextContent('33.3%'); // 缓存命中 50 / 输入 150
     expect(sidebar).toHaveTextContent('推理');
     expect(sidebar).toHaveTextContent('回答');

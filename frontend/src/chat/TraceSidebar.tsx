@@ -5,7 +5,7 @@ import type { ObservationReference, TapRecord, ToolMetadata } from '../app/types
 import { ObservationMedia, ObservationView } from '../device/ObservationView';
 import { Markdown } from './Markdown';
 import { useObservation } from '../device/useObservation';
-import { duration, toolLabels, type ToolCall } from './projection';
+import { duration, formatCost, toolLabels, type ToolCall } from './projection';
 import { TRACE_PILLS, type ContentBlock, type TraceEntry } from './trace';
 
 /** 详情面板用的完整 JSON；空值返回空串。 */
@@ -256,8 +256,14 @@ function UsageBlock({ title, data }: { title: string; data: Record<string, unkno
   const output = n('output'), reasoning = n('reasoning');
   const answer = Math.max(0, output - reasoning);
   const total = totalInput + output;
+  // 本次请求 usage.cost 是嵌套对象；会话累计是 trace.ts 展开后的扁平 costTotal。
+  const costObj = data?.cost && typeof data.cost === 'object' ? data.cost as Record<string, unknown> : undefined;
+  const hasCost = !!costObj || n('costSamples') > 0;
+  const costTotal = costObj ? Number(costObj.total) || 0 : n('costTotal');
   return <section className="trace-usage-block">
     <div className="trace-usage-block-head"><strong>{title}</strong><span>共 {nf.format(total)} tokens</span></div>
+    <div className="trace-usage-cost"><span>花费</span><strong>{formatCost(hasCost ? costTotal : undefined)}</strong>
+      <span className="trace-usage-cost-hint" title={hasCost ? 'SDK 按模型价格表估算；fast 请求按 2x 校正；混合旧会话时仅统计已记录花费的请求，以网关账单为准' : '旧会话未记录花费'}>{hasCost ? '估算' : '无数据'}</span></div>
     <UsageGroup label="输入" total={totalInput} />
     <UsageRow label="缓存命中" value={cacheRead} hint="从缓存读取的输入，通常按折扣价计费。" rate={pct(cacheRead, totalInput)} />
     <UsageRow label="未缓存输入" value={uncached} hint="未命中缓存、需按标准价计费的输入。" />

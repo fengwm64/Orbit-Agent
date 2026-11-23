@@ -147,8 +147,10 @@ export function buildTrace(events: WorkspaceEvent[], reply: TaskReply, userTs?: 
   const usedMsgs = new Set<number>();
   /** model 条目的事件窗口起点（openIndex），用于把工具调用归属到触发它的请求。 */
   const modelOpenIndex = new Map<string, number>();
-  /** 截止本次请求的累计用量（含本次）。input 为未缓存输入，totalInput=input+cacheRead+cacheWrite。 */
-  const cumulative: Record<string, number> = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, reasoning: 0, totalTokens: 0, totalInput: 0 };
+  /** 截止本次请求的累计用量（含本次）。input 为未缓存输入，totalInput=input+cacheRead+cacheWrite。
+      cost.* 为 SDK 估算花费（fast 请求后端已 ×2），随用量一起累计。 */
+  const cumulative: Record<string, number> = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, reasoning: 0, totalTokens: 0, totalInput: 0,
+    costInput: 0, costOutput: 0, costCacheRead: 0, costCacheWrite: 0, costTotal: 0, costSamples: 0 };
   let requests = 0;
   events.forEach((event, index) => {
     if (event.taskId !== reply.taskId) return;
@@ -182,6 +184,14 @@ export function buildTrace(events: WorkspaceEvent[], reply: TaskReply, userTs?: 
       const generationMs = ttftMs !== undefined && durationMs > ttftMs ? durationMs - ttftMs : undefined;
       const usage = event.usage && typeof event.usage === 'object' ? event.usage as Record<string, unknown> : undefined;
       for (const key of Object.keys(cumulative)) cumulative[key] += Number(usage?.[key]) || 0;
+      // cost 是嵌套对象，单独展开累计（fast 请求后端已 ×2）。
+      const cost = usage?.cost && typeof usage.cost === 'object' ? usage.cost as Record<string, unknown> : undefined;
+      if (cost) cumulative.costSamples += 1;
+      cumulative.costInput += Number(cost?.input) || 0;
+      cumulative.costOutput += Number(cost?.output) || 0;
+      cumulative.costCacheRead += Number(cost?.cacheRead) || 0;
+      cumulative.costCacheWrite += Number(cost?.cacheWrite) || 0;
+      cumulative.costTotal += Number(cost?.total) || 0;
       const cumulativeUsage = { ...cumulative };
       const outputTokens = Number(usage?.output) || 0;
       // Prefill 速度 = 实际计算的输入 tokens（不算已缓存的 cacheRead，含新写入的 cacheWrite）÷ 首 token 延迟。

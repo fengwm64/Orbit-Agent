@@ -124,9 +124,9 @@ export class ModelInputDiagnostics {
     };
   }
   observeUsage(message: AssistantMessage) {
-    const { input, output, cacheRead, cacheWrite, reasoning, totalTokens } = message.usage;
+    const { input, output, cacheRead, cacheWrite, reasoning, totalTokens, cost } = message.usage;
     this.emit('model_input_usage', { requestIndex: this.requestIndex, stopReason: message.stopReason,
-      durationMs: message.durationMs, usage: { input, output, cacheRead, cacheWrite,
+      durationMs: message.durationMs, usage: { input, output, cacheRead, cacheWrite, cost,
         ...(reasoning === undefined ? {} : { reasoning }), totalInput: input + cacheRead + cacheWrite,
         totalTokens: totalTokens ?? input + output + cacheRead + cacheWrite } });
   }

@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowUpRight, Check, ChevronDown, ChevronRight, Copy, Pencil, Sparkles } from 'lucide-react';
 import type { ReplyMessage, ToolCall } from './projection';
 import { Markdown } from './Markdown.tsx';
-import { duration, formatElapsed, type Projection, type TaskReply } from './projection';
+import { duration, formatCost, formatElapsed, type Projection, type TaskReply } from './projection';
 import { ToolRowView } from './ToolRow';
 import { OrbitMark } from '../components/Brand';
 import { IconButton } from '../components/Button';
@@ -20,18 +20,23 @@ function ReplyMetrics({ reply }: { reply: TaskReply }) {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, [reply.state]);
-  const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
-  let samples = 0;
+  const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0 };
+  let samples = 0, costSamples = 0;
   for (const segment of reply.segments) if (segment.type === 'message' && segment.message.usage) {
     samples++;
     const record = segment.message.usage;
     usage.input += Number(record.input) || 0; usage.output += Number(record.output) || 0;
     usage.cacheRead += Number(record.cacheRead) || 0; usage.cacheWrite += Number(record.cacheWrite) || 0;
+    const cost = record.cost;
+    if (cost && typeof cost === 'object') {
+      costSamples++;
+      usage.cost += Number((cost as Record<string, unknown>).total) || 0;
+    }
   }
   const running = reply.state === 'running';
-  return <span className="reply-metrics" title="任务累计用量（进行中每秒刷新）；Input 包含缓存写入与读取">
+  return <span className="reply-metrics" title="任务累计用量与花费（进行中每秒刷新）；Input 包含缓存写入与读取；花费为 SDK 估算，以账单为准">
     <span>{running ? `进行中 ${formatElapsed(Math.max(0, now - Date.parse(reply.timestamp)))}` : duration(reply.durationMs)}</span>
-    {samples > 0 && <><span>Input {(usage.input + usage.cacheRead + usage.cacheWrite).toLocaleString()}</span><span>Output {usage.output.toLocaleString()}</span><span>Cache {usage.cacheRead.toLocaleString()}</span></>}
+    {samples > 0 && <><span>Input {(usage.input + usage.cacheRead + usage.cacheWrite).toLocaleString()}</span><span>Cache {usage.cacheRead.toLocaleString()}</span><span>Output {usage.output.toLocaleString()}</span><span title={costSamples ? 'SDK 估算花费，fast 请求按 2x 校正，以账单为准' : '旧会话未记录花费'}>{formatCost(costSamples ? usage.cost : undefined)}</span></>}
   </span>;
 }
 function UserMessage({ text: value, timestamp, editingEnabled, onEdit }: {

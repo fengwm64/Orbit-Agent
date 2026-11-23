@@ -131,6 +131,16 @@ export class Workspace {
 
   private publish: EventWriter = (event, fields = {}) => {
     if (event === 'model_request') fields = this.requests.add(String(fields.role), String(fields.model), fields.payload);
+    // fast 模式：Pi 1.4.0 的 streamSimple 不透传 serviceTier，SDK 不会自动叠加 2x 计费倍率；
+    // 这里在写事件的统一入口按 2x 校正 cost，保证 heading 与时间线用量 tab 显示真实花费。
+    if (this.fast && (event === 'model_input_usage' || event === 'assistant_message') && fields.usage) {
+      const usage = fields.usage as Record<string, unknown>;
+      const cost = usage.cost as Record<string, unknown> | undefined;
+      if (cost) {
+        usage.cost = Object.fromEntries(Object.entries(cost).map(([key, value]) =>
+          [key, typeof value === 'number' ? value * 2 : value]));
+      }
+    }
     let stateChanged = false;
     if (event === 'tool_execution_update' && this.status === 'running') {
       if (fields.tool === 'agent_wait') {
