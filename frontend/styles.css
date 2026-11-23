@@ -333,12 +333,21 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 .trace-label-resize { position: absolute; top: 0; bottom: 0; width: 7px; cursor: col-resize; z-index: 6; transform: translateX(-3px); }
 .trace-label-resize:hover { background: color-mix(in srgb, var(--accent) 20%, transparent); }
 .trace-waterfall .waterfall-item-label { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* 多轮时间线：每轮分组标题缩成左上角小字，脱离文档流不再独占整行（空出一行给瀑布条目），
+   落在每组首行标签列左侧留白处；首行标签整体右移给轮次文字让位。 */
+.trace-waterfall [role="group"] { position: relative; }
+.trace-waterfall .waterfall-group-header { position: absolute; top: 0; left: 2px; z-index: 22; display: flex; align-items: center; height: 24px; width: auto; padding: 0; margin: 0; border: 0; background: transparent; color: var(--faint) !important; font-size: 9px; font-weight: 500; letter-spacing: .2px; white-space: nowrap; pointer-events: none; }
+.trace-waterfall .waterfall-group-header + .waterfall-row .waterfall-item-label { padding-left: 44px; }
+/* 轮次结束标记：去掉贯穿瀑布的绿色虚线，改成 header 时间轴上的彩色短刻度（无标签时与灰色刻度同高）。 */
+.trace-waterfall .waterfall-body-markers { display: none; }
+.trace-waterfall .waterfall-header-timeline .waterfall-marker { top: 0; bottom: auto; width: 2px; height: 8px; border-left: 0; border-radius: 1px; background: currentColor; transform: translateX(-1px); }
 .trace-pill { display: inline-block; flex: none; margin-right: 6px; padding: 0 7px; border-radius: 999px; font-size: 9px; line-height: 15px; font-weight: 550; vertical-align: 1px; }
 .trace-pill.user { background: #def7ec; color: #046c4e; }
 .trace-pill.model { background: #e6e6fb; color: #4338ca; }
 .trace-pill.tool { background: #fdf1dc; color: #b45309; }
 .trace-pill.harness { background: #e7edf2; color: #475569; }
-.trace-detail { position: absolute; inset: 0; z-index: 5; background: var(--surface); transform: translateY(100%); transition: transform .22s ease; }
+/* 详情页覆盖展开区（含 z-index 6 的列宽拖柄，避免下层还可交互），从底部滑入。 */
+.trace-detail { position: absolute; inset: 0; z-index: 7; background: var(--surface); transform: translateY(100%); transition: transform .22s ease; }
 .trace-detail[data-open="true"] { transform: translateY(0); }
 .trace-sidebar { width: 100%; height: 100%; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--surface); }
 .trace-device-slot { padding: 0; }
@@ -403,18 +412,25 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 .trace-schema-desc { margin: 6px 0 8px; color: var(--muted); font-size: 12px; line-height: 1.65; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .trace-schema-desc.full { display: block; -webkit-line-clamp: unset; overflow: visible; }
 .trace-result-summary { margin: 8px 0; color: var(--muted); font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-/* 观察截图缩略卡：点击进入结果标签页。 */
-.trace-observation-thumb { display: flex; align-items: center; gap: 10px; width: 100%; margin: 2px 0 4px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-subtle); color: var(--text); text-align: left; cursor: pointer; overflow: hidden; }
-.trace-observation-thumb:hover { border-color: var(--accent-line); background: var(--accent-soft); }
-.trace-observation-preview { flex: none; width: 62px; min-width: 62px; height: 112px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
-.trace-observation-preview .observation-frame { margin: 0; border: 0; background: transparent; overflow: hidden; }
-.trace-observation-thumb .trace-observation-media { max-height: 112px; overflow: hidden; }
-.trace-observation-thumb .trace-observation-media img { display: block; width: auto; height: auto; max-width: 62px; max-height: 112px; object-fit: contain; }
-.trace-observation-placeholder { width: 62px; height: 112px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; border: 1px dashed var(--line-strong); border-radius: 6px; color: var(--faint); font-size: 9px; }
-.trace-observation-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; color: var(--muted); font-size: 11px; line-height: 1.4; }
-.trace-observation-meta strong { color: var(--text); font-size: 12px; font-weight: 600; }
-.trace-observation-open { display: inline-flex; align-items: center; gap: 2px; margin-top: 3px; color: var(--accent); font-size: 10.5px; }
-.trace-observation-thumb .tap-pin { width: 13px; height: 13px; border-width: 1px; font-size: 6px; }
+/* 点击对比栏：两张观察截图并列一行，点击进入「返回」标签页看完整截图。 */
+.trace-shot-row { display: flex; gap: 8px; align-items: stretch; }
+.trace-shot { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 5px; margin: 2px 0 4px; padding: 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-subtle); color: var(--text); text-align: left; cursor: pointer; overflow: hidden; }
+.trace-shot:hover { border-color: var(--accent-line); background: var(--accent-soft); }
+.trace-shot .observation-frame { margin: 0; border: 0; background: transparent; overflow: hidden; }
+.trace-shot .trace-shot-media { max-height: 132px; }
+.trace-shot .trace-shot-media img { display: block; width: auto; height: auto; max-width: 100%; max-height: 132px; object-fit: contain; margin: 0 auto; }
+.trace-shot-empty { flex: 1; display: grid; place-items: center; min-height: 100px; border: 1px dashed var(--line-strong); border-radius: 6px; color: var(--faint); font-size: 10px; }
+.trace-shot-label { flex: none; display: flex; align-items: center; gap: 3px; color: var(--muted); font-size: 10.5px; }
+.trace-shot .tap-pin { width: 14px; height: 14px; border-width: 1px; font-size: 7px; }
+/* 放大浮层：portal 到 body，遮罩点击关闭，截图按视口高度适配并保留点击标记。 */
+.trace-lightbox { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; padding: 28px; background: #000000a8; backdrop-filter: blur(3px); animation: fade-in .14s ease-out; }
+.trace-lightbox-body { display: flex; flex-direction: column; gap: 10px; max-width: min(720px, 92vw); max-height: 92vh; }
+.trace-lightbox-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.trace-lightbox-head strong { color: #fff; font-size: 13px; font-weight: 600; }
+.trace-lightbox-head .trace-close { color: #ffffffcc; }
+.trace-lightbox-head .trace-close:hover { background: #ffffff22; }
+.trace-lightbox-body .observation-frame { margin: 0; border: 1px solid #ffffff2e; background: transparent; }
+.trace-lightbox-media, .trace-lightbox-media img { max-height: calc(92vh - 40px); }
 /* 结果标签页内嵌完整观察：去掉独立面板的滚动与内边距，跟随详情栏滚动。 */
 .trace-detail-body .observation-view { flex: none; overflow: visible; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-subtle); }
 .trace-detail-body .observation-view:fullscreen { overflow: auto; }
@@ -495,6 +511,17 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 .tool-row.running > .tool-row-head :is(.tool-icon, .tool-label, .tool-outcome),
 .tool-row.waiting > .tool-row-head :is(.tool-icon, .tool-label, .tool-outcome) { color: var(--accent); }
 .tool-row.error > .tool-row-head :is(.tool-icon, .tool-label, .tool-outcome) { color: var(--error); }
+/* 执行流中的模型输出行：工具间隙的思考与文字，弱化呈现，不打断工具时间线。 */
+.process-message { min-width: 0; padding: 4px 8px 6px 2px; color: var(--muted); }
+.process-message + .tool-row, .tool-row + .process-message { margin-top: 2px; }
+.process-thought > summary { display: flex; align-items: center; gap: 2px; cursor: pointer; list-style: none; color: var(--faint); font-size: 10.5px; font-weight: 600; }
+.process-thought > summary::-webkit-details-marker { display: none; }
+.process-thought > summary svg { transition: transform .12s; }
+.process-thought[open] > summary svg { transform: rotate(90deg); }
+.process-text { margin-top: 4px; font-size: 12px; line-height: 1.7; color: var(--muted); overflow-wrap: anywhere; }
+.process-text.process-raw { white-space: pre-wrap; }
+.process-text.markdown { font-size: 12px; }
+.process-text.markdown p { margin: 0 0 .5em; }
 .view-observation { justify-self: start; display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border: 1px solid var(--accent-line); border-radius: 6px; background: var(--accent-soft); color: var(--accent); font-size: 10px; }
 .view-observation:hover { border-color: var(--accent); }
 .ask-panel { padding: 11px 12px; border: 1px solid var(--accent-line); border-radius: 8px; background: var(--accent-soft); }

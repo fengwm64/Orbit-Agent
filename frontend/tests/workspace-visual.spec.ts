@@ -28,9 +28,12 @@ test('桌面三栏、折叠、拖拽、会话切换与历史观察视觉检查',
   await expect(page.locator('.trace-mini')).toBeVisible();
   await page.locator('.trace-dock-bar').click();
   await expect(page.locator('.trace-waterfall')).toBeVisible();
-  await expect(page.locator('.trace-waterfall .trace-pill')).toHaveCount(2); // 用户 + 工具（等待任务无模型请求，无循环告警）
+  // 多轮时间线：已完成轮的 用户+模型+2 工具 + 进行中轮的 工具，共 5 行；每轮带左上角徽章
+  await expect(page.locator('.trace-waterfall .trace-pill')).toHaveCount(5);
+  await expect(page.locator('.waterfall-group-header')).toHaveCount(2);
+  await expect(page.locator('.waterfall-group-header').first()).toHaveText('第 1 轮');
   await expect(page.locator('.trace-sidebar')).toHaveCount(0);
-  await page.locator('.trace-waterfall .waterfall-item-bar.dashed').click();
+  await page.locator('.trace-waterfall .waterfall-item-bar.dashed').last().click();
   await expect(page.locator('.trace-detail')).toBeVisible();
   await expect(page.locator('.trace-dock.fullscreen')).toHaveCount(0);
   await page.waitForTimeout(300);
@@ -44,7 +47,7 @@ test('桌面三栏、折叠、拖拽、会话切换与历史观察视觉检查',
   await expect(page.locator('.trace-dock.fullscreen')).toBeVisible();
   await expect(page.locator('.trace-device-slot .trace-sidebar')).toBeVisible();
   await expect(page.locator('.trace-device-slot .trace-sidebar')).toContainText('点击时间线上的条目');
-  await page.locator('.trace-waterfall .waterfall-item-bar.dashed').click();
+  await page.locator('.trace-waterfall .waterfall-item-bar.dashed').last().click();
   await expect(page.locator('.trace-device-slot .trace-sidebar')).toContainText('请求你的确认');
   await page.waitForTimeout(300);
   await page.screenshot({ path: screenshot('desktop-trace-fullscreen'), fullPage: true });
@@ -93,7 +96,7 @@ test('桌面三栏、折叠、拖拽、会话切换与历史观察视觉检查',
   expect(errors).toEqual([]);
 });
 
-test('工具详情概述：截图缩略图受限，参数/结果/Schema 不互相压叠', async ({ page }) => {
+test('工具详情概述：预览受限，返回/参数/Schema 不互相压叠', async ({ page }) => {
   const errors = await mockWorkspace(page);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
@@ -104,11 +107,11 @@ test('工具详情概述：截图缩略图受限，参数/结果/Schema 不互�
   await page.locator('.trace-waterfall .waterfall-item-bar').last().click();
   const sidebar = page.locator('.trace-detail .trace-sidebar');
   await expect(sidebar).toBeVisible();
-  await expect(sidebar.getByRole('button', { name: '参数' })).toBeVisible();
-  await expect(sidebar.getByRole('button', { name: '结果', exact: true })).toBeVisible();
+  await expect(sidebar.getByRole('button', { name: '工具调用参数' })).toBeVisible();
+  await expect(sidebar.getByRole('button', { name: '工具返回', exact: true })).toBeVisible();
   await expect(sidebar.getByRole('button', { name: 'Schema' })).toBeVisible();
   const previews = sidebar.locator('.trace-json-preview');
-  await expect(previews).toHaveCount(3);
+  await expect(previews).toHaveCount(2);
   await expect(previews.first()).not.toHaveClass(/truncated/); // 短参数 {} 保留完整边框
   const schemaPreview = previews.last();
   const schemaInfo = await schemaPreview.evaluate(element => ({
@@ -121,35 +124,26 @@ test('工具详情概述：截图缩略图受限，参数/结果/Schema 不互�
   expect(schemaInfo.length).toBeLessThan(700);
   expect(schemaInfo.scrollHeight).toBeGreaterThan(schemaInfo.clientHeight);
   expect(schemaInfo.className).toContain('truncated');
-  const thumb = sidebar.locator('.trace-observation-thumb');
-  await thumb.scrollIntoViewIfNeeded();
-  await expect(thumb.getByText('结果截图', { exact: true })).toBeVisible();
-  const image = thumb.locator('img');
-  await expect(image).toBeVisible();
-  const imageBox = await image.boundingBox();
-  const cardBox = await thumb.boundingBox();
-  expect(imageBox).not.toBeNull();
-  expect(cardBox).not.toBeNull();
-  // 637×1280 的截图必须缩进 62×112 的预览槽，不能按原尺寸撑开侧栏。
-  expect(imageBox!.height).toBeLessThanOrEqual(114);
-  expect(imageBox!.width).toBeLessThanOrEqual(64);
-  expect(cardBox!.height).toBeLessThanOrEqual(150);
   expect(await noOverflow(page)).toBe(true);
   await page.waitForTimeout(250);
   await page.screenshot({ path: screenshot('desktop-tool-observation-overview'), fullPage: true });
-  await thumb.click();
-  await expect(sidebar.getByRole('tab', { name: '结果' })).toHaveAttribute('aria-selected', 'true');
+  await sidebar.getByRole('tab', { name: '返回' }).click();
+  await expect(sidebar.getByRole('tab', { name: '返回' })).toHaveAttribute('aria-selected', 'true');
   await expect(sidebar.getByAltText('模型收到的观察截图')).toBeVisible();
   await page.waitForTimeout(250);
   await page.screenshot({ path: screenshot('desktop-tool-observation-result'), fullPage: true });
   const resultPre = sidebar.locator('.trace-detail-body pre').first();
   const resultStyle = await resultPre.evaluate(element => ({
+    text: element.textContent ?? '',
     maxHeight: getComputedStyle(element).maxHeight,
     overflowY: getComputedStyle(element).overflowY,
     scrollHeight: element.scrollHeight,
     clientHeight: element.clientHeight,
     bottom: element.getBoundingClientRect().bottom,
   }));
+  // 返回页 pre 是模型实际收到的文本，不含 details 诊断字段
+  expect(resultStyle.text).toContain('观察：obs-c');
+  expect(resultStyle.text).not.toContain('phone_observation');
   expect(resultStyle.maxHeight).toBe('none');
   expect(resultStyle.overflowY).toBe('visible');
   expect(resultStyle.scrollHeight).toBeLessThanOrEqual(resultStyle.clientHeight + 1);

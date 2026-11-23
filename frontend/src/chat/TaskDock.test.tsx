@@ -6,7 +6,7 @@ import type { TaskReply } from './projection';
 
 const reply = (state: TaskReply['state']): TaskReply => ({
   taskId: 't1', timestamp: '2026-11-18T00:00:00Z', state, segments: [], toolCalls: 0, toolErrors: 0,
-  taskState: { objective: '测试目标', targets: Array.from({ length: 3 }, (_, index) => ({ key: `k${index}`, label: `任务${index + 1}`, status: 'pending' })) },
+  taskState: { objective: '测试目标', steps: Array.from({ length: 3 }, (_, index) => ({ id: `k${index}`, title: `任务${index + 1}`, status: 'pending' })) },
 });
 
 let roCallback: ResizeObserverCallback | undefined;
@@ -96,8 +96,8 @@ describe('任务坞自动展开/折叠', () => {
 
   it('优先显示正在执行的步骤，而不是第一个待处理步骤', () => {
     const running = reply('running');
-    running.taskState!.targets![0].status = 'pending';
-    running.taskState!.targets![1].status = 'in_progress';
+    running.taskState!.steps[0].status = 'pending';
+    running.taskState!.steps[1].status = 'in_progress';
     render(<Host reply={running} />);
     expect(screen.getByRole('button', { name: /任务2/ })).toBeInTheDocument();
   });

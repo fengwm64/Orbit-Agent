@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildTrace } from './trace';
+import { buildConversationTrace, buildTrace } from './trace';
 import { projectEvents } from './projection';
 import type { TaskReply, ToolCall } from './projection';
 import type { WorkspaceEvent } from '../app/types';
@@ -14,6 +14,92 @@ const card = (over: Partial<ToolCall> = {}): ToolCall => ({
 const reply = (over: Partial<TaskReply> = {}): TaskReply => ({
   taskId: 'task-1', timestamp: '2026-01-01T00:00:02.000Z', state: 'completed',
   segments: [{ type: 'tool', tool: card() }], toolCalls: 1, toolErrors: 0, durationMs: 6000, ...over,
+});
+
+describe('buildConversationTrace 多轮时间线', () => {
+  const event = (seq: number, name: string, taskId: string, at: string, fields: Record<string, unknown> = {}) =>
+    ({ sequence: seq, timestamp: at, event: name, taskId, ...fields }) as WorkspaceEvent;
+
+  it('同会话两轮：旧轮条目不消失、统一时间原点、每轮左上角徽章分组', () => {
+    const events: WorkspaceEvent[] = [
+      event(1, 'user_message', 'task-1', '2026-01-01T00:00:00.000Z', { text: '第一轮' }),
+      event(2, 'task_started', 'task-1', '2026-01-01T00:00:01.000Z'),
+      event(3, 'model_request', 'task-1', '2026-01-01T00:00:02.000Z', { id: 'req-1' }),
+      event(4, 'model_input_usage', 'task-1', '2026-01-01T00:00:03.000Z', { durationMs: 1000, usage: { input: 10 } }),
+      event(5, 'tool_execution_start', 'task-1', '2026-01-01T00:00:04.000Z', { tool: 'phone_observe', toolCallId: 'c1', args: {} }),
+      event(6, 'tool_execution_end', 'task-1', '2026-01-01T00:00:05.000Z', { tool: 'phone_observe', toolCallId: 'c1', durationMs: 500, result: {} }),
+      event(7, 'task_completed', 'task-1', '2026-01-01T00:00:06.000Z', { turns: 1, toolCalls: 1, toolErrors: 0, durationMs: 6000 }),
+      event(8, 'user_message', 'task-2', '2026-01-01T00:01:00.000Z', { text: '第二轮' }),
+      event(9, 'task_started', 'task-2', '2026-01-01T00:01:01.000Z'),
+      event(10, 'model_request', 'task-2', '2026-01-01T00:01:02.000Z', { id: 'req-2' }),
+      event(11, 'model_input_usage', 'task-2', '2026-01-01T00:01:03.000Z', { durationMs: 1000, usage: { input: 20 } }),
+      event(12, 'tool_execution_start', 'task-2', '2026-01-01T00:01:04.000Z', { tool: 'phone_tap', toolCallId: 'c2', args: { x: 1, y: 2 } }),
+      event(13, 'tool_execution_end', 'task-2', '2026-01-01T00:01:05.000Z', { tool: 'phone_tap', toolCallId: 'c2', durationMs: 500, result: {} }),
+      event(14, 'task_completed', 'task-2', '2026-01-01T00:01:06.000Z', { turns: 1, toolCalls: 1, toolErrors: 0, durationMs: 6000 }),
+    ];
+    const projection = projectEvents(events);
+    const model = buildConversationTrace(events, projection.items);
+    // 两轮分组徽章，按顺序
+    expect(model.groups?.map(group => group.name)).toEqual(['第 1 轮', '第 2 轮']);
+    // 旧轮条目保留：第一轮的 user / model / tool 都还在
+    expect(model.items.find(item => item.id === 'user-1')).toBeDefined();
+    expect(model.items.find(item => item.id === 'model-4')).toBeDefined();
+    expect(model.items.find(item => item.id === 'task-1:c1')).toBeDefined();
+    // 新轮条目也在
+    expect(model.items.find(item => item.id === 'user-8')).toBeDefined();
+    expect(model.items.find(item => item.id === 'model-11')).toBeDefined();
+    expect(model.items.find(item => item.id === 'task-2:c2')).toBeDefined();
+    // 轮间空闲被压缩：第二轮紧接首轮（首轮 totalMs 6000 + 1000ms 间隔），不按墙上 60s 铺开。
+    expect(model.origin).toBe(Date.parse('2026-01-01T00:00:00.000Z'));
+    expect(model.items.find(item => item.id === 'user-8')?.startTime).toBe(7_000);
+    expect(model.items.find(item => item.id === 'model-11')?.startTime).toBe(9_000);
+    expect(model.totalMs).toBeGreaterThan(7_000);
+    expect(model.totalMs).toBeLessThan(20_000);
+    // 详情里的绝对时刻仍是真实的墙上时间，不受轴压缩影响
+    expect(model.entries.get('user-8')?.at).toBe(Date.parse('2026-01-01T00:01:00.000Z'));
+    // 计数累计两轮
+    expect(model.counts).toEqual({ requests: 2, tools: 2, errors: 0 });
+    // 分组 id 挂在各自轮的所有条目上
+    const first = model.items.filter(item => item.groupId === 'round-1');
+    const second = model.items.filter(item => item.groupId === 'round-2');
+    expect(first).toHaveLength(3);
+    expect(second).toHaveLength(3);
+    // 条目仍按时间排序，详情可查（跨轮不串）
+    const starts = model.items.map(item => item.startTime ?? 0);
+    expect([...starts].sort((a, b) => a - b)).toEqual(starts);
+    expect(model.entries.get('model-4')?.model?.usage).toMatchObject({ input: 10 });
+    expect(model.entries.get('model-11')?.model?.usage).toMatchObject({ input: 20 });
+    expect(model.entries.get('task-1:c1')?.card?.tool).toBe('phone_observe');
+    expect(model.entries.get('task-2:c2')?.card?.tool).toBe('phone_tap');
+  });
+
+  it('单会话只有一轮时不显示分组徽章（仍保持单轮布局）', () => {
+    const events: WorkspaceEvent[] = [
+      event(1, 'user_message', 'task-1', '2026-01-01T00:00:00.000Z', { text: '唯一一轮' }),
+      event(2, 'task_started', 'task-1', '2026-01-01T00:00:01.000Z'),
+      event(3, 'task_completed', 'task-1', '2026-01-01T00:00:02.000Z', { turns: 1, toolCalls: 0, toolErrors: 0, durationMs: 2000 }),
+    ];
+    const projection = projectEvents(events);
+    const model = buildConversationTrace(events, projection.items);
+    expect(model.groups).toBeUndefined();
+    expect(model.items.every(item => item.groupId === undefined)).toBe(true);
+  });
+
+  it('rewind 后旧分支轮次不进入时间线', () => {
+    const events: WorkspaceEvent[] = [
+      event(1, 'user_message', 'task-1', '2026-01-01T00:00:00.000Z', { text: '旧' }),
+      event(2, 'task_started', 'task-1', '2026-01-01T00:00:01.000Z'),
+      event(3, 'user_message', 'task-2', '2026-01-01T00:00:10.000Z', { text: '待替换' }),
+      event(4, 'history_rewound', 'task-2', '2026-01-01T00:00:11.000Z', { beforeSequence: 3 }),
+      event(5, 'user_message', 'task-3', '2026-01-01T00:00:12.000Z', { text: '新' }),
+      event(6, 'task_started', 'task-3', '2026-01-01T00:00:13.000Z'),
+    ];
+    const projection = projectEvents(events);
+    const model = buildConversationTrace(events, projection.items);
+    expect(model.groups?.map(group => group.name)).toEqual(['第 1 轮', '第 2 轮']);
+    expect(model.items.some(item => item.id === 'user-3')).toBe(false);
+    expect(model.items.some(item => item.id === 'user-5')).toBe(true);
+  });
 });
 
 describe('buildTrace', () => {
@@ -316,7 +402,7 @@ describe('buildTrace', () => {
 
   it('0ms 工具有明确 endTime（零宽 sliver），不产生渐隐长条', () => {
     const model = buildTrace([], reply({ segments: [{ type: 'tool', tool: card({
-      key: 'task-1:call-3', callId: 'call-3', tool: 'task_state', durationMs: 0,
+      key: 'task-1:call-3', callId: 'call-3', tool: 'task_plan', durationMs: 0,
     }) }] }));
     const item = model.items.find(entry => entry.id === 'task-1:call-3')!;
     expect(item.endTime).toBe(item.startTime);

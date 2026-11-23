@@ -2,9 +2,9 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronRight, ExternalLink, X } from 'lucide-react';
 import type { ObservationReference, TapRecord, ToolMetadata } from '../app/types';
-import { ObservationView } from '../device/ObservationView';
+import { ObservationMedia, ObservationView } from '../device/ObservationView';
 import { Markdown } from './Markdown';
-import { ObservationThumb } from './ObservationThumb';
+import { useObservation } from '../device/useObservation';
 import { duration, toolLabels, type ToolCall } from './projection';
 import { TRACE_PILLS, type ContentBlock, type TraceEntry } from './trace';
 
@@ -277,10 +277,46 @@ function UsageBlock({ title, data }: { title: string; data: Record<string, unkno
   </section>;
 }
 
-type TabName = '概述' | '模型' | '参数' | '结果' | 'Schema' | '计时' | '预览' | '原始内容' | '用量';
-const TOOL_TABS: TabName[] = ['概述', '模型', '参数', '结果', 'Schema', '计时'];
+type TabName = '概述' | '返回' | '参数' | 'Schema' | '计时' | '预览' | '原始内容' | '用量';
+const TOOL_TABS: TabName[] = ['概述', '参数', '返回', 'Schema', '计时'];
 const MODEL_TABS: TabName[] = ['概述', '预览', '原始内容', '用量', '计时'];
 const SIMPLE_TABS: TabName[] = ['概述'];
+
+/** 观察截图小卡（点击对比与观察预览共用）：点击在浮层中放大查看这张截图。 */
+function ShotThumb({ conversationId, reference, taps, label }: {
+  conversationId: string; reference: ObservationReference; taps: TapRecord[]; label: string;
+}) {
+  const { observation, error, loading } = useObservation(conversationId, reference);
+  const [zoomed, setZoomed] = useState(false);
+  // Esc 关闭浮层；浮层挂到 body，不受侧边栏滚动与层级影响。
+  useEffect(() => {
+    if (!zoomed) return;
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setZoomed(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [zoomed]);
+  const shot = observation?.screenshot?.data
+    ? <ObservationMedia observation={observation} taps={taps} alt={label} className="trace-shot-media" />
+    : <span className="trace-shot-empty">{loading ? <span className="loading-spinner" /> : error ? '截图不可用' : '无截图'}</span>;
+  return <>
+    <button type="button" className="trace-shot" onClick={() => setZoomed(true)} title={`放大查看${label}`} aria-label={`放大查看${label}`}>
+      {shot}
+      <span className="trace-shot-label">{label}</span>
+    </button>
+    {zoomed && observation?.screenshot?.data && createPortal(
+      <div role="dialog" aria-label={`放大查看${label}`} className="trace-lightbox"
+        onClick={() => setZoomed(false)}>
+        <div className="trace-lightbox-body" onClick={event => event.stopPropagation()}>
+          <div className="trace-lightbox-head"><strong>{label}</strong>
+            <button type="button" className="trace-close" aria-label="关闭放大视图" onClick={() => setZoomed(false)}>
+              <X size={15} />
+            </button>
+          </div>
+          <ObservationMedia observation={observation} taps={taps} alt={label} className="trace-lightbox-media" />
+        </div>
+      </div>, document.body)}
+  </>;
+}
 
 /** 调用详情侧边栏：瀑布条目/消息流工具行点击后展示；全屏 device 槽位常驻（未选中条目时为空态）。 */
 export function TraceSidebar({ conversationId, entry, onClose, onObservation, toolEntries, tools, onJumpToEntry }: {
@@ -318,10 +354,20 @@ export function TraceSidebar({ conversationId, entry, onClose, onObservation, to
     ? (card.afterObservation ? '动作后观察' : tapPre ? '点击前截图（含点击位置）' : undefined)
     : undefined;
   const argsText = jsonText(card?.args);
-  const resultText = jsonText(card?.result);
-  const modelText = card?.modelOutput?.text;
+  // 模型实际收到的工具返回：content 文本 + 截图数量；details 里的诊断数据不进模型视图。
+  const modelText = typeof card?.modelOutput?.text === 'string' ? card.modelOutput.text : '';
   const modelPreview = modelText && modelText.length > 480 ? `${modelText.slice(0, 480)}…` : modelText;
   const schemaText = jsonText(metadata?.parameters);
+  // 点击对比栏：phone_tap 且动作前/后观察齐全时并列展示；动作前观察必须与 args.observationId
+  // 绑定一致（tapPre），否则 pin 无法落在点击时的截图上，整栏不展示。
+  const tapPair = entry.kind === 'tool' && card?.tool === 'phone_tap' && tapPre
+    && card.observation && card.afterObservation
+    && card.observation.observationId !== card.afterObservation.observationId
+    ? { before: card.observation, after: card.afterObservation }
+    : undefined;
+  // 观察工具（如 phone_observe）的单张截图预览：模型收到的截图即返回本体。
+  const observeShot = entry.kind === 'tool' && card?.tool !== 'phone_tap'
+    ? card?.afterObservation ?? card?.observation : undefined;
   return <aside className="trace-sidebar" aria-label="调用详情">
     <div className="trace-detail-head">
       <span className={`trace-pill ${entry.kind}`}>{TRACE_PILLS[entry.kind]}</span>
@@ -374,21 +420,27 @@ export function TraceSidebar({ conversationId, entry, onClose, onObservation, to
             href={`/context.html?conversation=${encodeURIComponent(conversationId)}`} />
         </div>}
         {entry.kind === 'tool' && card && <>
-          {modelText && <div className="trace-block">
-            <SectionJump title="模型输出" onClick={() => setTab('模型')} />
-            <pre className="trace-model-output">{modelPreview}</pre>
+          {tapPair && <div className="trace-block">
+            <SectionJump title="点击对比" onClick={() => setTab('返回')} />
+            <div className="trace-shot-row">
+              <ShotThumb conversationId={conversationId} reference={tapPair.before} taps={card.taps} label="点击位置" />
+              <ShotThumb conversationId={conversationId} reference={tapPair.after} taps={[]} label="点击后" />
+            </div>
+          </div>}
+          {observeShot && <div className="trace-block">
+            <SectionJump title="观察截图" onClick={() => setTab('返回')} />
+            <ShotThumb conversationId={conversationId} reference={observeShot} taps={card.taps} label="观察截图" />
           </div>}
           <div className="trace-block">
-            <SectionJump title="参数" onClick={() => setTab('参数')} />
+            <SectionJump title="工具调用参数" onClick={() => setTab('参数')} />
             <JsonPreview value={card.args} limit={480} empty="无参数" />
           </div>
           <div className="trace-block">
-            <SectionJump title="结果" onClick={() => setTab('结果')} />
-            {card.summary && <p className="trace-result-summary">{card.summary}</p>}
-            <JsonPreview value={card.result} limit={520} empty="暂无结果" />
-            {card.observation && <ObservationThumb conversationId={conversationId} reference={card.observation}
-              taps={tapPre ? card.taps : []} title={tapPre ? '点击前截图' : undefined}
-              openLabel={tapPre ? '查看点击位置与结果' : undefined} onOpen={() => setTab('结果')} />}
+            <SectionJump title="工具返回" onClick={() => setTab('返回')} />
+            {modelText
+              ? <pre className="trace-model-output">{modelPreview}</pre>
+              : <div className="trace-empty">未记录模型收到的返回</div>}
+            {card.modelOutput?.images ? <div className="trace-empty">附 {card.modelOutput.images} 张截图（见下方观察截图）</div> : null}
           </div>
           <div className="trace-block">
             <SectionJump title="Schema" onClick={() => setTab('Schema')} />
@@ -417,16 +469,10 @@ export function TraceSidebar({ conversationId, entry, onClose, onObservation, to
         <UsageBlock title="本次请求用量" data={usage} />
         <UsageBlock title="会话累计" data={model?.cumulativeUsage} />
       </>}
-      {activeTab === '模型' && entry.kind === 'tool' && <>
-        <Section title="输入（模型参数）">{argsText ? <pre>{argsText}</pre> : <div className="trace-empty">无参数</div>}</Section>
-        <Section title="输出（模型收到）">
-          {modelText ? <pre className="trace-model-output">{modelText}</pre> : <div className="trace-empty">该记录未包含模型输出</div>}
-          {card?.modelOutput?.images ? <div className="trace-empty">附 {card.modelOutput.images} 张截图（见“结果”页）</div> : null}
+      {activeTab === '返回' && entry.kind === 'tool' && <>
+        <Section title="模型收到的返回">
+          {modelText ? <pre className="trace-model-output">{modelText}</pre> : <div className="trace-empty">未记录模型收到的返回</div>}
         </Section>
-      </>}
-      {activeTab === '参数' && entry.kind === 'tool' && <Section>{argsText ? <pre>{argsText}</pre> : <div className="trace-empty">无参数</div>}</Section>}
-      {activeTab === '结果' && entry.kind === 'tool' && <>
-        <Section>{resultText ? <pre>{resultText}</pre> : <div className="trace-empty">无结果</div>}</Section>
         {resultObservation && <div className="trace-block">
           <ObservationView conversationId={conversationId} reference={resultObservation} taps={resultTaps}
             title={resultTitle} />
@@ -435,6 +481,7 @@ export function TraceSidebar({ conversationId, entry, onClose, onObservation, to
           </button>}
         </div>}
       </>}
+      {activeTab === '参数' && entry.kind === 'tool' && <Section>{argsText ? <pre>{argsText}</pre> : <div className="trace-empty">无参数</div>}</Section>}
       {activeTab === 'Schema' && entry.kind === 'tool' && (metadata ? <Section>
         <div className="trace-schema-head"><code>{metadata.name}</code><span>{metadata.label}</span></div>
         <p className="trace-schema-desc full">{metadata.description}</p>

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowUpRight, Check, ChevronRight, Copy, Pencil, Sparkles } from 'lucide-react';
-import type { ToolCall } from './projection';
+import type { ReplyMessage, ToolCall } from './projection';
 import { Markdown } from './Markdown.tsx';
 import { duration, formatElapsed, type Projection, type TaskReply } from './projection';
 import { ToolRowView } from './ToolRow';
@@ -52,6 +52,16 @@ function UserMessage({ text: value, timestamp, editingEnabled, onEdit }: {
     </div>
   </article>;
 }
+/** 执行流中的历史模型输出：工具调用间隙的思考与文字，按事件顺序插在工具行之间。 */
+function ProcessMessage({ message }: { message: ReplyMessage }) {
+  return <div className="process-message">
+    {message.thinking && <details className="process-thought">
+      <summary><ChevronRight size={11} />思考</summary>
+      <div className="process-text process-raw">{message.thinking}</div>
+    </details>}
+    {message.text && <div className="process-text"><Markdown source={message.text} /></div>}
+  </div>;
+}
 function TaskProcess({ reply, onOpenCall }: {
   reply: TaskReply; onOpenCall(card: ToolCall): void;
 }) {
@@ -89,6 +99,13 @@ function TaskProcess({ reply, onOpenCall }: {
   });
   if (!steps.length) return null;
   const tools = steps.filter(segment => segment.type === 'tool').length;
+  // 按事件顺序渲染工具与历史模型输出：stopReason=toolUse 的消息已归档，插入调用间隙；
+  // 未归档消息（正在流式或最终回答）留在下方回答区，不在执行流重复。
+  const render = reply.segments.map(segment => segment.type === 'tool'
+    ? <ToolRowView key={segment.tool.key} card={segment.tool} onOpen={onOpenCall} />
+    : segment.message.archived && (segment.message.text || segment.message.thinking)
+      ? <ProcessMessage key={segment.message.key} message={segment.message} />
+      : null);
   return <details className="execution-process" open={open} onToggle={event => setOpen(event.currentTarget.open)}>
     <summary><ChevronRight size={15} /><strong>执行过程</strong><span>{tools ? `${tools} 次工具调用` : `${steps.length} 个步骤`}{reply.toolErrors ? ` · ${reply.toolErrors} 次错误` : ''}</span>
       <span className={`process-status ${reply.state}`}>{reply.state === 'running' ? '执行中' : reply.state === 'completed' ? '已结束' : reply.state === 'cancelled' ? '已停止' : reply.state === 'interrupted' ? '已中断' : '未完成'}</span>
@@ -96,7 +113,7 @@ function TaskProcess({ reply, onOpenCall }: {
     <div className="execution-steps" ref={listRef} style={stepsMax === undefined ? undefined : { maxHeight: stepsMax }} onScroll={event => {
       const node = event.currentTarget;
       stick.current = node.scrollHeight - node.scrollTop - node.clientHeight < 24;
-    }}><div className="execution-steps-inner">{steps.map(segment => <ToolRowView key={segment.tool.key} card={segment.tool} onOpen={onOpenCall} />)}</div></div>
+    }}><div className="execution-steps-inner">{render}</div></div>
   </details>;
 }
 function AssistantReply({ reply, onOpenCall }: {

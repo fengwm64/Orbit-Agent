@@ -9,12 +9,12 @@ export function TaskDock({ reply }: { reply: TaskReply }) {
   const bodyWrap = useRef<HTMLDivElement>(null);
   const userToggled = useRef(false);
   const [open, setOpen] = useState(false);
-  const targets = reply.taskState?.targets ?? [];
-  const done = targets.filter(target => target.status === 'done').length;
-  const allDone = targets.length > 0 && done === targets.length;
-  const current = targets.find(target => target.status === 'in_progress')
-    ?? targets.find(target => target.status !== 'done');
-  const title = allDone ? '所有子任务已完成' : current?.label || reply.taskState?.objective || '进行中';
+  const steps = reply.taskState?.steps ?? [];
+  const done = steps.filter(step => step.status === 'done').length;
+  const allDone = steps.length > 0 && done === steps.length;
+  const current = steps.find(step => step.status === 'in_progress')
+    ?? steps.find(step => step.status !== 'done');
+  const title = allDone ? '所有子任务已完成' : current?.title || reply.taskState?.objective || '进行中';
 
   /** 会话视口的真实剩余空间：临时清零 content 的 min-height 探测内容自然高度。 */
   const freeSpace = () => {
@@ -65,16 +65,16 @@ export function TaskDock({ reply }: { reply: TaskReply }) {
   return <div className={`task-dock ${reply.state}`} data-open={open} ref={root}>
     <button type="button" className="task-dock-bar" aria-expanded={open} onClick={toggle}>
       <ListChecks size={13} />
-      <span className="task-dock-title">{title}</span>
+      <span className="task-dock-title">{current?.status === 'blocked' && '受阻 · '}{title}</span>
       <ChevronDown size={13} className="task-dock-chevron" />
-      <span className="task-dock-count" title={`已完成 ${done} / 共 ${targets.length} 个子任务`}>{done}/{targets.length}</span>
+      <span className="task-dock-count" title={`已完成 ${done} / 共 ${steps.length} 个子任务`}>{done}/{steps.length}</span>
     </button>
     <div className="task-dock-body-wrap" ref={bodyWrap} aria-hidden={!open} inert={!open || undefined}>
       <div className="task-dock-body">
         <p>{allDone ? '所有子任务已完成' : reply.taskState?.objective || '进行中'}</p>
-        <ul>{targets.map((target, index) => <li key={target.key ?? index} className={target.status} title={target.note}>
-          <span className="task-mark">{target.status === 'done' ? <Check size={11} /> : target.status === 'needs_recovery' ? '!' : target.status === 'in_progress' ? '·' : index + 1}</span>
-          <span>{target.label || target.key}</span></li>)}</ul>
+        <ul>{steps.map((step, index) => <li key={step.id} className={step.status} title={step.evidence}>
+          <span className="task-mark">{step.status === 'done' ? <Check size={11} /> : step.status === 'blocked' ? '!' : step.status === 'in_progress' ? '·' : index + 1}</span>
+          <span>{step.title}</span></li>)}</ul>
       </div>
     </div>
   </div>;

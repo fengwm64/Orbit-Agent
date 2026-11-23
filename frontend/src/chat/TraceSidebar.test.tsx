@@ -26,7 +26,8 @@ const events: WorkspaceEvent[] = [
     stopReason: 'stop', durationMs: 4000, usage: { input: 100, cacheRead: 50, cacheWrite: 0, output: 20 } }),
   event(5, 'model_input_usage', { stopReason: 'toolUse', durationMs: 4000, usage: { input: 100, cacheRead: 50, cacheWrite: 0, output: 20, reasoning: 12, totalInput: 150, totalTokens: 170 } }),
   event(6, 'tool_execution_start', { tool: 'phone_observe', toolCallId: 'call-1', args: { hint: '全屏' } }),
-  event(7, 'tool_execution_end', { tool: 'phone_observe', toolCallId: 'call-1', durationMs: 800, result: { kind: 'phone_observation' } }),
+  event(7, 'tool_execution_end', { tool: 'phone_observe', toolCallId: 'call-1', durationMs: 800, result: { kind: 'phone_observation' },
+    modelOutput: { text: '观察：obs-1\n截图尺寸：720 × 1600\n可操作：是', images: 1 } }),
   event(8, 'task_completed', { turns: 1, toolCalls: 1, toolErrors: 0, durationMs: 6000 }),
 ];
 const projection = projectEvents(events);
@@ -61,6 +62,7 @@ const tapCard: ToolCall = {
   key: 'task-1:tap-1', callId: 'tap-1', tool: 'phone_tap',
   args: { observationId: 'obs-1', reason: '点击输入框', x: 30, y: 40 },
   result: { status: 'completed', afterObservation: { observationId: 'obs-after' } },
+  modelOutput: { text: '设备动作：已提交（请用新观察核验任务效果）。\n观察：obs-after', images: 1 },
   summary: '已完成', initialSummary: '', startedAt: '2026-01-01T00:00:05.000Z',
   status: 'done', durationMs: 400,
   observation: { id: 'obs-1', observationId: 'obs-1', capturedAt: '2026-01-01T00:00:07.000Z',
@@ -81,29 +83,33 @@ afterEach(() => vi.restoreAllMocks());
 const noop = vi.fn();
 
 describe('TraceSidebar 调用详情侧边栏', () => {
-  it('工具条目：概述/参数/结果/计时标签页，参数与结果可切换', async () => {
+  it('工具条目：概述/参数/返回/计时标签页（参数在前），返回显示模型收到的返回', async () => {
     const user = userEvent.setup();
     render(<TraceSidebar conversationId="c" entry={model.entries.get('task-1:call-1')!}
       onClose={noop} onObservation={noop} />);
     const sidebar = document.querySelector('.trace-sidebar')!;
     expect(sidebar).toHaveTextContent('观察手机界面');
     expect(sidebar).toHaveTextContent('概述');
+    const tabNames = [...document.querySelectorAll('.trace-tabs button')].map(node => node.textContent);
+    expect(tabNames).toEqual(['概述', '参数', '返回', 'Schema', '计时']);
     await user.click(screen.getByRole('tab', { name: '参数' }));
     expect(sidebar).toHaveTextContent('全屏');
     expect(document.querySelector('.trace-detail-body h4')).toBeNull();
-    await user.click(screen.getByRole('tab', { name: '结果' }));
-    expect(sidebar).toHaveTextContent('phone_observation');
-    expect(document.querySelector('.trace-detail-body h4')).toBeNull();
+    await user.click(screen.getByRole('tab', { name: '返回' }));
+    // 返回页是模型实际收到的 content 文本，不是 details 诊断数据
+    expect(sidebar).toHaveTextContent('模型收到的返回');
+    expect(sidebar).toHaveTextContent('截图尺寸：720 × 1600');
+    expect(sidebar).not.toHaveTextContent('phone_observation');
   });
 
-  it('工具概述：参数/结果/Schema/计时 小标题可跳到对应标签页', async () => {
+  it('工具概述：工具返回/调用参数/Schema/计时 小标题可跳到对应标签页', async () => {
     const user = userEvent.setup();
     render(<TraceSidebar conversationId="c" entry={model.entries.get('task-1:call-1')!} tools={tools}
       onClose={noop} onObservation={noop} />);
-    for (const name of ['参数', '结果', 'Schema', '计时']) {
+    for (const [jump, tab] of [['工具返回', '返回'], ['工具调用参数', '参数'], ['Schema', 'Schema'], ['计时', '计时']] as const) {
       await user.click(screen.getByRole('tab', { name: '概述' }));
-      await user.click(screen.getByRole('button', { name }));
-      expect(screen.getByRole('tab', { name })).toHaveAttribute('aria-selected', 'true');
+      await user.click(screen.getByRole('button', { name: jump }));
+      expect(screen.getByRole('tab', { name: tab })).toHaveAttribute('aria-selected', 'true');
     }
   });
 
@@ -120,20 +126,36 @@ describe('TraceSidebar 调用详情侧边栏', () => {
     expect(sidebar.querySelector('.trace-detail-body h4')).toBeNull();
   });
 
-  it('观察结果：概述显示截图缩略图，点击后结果页显示完整截图与原始 JSON', async () => {
+  it('观察工具：概述显示观察截图小卡（可放大），不与点击对比混淆', async () => {
     const user = userEvent.setup();
     const spy = vi.spyOn(api, 'observation').mockResolvedValue(observation);
     render(<TraceSidebar conversationId="c" entry={observedModel.entries.get('task-1:call-1')!} tools={tools}
       onClose={noop} onObservation={noop} />);
     const sidebar = document.querySelector('.trace-sidebar')!;
-    const thumb = await screen.findByAltText('观察截图缩略图');
-    expect(sidebar).toHaveTextContent('结果截图');
+    expect(sidebar).not.toHaveTextContent('点击对比'); // observe 不是点击，无对比栏
+    expect(sidebar).toHaveTextContent('观察截图');
+    await screen.findByAltText('观察截图');
+    await user.click(screen.getByRole('button', { name: '放大查看观察截图' }));
+    const lightbox = document.querySelector('.trace-lightbox')!;
+    expect(lightbox.querySelector('img')).not.toBeNull();
+    expect(lightbox.querySelector('strong')).toHaveTextContent('观察截图');
+    await user.click(lightbox);
+    expect(document.querySelector('.trace-lightbox')).toBeNull();
     expect(spy).toHaveBeenCalledTimes(1);
-    await user.click(thumb);
-    expect(screen.getByRole('tab', { name: '结果' })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('返回页：模型收到的文本返回与观察截图并列，诊断数据不出现', async () => {
+    const user = userEvent.setup();
+    const spy = vi.spyOn(api, 'observation').mockResolvedValue(observation);
+    render(<TraceSidebar conversationId="c" entry={observedModel.entries.get('task-1:call-1')!} tools={tools}
+      onClose={noop} onObservation={noop} />);
+    const sidebar = document.querySelector('.trace-sidebar')!;
+    await user.click(screen.getByRole('tab', { name: '返回' }));
+    expect(screen.getByRole('tab', { name: '返回' })).toHaveAttribute('aria-selected', 'true');
     expect(await screen.findByAltText('模型收到的观察截图')).toBeInTheDocument();
     expect(sidebar).toHaveTextContent('在手机面板查看');
-    expect(sidebar).toHaveTextContent('phone_observation');
+    expect(sidebar).toHaveTextContent('观察：obs-1');
+    expect(sidebar).not.toHaveTextContent('phone_observation');
     expect(spy).toHaveBeenCalledTimes(1);
   });
 
@@ -149,54 +171,63 @@ describe('TraceSidebar 调用详情侧边栏', () => {
     expect(sidebar.querySelector('.trace-detail-body h4')).toBeNull();
   });
 
-  it('点击工具：概述标注点击前截图，结果页先工具结果后动作后观察', async () => {
+  it('点击工具：概述显示点击对比两图（前图带 pin），返回页先工具结果后动作后观察', async () => {
     const user = userEvent.setup();
     vi.spyOn(api, 'observation').mockImplementation(async (_conversationId, observationId) =>
       observationId === 'obs-after' ? { ...observation, id: 'obs-after', observationId: 'obs-after' } : observation);
     render(<TraceSidebar conversationId="c" entry={tapEntry} tools={tools}
       onClose={noop} onObservation={noop} />);
     const sidebar = document.querySelector('.trace-sidebar')!;
-    await screen.findByAltText('观察截图缩略图');
-    expect(sidebar).toHaveTextContent('点击前截图');
-    expect(sidebar).not.toHaveTextContent('结果截图');
-    expect(sidebar).toHaveTextContent('查看点击位置与结果');
-    expect(document.querySelectorAll('.trace-observation-thumb .tap-pin')).toHaveLength(1);
-    const resultBlock = screen.getByRole('button', { name: /^结果$/ }).closest('.trace-block')!;
-    const resultPreview = resultBlock.querySelector('.trace-json-preview')!;
-    const thumb = resultBlock.querySelector('.trace-observation-thumb')!;
-    expect(resultPreview.compareDocumentPosition(thumb) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    await user.click(screen.getByRole('tab', { name: '结果' }));
+    const shots = await screen.findAllByAltText(/^点击(位置|后)$/);
+    expect(shots).toHaveLength(2);
+    expect(sidebar).toHaveTextContent('点击对比');
+    expect(document.querySelectorAll('.trace-shot .tap-pin')).toHaveLength(1);
+    const compareBlock = screen.getByRole('button', { name: /^点击对比$/ }).closest('.trace-block')!;
+    const labels = [...compareBlock.querySelectorAll('.trace-shot-label')].map(node => node.textContent);
+    expect(labels).toEqual(['点击位置', '点击后']);
+    await user.click(screen.getByRole('tab', { name: '返回' }));
+    expect(sidebar).toHaveTextContent('模型收到的返回');
     expect(sidebar).toHaveTextContent('动作后观察');
+    expect(sidebar).not.toHaveTextContent('status');
     const resultPre = sidebar.querySelector('.trace-detail-body pre')!;
     const observationView = sidebar.querySelector('.observation-view')!;
     expect(resultPre.compareDocumentPosition(observationView) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(document.querySelectorAll('.observation-view .tap-pin')).toHaveLength(0);
   });
 
-  it('观察引用与 tap 绑定不一致时，不冒充点击前截图也不画 pin', async () => {
+  it('点击对比栏：小截图点击在浮层放大本图，不跳转标签页', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, 'observation').mockImplementation(async (_conversationId, observationId) =>
+      observationId === 'obs-after' ? { ...observation, id: 'obs-after', observationId: 'obs-after' } : observation);
+    render(<TraceSidebar conversationId="c" entry={tapEntry} tools={tools}
+      onClose={noop} onObservation={noop} />);
+    await screen.findAllByAltText(/^点击(位置|后)$/);
+    expect(document.querySelector('.trace-lightbox')).toBeNull();
+    await user.click(screen.getByRole('button', { name: '放大查看点击位置' }));
+    // 不切 tab，浮层 portal 到 body 展示同一张图（含点击标记）
+    expect(screen.getByRole('tab', { name: '概述' })).toHaveAttribute('aria-selected', 'true');
+    const lightbox = document.querySelector('.trace-lightbox')!;
+    expect(lightbox.querySelector('img')).not.toBeNull();
+    expect(lightbox.querySelectorAll('.tap-pin')).toHaveLength(1);
+    expect(lightbox.querySelector('strong')).toHaveTextContent('点击位置');
+    // 遮罩点击与 Esc 都能关闭
+    await user.click(lightbox);
+    expect(document.querySelector('.trace-lightbox')).toBeNull();
+    await user.click(screen.getByRole('button', { name: '放大查看点击位置' }));
+    await user.keyboard('{Escape}');
+    expect(document.querySelector('.trace-lightbox')).toBeNull();
+  });
+
+  it('观察引用与 tap 绑定不一致时，不渲染点击对比栏，返回页也不画 pin', async () => {
     const user = userEvent.setup();
     vi.spyOn(api, 'observation').mockResolvedValue({ ...observation, id: 'obs-after', observationId: 'obs-after' });
     render(<TraceSidebar conversationId="c" entry={mismatchedTapEntry} tools={tools}
       onClose={noop} onObservation={noop} />);
     const sidebar = document.querySelector('.trace-sidebar')!;
-    await screen.findByAltText('观察截图缩略图');
-    expect(sidebar).toHaveTextContent('结果截图');
-    expect(sidebar).not.toHaveTextContent('点击前截图');
-    expect(document.querySelectorAll('.trace-observation-thumb .tap-pin')).toHaveLength(0);
-    await user.click(screen.getByRole('tab', { name: '结果' }));
+    expect(sidebar).not.toHaveTextContent('点击对比');
+    await user.click(screen.getByRole('tab', { name: '返回' }));
     expect(document.querySelectorAll('.observation-view .tap-pin')).toHaveLength(0);
     expect(sidebar).not.toHaveTextContent('点击位置（1）');
-  });
-
-  it('观察截图冷启动先显示加载态，不闪「无截图」', async () => {
-    let resolve!: (value: Observation) => void;
-    vi.spyOn(api, 'observation').mockReturnValue(new Promise(value => { resolve = value; }));
-    render(<TraceSidebar conversationId="c" entry={observedModel.entries.get('task-1:call-1')!} tools={tools}
-      onClose={noop} onObservation={noop} />);
-    expect(document.querySelector('.trace-observation-thumb .loading-spinner')).not.toBeNull();
-    expect(screen.queryByText('无截图')).toBeNull();
-    resolve(observation);
-    await screen.findByAltText('观察截图缩略图');
   });
 
   it('切换条目时回到概述，不残留上一工具的 Schema 标签', async () => {
@@ -221,7 +252,7 @@ describe('TraceSidebar 调用详情侧边栏', () => {
     rerender(<TraceSidebar conversationId="c" entry={tapEntry} tools={tools}
       onClose={noop} onObservation={noop} />);
     expect(screen.getByRole('tab', { name: '概述' })).toHaveAttribute('aria-selected', 'true');
-    expect(document.querySelector('.trace-sidebar')).toHaveTextContent('点击前截图');
+    expect(document.querySelector('.trace-sidebar')).toHaveTextContent('点击对比');
   });
 
   it('全屏侧边栏没有手机面板时不渲染「在手机面板查看」', async () => {
@@ -229,9 +260,9 @@ describe('TraceSidebar 调用详情侧边栏', () => {
     vi.spyOn(api, 'observation').mockResolvedValue(observation);
     render(<TraceSidebar conversationId="c" entry={observedModel.entries.get('task-1:call-1')!} tools={tools}
       onClose={noop} />);
-    await user.click(screen.getByRole('tab', { name: '结果' }));
+    await user.click(screen.getByRole('tab', { name: '返回' }));
     expect(screen.queryByText('在手机面板查看')).toBeNull();
-    expect(document.querySelector('.trace-sidebar')).toHaveTextContent('phone_observation');
+    expect(document.querySelector('.trace-sidebar')).toHaveTextContent('观察：obs-1');
     expect(await screen.findByAltText('模型收到的观察截图')).toBeInTheDocument();
   });
 

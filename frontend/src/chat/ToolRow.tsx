@@ -6,7 +6,7 @@ function ToolIcon({ tool }: { tool: string }) {
   if (tool === 'phone_observe') return <ScanEye size={13} />;
   if (tool === 'phone_tap') return <MousePointer2 size={13} />;
   if (tool === 'agent_wait') return <Clock3 size={13} />;
-  if (tool === 'task_state') return <ListChecks size={13} />;
+  if (tool === 'task_plan' || tool === 'task_progress') return <ListChecks size={13} />;
   return <Wrench size={12} />;
 }
 const outcome = { running: '', waiting: '等待中', done: '', error: '需恢复', interrupted: '已中断' };

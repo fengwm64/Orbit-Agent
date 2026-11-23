@@ -3,7 +3,7 @@ import type { ObservationReference, TapRecord, WorkspaceEvent } from '../app/typ
 export const toolLabels: Record<string, string> = {
   agent_wait: '等待与恢复', ask_human: '请求你的确认', phone_observe: '观察手机界面', phone_tap: '点击屏幕',
   phone_key: '执行按键', phone_open_app: '打开应用', phone_input_text: '输入文字', phone_scroll: '滚动屏幕',
-  phone_drag: '拖拽屏幕', task_state: '更新任务计划', phone_list_apps: '查看可用应用', roll_dice: '掷骰子',
+  phone_drag: '拖拽屏幕', task_plan: '创建任务计划', task_progress: '更新任务进度', phone_list_apps: '查看可用应用',
 };
 export const duration = (ms?: number) => ms === undefined ? '—' : ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`;
 /** 进行中任务的实时计时；满一分钟改用 m+s 组合，长任务更易读。 */
@@ -13,7 +13,9 @@ const text = (value: unknown, fallback = '') => typeof value === 'string' ? valu
 
 export function describeArgs(tool: string, value: unknown) {
   const args = record(value);
-  if (tool === 'agent_wait') return `等待 ${Number(args.durationMs) / 1000} 秒 · ${text(args.reason)}`;
+  if (tool === 'agent_wait') return `等待 ${args.durationSeconds} 秒 · ${text(args.reason)}`;
+  if (tool === 'task_plan') return text(args.objective);
+  if (tool === 'task_progress') return `${text(args.stepId)} · ${args.status === 'blocked' ? '受阻' : '完成'}`;
   if (tool === 'ask_human') return `求助人类 · ${text(args.question)}`;
   if (tool === 'phone_list_apps') return args.query ? `筛选「${args.query}」` : '列出可启动应用';
   if (tool === 'phone_tap') return `${({ long_press: '长按', double_tap: '双击' } as Record<string, string>)[text(args.kind)] || '点击'}截图 (${args.x}, ${args.y})`;
@@ -46,7 +48,7 @@ export function describeResult(event: WorkspaceEvent) {
   return '';
 }
 
-export interface ReplyMessage { key: string; text: string; timestamp: string; streaming: boolean; archived: boolean; usage?: Record<string, unknown>; durationMs?: number; model?: string }
+export interface ReplyMessage { key: string; text: string; thinking?: string; timestamp: string; streaming: boolean; archived: boolean; usage?: Record<string, unknown>; durationMs?: number; model?: string }
 export interface ToolCall {
   key: string; callId: string; tool: string; args: unknown; result: unknown; summary: string; initialSummary: string;
   startedAt: string; status: 'running' | 'waiting' | 'done' | 'error' | 'interrupted'; durationMs?: number;
@@ -55,11 +57,11 @@ export interface ToolCall {
   taps: TapRecord[]; question?: { text: string; options?: string[] }; answer?: string;
 }
 export type ReplySegment = { type: 'message'; message: ReplyMessage } | { type: 'tool'; tool: ToolCall };
-export interface TaskTarget { key?: string; label?: string; status?: 'pending' | 'in_progress' | 'done' | 'needs_recovery' | string; note?: string }
+export interface TaskStep { id: string; title: string; status: 'pending' | 'in_progress' | 'done' | 'blocked'; evidence?: string }
 export interface TaskReply {
   taskId: string; timestamp: string; state: 'running' | 'completed' | 'failed' | 'cancelled' | 'interrupted';
   segments: ReplySegment[]; activeMessageKey?: string; toolCalls: number; toolErrors: number;
-  taskState?: { objective?: string; targets?: TaskTarget[] }; note?: string; durationMs?: number;
+  taskState?: { objective: string; steps: TaskStep[] }; note?: string; durationMs?: number;
 }
 export type ConversationItem = { type: 'user'; key: string; taskId: string; text: string; timestamp: string } | { type: 'reply'; reply: TaskReply };
 export interface Projection {
@@ -158,6 +160,7 @@ export function projectEvents(events: WorkspaceEvent[]): Projection {
       if (event.event === 'assistant_delta') { item.text += text(event.delta); item.streaming = true; }
       else {
         if (event.text || messages.has(key)) item.text = text(event.text, item.text);
+        item.thinking = text(event.thinking) || undefined;
         item.streaming = false; item.usage = record(event.usage); item.durationMs = Number(event.durationMs) || undefined; item.model = text(event.model);
         if (event.stopReason === 'toolUse') archive(value);
       }
@@ -194,7 +197,11 @@ export function projectEvents(events: WorkspaceEvent[]): Projection {
         const tap = observationId ? taps[observationId]?.find(item => item.callId === card.callId) : undefined;
         if (tap) { tap.status = event.isError ? 'error' : 'ok'; tap.detail = card.summary; }
       }
-      if (event.tool === 'task_state' && record(event.result).kind === 'task_state') value.taskState = record(event.result) as TaskReply['taskState'];
+      if (!event.isError && (event.tool === 'task_plan' || event.tool === 'task_progress')) {
+        const snapshot = record(event.result);
+        if (snapshot.kind === 'task_snapshot' && typeof snapshot.objective === 'string' && Array.isArray(snapshot.steps))
+          value.taskState = { objective: snapshot.objective, steps: snapshot.steps };
+      }
       if (event.tool === 'ask_human' && card.question && !card.answer) card.answer = text(record(event.result).answer, '（未收到回答）');
       const reference = event.observation as ObservationReference | undefined;
       if (reference?.observationId) {

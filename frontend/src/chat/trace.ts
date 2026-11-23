@@ -1,6 +1,6 @@
-import type { WaterfallItem, WaterfallMarker } from 'react-waterfall-timeline';
+import type { WaterfallGroup, WaterfallItem, WaterfallMarker } from 'react-waterfall-timeline';
 import type { WorkspaceEvent } from '../app/types';
-import { describeArgs, toolLabels, type TaskReply, type ToolCall } from './projection';
+import { describeArgs, toolLabels, type ConversationItem, type TaskReply, type ToolCall } from './projection';
 
 /** 模型输出的内容块；type 之外的字段按块类型保留，不丢弃。 */
 export interface ContentBlock {
@@ -58,6 +58,8 @@ export interface TraceEntry {
 export interface TraceModel {
   items: WaterfallItem[];
   markers: WaterfallMarker[];
+  /** 每轮分组的标题（左上角小徽章），按轮次顺序排列。 */
+  groups?: WaterfallGroup[];
   /** item.id → 详情数据；瀑布条目与消息流工具行点击共用。 */
   entries: Map<string, TraceEntry>;
   origin: number;
@@ -83,7 +85,7 @@ const MAX_GEN_TOKENS_PER_SEC = 500;
 const toolColor = (card: ToolCall) => {
   if (card.status === 'error') return COLORS.error;
   if (card.status === 'interrupted') return COLORS.interrupted;
-  if (card.status === 'done') return card.tool === 'ask_human' ? COLORS.human : card.tool === 'task_state' ? COLORS.state : COLORS.done;
+  if (card.status === 'done') return card.tool === 'ask_human' ? COLORS.human : (card.tool === 'task_plan' || card.tool === 'task_progress') ? COLORS.state : COLORS.done;
   return card.tool === 'ask_human' ? COLORS.human : COLORS.running;
 };
 
@@ -292,4 +294,64 @@ export function buildTrace(events: WorkspaceEvent[], reply: TaskReply, userTs?: 
   }
 
   return { items, markers, entries, origin, totalMs, counts: { requests, tools: reply.toolCalls, errors: reply.toolErrors } };
+}
+
+interface Round { no: number; reply: TaskReply; userTs?: string }
+
+/** 从投影的活动分支按 user→reply 切分会话轮次；孤立 reply（如重生成）按自身时间戳补一轮。 */
+function conversationRounds(items: ConversationItem[]): Round[] {
+  const rounds: Round[] = [];
+  let pendingUser: string | undefined;
+  for (const item of items) {
+    if (item.type === 'user') { pendingUser = item.timestamp; continue; }
+    rounds.push({ no: rounds.length + 1, reply: item.reply, userTs: pendingUser });
+    pendingUser = undefined;
+  }
+  return rounds;
+}
+
+/** 会话级多轮时间线：把每轮的 buildTrace 结果平移到同一个时间原点，按轮分组并显示轮次徽章。
+    新消息到来时旧轮条目依然保留；不同 taskId 的事件不会串线（buildTrace 内部按 taskId 过滤）。 */
+export function buildConversationTrace(events: WorkspaceEvent[], items: ConversationItem[]): TraceModel {
+  const rounds = conversationRounds(items);
+  if (!rounds.length) return { items: [], markers: [], entries: new Map(), origin: Date.now(), totalMs: 1000,
+    counts: { requests: 0, tools: 0, errors: 0 } };
+  const origin = Date.parse(rounds[0].userTs ?? rounds[0].reply.timestamp);
+  const allItems: WaterfallItem[] = [];
+  const allMarkers: WaterfallMarker[] = [];
+  const entries = new Map<string, TraceEntry>();
+  const groups: WaterfallGroup[] = [];
+  let requests = 0, tools = 0, errors = 0, maxEnd = 0;
+  // 轮间空闲不进时间轴：每轮紧接上一轮排布。真实数据里用户可能在两轮之间隔数小时，
+  // 若按墙上时钟铺开，ruler 会为巨大 duration 生成海量刻度并拖垮渲染；详情的 at 仍保留绝对时刻。
+  const ROUND_GAP = 1000;
+  let roundStart = 0;
+
+  for (const round of rounds) {
+    const part = buildTrace(events, round.reply, round.userTs);
+    const shift = roundStart; // 轮内 startTime 相对该轮原点，平移到累计位置（at 保持绝对时间）
+    const groupId = `round-${round.no}`;
+    groups.push({ id: groupId, name: `第 ${round.no} 轮` });
+    for (const item of part.items) {
+      allItems.push({ ...item, groupId,
+        startTime: item.startTime === undefined ? undefined : item.startTime + shift,
+        endTime: item.endTime === undefined ? undefined : item.endTime + shift });
+      if (item.endTime !== undefined) maxEnd = Math.max(maxEnd, item.endTime + shift);
+    }
+    for (const marker of part.markers) allMarkers.push({ ...marker, id: `${groupId}-${marker.id}`, time: marker.time + shift });
+    // at 已是绝对时间；只平移相对会话原点的 offset。
+    for (const [id, entry] of part.entries) entries.set(id, {
+      ...entry, offset: entry.offset === undefined ? undefined : entry.offset + shift,
+    });
+    requests += part.counts.requests; tools += part.counts.tools; errors += part.counts.errors;
+    maxEnd = Math.max(maxEnd, part.totalMs + shift);
+    roundStart = maxEnd + ROUND_GAP;
+  }
+  // 库按 groups 顺序渲染分组，组内保持 items 的原有顺序（每轮内部已按时间排好）。
+  allItems.sort((a, b) => (a.startTime ?? 0) - (b.startTime ?? 0));
+  // 只有一轮时不显示分组徽章，保持原有单轮布局；多轮才按轮次标记。
+  const single = rounds.length === 1;
+  return { items: single ? allItems.map(({ groupId: _groupId, ...item }) => item) : allItems,
+    markers: allMarkers, groups: single ? undefined : groups, entries, origin,
+    totalMs: Math.max(maxEnd, 1000), counts: { requests, tools, errors } };
 }

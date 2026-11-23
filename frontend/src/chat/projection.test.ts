@@ -38,6 +38,27 @@ describe('conversation projection', () => {
     expect(describeArgs('phone_drag', { reason: '调亮度', holdMs: 200, durationMs: 500 })).toBe('按住 200 ms，拖动 500 ms');
   });
 
+  it('任务卡采用最新成功快照，保留受阻状态且不泄漏到下一任务', () => {
+    const plan = { kind: 'task_snapshot', revision: 1, objective: '整理图标', steps: [
+      { id: 'move', title: '移动图标', status: 'in_progress' },
+      { id: 'verify', title: '核验文件夹', status: 'pending' },
+    ] };
+    const blocked = { ...plan, revision: 2, steps: [
+      { ...plan.steps[0], status: 'blocked', evidence: '列表尚未加载' }, plan.steps[1],
+    ] };
+    const { items } = projectEvents([
+      event(1, 'user_message', { text: '整理图标' }),
+      event(2, 'tool_execution_end', { tool: 'task_plan', toolCallId: 'plan', result: plan }),
+      event(3, 'tool_execution_end', { tool: 'task_progress', toolCallId: 'blocked', result: blocked }),
+      event(4, 'tool_execution_end', { tool: 'task_progress', toolCallId: 'bad', isError: true, result: plan }),
+      event(5, 'user_message', { taskId: 'task-2', text: '新任务' }),
+      event(6, 'task_started', { taskId: 'task-2' }),
+    ]);
+    const replies = items.flatMap(item => item.type === 'reply' ? [item.reply] : []);
+    expect(replies[0].taskState?.steps).toEqual(blocked.steps);
+    expect(replies[1].taskState).toBeUndefined();
+  });
+
   it('rewind 只保留活动分支，并继续处理 rewind 后的事件', () => {
     const result = projectEvents([
       event(1, 'user_message', { text: '旧分支' }),
@@ -61,5 +82,25 @@ describe('conversation projection', () => {
     expect(reply?.state).toBe('interrupted');
     expect(reply?.note).toContain('服务重启');
     expect(reply?.segments[0]).toMatchObject({ message: { streaming: false } });
+  });
+
+  it('stopReason=toolUse 的消息保留在片段中并记录思考内容，交替工具可见', () => {
+    const result = projectEvents([
+      event(1, 'user_message', { text: '观察并点击' }),
+      event(2, 'task_started'),
+      event(3, 'assistant_delta', { messageId: 'm1', delta: '先观察' }),
+      event(4, 'assistant_message', { messageId: 'm1', text: '先观察', thinking: '需要先看屏幕', stopReason: 'toolUse' }),
+      event(5, 'tool_execution_start', { tool: 'phone_observe', toolCallId: 'call-1', args: {} }),
+      event(6, 'tool_execution_end', { tool: 'phone_observe', toolCallId: 'call-1', result: {} }),
+      event(7, 'assistant_message', { messageId: 'm2', text: '最终回答', stopReason: 'stop' }),
+    ]);
+    const reply = result.items[1].type === 'reply' ? result.items[1].reply : undefined;
+    const messages = reply?.segments.filter(segment => segment.type === 'message')
+      .map(segment => segment.type === 'message' ? segment.message : undefined);
+    expect(messages).toHaveLength(2);
+    expect(messages?.[0]).toMatchObject({ text: '先观察', thinking: '需要先看屏幕', archived: true });
+    expect(messages?.[1]).toMatchObject({ text: '最终回答', archived: false });
+    // 事件顺序保留：消息与工具段在 segments 中交错
+    expect(reply?.segments.map(segment => segment.type)).toEqual(['message', 'tool', 'message']);
   });
 });

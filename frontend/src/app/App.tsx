@@ -9,7 +9,7 @@ import { AskPanelView, findPendingAsk } from '../chat/AskPanel';
 import { TaskDock } from '../chat/TaskDock';
 import { TraceDock, HEIGHT_DEFAULT } from '../chat/TraceDock';
 import { TraceSidebar } from '../chat/TraceSidebar';
-import { buildTrace, type TraceEntry } from '../chat/trace';
+import { buildConversationTrace, type TraceEntry } from '../chat/trace';
 import { readTraceUrl, writeTraceUrl } from '../chat/traceUrl';
 import { projectEvents, type ToolCall } from '../chat/projection';
 import { PhonePanel, type LiveGesture, type ObservationRequest } from '../device/PhonePanel';
@@ -103,7 +103,7 @@ export default function App() {
     }
     return undefined;
   }, [projection]);
-  // 诊断时间线绑定最后一个 reply（不要求有 taskState）；origin 取其前置最近的用户消息时间。
+  // 诊断时间线覆盖会话内全部轮次；状态/计时摘要仍绑定最近一轮。
   const traceReply = useMemo(() => {
     for (let index = projection.items.length - 1; index >= 0; index--) {
       const item = projection.items[index];
@@ -111,15 +111,9 @@ export default function App() {
     }
     return undefined;
   }, [projection]);
-  const traceModel = useMemo(() => {
-    if (!traceReply) return undefined;
-    let userTs: string | undefined;
-    for (const item of projection.items) {
-      if (item.type === 'reply' && item.reply === traceReply) break;
-      if (item.type === 'user') userTs = item.timestamp;
-    }
-    return buildTrace(data?.events ?? [], traceReply, userTs);
-  }, [projection, traceReply, data?.events]);
+  const traceModel = useMemo(() => traceReply
+    ? buildConversationTrace(data?.events ?? [], projection.items) : undefined,
+  [projection.items, traceReply, data?.events]);
 
   // 地址栏还原的 selectedId 在 traceModel 就绪后解析为可展示的 detail。
   useEffect(() => {

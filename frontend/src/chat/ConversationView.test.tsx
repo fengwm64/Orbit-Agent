@@ -1,19 +1,21 @@
 import { describe, expect, it, vi, afterEach } from 'vitest';
-import { render } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { ConversationView } from './ConversationView';
-import type { Projection, TaskReply, ToolCall } from './projection';
+import type { Projection, ReplyMessage, TaskReply, ToolCall } from './projection';
 
 const toolCall = (): ToolCall => ({
   key: 't1:c1', callId: 'c1', tool: 'phone_tap', args: {}, result: undefined,
   summary: '点击截图 (10, 10)', initialSummary: '点击截图 (10, 10)', startedAt: '2026-11-18T00:00:00Z',
   status: 'done', taps: [],
 });
-const reply = (state: TaskReply['state']): TaskReply => ({
+const message = (key: string, text: string, archived: boolean, thinking?: string): ReplyMessage =>
+  ({ key, text, thinking, timestamp: '2026-11-18T00:00:00Z', streaming: false, archived });
+const reply = (state: TaskReply['state'], segments?: TaskReply['segments']): TaskReply => ({
   taskId: 't1', timestamp: '2026-11-18T00:00:00Z', state, toolCalls: 1, toolErrors: 0,
-  segments: [{ type: 'tool', tool: toolCall() }],
+  segments: segments ?? [{ type: 'tool', tool: toolCall() }],
 });
-const projection = (state: TaskReply['state']): Projection => ({
-  items: [{ type: 'reply', reply: reply(state) }],
+const projection = (state: TaskReply['state'], segments?: TaskReply['segments']): Projection => ({
+  items: [{ type: 'reply', reply: reply(state, segments) }],
   observations: {}, screens: {}, taps: {}, turns: 1, calls: 1, cache: 0, input: 0,
 });
 const noop = vi.fn();
@@ -41,5 +43,47 @@ describe('执行过程默认展开/折叠', () => {
     stubMatchMedia(true);
     render(<ConversationView conversationId="c" projection={projection('running')} editingEnabled={false} onPrompt={noop} onEdit={noop} onOpenCall={noop} />);
     expect(document.querySelector('.execution-process')).toHaveAttribute('open');
+  });
+});
+
+describe('执行流与回答区的消息分工', () => {
+  const segments: TaskReply['segments'] = [
+    { type: 'message', message: message('m1', '先观察界面', true, '需要先看屏幕') },
+    { type: 'tool', tool: toolCall() },
+    { type: 'message', message: message('m2', '最终回答', false) },
+  ];
+
+  it('已归档消息按事件顺序渲染进执行流，含思考折叠块', () => {
+    stubMatchMedia(false);
+    render(<ConversationView conversationId="c" projection={projection('completed', segments)} editingEnabled={false} onPrompt={noop} onEdit={noop} onOpenCall={noop} />);
+    const steps = document.querySelector('.execution-steps-inner')!;
+    const row = document.querySelector('.tool-row')!;
+    const process = document.querySelector('.process-message')!;
+    // 顺序：归档消息在工具行之前
+    expect(steps.compareDocumentPosition(process) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(steps.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(process.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByText('先观察界面')).toBeInTheDocument();
+    expect(screen.getByText('思考')).toBeInTheDocument();
+    expect(screen.getByText('需要先看屏幕')).toBeInTheDocument();
+  });
+
+  it('未归档的最终回答只出现在回答区，不在执行流重复', () => {
+    stubMatchMedia(false);
+    render(<ConversationView conversationId="c" projection={projection('completed', segments)} editingEnabled={false} onPrompt={noop} onEdit={noop} onOpenCall={noop} />);
+    const answers = document.querySelectorAll('.reply-answer .assistant-message');
+    expect(answers).toHaveLength(1);
+    expect(answers[0]).toHaveTextContent('最终回答');
+    expect(document.querySelectorAll('.process-message')).toHaveLength(1);
+  });
+
+  it('无思考内容的归档消息只渲染正文，不出现思考块', () => {
+    stubMatchMedia(false);
+    render(<ConversationView conversationId="c" projection={projection('completed', [
+      { type: 'message', message: message('m1', '纯文字', true) },
+      { type: 'tool', tool: toolCall() },
+    ])} editingEnabled={false} onPrompt={noop} onEdit={noop} onOpenCall={noop} />);
+    expect(screen.getByText('纯文字')).toBeInTheDocument();
+    expect(screen.queryByText('思考')).toBeNull();
   });
 });

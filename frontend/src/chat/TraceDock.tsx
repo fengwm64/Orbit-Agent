@@ -42,16 +42,21 @@ const stateText: Record<TaskReply['state'], string> = {
 const HEIGHT_MIN = 160, HEIGHT_MAX = 640, HEIGHT_DEFAULT = 320;
 const LABEL_MIN = 110, LABEL_MAX = 420, LABEL_DEFAULT = 220;
 
-/** 行首胶囊注入：库的标签列只渲染纯文本，这里按行序把类型胶囊插入 .waterfall-item-label。 */
+/** 行首胶囊注入：库的标签列只渲染纯文本，这里把类型胶囊插入 .waterfall-item-label。
+    库按 groups 分桶渲染行，故按「分组顺序（或单轮的时间序）」展开 item 顺序，与 DOM 行序一一对齐；
+    pill 插入会触发 MutationObserver，用已注入标记收敛，避免自触发死循环。 */
 function useTracePills(model: TraceModel, active: boolean, waterfallRef: React.RefObject<HTMLDivElement | null>) {
-  const signature = model.items.map(item => `${item.id}:${model.entries.get(item.id)?.kind ?? ''}`).join('|');
+  const rowOrder = model.groups?.length
+    ? model.groups.flatMap(group => model.items.filter(item => item.groupId === group.id))
+    : model.items; // 与库的分桶渲染顺序严格一致，胶囊不错位
+  const signature = rowOrder.map(item => `${item.id}:${model.entries.get(item.id)?.kind ?? ''}`).join('|');
   useEffect(() => {
     const root = waterfallRef.current;
     if (!root || !active) return;
     const apply = () => {
       const rows = root.querySelectorAll('.waterfall-item');
       rows.forEach((row, index) => {
-        const entry = model.entries.get(model.items[index]?.id ?? '');
+        const entry = model.entries.get(rowOrder[index]?.id ?? '');
         const label = row.querySelector(':scope > .waterfall-item-label');
         if (!entry || !label || label.querySelector('.trace-pill')) return;
         const pill = document.createElement('span');
@@ -94,9 +99,10 @@ export function TraceDock({ conversationId, model, reply, open, fullscreen, deta
   const elapsed = running
     ? formatElapsed(Math.max(0, now - Date.parse(reply.timestamp)))
     : duration(reply.durationMs);
-  const { counts, items, markers, entries } = model;
+  const { counts, items, markers, groups, entries } = model;
   const summary = `${counts.requests} 次请求 · ${counts.tools} 次工具${counts.errors ? ` · ${counts.errors} 次错误` : ''}`;
-  const waterfall = !!items.length && <Waterfall items={items} markers={markers} labelWidth={labelWidth} rowHeight={24} rulerHeight={26}
+  const waterfall = !!items.length && <Waterfall items={items} markers={markers} groups={groups}
+    labelWidth={labelWidth} rowHeight={24} rulerHeight={26}
     onItemClick={item => { const entry = entries.get(item.id); if (entry) onOpenEntry(entry); }}
     onLabelClick={item => { const entry = entries.get(item.id); if (entry) onOpenEntry(entry); }} />;
 

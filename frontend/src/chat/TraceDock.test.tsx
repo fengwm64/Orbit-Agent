@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { TraceDock } from './TraceDock';
-import { buildTrace, type TraceEntry } from './trace';
+import { buildConversationTrace, buildTrace, type TraceEntry } from './trace';
 import { projectEvents, type TaskReply } from './projection';
 import type { WorkspaceEvent } from '../app/types';
 
@@ -104,5 +104,33 @@ describe('TraceDock 底部诊断栏', () => {
     // 全屏态：无拉伸手柄
     await user.click(screen.getByRole('button', { name: '全屏执行时间线' }));
     expect(document.querySelector('.trace-resize')).toBeNull();
+  });
+
+  it('多轮时间线：每轮徽章与全部行的类型胶囊同时保留', () => {
+    // 统一时间基准：首轮事件重映射到 2026，第二轮紧随其后（避免 fixture 的 1970 与 2026 混用）。
+    const base = Date.parse('2026-01-01T00:00:00.000Z');
+    const at = (sequence: number) => new Date(base + (sequence - 1) * 1000).toISOString();
+    const multiEvents: WorkspaceEvent[] = [
+      ...events.map(item => ({ ...item, timestamp: at(item.sequence) })),
+      { sequence: 8, event: 'user_message', timestamp: at(8), taskId: 'task-2', text: '第二轮' },
+      { sequence: 9, event: 'task_started', timestamp: at(9), taskId: 'task-2' },
+      { sequence: 10, event: 'model_request', timestamp: at(10), taskId: 'task-2', id: 'req-2' },
+      { sequence: 11, event: 'model_input_usage', timestamp: at(11), taskId: 'task-2', durationMs: 1000, usage: { input: 20 } },
+      { sequence: 12, event: 'task_completed', timestamp: at(12), taskId: 'task-2', turns: 1, toolCalls: 0, toolErrors: 0, durationMs: 2000 },
+    ] as WorkspaceEvent[];
+    const projection = projectEvents(multiEvents);
+    const multiModel = buildConversationTrace(multiEvents, projection.items);
+    const last = projection.items.findLast(item => item.type === 'reply');
+    const lastReply = last?.type === 'reply' ? last.reply : reply;
+    render(<TraceDock conversationId="c" model={multiModel} reply={lastReply} open fullscreen={false}
+      detail={undefined} height={320} labelWidth={220} onToggle={vi.fn()} onToggleFullscreen={vi.fn()}
+      onOpenEntry={vi.fn()} onCloseDetail={vi.fn()} onHeight={vi.fn()} onLabelWidth={vi.fn()} onObservation={vi.fn()} />);
+    expect([...document.querySelectorAll('.waterfall-group-header')].map(el => el.textContent))
+      .toEqual(['第 1 轮', '第 2 轮']);
+    // 两轮所有瀑布行都按序注入类型胶囊，没有因分组错位
+    const rows = document.querySelectorAll('.trace-waterfall .waterfall-item');
+    expect(rows).toHaveLength(multiModel.items.length);
+    expect([...rows].map(row => row.querySelector('.trace-pill')?.textContent))
+      .toEqual(multiModel.items.map(item => ({ user: '用户', model: '助手', tool: '工具', harness: 'Harness' })[multiModel.entries.get(item.id)!.kind]));
   });
 });
