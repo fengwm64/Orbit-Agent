@@ -11,13 +11,13 @@ import type { SessionManager } from '@earendil-works/pi-coding-agent';
 /** 只负责创建 Agent；设备连接由 Workspace 的 ensureDevice 在每个任务前统一保障。 */
 export async function prepareWorkspaceAgent(config: AppConfig, options: {
   phoneAddress: string; phoneRequestTimeoutMs: number; askHuman?: AskHumanChannel;
-}, signal: AbortSignal, write?: EventWriter, sessionManager?: SessionManager) {
+}, signal: AbortSignal, write?: EventWriter, sessionManager?: SessionManager, serviceTier?: () => 'fast' | undefined) {
   signal.throwIfAborted();
   const phone = new PhoneClient(options.phoneAddress, options.phoneRequestTimeoutMs);
   const appLauncher = await createAdbAppLauncher(options.phoneAddress, phone, options.phoneRequestTimeoutMs);
   const runtime = await createPhoneRuntime(phone, { appLauncher });
   signal.throwIfAborted();
   const harnessTools = createHarnessTools(runtime.observe, options.askHuman);
-  const agent = await createOrbitSession(config, [...harnessTools, ...runtime.tools], { onDiagnostic: write, sessionManager });
+  const agent = await createOrbitSession(config, [...harnessTools, ...runtime.tools], { onDiagnostic: write, sessionManager, serviceTier });
   return Object.assign(agent, { resetContext: runtime.reset });
 }

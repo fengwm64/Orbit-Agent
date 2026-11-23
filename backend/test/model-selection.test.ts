@@ -7,12 +7,14 @@ import { createOrbitSession } from '../src/agent/create-session.js';
 import { Workspace } from '../src/workspace/workspace.js';
 import { echoTool } from './echo-tool.js';
 
+const testOptions = { apiKey: 'local-test-key', baseUrl: 'http://127.0.0.1:1/v1' };
+
 test('模型选项来自项目配置，默认模型去重，自定义模型保留协议与图像能力', async () => {
-  const choices = await loadModelChoices('gpt-6-luna');
-  assert.deepEqual(choices.map(model => model.id), ['gpt-6-luna', 'deepseek-flash', 'gpt-5.6-terra', 'kimi-k3', 'mimo-v2.6-flash', 'MiniMax-M3.1-Flash']);
+  const choices = await loadModelChoices('gpt-6-luna', testOptions);
+  assert.deepEqual(choices.map(model => model.id), ['gpt-6-luna', 'gpt-5.6-terra', 'deepseek-flash', 'kimi-k3', 'mimo-v2.6-flash', 'MiniMax-M3.1-Flash']);
   assert.equal(choices[0].api, 'openai-responses'); assert.equal(choices[1].api, 'openai-responses');
   assert(choices[1].input?.includes('image'));
-  await assert.rejects(loadModelChoices('unknown-model'), /没有有效的 Pi 定义/);
+  await assert.rejects(loadModelChoices('unknown-model', testOptions), /未在 models.toml 中配置/);
 });
 
 test('选择初始模型与切换模型使用同一 Pi 会话，保留历史、工具和亲和 ID；新会话保留所选模型', { timeout: 10000 }, async () => {
@@ -39,7 +41,9 @@ test('选择初始模型与切换模型使用同一 Pi 会话，保留历史、�
   });
   server.listen(0, '127.0.0.1'); await once(server, 'listening');
   const address = server.address(); assert(address && typeof address !== 'string');
-  const choices = await loadModelChoices('gpt-6-luna');
+  const choices = await loadModelChoices('gpt-6-luna', testOptions);
+  const deepseekId = 'deepseek-flash';
+  const lunaId = 'gpt-6-luna';
   const prepared: Awaited<ReturnType<typeof createOrbitSession>>[] = [];
   const workspace = new Workspace({ model: 'gpt-6-luna', models: choices, eventRetention: 1000, observationRetention: 2,
     async prepareAgent(_signal, modelId) {
@@ -57,25 +61,25 @@ test('选择初始模型与切换模型使用同一 Pi 会话，保留历史、�
   try {
     assert.throws(() => workspace.submit('非法模型', 'unknown'), /已配置/);
     assert.equal(workspace.eventsAfter(0).length, 0);
-    await run('记住这条最初的消息', choices[1].id);
+    await run('记住这条最初的消息', deepseekId);
     const sessionId = workspace.state().sessionId;
-    assert.equal(workspace.state().model, choices[1].id);
-    await run('切换 Luna 后继续', choices[0].id);
-    assert.equal(prepared[0].model.id, choices[0].id);
-    await run('切回 DeepSeek 后继续', choices[1].id);
+    assert.equal(workspace.state().model, deepseekId);
+    await run('切换 Luna 后继续', lunaId);
+    assert.equal(prepared[0].model.id, lunaId);
+    await run('切回 DeepSeek 后继续', deepseekId);
     assert.equal(prepared.length, 1); assert.equal(workspace.state().sessionId, sessionId);
     assert.deepEqual(prepared[0].session.getActiveToolNames(), ['echo_test']);
-    assert.deepEqual(requests.map(request => request.body.model), [choices[1].id, choices[0].id, choices[1].id]);
+    assert.deepEqual(requests.map(request => request.body.model), [deepseekId, lunaId, deepseekId]);
     assert.deepEqual(requests.map(request => request.affinity), [sessionId, sessionId, sessionId]);
     assert.match(JSON.stringify(requests[1].body.input), /记住这条最初的消息/);
     assert.match(JSON.stringify(requests[2].body.input), /切换 Luna 后继续/);
     assert.equal(requests[0].path, '/v1/responses');
     assert(requests[0].body.max_output_tokens > 4096 && requests[0].body.max_output_tokens <= 384000); assert.equal(requests[1].body.max_output_tokens, 128000);
     assert.equal(workspace.eventsAfter(0).filter(event => event.event === 'model_changed').length, 2);
-    await workspace.reset(); assert.equal(workspace.state().model, choices[1].id);
+    await workspace.reset(); assert.equal(workspace.state().model, deepseekId);
     await run('新会话默认继续使用所选模型');
     assert.equal(prepared.length, 2); assert.notEqual(workspace.state().sessionId, sessionId);
-    assert.equal(requests.at(-1)!.body.model, choices[1].id);
+    assert.equal(requests.at(-1)!.body.model, deepseekId);
     assert(!JSON.stringify(requests.at(-1)!.body.input).includes('记住这条最初的消息'));
   } finally {
     await workspace.close(); server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve()));

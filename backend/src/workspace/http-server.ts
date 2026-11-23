@@ -249,9 +249,10 @@ export function createWorkspaceServer(registry: SessionRegistry, config: UiConfi
           }
           const thinking = body.thinkingLevel;
           if (thinking !== undefined && !isThinkingLevel(thinking)) throw new HttpError(400, '不支持的思考强度。');
+          const fast = body.fast === true;
           const taskId = regenerate
-            ? registry.regenerate(id, decodeURIComponent(regenerate[1]), body.prompt, body.model as string | undefined, thinking)
-            : registry.submit(id, body.prompt, body.model as string | undefined, thinking);
+            ? registry.regenerate(id, decodeURIComponent(regenerate[1]), body.prompt, body.model as string | undefined, thinking, fast)
+            : registry.submit(id, body.prompt, body.model as string | undefined, thinking, fast);
           return json(response, 202, { taskId });
         }
         if (question) {

@@ -493,7 +493,8 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 /* 滚动窗口撑满可用空间（仅进行中，配合整体拉伸）；竖线画在内容层，只跟随实际工具行高度。 */
 .execution-steps { flex: 1 1 auto; margin: 3px 0 12px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 .assistant-reply.running .execution-steps { min-height: 120px; }
-.execution-steps-inner { padding: 2px 0 2px 14px; border-left: 2px solid var(--line-strong); }
+/* 行间距统一由 row-gap 承担：思考摘要、模型回答、工具行之间间隔一致。 */
+.execution-steps-inner { display: flex; flex-direction: column; row-gap: 4px; padding: 2px 0 2px 14px; border-left: 2px solid var(--line-strong); }
 .tool-row { min-width: 0; }
 .tool-row-head { display: flex; align-items: center; gap: 6px; width: 100%; padding: 3px 6px 3px 2px; border: 0; border-radius: 6px; background: transparent; color: var(--faint); font-size: 12px; line-height: 1.5; text-align: left; transition: background .12s; }
 .tool-row-head:hover { background: var(--surface-muted); }
@@ -511,17 +512,29 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 .tool-row.running > .tool-row-head :is(.tool-icon, .tool-label, .tool-outcome),
 .tool-row.waiting > .tool-row-head :is(.tool-icon, .tool-label, .tool-outcome) { color: var(--accent); }
 .tool-row.error > .tool-row-head :is(.tool-icon, .tool-label, .tool-outcome) { color: var(--error); }
-/* 执行流中的模型输出行：工具间隙的思考与文字，弱化呈现，不打断工具时间线。 */
-.process-message { min-width: 0; padding: 4px 8px 6px 2px; color: var(--muted); }
-.process-message + .tool-row, .tool-row + .process-message { margin-top: 2px; }
-.process-thought > summary { display: flex; align-items: center; gap: 2px; cursor: pointer; list-style: none; color: var(--faint); font-size: 10.5px; font-weight: 600; }
+/* 执行流中的模型输出行：工具间隙的思考与文字，弱化呈现，不打断工具时间线。
+   行间距统一由 execution-steps-inner 的 row-gap 承担，各行自身不再叠加 margin/padding。 */
+.process-message { min-width: 0; padding: 0 8px 0 2px; color: var(--muted); }
+/* 思考默认折叠：同一行显示图标 +「思考」+ 内容预览（超宽省略）；字号与工具行对齐，靠颜色/字重分层。 */
+.process-thought > summary { display: flex; align-items: center; gap: 6px; min-width: 0; cursor: pointer; list-style: none; color: var(--faint); font-size: 12px; line-height: 1.5; font-weight: 600; }
 .process-thought > summary::-webkit-details-marker { display: none; }
-.process-thought > summary svg { transition: transform .12s; }
-.process-thought[open] > summary svg { transform: rotate(90deg); }
-.process-text { margin-top: 4px; font-size: 12px; line-height: 1.7; color: var(--muted); overflow-wrap: anywhere; }
+.process-thought .orbit-mark { width: 13px; height: 13px; opacity: .7; }
+.thought-label { flex-shrink: 0; color: var(--muted); }
+.thought-sep { flex-shrink: 0; opacity: .6; }
+.thought-preview { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; opacity: .85; }
+/* 右侧箭头：悬停显现，展开后翻转为上箭头。 */
+.thought-toggle { flex-shrink: 0; opacity: 0; color: var(--faint); transition: opacity .14s ease, transform .18s cubic-bezier(.34, 1.56, .64, 1); }
+.process-thought > summary:hover .thought-toggle, .process-thought[open] .thought-toggle { opacity: .75; }
+.process-thought[open] .thought-toggle { transform: rotate(180deg); }
+.process-text { font-size: 12px; line-height: 1.7; color: var(--muted); overflow-wrap: anywhere; }
+/* 展开的思考正文：左侧竖线引用样式，与下方模型回答区分。 */
+.thought-body { margin: 4px 0 4px 6px; padding: 1px 0 1px 10px; border-left: 2px solid var(--line-strong); white-space: pre-wrap; color: var(--faint); }
+/* 模型回答正文：紧贴上方思考摘要（同一条消息内），给一点内部呼吸空间。 */
+.process-body { margin: 3px 0 0; }
 .process-text.process-raw { white-space: pre-wrap; }
 .process-text.markdown { font-size: 12px; }
 .process-text.markdown p { margin: 0 0 .5em; }
+.process-text.markdown p:last-child { margin-bottom: 0; }
 .view-observation { justify-self: start; display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border: 1px solid var(--accent-line); border-radius: 6px; background: var(--accent-soft); color: var(--accent); font-size: 10px; }
 .view-observation:hover { border-color: var(--accent); }
 .ask-panel { padding: 11px 12px; border: 1px solid var(--accent-line); border-radius: 8px; background: var(--accent-soft); }
@@ -580,20 +593,36 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 /* 模型与推理强度组合弹层：思考视图（档位大字 + 滑杆 + 模型入口）与模型列表视图。 */
 .picker { position: absolute; bottom: calc(100% + 10px); right: 0; z-index: 30; width: 268px; padding: 12px 14px 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); box-shadow: 0 10px 32px #00000018, 0 2px 8px #0000000a; animation: appear .14s ease-out; }
 .picker-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; color: var(--faint); }
+/* 快速模式闪电：仅 GPT 可用；开启后高亮，禁用态灰显。 */
+.picker-fast { width: 26px; height: 26px; display: grid; place-items: center; flex-shrink: 0; border: 0; border-radius: 7px; background: transparent; color: var(--faint); cursor: pointer; transition: background .14s, color .14s, transform .14s cubic-bezier(.34, 1.56, .64, 1); }
+.picker-fast:hover:not(:disabled):not(.active) { background: var(--surface-muted); color: var(--text); }
+.picker-fast:active:not(:disabled) { transform: scale(.86); }
+.picker-fast.active, .picker-fast.active:hover:not(:disabled) { background: var(--accent-soft); color: var(--accent); }
+.picker-fast:disabled { cursor: not-allowed; opacity: .32; }
 .picker-model { display: flex; flex-direction: column; align-items: center; gap: 1px; }
 .picker-model b { color: var(--ink); font-size: 20px; font-weight: 600; line-height: 1.2; }
 .picker-model-link { display: inline-flex; align-items: center; gap: 3px; padding: 1px 5px; border: 0; border-radius: 5px; background: transparent; color: var(--text); font-size: 11px; transition: background .12s, color .12s; }
 .picker-model-link:hover { background: var(--surface-muted); color: var(--ink); }
 .picker-reset { width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 7px; background: transparent; color: var(--muted); transition: background .12s, color .12s; }
 .picker-reset:hover { background: var(--surface-muted); color: var(--text); }
-.thinking-slider { position: relative; height: 34px; margin-top: 6px; border-radius: 17px; background: var(--surface-muted); cursor: pointer; touch-action: none; }
+.thinking-slider { position: relative; height: 30px; margin-top: 6px; border-radius: 15px; background: var(--surface-muted); cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; }
 .thinking-slider:focus-visible { outline: 2px solid #171717; outline-offset: 2px; }
-.thinking-slider-clip { position: absolute; inset: 0; border-radius: 17px; overflow: hidden; }
-.thinking-slider-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 17px; background: var(--accent); transition: width .22s cubic-bezier(.3, .7, .3, 1); }
-.thinking-slider-dot { position: absolute; top: 50%; width: 4px; height: 4px; margin: -2px 0 0 -2px; border-radius: 50%; background: #bfbfbf; }
-.thinking-slider-knob { position: absolute; top: 50%; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px #00000026, 0 0 0 1px #00000011; transition: left .22s cubic-bezier(.3, .7, .3, 1); }
-/* 拖动中关闭过渡，圆钮与填充 1:1 跟手。 */
-.thinking-slider.dragging .thinking-slider-fill, .thinking-slider.dragging .thinking-slider-knob { transition: none; }
+/* 填充比圆钮矮：圆钮探出上下，像嵌在轨道里的一颗球。 */
+.thinking-slider-clip { position: absolute; inset: 4px 0; border-radius: 11px; overflow: hidden; pointer-events: none; }
+.thinking-slider-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 11px; background: var(--accent); transition: width .34s cubic-bezier(.22, 1, .36, 1); }
+.thinking-slider-dot { position: absolute; top: 50%; width: 4px; height: 4px; margin: -2px 0 0 -2px; border-radius: 50%; background: #bfbfbf; pointer-events: none; transition: opacity .18s ease, background .18s ease; }
+.thinking-slider-dot.passed { opacity: 0; }
+/* 圆钮 28px（半径 14）比 22px 的填充略高；带一圈细的同色描边与填充连成一体。 */
+.thinking-slider-knob { position: absolute; top: 50%; width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 50%; background: #fff; box-shadow: 0 1px 5px #0000002e, 0 0 0 2px var(--accent); pointer-events: none; transition: left .34s cubic-bezier(.22, 1, .36, 1), transform .2s cubic-bezier(.34, 1.56, .64, 1), box-shadow .2s ease; }
+.thinking-slider:hover .thinking-slider-knob { transform: scale(1.05); }
+/* 抓住拖动：圆钮变大、描边加宽为同色光环，位移带 70ms 轻微延迟（重量感）。 */
+.thinking-slider:active .thinking-slider-knob, .thinking-slider.dragging .thinking-slider-knob { transform: scale(1.2); box-shadow: 0 4px 12px #0000003d, 0 0 0 5px color-mix(in srgb, var(--accent) 78%, transparent); }
+.thinking-slider.dragging .thinking-slider-knob, .thinking-slider.dragging .thinking-slider-fill { transition: left .07s linear, width .07s linear, transform .2s cubic-bezier(.34, 1.56, .64, 1), box-shadow .2s ease; }
+/* 松手落位脉冲：先微缩再回弹，制造「延迟落定」的手感。 */
+.thinking-slider.settling:not(.dragging) .thinking-slider-knob { animation: knob-settle .36s cubic-bezier(.34, 1.56, .64, 1); }
+@keyframes knob-settle { 0% { transform: scale(1.2); } 45% { transform: scale(.94); } 100% { transform: scale(1); } }
+/* 处于最低/最高档时隐藏所有档位点，端点干净无多余小点。 */
+.thinking-slider.at-end .thinking-slider-dot { opacity: 0; }
 .picker-heading { padding: 2px 8px 6px; color: var(--faint); font-size: 11px; }
 .picker-list { max-height: 300px; overflow-y: auto; margin: 0 -6px; padding: 0 6px; }
 .picker-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 8px 10px; border: 0; border-radius: 9px; background: transparent; outline: none; color: var(--text); font-size: 12px; line-height: 1.4; text-align: left; cursor: pointer; transition: background .12s, color .12s; }

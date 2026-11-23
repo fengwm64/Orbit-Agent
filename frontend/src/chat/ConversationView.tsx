@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowUpRight, Check, ChevronRight, Copy, Pencil, Sparkles } from 'lucide-react';
+import { ArrowDown, ArrowUpRight, Check, ChevronDown, ChevronRight, Copy, Pencil, Sparkles } from 'lucide-react';
 import type { ReplyMessage, ToolCall } from './projection';
 import { Markdown } from './Markdown.tsx';
 import { duration, formatElapsed, type Projection, type TaskReply } from './projection';
@@ -56,10 +56,16 @@ function UserMessage({ text: value, timestamp, editingEnabled, onEdit }: {
 function ProcessMessage({ message }: { message: ReplyMessage }) {
   return <div className="process-message">
     {message.thinking && <details className="process-thought">
-      <summary><ChevronRight size={11} />思考</summary>
-      <div className="process-text process-raw">{message.thinking}</div>
+      <summary>
+        <OrbitMark size={11} />
+        <span className="thought-label">思考</span>
+        <span className="thought-sep">·</span>
+        <span className="thought-preview">{message.thinking}</span>
+        <ChevronDown size={12} className="thought-toggle" aria-hidden="true" />
+      </summary>
+      <blockquote className="process-text process-raw thought-body">{message.thinking}</blockquote>
     </details>}
-    {message.text && <div className="process-text"><Markdown source={message.text} /></div>}
+    {message.text && <div className="process-text process-body"><Markdown source={message.text} /></div>}
   </div>;
 }
 function TaskProcess({ reply, onOpenCall }: {

@@ -1,7 +1,7 @@
 import { contentText, InMemoryCredentialStore, InMemoryModelsStore } from '@earendil-works/pi-ai';
 import { ModelRuntime } from '@earendil-works/pi-coding-agent';
-import { join } from 'node:path';
-import { backendDirectory, type AppConfig } from '../app/config.js';
+import { configureRuntime, loadModelConfig, modelProvider } from '../app/model-config.js';
+import type { AppConfig } from '../app/config.js';
 
 export interface TitleGenerationConfig {
   model: string;
@@ -18,13 +18,12 @@ export async function createTitleGenerator(config: AppConfig, options: TitleGene
   for (const [name, value] of Object.entries({ timeoutMs: options.timeoutMs, maxTokens: options.maxTokens, maxTitleLength: options.maxTitleLength })) {
     if (!Number.isInteger(value) || value <= 0) throw new Error(`标题配置 ${name} 必须是正整数。`);
   }
+  const modelConfig = loadModelConfig();
   const runtime = await ModelRuntime.create({
-    modelsPath: join(backendDirectory, 'models.json'), credentials: new InMemoryCredentialStore(),
-    modelsStore: new InMemoryModelsStore(), refreshOnCreate: false,
+    credentials: new InMemoryCredentialStore(), modelsStore: new InMemoryModelsStore(), refreshOnCreate: false,
   });
-  runtime.registerProvider('openai', { baseUrl: config.baseUrl });
-  await runtime.setRuntimeApiKey('openai', config.apiKey);
-  const model = runtime.getModel('openai', options.model);
+  await configureRuntime(runtime, modelConfig, { apiKey: config.apiKey, baseUrl: config.baseUrl });
+  const model = runtime.getModel(modelProvider(modelConfig, options.model), options.model);
   if (!model) throw new Error(`标题模型 ${options.model} 没有有效的 Pi 定义。`);
 
   return async (prompt, signal) => {

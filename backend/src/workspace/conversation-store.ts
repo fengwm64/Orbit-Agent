@@ -20,6 +20,7 @@ export interface ConversationMetadata {
   updatedAt: string;
   model: string;
   thinkingLevel: string;
+  fast?: boolean;
   status: TaskStatus | 'interrupted';
   piFile?: string;
   leafId?: string | null;

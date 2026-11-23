@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { SessionManager } from '@earendil-works/pi-coding-agent';
 import type { EventWriter } from '../agent/events.js';
 import type { ModelChoice } from '../agent/model-choices.js';
-import type { ThinkingLevel } from '../agent/thinking.js';
+import { defaultThinkingLevel, thinkingLevels, type ThinkingLevel } from '../agent/thinking.js';
 import { ConversationStore } from './conversation-store.js';
 import type { TitleGenerator } from './title-generator.js';
 import { Workspace, type WorkspaceAgent, type WorkspaceEvent } from './workspace.js';
@@ -31,7 +31,7 @@ interface RegistryOptions {
   ensureDevice?(signal: AbortSignal): Promise<void>;
   /** 当前使用的手机设备（可变持有者），工作台里可切换。 */
   phoneDevice?: { serial?: string };
-  prepareAgent(workspace: Workspace, signal: AbortSignal, modelId: string, write: EventWriter, sessionManager?: SessionManager): Promise<WorkspaceAgent>;
+  prepareAgent(workspace: Workspace, signal: AbortSignal, modelId: string, write: EventWriter, sessionManager?: SessionManager, serviceTier?: () => 'fast' | undefined): Promise<WorkspaceAgent>;
 }
 
 /** 会话注册、持久化加载、标题任务与全局唯一任务执行槽。 */
@@ -52,7 +52,7 @@ export class SessionRegistry {
   constructor(private readonly options: RegistryOptions) {
     for (const store of ConversationStore.list(options.root)) this.stores.set(store.id, store);
     if (!this.stores.size) {
-      const store = ConversationStore.create(options.root, options.model, 'medium');
+      const store = ConversationStore.create(options.root, options.model, this.defaultThinking());
       this.stores.set(store.id, store);
     }
     for (const store of this.stores.values()) if (store.metadata.activeTask) this.get(store.id);
@@ -64,7 +64,13 @@ export class SessionRegistry {
   get phoneSerial() { return this.phoneDevice?.serial; }
   /** 切换当前使用的手机设备；投屏、agent 任务与手动控制随即全部跟随。 */
   setPhoneDevice(serial?: string) { if (this.phoneDevice) this.phoneDevice.serial = serial; }
-  models(): readonly ModelChoice[] { return this.options.models ?? [{ id: this.options.model, name: this.options.model }]; }
+  models(): readonly ModelChoice[] { return this.options.models ?? [{ id: this.options.model, name: this.options.model, thinkingLevels: [...thinkingLevels], supportsFast: false }]; }
+
+  /** 新会话默认档：按默认模型的中间档；仅在创建时取一次，恢复旧会话不改。 */
+  private defaultThinking() {
+    const choice = this.models().find(model => model.id === this.options.model);
+    return defaultThinkingLevel(choice?.thinkingLevels ?? [...thinkingLevels]);
+  }
 
   list(): ConversationSummary[] {
     return [...this.stores.values()].map(store => {
@@ -87,7 +93,7 @@ export class SessionRegistry {
       model: store.metadata.model, models: this.options.models,
       eventRetention: this.options.eventRetention, observationRetention: this.options.observationRetention,
       secrets: this.options.secrets, ensureDevice: this.options.ensureDevice, store,
-      prepareAgent: (signal, modelId, write, sessionManager) => this.options.prepareAgent(workspace, signal, modelId, write, sessionManager),
+      prepareAgent: (signal, modelId, write, sessionManager, serviceTier) => this.options.prepareAgent(workspace, signal, modelId, write, sessionManager, serviceTier),
     });
     this.workspaces.set(id, workspace);
     workspace.subscribe(event => {
@@ -109,7 +115,7 @@ export class SessionRegistry {
       const workspace = this.get(summary.id)!;
       if (!workspace.eventsAfter(0).some(event => event.event === 'user_message')) return { workspace, created: false };
     }
-    const store = ConversationStore.create(this.options.root, this.options.model, 'medium');
+    const store = ConversationStore.create(this.options.root, this.options.model, this.defaultThinking());
     this.stores.set(store.id, store);
     const workspace = this.get(store.id)!;
     this.emit(store.id, { sequence: 0, timestamp: new Date().toISOString(), event: 'conversation_created' });
@@ -168,12 +174,12 @@ export class SessionRegistry {
       conversation: workspace.summary(), events: workspace.eventsAfter(0) };
   }
 
-  submit(id: string, prompt: string, model?: string, thinking?: ThinkingLevel) {
-    return this.start(id, workspace => workspace.submit(prompt, model, thinking));
+  submit(id: string, prompt: string, model?: string, thinking?: ThinkingLevel, fast?: boolean) {
+    return this.start(id, workspace => workspace.submit(prompt, model, thinking, fast));
   }
 
-  regenerate(id: string, taskId: string, prompt: string, model?: string, thinking?: ThinkingLevel) {
-    return this.start(id, workspace => workspace.regenerate(taskId, prompt, model, thinking));
+  regenerate(id: string, taskId: string, prompt: string, model?: string, thinking?: ThinkingLevel, fast?: boolean) {
+    return this.start(id, workspace => workspace.regenerate(taskId, prompt, model, thinking, fast));
   }
 
   private start(id: string, start: (workspace: Workspace) => string) {

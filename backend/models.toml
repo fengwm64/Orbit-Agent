@@ -1,0 +1,48 @@
+# Orbit 模型配置
+#
+# 按真实 provider 分组。每个模型的大多数字段（api / input / reasoning / cost /
+# contextWindow / maxTokens / compat 等）从 Pi 内置目录继承，这里只写需要显式覆盖的项。
+#
+# - api: 默认锁定 openai-responses（自建网关协议），一般不要改。
+# - cost: 单位为「每百万 token 的美元」。整体或按字段写都行；未写的字段回退
+#         到 Pi 内置价格表，省略整个 cost 则全部取内置价格。
+# - name: 工作台显示名；省略则沿用内置名称。
+# - 每个模型必须能在对应 provider 的 Pi 内置目录中找到；内置目录里没有的模型
+#   当前不支持，加载时会明确报错。
+
+[defaults]
+api = "openai-responses"
+
+[[providers.openai.models]]
+id = "gpt-6-luna"
+name = "GPT-6-Luna"
+
+# thinkingLevelMap 把 minimal 显式映射为 low（内置为 null）。
+[[providers.openai.models]]
+id = "gpt-5.6-terra"
+name = "GPT-5.6-Terra"
+thinkingLevelMap = { off = "none", minimal = "low", low = "low", medium = "medium", high = "high", xhigh = "xhigh" }
+
+[[providers.deepseek.models]]
+id = "deepseek-flash"
+name = "DeepSeek-Flash"
+
+[[providers.moonshotai.models]]
+id = "kimi-k3"
+name = "Kimi-K3"
+
+[[providers.xiaomi.models]]
+id = "mimo-v2.6-flash"
+name = "MiMo-V2.6-Flash"
+
+[[providers.minimax.models]]
+id = "MiniMax-M3.1-Flash"
+name = "MiniMax-M3.1-Flash"
+
+# 价格覆盖示例：在已有条目下加 cost 子表即可，未写字段仍取内置价格。
+# 例如下面这段会让 gpt-6-luna 的输入价变为 0.2，其余字段不变：
+#
+# [providers.openai.models.cost]
+# input = 0.2
+# 注意：该子表跟在哪个 [[providers.openai.models]] 之后，就作用于哪个模型，
+#      要覆盖 gpt-6-luna 请紧跟它的条目，不要新建同名模型条目。

@@ -3,7 +3,10 @@ import { resolve } from 'node:path';
 import type { Page } from '@playwright/test';
 
 const dist = resolve(process.cwd(), 'dist');
-const models = [{ id: 'gpt-6-luna', name: 'GPT-6 Luna' }, { id: 'deepseek-flash', name: 'deepseek-flash' }];
+const models = [
+  { id: 'gpt-6-luna', name: 'GPT-6-Luna', thinkingLevels: ['off', 'low', 'medium', 'high', 'xhigh'], supportsFast: true },
+  { id: 'deepseek-flash', name: 'DeepSeek-Flash', thinkingLevels: ['off', 'low', 'high'], supportsFast: false },
+];
 const tools = [
   { name: 'phone_observe', label: '观察手机', description: '返回当前手机截图（PNG Base64）和统一观察。',
     parameters: { type: 'object', required: [], additionalProperties: false, properties: {
@@ -76,7 +79,7 @@ const events = [
   { sequence: 1, timestamp: '2026-11-15T09:58:00.000Z', event: 'user_message', taskId: 'task-observe', text: '帮我看看当前手机界面，整理这个页面的关键信息。' },  { sequence: 2, timestamp: '2026-11-15T09:58:01.000Z', event: 'task_started', taskId: 'task-observe' },
   { sequence: 3, timestamp: '2026-11-15T09:58:02.000Z', event: 'turn_start', taskId: 'task-observe' },
   { sequence: 4, timestamp: '2026-11-15T09:58:03.000Z', event: 'assistant_delta', taskId: 'task-observe', messageId: 'm1', delta: '我先观察当前界面，再整理内容。' },
-  { sequence: 5, timestamp: '2026-11-15T09:58:04.000Z', event: 'assistant_message', taskId: 'task-observe', messageId: 'm1', text: '我先观察当前界面，再整理内容。', stopReason: 'toolUse', durationMs: 1200, usage: { input: 1800, output: 90, cacheRead: 420, cacheWrite: 0 } },
+  { sequence: 5, timestamp: '2026-11-15T09:58:04.000Z', event: 'assistant_message', taskId: 'task-observe', messageId: 'm1', text: '我先观察当前界面，再整理内容。', thinking: 'User says "MAS² → MAS^2" likely wants short title corrected from MAS2 to MAS^2. Need set shortTitle of the MAS² item to `MAS^2` exactly (with case-preserved superscript) and keep the rest of the page unchanged.', stopReason: 'toolUse', durationMs: 1200, usage: { input: 1800, output: 90, cacheRead: 420, cacheWrite: 0 } },
   { sequence: 6, timestamp: '2026-11-15T09:58:05.000Z', event: 'tool_execution_start', taskId: 'task-observe', tool: 'phone_observe', toolCallId: 'observe-call', args: {} },
   { sequence: 7, timestamp: '2026-11-15T09:58:06.000Z', event: 'tool_execution_end', taskId: 'task-observe', tool: 'phone_observe', toolCallId: 'observe-call', durationMs: 380, result: { kind: 'phone_observation', app: { appName: '哔哩哔哩' }, image: { width: 360, height: 780 }, actionable: true }, observation },
   { sequence: 8, timestamp: '2026-11-15T09:58:07.000Z', event: 'tool_execution_start', taskId: 'task-observe', tool: 'task_progress', toolCallId: 'plan-call', args: { stepId: 'summary', status: 'done', evidence: '摘要与截图一致' } },

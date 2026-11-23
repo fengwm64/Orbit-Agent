@@ -1,5 +1,28 @@
-export interface ModelChoice { id: string; name: string; input?: string[] }
+export interface ModelChoice {
+  id: string; name: string; input?: string[];
+  /** 该模型实际支持的思考强度；缺省时按全部六档处理（兼容旧快照/无配置回退）。 */
+  thinkingLevels?: ThinkingLevel[];
+  /** 是否支持 fast 模式（service_tier=fast）；仅 GPT 模型。 */
+  supportsFast?: boolean;
+}
+export const THINKING_LEVELS: ThinkingLevel[] = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh'];
 export type ThinkingLevel = 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh';
+
+/** 与后端同序：原值 → 向后找最近支持档 → 向前找 → 兜底第一档。 */
+export function clampThinkingLevel(level: ThinkingLevel, supported: readonly ThinkingLevel[]): ThinkingLevel {
+  if (supported.includes(level)) return level;
+  const index = THINKING_LEVELS.indexOf(level);
+  for (let i = index; i < THINKING_LEVELS.length; i++) if (supported.includes(THINKING_LEVELS[i])) return THINKING_LEVELS[i];
+  for (let i = index - 1; i >= 0; i--) if (supported.includes(THINKING_LEVELS[i])) return THINKING_LEVELS[i];
+  return supported[0] ?? level;
+}
+
+/** 新会话默认档：中间档；只有 off/on 两档时取「开」。与后端 defaultThinkingLevel 同逻辑。 */
+export function defaultThinkingLevel(supported: readonly ThinkingLevel[]): ThinkingLevel {
+  if (supported.length === 0) return 'medium';
+  if (supported.length === 2 && supported.includes('off')) return supported.find(level => level !== 'off')!;
+  return supported[Math.floor((supported.length - 1) / 2)];
+}
 export interface ActiveTask { conversationId: string; taskId: string }
 export interface ConversationSummary {
   id: string; title: string; createdAt: string; updatedAt: string;
@@ -16,7 +39,7 @@ export interface GlobalWorkspaceEvent extends WorkspaceEvent {
 export interface WorkspaceState {
   workspaceId: string; conversationId: string; serverId: string;
   status: string; busy: boolean; model: string; models: ModelChoice[];
-  thinkingLevel: ThinkingLevel; sessionId?: string; taskId?: string; startedAt?: string;
+  thinkingLevel: ThinkingLevel; fast?: boolean; sessionId?: string; taskId?: string; startedAt?: string;
   sequence: number; waiting?: { wakeAt?: string; reason: string; question?: { text: string; options?: string[] } };
   capabilities: { observations: boolean; modelSelection: boolean; messageEditing: boolean };
   activeTask?: ActiveTask;

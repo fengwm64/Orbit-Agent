@@ -17,7 +17,7 @@ export const api = {
     method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title }),
   }),
   delete: (id: string) => request<{ deletedId: string; replacementId: string }>(`/api/conversations/${encodeURIComponent(id)}`, { method: 'DELETE' }),
-  send: (id: string, body: { prompt: string; model?: string; thinkingLevel: string }, taskId?: string) =>
+  send: (id: string, body: { prompt: string; model?: string; thinkingLevel: string; fast?: boolean }, taskId?: string) =>
     post<{ taskId: string }>(`/api/conversations/${encodeURIComponent(id)}/messages${taskId ? `/${encodeURIComponent(taskId)}/regenerate` : ''}`, body),
   cancel: (id: string) => post(`/api/conversations/${encodeURIComponent(id)}/cancel`),
   answer: (id: string, toolCallId: string, answer: string) =>

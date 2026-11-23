@@ -65,7 +65,12 @@ describe('执行流与回答区的消息分工', () => {
     expect(process.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByText('先观察界面')).toBeInTheDocument();
     expect(screen.getByText('思考')).toBeInTheDocument();
-    expect(screen.getByText('需要先看屏幕')).toBeInTheDocument();
+    // 思考默认折叠：预览与全文同时在 DOM，预览在 summary 行内、全文在展开区。
+    const thought = document.querySelector('.process-thought')!;
+    expect(thought).not.toHaveAttribute('open');
+    expect(thought.querySelector('.thought-preview')).toHaveTextContent('需要先看屏幕');
+    expect(thought.querySelector('.orbit-mark')).not.toBeNull();
+    expect(screen.getAllByText('需要先看屏幕')).toHaveLength(2);
   });
 
   it('未归档的最终回答只出现在回答区，不在执行流重复', () => {

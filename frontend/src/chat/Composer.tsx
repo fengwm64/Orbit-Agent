@@ -1,62 +1,94 @@
 import { useEffect, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { ArrowUp, Check, ChevronDown, ChevronRight, LoaderCircle, Mic, RotateCcw, Square, X, Zap } from 'lucide-react';
-import type { ActiveTask, ModelChoice, ThinkingLevel, WorkspaceState } from '../app/types';
+import { clampThinkingLevel, defaultThinkingLevel, THINKING_LEVELS, type ActiveTask, type ModelChoice, type ThinkingLevel, type WorkspaceState } from '../app/types';
 import { workspaceStore } from '../app/store';
 import { IconButton } from '../components/Button';
 import { useVoiceInput } from './useVoiceInput';
 
 export interface ComposerRequest { id: number; text: string; taskId?: string }
 
-const THINKING_LEVELS: ThinkingLevel[] = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh'];
-const THINKING_CHARS: Record<ThinkingLevel, string> = { off: '关', minimal: '微', low: '低', medium: '中', high: '高', xhigh: '极' };
+/** 档位英文文案：弹层大字用全称，pill 小字用缩写以免撑破紧凑胶囊。 */
+const THINKING_NAMES: Record<ThinkingLevel, string> = { off: 'None', minimal: 'Minimal', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Max' };
+const THINKING_SHORT: Record<ThinkingLevel, string> = { off: 'Off', minimal: 'Min', low: 'Low', medium: 'Med', high: 'High', xhigh: 'Max' };
 const THINKING_LABELS: Record<ThinkingLevel, string> = {
   off: '关闭思考', minimal: '最低思考', low: '低思考', medium: '中等思考', high: '高思考', xhigh: '最高思考',
 };
 
-/** 思考强度滑杆（WorkBuddy 风格）：离散档位，点击/方向键带滑动动画，拖动实时跟手。 */
-function ThinkingSlider({ value, onChange }: { value: ThinkingLevel; onChange(level: ThinkingLevel): void }) {
+/**
+ * 思考强度滑杆：离散档位。填充止于圆钮中心、由圆钮盖住接缝；圆钮比填充更高，
+ * 两端带同色光环，像一颗嵌在轨道里的球。点击/方向键弹性滑入，拖动时轻微跟手延迟
+ * 带来重量感，松手回弹并有一次短暂的 settling 脉冲。
+ */
+const KNOB_R = 14; // 圆钮半径（px）：比填充高，两端探出
+function ThinkingSlider({ value, levels, onChange }: { value: ThinkingLevel; levels: readonly ThinkingLevel[]; onChange(level: ThinkingLevel): void }) {
   const track = useRef<HTMLDivElement>(null);
   const drag = useRef<{ moved: boolean } | null>(null);
+  const settleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [dragging, setDragging] = useState(false);
-  const index = THINKING_LEVELS.indexOf(value);
-  const ratio = index / (THINKING_LEVELS.length - 1);
+  const [settling, setSettling] = useState(false);
+  const index = Math.max(0, levels.indexOf(value));
+  const last = levels.length - 1;
+  const ratio = last > 0 ? index / last : 0;
+  // 圆钮中心：轨道内缩一个半径，端点处也不会探出或露出档位点。
+  const center = `clamp(${KNOB_R}px, ${ratio * 100}%, calc(100% - ${KNOB_R}px))`;
+  // 填充止于圆钮右缘（中心 + 半径），整颗圆钮都落在填充上；用 100% 钳住避免超出轨道。
+  const fillWidth = `min(100%, calc(${center} + ${KNOB_R}px))`;
+  const atEnd = index === 0 || index === last;
   const pick = (clientX: number) => {
     const rect = track.current?.getBoundingClientRect();
-    if (!rect || rect.width === 0) return;
-    const position = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
-    onChange(THINKING_LEVELS[Math.round(position * (THINKING_LEVELS.length - 1))]);
+    if (!rect || rect.width <= KNOB_R * 2) return;
+    // 按圆钮可移动区间映射指针，拖动时圆钮中心跟着手指。
+    const position = Math.min(1, Math.max(0, (clientX - rect.left - KNOB_R) / (rect.width - KNOB_R * 2)));
+    onChange(levels[Math.round(position * last)]);
   };
-  return <div className={`thinking-slider ${dragging ? 'dragging' : ''}`} ref={track} role="slider" tabIndex={0} aria-label="思考强度"
-      aria-valuemin={0} aria-valuemax={THINKING_LEVELS.length - 1} aria-valuenow={index} aria-valuetext={THINKING_LABELS[value]}
-      onPointerDown={(event: ReactPointerEvent) => { event.currentTarget.setPointerCapture(event.pointerId); drag.current = { moved: false }; }}
+  const release = () => {
+    if (!drag.current) return;
+    const moved = drag.current.moved;
+    drag.current = null;
+    setDragging(false);
+    // 松手回弹：一次短暂脉冲，给出「延迟落位」的手感。
+    if (moved) {
+      setSettling(true);
+      clearTimeout(settleTimer.current);
+      settleTimer.current = setTimeout(() => setSettling(false), 360);
+    }
+  };
+  useEffect(() => () => clearTimeout(settleTimer.current), []);
+  return <div className={`thinking-slider ${dragging ? 'dragging' : ''} ${settling ? 'settling' : ''} ${atEnd ? 'at-end' : ''}`} ref={track}
+      role="slider" tabIndex={0} aria-label="思考强度"
+      aria-valuemin={0} aria-valuemax={last} aria-valuenow={index} aria-valuetext={THINKING_LABELS[value]}
+      onPointerDown={(event: ReactPointerEvent) => {
+        event.currentTarget.setPointerCapture(event.pointerId);
+        // 二次拖动：清掉上一次未结束的 settling，避免 animation 覆盖 dragging 的放大。
+        clearTimeout(settleTimer.current);
+        if (settling) setSettling(false);
+        drag.current = { moved: false };
+        pick(event.clientX); // 按下即吸附到目标档，点击立即有反馈
+      }}
       onPointerMove={event => {
         if (event.buttons === 0 || !drag.current) return;
         if (!drag.current.moved) { drag.current.moved = true; setDragging(true); }
         pick(event.clientX);
       }}
-      onPointerUp={event => {
-        // 未发生移动视为单击：从原位置动画滑入目标档；拖动结束只复位状态。
-        if (drag.current && !drag.current.moved) pick(event.clientX);
-        drag.current = null; setDragging(false);
-      }}
-      onPointerCancel={() => { drag.current = null; setDragging(false); }}
+      onPointerUp={release}
+      onPointerCancel={release}
       onKeyDown={event => {
         const step = { ArrowLeft: -1, ArrowRight: 1 } as Record<string, number>;
-        if (event.key === 'Home') { onChange('off'); event.preventDefault(); }
-        else if (event.key === 'End') { onChange('xhigh'); event.preventDefault(); }
+        if (event.key === 'Home') { onChange(levels[0]); event.preventDefault(); }
+        else if (event.key === 'End') { onChange(levels[last]); event.preventDefault(); }
         else if (step[event.key]) {
-          onChange(THINKING_LEVELS[Math.min(THINKING_LEVELS.length - 1, Math.max(0, index + step[event.key]))]);
+          onChange(levels[Math.min(last, Math.max(0, index + step[event.key]))]);
           event.preventDefault();
         }
       }}>
-      {/* 填充延伸到圆钮右缘（中心 + 半径 13px），「关」档无填充；裁剪层防止溢出圆角轨道；
-          圆钮钳制在轨道内，两端不探出。 */}
+      {/* 档位点与圆钮同一钳制坐标；已越过/当前档隐藏，端点档整条隐藏，避免露出小点。 */}
+      {levels.map((level, stop) => <span key={level}
+        className={`thinking-slider-dot ${stop <= index ? 'passed' : ''}`}
+        style={{ left: `clamp(${KNOB_R}px, ${(last > 0 ? stop / last : 0) * 100}%, calc(100% - ${KNOB_R}px))` }} />)}
       <div className="thinking-slider-clip">
-        <div className="thinking-slider-fill"
-          style={{ width: ratio === 0 ? '0%' : `min(100%, calc(${ratio * 100}% + 13px))` }} />
+        <div className="thinking-slider-fill" style={{ width: fillWidth }} />
       </div>
-      {THINKING_LEVELS.map((level, stop) => <span key={level} className="thinking-slider-dot" style={{ left: `${(stop / (THINKING_LEVELS.length - 1)) * 100}%` }} />)}
-      <span className="thinking-slider-knob" style={{ left: `clamp(13px, ${ratio * 100}%, calc(100% - 13px))` }} />
+      <span className="thinking-slider-knob" style={{ left: center }} />
     </div>;
 }
 
@@ -111,8 +143,10 @@ export function Composer({ conversationId, state, activeTask, voiceEnabled, prom
   const [draft, setDraft] = useState('');
   const [model, setModel] = useState(state.model);
   const [thinking, setThinking] = useState<ThinkingLevel>(state.thinkingLevel ?? 'medium');
+  const [fast, setFast] = useState<boolean>(state.fast ?? false);
   const [modelDirty, setModelDirty] = useState(false);
   const [thinkingDirty, setThinkingDirty] = useState(false);
+  const [fastDirty, setFastDirty] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerView, setPickerView] = useState<'thinking' | 'models'>('thinking');
   const [editing, setEditing] = useState<{ taskId: string; previousDraft: string }>();
@@ -125,11 +159,22 @@ export function Composer({ conversationId, state, activeTask, voiceEnabled, prom
   const editingRevision = useRef(0);
   const otherActive = activeTask && activeTask.conversationId !== conversationId;
   const busy = state.busy;
+  const models: ModelChoice[] = state.models.length ? state.models : [{ id: state.model, name: state.model }];
+  const selected = models.find(choice => choice.id === model);
+  const modelLabel = selected?.name || model;
+  const levels: readonly ThinkingLevel[] = selected?.thinkingLevels?.length ? selected.thinkingLevels : THINKING_LEVELS;
+  const supportsFast = !!selected?.supportsFast;
 
   useEffect(() => { if (!modelDirty) setModel(state.model); }, [state.model, modelDirty]);
-  useEffect(() => { if (!thinkingDirty) setThinking(state.thinkingLevel ?? 'medium'); }, [state.thinkingLevel, thinkingDirty]);
   useEffect(() => {
+    if (!thinkingDirty) setThinking(clampThinkingLevel(state.thinkingLevel ?? 'medium', levels));
+  }, [state.thinkingLevel, thinkingDirty, levels]);
+  useEffect(() => { if (!fastDirty) setFast(state.fast ?? false); }, [state.fast, fastDirty]);
+  useEffect(() => {
+    // 切会话必须清空本地草稿状态与 dirty 标志：否则 A 会话未提交的 model/thinking/fast
+    // 会残留并被误提交到 B 会话；清空后上面的同步 effect 会把新会话的值灌入。
     setEditing(undefined); setError(''); setDraft(drafts.current[conversationId] ?? '');
+    setModelDirty(false); setThinkingDirty(false); setFastDirty(false);
     revision.current++; editingRevision.current++;
   }, [conversationId]);
   useEffect(() => { drafts.current[conversationId] = draft; revision.current++; }, [conversationId, draft]);
@@ -168,8 +213,8 @@ export function Composer({ conversationId, state, activeTask, voiceEnabled, prom
     const submittedEdit = editing;
     setSubmitting(true); setError('');
     try {
-      await workspaceStore.send(value, model, thinking, editing?.taskId);
-      setModelDirty(false); setThinkingDirty(false);
+      await workspaceStore.send(value, model, thinking, fast && supportsFast, editing?.taskId);
+      setModelDirty(false); setThinkingDirty(false); setFastDirty(false);
       if (revision.current === submittedRevision) setDraft(submittedEdit?.previousDraft ?? '');
       if (submittedEdit && editingRevision.current === submittedEditRevision) setEditing(undefined);
     } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); }
@@ -185,8 +230,12 @@ export function Composer({ conversationId, state, activeTask, voiceEnabled, prom
     textarea.current?.focus();
   };
   const voice = useVoiceInput({ enabled: !!voiceEnabled, onText: appendTranscript, onError: setError });
-  const models: ModelChoice[] = state.models.length ? state.models : [{ id: state.model, name: state.model }];
-  const modelLabel = models.find(choice => choice.id === model)?.name || model;
+  // 切换模型后，当前档位可能不被新模型支持；钳制到实际可用档，避免显示与生效不一致。
+  // fast 仅 GPT 可用：切到不支持的模型时自动关闭，避免 UI 与后端钳制不一致。
+  useEffect(() => {
+    if (!levels.includes(thinking)) setThinking(clampThinkingLevel(thinking, levels));
+    if (!supportsFast && fast) { setFast(false); setFastDirty(true); }
+  }, [model, levels, supportsFast]);
   const recording = voice.state !== 'idle';
   return <div className="composer-area">
     <form className={`composer ${editing ? 'editing' : ''}`} onSubmit={submit}>
@@ -218,23 +267,31 @@ export function Composer({ conversationId, state, activeTask, voiceEnabled, prom
                 aria-expanded={pickerOpen} aria-label="选择模型与推理强度" title="选择模型与推理强度"
                 onClick={() => setPickerOpen(value => !value)}>
                 <span className="pill-label">{modelLabel}</span>
-                <span className="pill-thinking">{THINKING_CHARS[thinking]}</span>
+                <span className="pill-thinking">{THINKING_SHORT[thinking]}</span>
                 <ChevronDown size={12} />
               </button>
               {pickerOpen && <div className="picker" role="dialog" aria-label="选择模型与推理强度">
                 {pickerView === 'thinking' ? <>
                   <div className="picker-top">
-                    <Zap size={15} aria-hidden="true" />
+                    <button type="button"
+                      className={`picker-fast ${fast ? 'active' : ''}`}
+                      disabled={!supportsFast}
+                      aria-label={fast ? '关闭快速模式' : '开启快速模式'}
+                      aria-pressed={fast}
+                      title={supportsFast ? '快速模式（service_tier=fast，仅 GPT 支持）' : '仅 GPT 模型支持快速模式'}
+                      onClick={() => { setFast(value => !value); setFastDirty(true); }}>
+                      <Zap size={15} fill={fast ? 'currentColor' : 'none'} />
+                    </button>
                     <span className="picker-model">
-                      <b>{THINKING_CHARS[thinking]}</b>
+                      <b>{THINKING_NAMES[thinking]}</b>
                       {state.capabilities.modelSelection &&
                         <button type="button" className="picker-model-link" title="选择模型"
                           onClick={() => setPickerView('models')}>{modelLabel}<ChevronRight size={12} /></button>}
                     </span>
                     <button type="button" className="picker-reset" title="重置为默认思考强度" aria-label="重置为默认思考强度"
-                      onClick={() => { setThinking('medium'); setThinkingDirty(true); }}><RotateCcw size={15} /></button>
+                      onClick={() => { setThinking(defaultThinkingLevel(levels)); setThinkingDirty(true); }}><RotateCcw size={15} /></button>
                   </div>
-                  <ThinkingSlider value={thinking} onChange={level => { setThinking(level); setThinkingDirty(true); }} />
+                  <ThinkingSlider value={thinking} levels={levels} onChange={level => { setThinking(level); setThinkingDirty(true); }} />
                 </> : <>
                   <div className="picker-heading">选择模型</div>
                   <div className="picker-list">

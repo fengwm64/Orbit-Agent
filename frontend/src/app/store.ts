@@ -206,9 +206,9 @@ export class WorkspaceStore {
     this.emit();
   }
 
-  async send(prompt: string, model: string | undefined, thinkingLevel: string, taskId?: string) {
+  async send(prompt: string, model: string | undefined, thinkingLevel: string, fast = false, taskId?: string) {
     if (!this.state.selectedId) return;
-    await api.send(this.state.selectedId, { prompt, model, thinkingLevel }, taskId);
+    await api.send(this.state.selectedId, { prompt, model, thinkingLevel, fast }, taskId);
   }
   async cancel() { if (this.state.selectedId) await api.cancel(this.state.selectedId); }
   async answer(toolCallId: string, answer: string) {

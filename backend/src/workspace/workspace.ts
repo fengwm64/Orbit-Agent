@@ -1,4 +1,4 @@
-import type { ThinkingLevel } from '../agent/thinking.js';
+import { clampThinkingLevel, thinkingLevels, type ThinkingLevel } from '../agent/thinking.js';
 import { RequestStore } from '../diagnostics/request-store.js';
 import { randomUUID } from 'node:crypto';
 import type { AgentSession, SessionManager } from '@earendil-works/pi-coding-agent';
@@ -8,6 +8,7 @@ import { runTask } from '../tasks/run-task.js';
 import { ObservationStore } from './observations.js';
 import type { VisibleObservation } from '../diagnostics/tool-observation.js';
 import type { ModelChoice } from '../agent/model-choices.js';
+import { providerForModel } from '../app/model-config.js';
 import type { AskHumanChannel } from '../tools/ask-human.js';
 
 export interface WorkspaceAgent {
@@ -43,6 +44,7 @@ export class Workspace {
   private taskId?: string;
   private startedAt?: string;
   private thinkingLevel: ThinkingLevel = 'medium';
+  private fast = false;
   private modelId: string;
   private waiting?: { toolCallId: string; wakeAt?: string; reason: string; question?: { text: string; options?: string[] } };
   private pendingQuestion?: { toolCallId: string; resolve: (answer: string) => void; reject: (error: Error) => void };
@@ -55,7 +57,7 @@ export class Workspace {
     secrets?: string[];
     /** 每次任务开始前调用：确保设备连接仍然可用，而不是只在首次创建 Agent 时检查。 */
     ensureDevice?(signal: AbortSignal): Promise<void>;
-    prepareAgent(signal: AbortSignal, modelId: string, write: EventWriter, sessionManager?: SessionManager): Promise<WorkspaceAgent>;
+    prepareAgent(signal: AbortSignal, modelId: string, write: EventWriter, sessionManager?: SessionManager, serviceTier?: () => 'fast' | undefined): Promise<WorkspaceAgent>;
     store?: ConversationStore;
   }) {
     const snapshot = options.store?.snapshot();
@@ -64,6 +66,7 @@ export class Workspace {
       this.sequence = snapshot.sequence;
       this.modelId = snapshot.metadata.model;
       this.thinkingLevel = snapshot.metadata.thinkingLevel as ThinkingLevel;
+      this.fast = snapshot.metadata.fast ?? false;
       this.status = snapshot.metadata.status;
       this.taskId = snapshot.metadata.activeTask?.taskId ?? this.journal.findLast(event => event.event === 'user_message')?.taskId;
       this.startedAt = snapshot.metadata.activeTask?.startedAt ?? this.journal.findLast(event => event.event === 'user_message')?.timestamp;
@@ -80,7 +83,7 @@ export class Workspace {
   get busy() { return !!this.job || this.resetting; }
   state() {
     return { workspaceId: this.workspaceId, conversationId: this.options.store?.id, capabilities: { observations: true, modelSelection: !!this.options.models, messageEditing: true }, status: this.status, busy: this.busy, model: this.modelId,
-      models: this.models(), thinkingLevel: this.thinkingLevel,
+      models: this.models(), thinkingLevel: this.thinkingLevel, fast: this.fast,
       sessionId: this.agent?.session.sessionId, taskId: this.taskId, startedAt: this.startedAt, sequence: this.sequence, waiting: this.waiting };
   }
   eventsAfter(sequence: number) { return this.journal.filter(event => event.sequence > sequence); }
@@ -97,7 +100,7 @@ export class Workspace {
   }
   modelRequests() { return this.requests.list(); }
   modelRequest(id: string) { return this.requests.get(id); }
-  models(): readonly ModelChoice[] { return this.options.models ?? [{ id: this.options.model, name: this.options.model }]; }
+  models(): readonly ModelChoice[] { return this.options.models ?? [{ id: this.options.model, name: this.options.model, thinkingLevels: [...thinkingLevels], supportsFast: false }]; }
   private redact(text: string) {
     for (const secret of this.options.secrets ?? []) if (secret) text = text.split(secret).join('[REDACTED]');
     return text;
@@ -169,32 +172,42 @@ export class Workspace {
       store.update({
         title: fallback ? String(fields.text).trim().slice(0, 80) : store.metadata.title,
         titleSource: fallback ? 'fallback' : store.metadata.titleSource ?? 'fallback',
-        model: this.modelId, thinkingLevel: this.thinkingLevel, status: this.status, updatedAt: entry.timestamp,
+        model: this.modelId, thinkingLevel: this.thinkingLevel, fast: this.fast, status: this.status, updatedAt: entry.timestamp,
       });
     }
     for (const listener of this.listeners) listener(entry);
     if (stateChanged) this.publish('workspace_state', this.state());
   };
 
-  submit(prompt: string, modelId = this.modelId, thinkingLevel = this.thinkingLevel) {
-    return this.start(prompt, modelId, thinkingLevel);
+  submit(prompt: string, modelId = this.modelId, thinkingLevel = this.thinkingLevel, fast = this.fast) {
+    return this.start(prompt, modelId, thinkingLevel, fast);
   }
 
-  regenerate(taskId: string, prompt: string, modelId = this.modelId, thinkingLevel = this.thinkingLevel) {
+  regenerate(taskId: string, prompt: string, modelId = this.modelId, thinkingLevel = this.thinkingLevel, fast = this.fast) {
     const original = this.journal.find(event => event.event === 'user_message' && event.taskId === taskId);
     if (!original) throw new Error('这条消息已不在当前历史中，请刷新后重试。');
-    return this.start(prompt, modelId, thinkingLevel, original);
+    return this.start(prompt, modelId, thinkingLevel, fast, original);
   }
 
-  private start(prompt: string, modelId: string, thinkingLevel: ThinkingLevel, original?: WorkspaceEvent) {
+  private start(prompt: string, modelId: string, thinkingLevel: ThinkingLevel, fast: boolean, original?: WorkspaceEvent) {
     if (this.closed) throw new Error('工作台正在关闭。');
     if (this.busy) throw new Error('当前任务尚未结束，请先停止或等待完成。');
     if (!prompt.trim()) throw new Error('请输入任务。');
-    if (!this.models().some(model => model.id === modelId)) throw new Error('请选择项目已配置的模型。');
+    const modelChoice = this.models().find(model => model.id === modelId);
+    if (!modelChoice) throw new Error('请选择项目已配置的模型。');
+    // 钳制到所选模型实际支持的档位：旧快照/UI 暂存的档位可能对当前模型无效，
+    // 保证写进 state、事件与 Pi 会话的都是真正生效的值。
+    thinkingLevel = clampThinkingLevel(thinkingLevel, modelChoice.thinkingLevels);
+    // 同步到实例字段：publish('user_message') 会按 this.thinkingLevel 回写元数据，
+    // 提前赋值避免钳制值被旧值覆盖（prepare 失败时也不会残留脏档位）。
+    this.thinkingLevel = thinkingLevel;
+    // fast 仅 GPT（supportsFast）可用：非支持模型强制关闭，防伪造请求绕过限制。
+    fast = fast && modelChoice.supportsFast;
+    this.fast = fast;
     this.taskId = randomUUID();
     this.startedAt = new Date().toISOString();
     this.status = !original && this.agent && this.agent.session.model?.id === modelId ? 'running' : 'preparing';
-    this.options.store?.update({ model: modelId, thinkingLevel, status: this.status,
+    this.options.store?.update({ model: modelId, thinkingLevel, fast, status: this.status,
       activeTask: { taskId: this.taskId, startedAt: this.startedAt,
         recoveryLeafId: this.agent?.session.sessionManager.getLeafId() ?? this.options.store.metadata.leafId ?? null } });
     this.controller = new AbortController();
@@ -209,7 +222,8 @@ export class Workspace {
         await this.options.ensureDevice?.(controller.signal);
         const prepare = async () => {
           if (this.agent) return;
-          this.agent = await this.options.prepareAgent(controller.signal, modelId, this.publish, this.options.store?.piSessionManager());
+          this.agent = await this.options.prepareAgent(controller.signal, modelId, this.publish,
+            this.options.store?.piSessionManager(), () => this.fast ? 'fast' : undefined);
           if (this.options.store) {
             this.options.store.savePiSession(this.agent.session.sessionManager);
             this.restoreCheckpoints();
@@ -249,7 +263,7 @@ export class Workspace {
         const agent = this.agent;
         if (!agent) throw new Error('会话准备失败，请重试。');
         if (agent.session.model?.id !== modelId) {
-          const model = agent.session.modelRuntime.getModel('openai', modelId);
+          const model = agent.session.modelRuntime.getModel(providerForModel(modelId), modelId);
           if (!model) throw new Error(`会话未加载模型 ${modelId}，请检查模型配置。`);
           await agent.session.setModel(model, { persist: false });
           this.modelId = modelId;

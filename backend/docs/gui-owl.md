@@ -1,8 +1,8 @@
 # GUI-Owl 备用模型配置
 
-默认模型现已在 backend/.env 和 .env.example 中切回 gpt-6-luna。GUI-Owl-1.5-8B-Instruct 保留在 backend/models.json，供后续子代理选用；当前尚未接入子代理调度。API_KEY、BASE_URL 保持现有配置，不新增环境变量。没有下载模型权重或安装推理框架。
+默认模型现已在 backend/.env 和 .env.example 中切回 gpt-6-luna。GUI-Owl-1.5-8B-Instruct 需登记在 backend/models.toml 才能选用，供后续子代理选用；当前尚未接入子代理调度。API_KEY、BASE_URL 保持现有配置，不新增环境变量。没有下载模型权重或安装推理框架。
 
-backend/models.json 使用 Pi 原生配置登记模型：
+backend/models.toml 按 provider 分组登记模型：
 
 - 图像与文字输入，Instruct 非思考模式。
 - 上下文 32768 tokens，来自官方模型配置和部署示例。

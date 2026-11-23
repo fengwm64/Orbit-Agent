@@ -13,6 +13,7 @@ import {
 import type { FetchFunction } from '@earendil-works/pi-ai';
 import type { AppConfig } from '../app/config.js';
 import { backendDirectory } from '../app/config.js';
+import { configureRuntime, loadModelConfig, modelProvider } from '../app/model-config.js';
 import { systemPrompt } from './system-prompt.js';
 import { withSessionAffinity } from './session-affinity.js';
 import { harnessConfig } from '../app/harness-config.js';
@@ -26,6 +27,8 @@ export interface SessionOptions {
   onDiagnostic?: EventWriter;
   /** 工作台显式传入文件型会话；测试和一次性 CLI 可继续使用内存会话。 */
   sessionManager?: SessionManager;
+  /** fast 模式的实时开关：每次请求前读取，openai-responses 时经 onPayload 注入 service_tier=fast。 */
+  serviceTier?: () => 'fast' | undefined;
 }
 
 /** 创建独立内存会话，显式声明模型、资源和工具。 */
@@ -33,17 +36,11 @@ export async function createOrbitSession(config: AppConfig, tools: ToolDefinitio
   const diagnostics = new ModelInputDiagnostics(options.onDiagnostic);
   const agentDir = await mkdtemp(join(tmpdir(), 'orbit-backend-'));
   try {
-    const runtime = await ModelRuntime.create({
-      authPath: join(agentDir, 'auth.json'),
-      modelsPath: join(backendDirectory, 'models.json'),
-    });
-    const providerId = 'openai';
-    runtime.registerProvider(providerId, {
-      baseUrl: config.baseUrl,
-    });
-    await runtime.setRuntimeApiKey(providerId, config.apiKey);
-    const model = runtime.getModel(providerId, config.modelId);
-    if (!model) throw new Error(`Pi 内置目录和 backend/models.json 中均未找到 ${config.modelId}。`);
+    const runtime = await ModelRuntime.create({ authPath: join(agentDir, 'auth.json') });
+    const modelConfig = loadModelConfig();
+    await configureRuntime(runtime, modelConfig, { apiKey: config.apiKey, baseUrl: config.baseUrl });
+    const model = runtime.getModel(modelProvider(modelConfig, config.modelId), config.modelId);
+    if (!model) throw new Error(`Pi 内置目录和 backend/models.toml 中均未找到 ${config.modelId}。`);
 
     const settings = SettingsManager.inMemory({
       // 截图由手机端按 720P 预算输出，后端原样透传；关闭 SDK 自动缩放，避免任何二次处理。
@@ -80,8 +77,13 @@ export async function createOrbitSession(config: AppConfig, tools: ToolDefinitio
     });
 
     // SDK 原生 onPayload 扩展点：由 agent-loop 作为 streamFn 的 options 传入，无需覆盖 streamFunction。
+    // fast 模式在此写入 service_tier：Pi 1.4.0 的 streamSimple 不把 serviceTier 透传给 buildParams，
+    // 只能由 onPayload 在编码后的请求体上补字段（计费倍率因此不会由 SDK 自动叠加，见下）。
     session.agent.onPayload = payload => {
-      if (model.api === 'openai-responses') originalImageDetail(payload);
+      if (model.api === 'openai-responses') {
+        originalImageDetail(payload);
+        if (options.serviceTier?.() === 'fast') (payload as Record<string, unknown>).service_tier = 'fast';
+      }
       return payload;
     };
     session.agent.streamFunction = diagnostics.wrap(withSessionAffinity(withSocketErrorDetails(session.agent.streamFunction)));

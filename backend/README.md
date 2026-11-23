@@ -4,7 +4,7 @@
 
 运行在电脑上的 Agent 大脑，负责 Pi 会话、任务生命周期、工具注册与后续的记忆和扩展。
 
-当前已实现 **Pi 会话、手机工具与任务进度事件**。所有代码从零编写，不导入、复制或依赖之前的学习 demo。模型由 `.env` 中的 `DEFAULT_MODEL` 指定，默认配置为 `gpt-6-luna`，通过配置的网关使用 Responses 协议；模型的协议与能力由 Pi 目录或本项目 models.json 决定。
+当前已实现 **Pi 会话、手机工具与任务进度事件**。所有代码从零编写，不导入、复制或依赖之前的学习 demo。模型由 `.env` 中的 `DEFAULT_MODEL` 指定，默认配置为 `gpt-6-luna`，通过配置的网关使用 Responses 协议；模型的协议与能力由 backend/models.toml 配置、字段默认回退 Pi 内置目录。
 
 ## 与手机执行层的关系
 
@@ -63,7 +63,7 @@ npm test
 | --- | --- |
 | `API_KEY` | API 密钥，必填 |
 | `BASE_URL` | 完整 API 基础地址，必填，例如 `https://api.102465.xyz/v1` |
-| `DEFAULT_MODEL` | 模型 ID，必填，例如 `GUI-Owl-1.5-8B-Instruct`；须在 Pi 内置目录或本项目 models.json 中 |
+| `DEFAULT_MODEL` | 模型 ID，必填，例如 `GUI-Owl-1.5-8B-Instruct`；须在 backend/models.toml 中登记（模型需同时存在于 Pi 内置目录） |
 
 配置层只负责加载和检查必填项，不提供代码默认值，不改写 API 路径。
 
@@ -114,7 +114,7 @@ npm test
 
 模型请求已补充网关识别的 `session-id`，复用 Pi 会话 ID；启动事件记录 sessionId，模型消息事件记录缓存用量。具体生命周期、上游约定与验证边界见 [会话亲和兼容](docs/session-affinity.md)。
 
-Luna 使用 Pi 内置模型定义；`models.json` 中的空 `modelOverrides.gpt-6-luna` 仅用于将其列入工作台模型选项。当前 Pi 内置上下文窗口为 272000，最大输出为 128000。正式 Pi 长上下文会话已实测缓存命中，详见上述记录。
+Luna 在 `models.toml` 的 `openai` 组登记，字段全部继承 Pi 内置定义。当前 Pi 内置上下文窗口为 272000，最大输出为 128000。正式 Pi 长上下文会话已实测缓存命中，详见上述记录。
 
 
 手机任务现使用 `createPhoneRuntime` 组装手机工具。Agent 可查询应用目录并显式启动应用；设备动作保留快照时效、屏幕几何和请求去重校验。绑定 USB 的本机连接使用 ADB 启动目标应用，其余操作仍走原设备执行链路。见 [应用导航](docs/app-navigation.md)。

@@ -1,24 +1,24 @@
 # 网关备用模型
 
-核对日期：2026-11-08。配置集中在 `backend/models.json`；沿用后端 `API_KEY`、`BASE_URL`，默认仍为 `gpt-6-luna`，GUI-Owl 保留。九个精确模型 ID 均已在当前网关 `/models` 中找到。
+核对日期：2026-11-08。配置集中在 `backend/models.toml`；沿用后端 `API_KEY`、`BASE_URL`，默认仍为 `gpt-6-luna`，GUI-Owl 保留。九个精确模型 ID 均已在当前网关 `/models` 中找到。
 
 ## 容量与模态
 
-下表是当前 Pi 配置值，单位均为 token。上下文窗口通常包含输入与输出，不能同时用满两列。输出预算也可能包含思考 token，不等于最终回答长度。
+下表容量取自 Pi 内置目录（本项目 `models.toml` 只覆盖思考映射，不再覆盖 contextWindow/maxTokens），单位均为 token。上下文窗口通常包含输入与输出，不能同时用满两列。输出预算也可能包含思考 token，不等于最终回答长度。
 
 | 网关 ID | contextWindow | maxTokens | 厂商声明的输入模态 | 规格来源 |
 | --- | ---: | ---: | --- | --- |
 | deepseek-flash | 1,000,000 | 384,000 | 文本、图像 | [DeepSeek 模型定价与规格](https://api-docs.deepseek.com/quick_start/pricing/)：当前映射 DeepSeek-V4.1-Flash-1017，公布 1M / 384K |
 | hy4 | 1,048,576 | 65,536 | 文本、图像 | [腾讯正式版公告](https://www.tencent.com/tencent-launches-hy4-joining-the-ranks-of-the-worlds-leading-open-source-ai-models/)确认视觉；[OpenRouter 腾讯端点目录](https://openrouter.ai/api/v1/models/tencent/hy4/endpoints)给出精确容量 |
-| gpt-5.6-terra | 1,050,000 | 128,000 | 文本、图像 | [OpenAI 模型页](https://developers.openai.com/api/docs/models/gpt-5.6-terra) |
+| gpt-5.6-terra | 272,000 | 128,000 | 文本、图像 | [OpenAI 模型页](https://developers.openai.com/api/docs/models/gpt-5.6-terra)；此处为 Pi 内置目录值，`models.toml` 仅覆盖思考映射 |
 | kimi-k3 | 1,048,576 | 1,048,576 | 文本、图像、视频 | [K3 接入说明](https://platform.kimi.ai/docs/guide/kimi-k3-quickstart)：默认输出 131,072，可设至 1,048,576；[官方排障说明](https://www.kimi.ai/help/kimi-api/api-troubleshooting)明确实际输出不能超过窗口减输入 |
 | LongCat-2.5 | 1,048,576 | 262,144 | 文本、图像、视频 | [模型参数](https://longcat.chat/platform/docs/api/model-params)、[视觉输入](https://longcat.chat/platform/docs/image-video-understanding) |
-| mimo-v2.6-flash | 1,000,000 | 128,000 | 文本、图像、视频、音频 | [小米模型页](https://mimo.mi.com/models/en-US/mimo-v2.6-flash)：1M / 128K |
+| mimo-v2.6-flash | 1,048,576 | 131,072 | 文本、图像、视频、音频 | [小米模型页](https://mimo.mi.com/models/en-US/mimo-v2.6-flash)：厂商标 1M / 128K；此处为 Pi 内置目录的二进制值 |
 | MiniMax-M3.1-Flash | 1,000,000 | 524,288 | 文本、图像、视频 | [OpenAI 兼容说明](https://platform.minimax.io/docs/api-reference/text-openai-api)、[官方请求 schema](https://platform.minimax.io/docs/api-reference/text/api/openapi-chat-openai.json)：推荐输出 131,072，最大 524,288 |
 | step-5-preview | 1,000,000 | 64,000 | 文本、图像、视频 | [StepFun 模型页](https://platform.stepfun.ai/docs/en/guides/models/step-5-preview)：1M / 64k |
 | mistral-large-4 | 1,048,576 | 262,144 | 文本、图像 | [Mistral 模型页](https://docs.mistral.ai/models/mistral-large)确认视觉及 1M；[OpenRouter Mistral 端点目录](https://openrouter.ai/api/v1/models/mistralai/mistral-large-4-0/endpoints)给出精确容量 |
 
-数值口径：厂商只写 M/K、没有给出整数的 DeepSeek、MiMo、Step，暂按十进制保守配置，不宣称已确认二进制边界。其余使用来源明确给出的整数。Hy4 与 Mistral 的容量来自 OpenRouter 发布的厂商端点元数据，不是当前私有网关的承诺；Mistral 同时存在 524,288 上下文端点，当前网关具体路由仍需上游确认。没有将这些差异伪装成已验证的网关规格。
+数值口径：Pi 内置目录对 DeepSeek、MiMo、Step 采用二进制整数边界（如 MiMo 为 1,048,576/131,072），本项目直接沿用，不另行按十进制保守配置。其余使用来源明确给出的整数。Hy4 与 Mistral 的容量来自 OpenRouter 发布的厂商端点元数据，不是当前私有网关的承诺；Mistral 同时存在 524,288 上下文端点，当前网关具体路由仍需上游确认。没有将这些差异伪装成已验证的网关规格。
 
 当前 Pi 输入协议只表达文本和图像，因此这九个模型都登记 `input: ["text", "image"]`。厂商的原生视频、音频能力尚未接入 Orbit，不能仅增加配置枚举就启用。图像登记会让手机截图进入模型请求，避免被当成纯文本模型丢弃。
 
@@ -48,10 +48,10 @@ Kimi、MiniMax 与 DeepSeek 为回传 assistant 消息启用 `requiresReasoningC
 
 | ID | contextWindow | maxTokens | Pi 输入 | 推理 / API |
 | --- | ---: | ---: | --- | --- |
-| gpt-6-luna | 1,050,000 | 128,000 | text、image | 支持推理，保留 openai-responses |
+| gpt-6-luna | 272,000 | 128,000 | text、image | 支持推理，保留 openai-responses；容量为 Pi 内置目录值 |
 | GUI-Owl-1.5-8B-Instruct | 32,768 | 32,768（窗口预算，非官方独立输出规格） | text、image | Instruct 非思考版本，保留 openai-completions |
 
-Luna 依据 [OpenAI 官方模型说明](https://developers.openai.com/api/docs/models/gpt-6-luna)：支持图像输入，reasoning.effort 支持 none / low / medium / high / xhigh / max。移除项目此前人为施加的 4,096 输出限制，显式登记上下文与输出容量；继续沿用 Pi 内置 Responses 协议与推理参数映射。
+Luna 依据 [OpenAI 官方模型说明](https://developers.openai.com/api/docs/models/gpt-6-luna)：支持图像输入，reasoning.effort 支持 none / low / medium / high / xhigh / max。项目不再人为施加输出限制，也不再显式登记容量——contextWindow/maxTokens 直接沿用 Pi 内置目录；继续沿用 Pi 内置 Responses 协议与推理参数映射。
 
 GUI-Owl 依据作者发布的 [模型卡](https://huggingface.co/mPLUG/GUI-Owl-1.5-8B-Instruct) 与 [config.json](https://huggingface.co/mPLUG/GUI-Owl-1.5-8B-Instruct/raw/main/config.json)：max_position_embeddings=32768，官方 vLLM 示例同样使用 --max-model-len 32768。因此保留 32K 总窗口，没有套用基础模型或其他 Thinking / 大尺寸版本的容量。作者未公布独立最大输出长度；本项目将 maxTokens 设为总窗口预算，实际请求由 Pi 按估计输入及 4,096 安全余量裁减，不再额外限制为 4K。实际可用输出一定少于总窗口，vLLM 服务端还可能设置更低的限制。
 

@@ -22,7 +22,7 @@ try {
     if (ui.asr && (!ui.asr.endpoint || !ui.asr.apiKey || !Number.isSafeInteger(ui.asr.maxAudioBytes) || ui.asr.maxAudioBytes < 1
       || !Number.isSafeInteger(ui.asr.timeoutMs) || ui.asr.timeoutMs < 1))
       throw new Error('ui.config.json 的 asr 配置不完整：需要 endpoint、apiKey、正整数的 maxAudioBytes 与 timeoutMs。');
-    const models = await loadModelChoices(config.modelId);
+    const models = await loadModelChoices(config.modelId, { apiKey: config.apiKey, baseUrl: config.baseUrl });
     if (ui.titleGeneration && !models.some(model => model.id === ui.titleGeneration!.model)) {
       throw new Error(`标题模型 ${ui.titleGeneration.model} 不在工作台可选模型中。`);
     }
@@ -46,8 +46,8 @@ try {
         signal.throwIfAborted();
         await ensureAccessibility(localPort, phoneDevice.serial);
       },
-      prepareAgent: (workspace, signal, modelId, write, sessionManager) => prepareWorkspaceAgent({ ...config, modelId },
-        { ...ui, askHuman: workspace.askHuman }, signal, write, sessionManager) });
+      prepareAgent: (workspace, signal, modelId, write, sessionManager, serviceTier) => prepareWorkspaceAgent({ ...config, modelId },
+        { ...ui, askHuman: workspace.askHuman }, signal, write, sessionManager, serviceTier) });
     const app = createWorkspaceServer(registry, ui, { serial: phoneDevice.serial });
     await new Promise<void>((resolve, reject) => {
       app.server.once('error', (error: NodeJS.ErrnoException) => reject(error.code === 'EADDRINUSE'
