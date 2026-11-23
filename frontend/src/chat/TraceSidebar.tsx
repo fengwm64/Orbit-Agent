@@ -427,20 +427,19 @@ export function TraceSidebar({ conversationId, entry, onClose, onObservation, to
               <ShotThumb conversationId={conversationId} reference={tapPair.after} taps={[]} label="点击后" />
             </div>
           </div>}
-          {observeShot && <div className="trace-block">
-            <SectionJump title="观察截图" onClick={() => setTab('返回')} />
-            <ShotThumb conversationId={conversationId} reference={observeShot} taps={card.taps} label="观察截图" />
-          </div>}
           <div className="trace-block">
             <SectionJump title="工具调用参数" onClick={() => setTab('参数')} />
             <JsonPreview value={card.args} limit={480} empty="无参数" />
           </div>
+          {/* 观察截图是工具返回的一部分：与返回文本一起放在 trace-model-output 内。 */}
           <div className="trace-block">
             <SectionJump title="工具返回" onClick={() => setTab('返回')} />
-            {modelText
-              ? <pre className="trace-model-output">{modelPreview}</pre>
-              : <div className="trace-empty">未记录模型收到的返回</div>}
-            {card.modelOutput?.images ? <div className="trace-empty">附 {card.modelOutput.images} 张截图（见下方观察截图）</div> : null}
+            <div className="trace-model-output">
+              {modelText
+                ? <pre className="trace-model-text">{modelPreview}</pre>
+                : <div className="trace-empty">未记录模型收到的返回</div>}
+              {observeShot && <ShotThumb conversationId={conversationId} reference={observeShot} taps={card.taps} label="观察截图" />}
+            </div>
           </div>
           <div className="trace-block">
             <SectionJump title="Schema" onClick={() => setTab('Schema')} />
@@ -469,18 +468,19 @@ export function TraceSidebar({ conversationId, entry, onClose, onObservation, to
         <UsageBlock title="本次请求用量" data={usage} />
         <UsageBlock title="会话累计" data={model?.cumulativeUsage} />
       </>}
-      {activeTab === '返回' && entry.kind === 'tool' && <>
-        <Section title="模型收到的返回">
-          {modelText ? <pre className="trace-model-output">{modelText}</pre> : <div className="trace-empty">未记录模型收到的返回</div>}
-        </Section>
-        {resultObservation && <div className="trace-block">
-          <ObservationView conversationId={conversationId} reference={resultObservation} taps={resultTaps}
-            title={resultTitle} />
-          {onObservation && <button className="view-observation" onClick={() => onObservation(resultObservation, resultTaps)}>
-            在手机面板查看<ExternalLink size={12} />
-          </button>}
-        </div>}
-      </>}
+      {activeTab === '返回' && entry.kind === 'tool' && <Section title="模型收到的返回">
+        <div className="trace-model-output">
+          {modelText ? <pre className="trace-model-text">{modelText}</pre> : null}
+          {resultObservation && <>
+            <ObservationView conversationId={conversationId} reference={resultObservation} taps={resultTaps}
+              title={resultTitle} />
+            {onObservation && <button className="view-observation" onClick={() => onObservation(resultObservation, resultTaps)}>
+              在手机面板查看<ExternalLink size={12} />
+            </button>}
+          </>}
+          {!modelText && !resultObservation && <div className="trace-empty">未记录模型收到的返回</div>}
+        </div>
+      </Section>}
       {activeTab === '参数' && entry.kind === 'tool' && <Section>{argsText ? <pre>{argsText}</pre> : <div className="trace-empty">无参数</div>}</Section>}
       {activeTab === 'Schema' && entry.kind === 'tool' && (metadata ? <Section>
         <div className="trace-schema-head"><code>{metadata.name}</code><span>{metadata.label}</span></div>

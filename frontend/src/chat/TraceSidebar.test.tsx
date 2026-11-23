@@ -135,6 +135,9 @@ describe('TraceSidebar 调用详情侧边栏', () => {
     expect(sidebar).not.toHaveTextContent('点击对比'); // observe 不是点击，无对比栏
     expect(sidebar).toHaveTextContent('观察截图');
     await screen.findByAltText('观察截图');
+    // 观察截图属于工具返回，必须渲染在 trace-model-output 内（不是独立诊断块）。
+    expect(sidebar.querySelector('.trace-model-output .trace-shot')).not.toBeNull();
+    expect(sidebar.querySelector('.trace-model-output .trace-model-text')).not.toBeNull();
     await user.click(screen.getByRole('button', { name: '放大查看观察截图' }));
     const lightbox = document.querySelector('.trace-lightbox')!;
     expect(lightbox.querySelector('img')).not.toBeNull();
@@ -153,6 +156,10 @@ describe('TraceSidebar 调用详情侧边栏', () => {
     await user.click(screen.getByRole('tab', { name: '返回' }));
     expect(screen.getByRole('tab', { name: '返回' })).toHaveAttribute('aria-selected', 'true');
     expect(await screen.findByAltText('模型收到的观察截图')).toBeInTheDocument();
+    // 文本与观察截图同属模型收到的返回，二者都在 trace-model-output 里。
+    const output = sidebar.querySelector('.trace-detail-body .trace-model-output')!;
+    expect(output.querySelector('.trace-model-text')).not.toBeNull();
+    expect(output.querySelector('.observation-view')).not.toBeNull();
     expect(sidebar).toHaveTextContent('在手机面板查看');
     expect(sidebar).toHaveTextContent('观察：obs-1');
     expect(sidebar).not.toHaveTextContent('phone_observation');

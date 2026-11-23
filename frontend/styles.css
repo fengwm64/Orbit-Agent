@@ -360,7 +360,10 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 .trace-tabs button { flex: none; padding: 4px 12px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); font-size: 12px; }
 .trace-tabs button:hover { background: var(--surface-muted); }
 .trace-tabs button.active { background: var(--surface-muted); color: var(--ink); font-weight: 650; }
-.trace-model-output { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* 工具返回容器：模型实际收到的文本与观察截图同属返回内容，一起放在这里。 */
+.trace-model-output { min-width: 0; }
+.trace-model-text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0 0 4px; }
+.trace-model-output .observation-view { margin-top: 8px; }
 .trace-badge { flex-shrink: 0; padding: 2px 8px; border-radius: 9px; font-size: 10px; color: #fff; }
 .trace-badge.done, .trace-badge.completed { background: var(--success); }
 .trace-badge.error, .trace-badge.failed { background: var(--error); }
