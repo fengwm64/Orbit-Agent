@@ -1,10 +1,10 @@
 # Orbit Backend
 
-模型输入诊断、latest/evidence 上下文策略与受控对照命令见 [上下文管理](docs/context-management.md)。模型请求原始记录保存在诊断接口中；工作台对话区只呈现用户消息、工具调用与结果。
+模型输入诊断、统一上下文投影见 [上下文管理](docs/context-management.md)。模型请求原始记录保存在诊断接口中；工作台对话区只呈现用户消息、工具调用与结果。
 
 运行在电脑上的 Agent 大脑，负责 Pi 会话、任务生命周期、工具注册与后续的记忆和扩展。
 
-当前已实现 **B1：Pi 会话 + roll_dice 工具 + 事件输出**。所有代码从零编写，不导入、复制或依赖之前的学习 demo。模型由 `.env` 中的 `DEFAULT_MODEL` 指定，默认配置为 `gpt-6-luna`，通过配置的网关使用 Responses 协议；模型的协议与能力由 Pi 目录或本项目 models.json 决定。
+当前已实现 **Pi 会话、手机工具与任务进度事件**。所有代码从零编写，不导入、复制或依赖之前的学习 demo。模型由 `.env` 中的 `DEFAULT_MODEL` 指定，默认配置为 `gpt-6-luna`，通过配置的网关使用 Responses 协议；模型的协议与能力由 Pi 目录或本项目 models.json 决定。
 
 ## 与手机执行层的关系
 
@@ -28,7 +28,7 @@ backend/
 │   ├── workspace/      # 连续会话、串行任务、SSE / HTTP 路由
 │   ├── agent/          # create-session.ts 会话、events.ts 事件呈现
 │   ├── tasks/          # run-task.ts 单任务执行与取消
-│   ├── tools/          # roll-dice.ts：第一个 Pi 工具
+│   ├── tools/          # 手机工具、等待、人工接管与任务计划
 │   ├── devices/        # 手机能力接口、动作队列与 USB 启动适配
 │   └── integrations/   # 后续 MCP 与 Skills，尚未实现
 ├── test/               # 本地 Responses 服务驱动的 Pi 集成测试
@@ -72,15 +72,15 @@ npm test
 工作台发出任务后，`createAgentSession` 注册工具和模型；`session.subscribe` 观察事件；`session.prompt` 启动 Pi 自带的循环：
 
 ```text
-模型请求调用 roll_dice({ sides: 20 })
-  → 本机执行 randomInt，返回 content 和 details
+模型请求调用 phone_observe({})
+  → 获取截图与观察，返回 content 和 details
   → Pi 把工具结果放回模型上下文
   → 模型给出最终答案
 ```
 
 工作台事件流按完整消息与文本增量呈现，不输出模型内部思考。
 
-工作台注册完整工具集：`roll_dice`、`agent_wait` 与下列手机工具及 `task_state`。`agent_wait` 的等待上限由 `backend/harness.config.json` 配置，手机会话下到时唤醒并附带一次新观察。
+工作台注册完整工具集：`agent_wait`、`ask_human`、`task_plan`、`task_progress` 与下列手机工具。`agent_wait` 的等待上限由 `backend/harness.config.json` 配置，手机会话下到时唤醒并附带一次新观察。
 
 | 工具 | 职责 |
 |---|---|
@@ -88,7 +88,7 @@ npm test
 | `phone_tap` | 按模型看到的截图图片坐标点击、长按、双击（后端负责映射） |
 | `phone_key` | BACK/HOME/RECENTS/ENTER/SEARCH/SEND/DONE |
 | `phone_input_text` | 经 IME 向唯一焦点输入框提交文字 |
-| `phone_scroll` / `phone_drag` | 按方向与可见内容比例滚动、整屏 0..1 坐标按住拖拽 |
+| `phone_scroll` / `phone_drag` | 按方向与可见内容比例滚动、按截图像素坐标拖拽 |
 | `phone_list_apps` / `phone_open_app` | 查询可启动应用、按包名启动 |
 
 动作类工具统一要求 `observationId`，结果附带 `afterObservation`；`phone_list_apps` 不改变屏幕，无需观察 ID。工具入口与执行边界见 [工具模块](src/tools/README.md) 和 [截图观察](src/phone-observation/README.md)。不加载全局 Skills、扩展或内置文件/Shell 工具。
@@ -98,8 +98,6 @@ npm test
 `phone_observe` 向 Agent 返回当前截图；不采集无障碍树。动作后返回截图观察，仍需核验用户目标。工作台会话与观察持久化保存。
 
 ## 验证
-
-已实测默认模型完成两轮模型调用、一次工具调用：工具返回 9，模型回答 9，总耗时约 10.1 秒。单次结果不代表性能基准。
 
 `npm test` 不读取 `.env`，不访问外部模型。它使用本机 HTTP SSE 服务驱动真实 Pi SDK，覆盖多轮工具结果回传、非重试型 HTTP 错误快速失败、流中断后的原生重试与 socket 原因保留、二进制指数退避和请求中取消；另已通过 TypeScript 检查。
 

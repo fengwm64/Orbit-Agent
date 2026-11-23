@@ -14,7 +14,7 @@ B0–B3 已完成。运行配置统一使用 API_KEY、BASE_URL、DEFAULT_MODEL�
 
 B2 的融合观察已实现：`phone_observe` 一次调用返回精简观察元数据与 PNG 截图，无障碍树只进入诊断记录；设备截图协议见 [设备截图能力](../../phone-runtime/docs/screenshot.md)。
 
-B3 已完成坐标点击、系统返回与应用启动闭环。点击统一为 `phone_tap`（模型可见截图的图片像素坐标，后端透传、手机端映射），系统返回通过 `phone_key` 的 `BACK` 执行；动作结果附带 `afterObservation` 供模型核验，任务清单由 `task_state` 维护。设备动作的快照校验、串行执行与去重见 [动作工具](../../phone-runtime/docs/actions.md)。
+B3 已完成坐标点击、系统返回与应用启动闭环。点击统一为 `phone_tap`（模型可见截图的图片像素坐标，后端透传、手机端映射），系统返回通过 `phone_key` 的 `BACK` 执行；动作结果附带 `afterObservation` 供模型核验，`task_plan` 建立计划，`task_progress` 更新当前步骤。设备动作的快照校验、串行执行与去重见 [动作工具](../../phone-runtime/docs/actions.md)。
 
 输入工具 `phone_input_text` 通过设备 IME 输入连接实现，模式明确为 insert/replace，复用动作去重与后观察，不使用 ACTION_SET_TEXT。详见 [输入说明](../../phone-runtime/docs/input-text.md)。
 
