@@ -535,8 +535,12 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 .process-text { font-size: 12px; line-height: 1.7; color: var(--muted); overflow-wrap: anywhere; }
 /* 展开的思考正文：左侧竖线引用样式，与下方模型回答区分。 */
 .thought-body { margin: 4px 0 4px 6px; padding: 1px 0 1px 10px; border-left: 2px solid var(--line-strong); white-space: pre-wrap; color: var(--faint); }
-/* 模型回答正文：紧贴上方思考摘要（同一条消息内），给一点内部呼吸空间。 */
-.process-body { margin: 3px 0 0; }
+/* 模型回答正文：与思考行/工具行同构——图标 +「回答」+ 内容，三者左缘对齐。 */
+.process-body { display: flex; align-items: flex-start; gap: 6px; margin: 3px 0 0; min-width: 0; }
+.process-body-icon { flex-shrink: 0; margin-top: 2px; opacity: .7; }
+.process-body-label { flex-shrink: 0; color: var(--muted); font-size: 11px; font-weight: 600; }
+.process-body .thought-sep { margin-top: 1px; }
+.process-answer { flex: 1; min-width: 0; }
 .process-text.process-raw { white-space: pre-wrap; }
 .process-text.markdown { font-size: 12px; }
 .process-text.markdown p { margin: 0 0 .5em; }

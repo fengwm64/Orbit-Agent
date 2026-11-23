@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowUpRight, Check, ChevronDown, ChevronRight, Copy, Pencil, Sparkles } from 'lucide-react';
+import { ArrowDown, ArrowUpRight, Check, ChevronDown, ChevronRight, Copy, MessageSquareText, Pencil, Sparkles } from 'lucide-react';
 import type { ReplyMessage, ToolCall } from './projection';
 import { Markdown } from './Markdown.tsx';
 import { duration, formatCost, formatElapsed, type Projection, type TaskReply } from './projection';
@@ -70,7 +70,12 @@ function ProcessMessage({ message }: { message: ReplyMessage }) {
       </summary>
       <blockquote className="process-text process-raw thought-body">{message.thinking}</blockquote>
     </details>}
-    {message.text && <div className="process-text process-body"><Markdown source={message.text} /></div>}
+    {message.text && <div className="process-body">
+      <MessageSquareText size={13} className="process-body-icon" aria-hidden="true" />
+      <span className="process-body-label">回答</span>
+      <span className="thought-sep">·</span>
+      <div className="process-text process-answer"><Markdown source={message.text} /></div>
+    </div>}
   </div>;
 }
 function TaskProcess({ reply, onOpenCall }: {
