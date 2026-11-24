@@ -20,6 +20,12 @@ test('观察只向模型展示紧凑纯文本，诊断与设备元数据留在 d
     assert(!text.includes(field), field);
 });
 
+test('未收敛但可操作时提示坐标可能失效', () => {
+  const text = observationText({ ...observation, stability: 'unsettled' });
+  assert.equal(text, '观察：capture-123\n截图尺寸：574 × 1280\n稳定性：unsettled\n可操作：是\n输入焦点已核验：否\n提示：截图未收敛，画面可能仍在变化、坐标可能已失效；优先点静止区域，下次动作前请重新观察确认。');
+  assert(!observationText({ ...observation, stability: 'unsettled', actionable: false }).includes('提示：'));
+});
+
 test('后观察结果只有一份文本和一张图，完整事实保留在 details.summary', () => {
   const base = { content: [{ type: 'text' as const, text: actionOutcomeText({ status: 'completed', dispatchAttempted: true }) }],
     details: { summary: { status: 'completed', protocolVersion: 2, sessionEpoch: 'epoch', requestId: 'request', dispatchAttempted: true, goalVerified: false } } };

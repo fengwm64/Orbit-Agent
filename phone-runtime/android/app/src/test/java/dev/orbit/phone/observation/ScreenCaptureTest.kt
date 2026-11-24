@@ -212,6 +212,27 @@ class ScreenCaptureTest {
         assertTrue(calls >= 2)
     }
 
+    @Test fun timeoutThenFrameWithinBudgetReturnsUnsettledWithImage() {
+        // 慢设备单次超时吃掉约 3s 预算后仍抢到一帧：按 unsettled 带图返回，而不是终止后无图。
+        var clock = 0L; var calls = 0
+        val late = testFrame("late")
+        val capture = ScreenCapture({ _ ->
+            calls++
+            if (calls == 1) {
+                clock += 3000
+                throw ScreenshotFailure("screenshot_timeout", 504, "超时")
+            }
+            clock += 20
+            late
+        }, { 0 }, 0, 2, 3, 4, { clock })
+        val result = capture.capture(3005)
+        assertEquals("unsettled", result.stability)
+        assertEquals("late", result.frame.snapshotId)
+        assertEquals(1, result.attempts)
+        assertEquals(2, calls)
+        assertTrue(result.dynamicRegions.isEmpty())
+    }
+
     @Test fun completedWindowAfterBudgetCannotReturnSuccess() {
         val frames = (1..3).map { testFrame("$it") }
         val run = execute(frames, budgetMs = 25)

@@ -59,7 +59,7 @@ npm run screenshot -- http://127.0.0.1:8765 5000 ../artifacts/screen.png
 ## 错误
 
 - 429 screenshot_rate_limited：包含 retryAfterMs；采集器只在现有预算内等待后重采。
-- 504 screenshot_timeout：结束本次等待，迟到回调不能恢复成成功。观察采样器在总预算内重试该错误，拿到任意一帧即按 unsettled 返回图与提示，不终止后观察。
+- 504 screenshot_timeout：结束本次等待，迟到回调不能恢复成成功。观察采样器在总预算内重试该错误，至少保住一帧；最坏情况下按 unsettled 返回图与提示，不终止后观察。
 - 409 screenshot_changed：捕获期间发生旋转，或系统栏可见状态与截图尺寸发生变化。
 - 503 accessibility_unavailable / screenshot_insets_unavailable / screenshot_permission_denied / screenshot_invalid_display / screenshot_encoding_failed：明确说明不可用或失败。
 - 403 screenshot_secure_content：Android 返回保护错误时透传；整屏 API 也可能由系统遮盖受保护区域，不能保证所有保护内容都会产生错误。本实现不尝试恢复保护内容，不生成占位黑图。
