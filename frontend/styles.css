@@ -497,7 +497,9 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 .process-status { margin-left: auto; white-space: nowrap; }
 .process-status.running { color: var(--accent); } .process-status.failed, .process-status.interrupted { color: var(--error); }
 /* 滚动窗口撑满可用空间（仅进行中，配合整体拉伸）；竖线画在内容层，只跟随实际工具行高度。 */
-.execution-steps { flex: 1 1 auto; margin: 3px 0 12px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+.execution-steps { flex: 1 1 auto; margin: 3px 0 12px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+/* 仅当步骤区内容真溢出、需要内部自滚时才隔离滚动链接；否则滚轮无法冒泡到外层会话。 */
+.execution-steps.is-capped { overscroll-behavior: contain; }
 .assistant-reply.running .execution-steps { min-height: 120px; }
 /* 行间距统一由 row-gap 承担：思考摘要、模型回答、工具行之间间隔一致。 */
 .execution-steps-inner { display: flex; flex-direction: column; row-gap: 4px; padding: 2px 0 2px 14px; border-left: 2px solid var(--line-strong); }
@@ -535,11 +537,9 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 .process-text { font-size: 12px; line-height: 1.7; color: var(--muted); overflow-wrap: anywhere; }
 /* 展开的思考正文：左侧竖线引用样式，与下方模型回答区分。 */
 .thought-body { margin: 4px 0 4px 6px; padding: 1px 0 1px 10px; border-left: 2px solid var(--line-strong); white-space: pre-wrap; color: var(--faint); }
-/* 模型回答正文：与思考行/工具行同构——图标 +「回答」+ 内容，三者左缘对齐。 */
+/* 模型回答正文：图标 + 内容，与思考行图标左缘对齐、首行垂直居中。 */
 .process-body { display: flex; align-items: flex-start; gap: 6px; margin: 3px 0 0; min-width: 0; }
-.process-body-icon { flex-shrink: 0; margin-top: 2px; opacity: .7; }
-.process-body-label { flex-shrink: 0; color: var(--muted); font-size: 11px; font-weight: 600; }
-.process-body .thought-sep { margin-top: 1px; }
+.process-body-icon { flex-shrink: 0; margin-top: 3px; opacity: .7; }
 .process-answer { flex: 1; min-width: 0; }
 .process-text.process-raw { white-space: pre-wrap; }
 .process-text.markdown { font-size: 12px; }

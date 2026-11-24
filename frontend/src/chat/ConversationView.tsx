@@ -72,8 +72,6 @@ function ProcessMessage({ message }: { message: ReplyMessage }) {
     </details>}
     {message.text && <div className="process-body">
       <MessageSquareText size={13} className="process-body-icon" aria-hidden="true" />
-      <span className="process-body-label">回答</span>
-      <span className="thought-sep">·</span>
       <div className="process-text process-answer"><Markdown source={message.text} /></div>
     </div>}
   </div>;
@@ -85,6 +83,7 @@ function TaskProcess({ reply, onOpenCall }: {
   // 默认展开：completed 不展开；移动端已取消的任务折叠（小屏执行行占满首屏），桌面保持展开。
   const [open, setOpen] = useState(reply.state !== 'completed' && !(mobile && reply.state === 'cancelled'));
   const [stepsMax, setStepsMax] = useState<number>();
+  const [stepsOverflow, setStepsOverflow] = useState(false);
   const [resizeTick, setResizeTick] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
@@ -107,6 +106,18 @@ function TaskProcess({ reply, onOpenCall }: {
     const top = node.getBoundingClientRect().top - content.getBoundingClientRect().top;
     setStepsMax(Math.max(Math.round(viewport.clientHeight - top - 120), 140));
   }, [open, reply.state, steps.length, resizeTick]);
+  // 仅当步骤区真的溢出时隔离滚动链接：内容未溢出时若带 contain，滚轮无法冒泡到外层会话。
+  useLayoutEffect(() => {
+    const node = listRef.current;
+    if (!node) { setStepsOverflow(false); return; }
+    const measure = () => setStepsOverflow(node.scrollHeight > node.clientHeight + 1);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    // 限高容器自身盒尺寸不变，内容增减（如思考行展开/折叠）不会触发它的 RO；须同时观察内容层。
+    if (node.firstElementChild) observer.observe(node.firstElementChild);
+    return () => observer.disconnect();
+  }, [open, stepsMax, steps.length, resizeTick]);
   // 任务进行中把步骤区固定在底部；步骤区有界自滚，不推挤整个会话。
   useEffect(() => {
     if (reply.state !== 'running' || !open || !stick.current) return;
@@ -126,7 +137,7 @@ function TaskProcess({ reply, onOpenCall }: {
     <summary><ChevronRight size={15} /><strong>执行过程</strong><span>{tools ? `${tools} 次工具调用` : `${steps.length} 个步骤`}{reply.toolErrors ? ` · ${reply.toolErrors} 次错误` : ''}</span>
       <span className={`process-status ${reply.state}`}>{reply.state === 'running' ? '执行中' : reply.state === 'completed' ? '已结束' : reply.state === 'cancelled' ? '已停止' : reply.state === 'interrupted' ? '已中断' : '未完成'}</span>
     </summary>
-    <div className="execution-steps" ref={listRef} style={stepsMax === undefined ? undefined : { maxHeight: stepsMax }} onScroll={event => {
+    <div className={`execution-steps${stepsOverflow ? ' is-capped' : ''}`} ref={listRef} style={stepsMax === undefined ? undefined : { maxHeight: stepsMax }} onScroll={event => {
       const node = event.currentTarget;
       stick.current = node.scrollHeight - node.scrollTop - node.clientHeight < 24;
     }}><div className="execution-steps-inner">{render}</div></div>

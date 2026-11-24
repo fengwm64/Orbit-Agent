@@ -90,10 +90,11 @@ describe('执行流与回答区的消息分工', () => {
     ])} editingEnabled={false} onPrompt={noop} onEdit={noop} onOpenCall={noop} />);
     expect(screen.getByText('纯文字')).toBeInTheDocument();
     expect(screen.queryByText('思考')).toBeNull();
-    // 回答正文带图标 +「回答」行头，与工具行/思考行结构对齐。
+    // 回答正文只带图标（无「回答」文案），图标左缘与思考行对齐。
     const body = document.querySelector('.process-body')!;
     expect(body.querySelector('.process-body-icon')).not.toBeNull();
-    expect(body.querySelector('.process-body-label')).toHaveTextContent('回答');
+    expect(body.querySelector('.process-body-label')).toBeNull();
+    expect(body.querySelector('.thought-sep')).toBeNull();
     expect(body.querySelector('.process-answer')).toHaveTextContent('纯文字');
   });
 });
