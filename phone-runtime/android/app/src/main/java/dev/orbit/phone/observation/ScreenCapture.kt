@@ -41,7 +41,8 @@ class ScreenCapture(private val image: (Long) -> CapturedScreenshot, private val
         while (uptime() - started < budgetMs) {
             val remaining = budgetMs - (uptime() - started)
             val frame = try { image(remaining) } catch (error: ScreenshotFailure) {
-                if (error.code !in setOf("screenshot_rate_limited", "screenshot_changed")) throw error
+                // 慢设备上单次回调可能超过 3s；在总预算内重试，拿到任意一帧就按 unsettled 返回图与提示，而非终止后观察。
+                if (error.code !in setOf("screenshot_rate_limited", "screenshot_changed", "screenshot_timeout")) throw error
                 lastError = error
                 val wait = minOf(error.retryAfterMs ?: intervalMs, budgetMs - (uptime() - started))
                 if (wait > 0) Thread.sleep(wait)

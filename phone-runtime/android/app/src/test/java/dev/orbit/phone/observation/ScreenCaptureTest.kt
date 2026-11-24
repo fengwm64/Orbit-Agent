@@ -188,7 +188,7 @@ class ScreenCaptureTest {
     }
 
     @Test fun retryableScreenshotFailuresDoNotConsumeEvidenceFrames() {
-        for (code in listOf("screenshot_rate_limited", "screenshot_changed")) {
+        for (code in listOf("screenshot_rate_limited", "screenshot_changed", "screenshot_timeout")) {
             var clock = 0L; var calls = 0
             val capture = ScreenCapture({ _ ->
                 calls++; clock += 10
@@ -199,6 +199,17 @@ class ScreenCaptureTest {
             assertEquals("stable", result.stability)
             assertEquals(4, calls); assertEquals(3, result.attempts)
         }
+    }
+
+    @Test fun timeoutWithoutAnyFrameStillFailsWithinBudget() {
+        var clock = 0L; var calls = 0
+        val capture = ScreenCapture({ _ ->
+            calls++; clock += 20
+            throw ScreenshotFailure("screenshot_timeout", 504, "超时")
+        }, { 0 }, 0, 2, 3, 4, { clock })
+        val failure = assertThrows(ScreenshotFailure::class.java) { capture.capture(50) }
+        assertEquals("screenshot_timeout", failure.code)
+        assertTrue(calls >= 2)
     }
 
     @Test fun completedWindowAfterBudgetCannotReturnSuccess() {

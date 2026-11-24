@@ -26,7 +26,7 @@ export class ObservationRuntime {
     const operation = signal ? AbortSignal.any([signal, deadline]) : deadline;
     const capture = await this.client.capture(operation, this.deadlineMs, options);
     const committed = capture.commitEligible ? await this.client.commitCapture(capture, operation)
-      : { valid: false, reason: capture.reason ?? 'visual_unsettled' };
+      : { valid: false, reason: capture.reason };
     operation.throwIfAborted();
     const source = capture.screenshot.metadata;
     const observation: UnifiedObservation = {

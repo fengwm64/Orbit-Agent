@@ -25,6 +25,7 @@ export function observationText(observation: UnifiedObservation): string {
     `稳定性：${observation.stability}`,
     `可操作：${observation.actionable ? '是' : '否'}`,
     `输入焦点已核验：${observation.inputFocusVerified ? '是' : '否'}`,
+    ...(observation.stability === 'unsettled' && observation.actionable ? ['提示：截图未收敛，画面可能仍在变化、坐标可能已失效；优先点静止区域，下次动作前请重新观察确认。'] : []),
     ...(observation.actionError ? [`不可操作：${observation.actionError.code} — ${observation.actionError.message}`] : []),
   ].join('\n');
 }

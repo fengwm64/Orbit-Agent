@@ -63,7 +63,6 @@ class RuntimeHttpServer(host: String, port: Int, private val state: RuntimeState
             session.parameters["afterGesture"]?.firstOrNull() == "true")
         val rejection = when {
             result.revision != actions.snapshots.revision() -> "snapshot_changed"
-            result.stability == "unsettled" -> "visual_unsettled"
             !actions.screenMatches(result.frame) -> "screen_changed"
             else -> null
         }
