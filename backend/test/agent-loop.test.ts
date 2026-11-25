@@ -12,10 +12,10 @@ import { createPhoneRuntime } from '../src/agent/phone-runtime.js';
 import { TaskTracker } from '../src/tools/task-state.js';
 import { systemPrompt } from '../src/agent/system-prompt.js';
 import { createHarnessTools } from '../src/agent/harness-tools.js';
-import { createUnifiedPhoneTools } from '../src/phone-observation/tools.js';
-import type { ObservationRuntime } from '../src/phone-observation/runtime.js';
-import type { PhoneActionQueue } from '../src/devices/phone-action-queue.js';
+import { createDeferredPhoneTools } from '../src/phone-observation/tools.js';
+import type { PhoneRuntimeHandle } from '../src/agent/phone-runtime-handle.js';
 import { toolCatalog } from '../src/tools/catalog.js';
+import { stubWeb } from './web-fixtures.js';
 
 // 用本地 Responses SSE 服务测试真实 Pi 循环，不调用外部模型或读取 .env。
 async function withAgent(handler: RequestListener, run: (agent: Awaited<ReturnType<typeof createOrbitSession>>) => Promise<void>, tools: ToolDefinition[] = [echoTool], options: SessionOptions = {}) {
@@ -139,8 +139,8 @@ test('Pi 请求分别发送系统策略和工作台目录中的工具声明', { 
     input: { type?: string; role?: string; content?: string; tools?: WireTool[] }[];
   }[] = [];
   const registered = [
-    ...createHarnessTools(undefined, async () => ({ answer: '继续' })),
-    ...createUnifiedPhoneTools({} as PhoneActionQueue, {} as ObservationRuntime),
+    ...createHarnessTools({ web: stubWeb(), askHuman: async () => ({ answer: '继续' }) }),
+    ...createDeferredPhoneTools({} as PhoneRuntimeHandle),
     ...new TaskTracker().tools(),
   ];
   await withAgent(async (request, response) => {

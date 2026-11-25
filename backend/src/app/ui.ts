@@ -3,7 +3,9 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { execFile } from 'node:child_process';
 import { parsePort, resolveDevice, forwardPhone, ensureAccessibility } from '@orbit/phone-host/transport';
-import { loadConfig } from './config.js';
+import { loadConfig, loadDeepSeekApiKey } from './config.js';
+import { harnessConfig } from './harness-config.js';
+import { createDeepSeekWeb } from '../web/deepseek-web.js';
 import { SessionRegistry } from '../workspace/session-registry.js';
 import { prepareWorkspaceAgent } from '../workspace/prepare-agent.js';
 import { createWorkspaceServer, type UiConfig } from '../workspace/http-server.js';
@@ -19,9 +21,12 @@ try {
     const ui: UiConfig = JSON.parse(await readFile(configUrl, 'utf8'));
     if (values.port && parsePort(values.port) !== ui.port) throw new Error(`工作台固定使用端口 ${ui.port}，不允许通过 --port 启动额外实例。更新服务请先停止旧实例，再使用 npm run ui。`);
     if (ui.host !== '127.0.0.1') throw new Error('当前工作台仅支持监听 127.0.0.1。');
-    if (ui.asr && (!ui.asr.endpoint || !ui.asr.apiKey || !Number.isSafeInteger(ui.asr.maxAudioBytes) || ui.asr.maxAudioBytes < 1
+    if (ui.asr && (!ui.asr.endpoint || !Number.isSafeInteger(ui.asr.maxAudioBytes) || ui.asr.maxAudioBytes < 1
       || !Number.isSafeInteger(ui.asr.timeoutMs) || ui.asr.timeoutMs < 1))
-      throw new Error('ui.config.json 的 asr 配置不完整：需要 endpoint、apiKey、正整数的 maxAudioBytes 与 timeoutMs。');
+      throw new Error('ui.config.json 的 asr 配置不完整：需要 endpoint、正整数的 maxAudioBytes 与 timeoutMs。');
+    // 联网工具是 harness 常驻能力：key 未配置就启动失败，不静默降级。
+    const deepseekApiKey = loadDeepSeekApiKey();
+    const web = createDeepSeekWeb({ ...harnessConfig.web, apiKey: deepseekApiKey });
     const models = await loadModelChoices(config.modelId, { apiKey: config.apiKey, baseUrl: config.baseUrl });
     if (ui.titleGeneration && !models.some(model => model.id === ui.titleGeneration!.model)) {
       throw new Error(`标题模型 ${ui.titleGeneration.model} 不在工作台可选模型中。`);
@@ -34,21 +39,24 @@ try {
       try { serial = await resolveDevice({ devicePort: ui.phoneDevicePort }); }
       catch (error) { console.warn(`[ui] 自动选择设备失败：${error instanceof Error ? error.message : String(error)}`); }
     }
-    const phoneDevice = { serial };
+    const phoneDevice = { serial, generation: 0 };
+    // 设备保障：只在手动控制、首次初始化、体检失败恢复或换机重建时进入。
+    // 必须强制把主转发绑到目标设备——旧端口健康不代表它指向的是这台设备。
+    const ensureDevice = async (signal?: AbortSignal, options?: { serial?: string }) => {
+      signal?.throwIfAborted();
+      const localPort = Number(new URL(ui.phoneAddress).port);
+      const serial = options?.serial ?? phoneDevice.serial;
+      await forwardPhone(localPort, ui.phoneDevicePort, serial, { requireHealthy: true, force: true });
+      // 进程重启后无障碍不会自动重绑（redroid 还可能清空设置）；绑定丢失时自动恢复。
+      signal?.throwIfAborted();
+      await ensureAccessibility(localPort, serial);
+    };
     const registry = new SessionRegistry({ root: fileURLToPath(new URL(ui.dataDir ?? './.data/workbench/', configUrl)),
-      model: config.modelId, eventRetention: ui.eventRetention, observationRetention: ui.observationRetention, secrets: [config.apiKey],
-      models, titleGenerator, maxTitleLength: ui.titleGeneration?.maxTitleLength, phoneDevice,
-      ensureDevice: async signal => {
-        signal.throwIfAborted();
-        const localPort = Number(new URL(ui.phoneAddress).port);
-        await forwardPhone(localPort, ui.phoneDevicePort, phoneDevice.serial, { requireHealthy: true, force: true });
-        // 进程重启后无障碍不会自动重绑（redroid 还可能清空设置）；绑定丢失时自动恢复。
-        signal.throwIfAborted();
-        await ensureAccessibility(localPort, phoneDevice.serial);
-      },
+      model: config.modelId, eventRetention: ui.eventRetention, observationRetention: ui.observationRetention, secrets: [config.apiKey, deepseekApiKey],
+      models, titleGenerator, maxTitleLength: ui.titleGeneration?.maxTitleLength, phoneDevice, ensureDevice,
       prepareAgent: (workspace, signal, modelId, write, sessionManager, serviceTier) => prepareWorkspaceAgent({ ...config, modelId },
-        { ...ui, askHuman: workspace.askHuman }, signal, write, sessionManager, serviceTier) });
-    const app = createWorkspaceServer(registry, ui, { serial: phoneDevice.serial });
+        { ...ui, askHuman: workspace.askHuman, web, phoneDevice, ensureDevice }, signal, write, sessionManager, serviceTier) });
+    const app = createWorkspaceServer(registry, ui, { serial: phoneDevice.serial, deepseekApiKey });
     await new Promise<void>((resolve, reject) => {
       app.server.once('error', (error: NodeJS.ErrnoException) => reject(error.code === 'EADDRINUSE'
         ? new Error(`端口 ${ui.port} 已有服务运行。请打开 http://${ui.host}:${ui.port}，不会另起实例或自动换端口。`) : error));

@@ -5,12 +5,49 @@ interface RawConfig {
   wait?: { maxDurationMs?: unknown };
   observation?: { timeoutMs?: unknown };
   retry?: { maxRetries?: unknown; baseDelayMs?: unknown; maxAgentDelayMs?: unknown };
+  web?: {
+    searchEndpoint?: unknown; fetchEndpoint?: unknown;
+    timeoutMs?: unknown; maxResponseBytes?: unknown; maxConcurrent?: unknown;
+    search?: { defaultCount?: unknown; maxCount?: unknown };
+    fetch?: { maxChars?: unknown };
+    batch?: { warnSearches?: unknown; warnFetches?: unknown };
+    task?: { maxSearches?: unknown; maxFetches?: unknown };
+  };
+}
+
+/** 联网工具的运行时约束：端点、限额、并发与软/硬预算都只在 harness.config.json 声明。 */
+export interface WebPolicy {
+  searchEndpoint: string;
+  fetchEndpoint: string;
+  timeoutMs: number;
+  maxResponseBytes: number;
+  maxConcurrent: number;
+  search: { defaultCount: number; maxCount: number };
+  fetch: { maxChars: number };
+  batch: { warnSearches: number; warnFetches: number };
+  task: { maxSearches: number; maxFetches: number };
 }
 
 function positiveInteger(value: unknown, key: string): number {
   if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1)
     throw new Error(`harness.config.json 的 ${key} 必须是正整数。`);
   return value;
+}
+
+function boundedInteger(value: unknown, key: string, maximum: number): number {
+  const parsed = positiveInteger(value, key);
+  if (parsed > maximum) throw new Error(`harness.config.json 的 ${key} 不能超过 ${maximum}。`);
+  return parsed;
+}
+
+/** 生产端点强制 https；本地 HTTP 桩通过注入 endpoint/fetchFn 进入，不走这里的校验。 */
+function httpsUrl(value: unknown, key: string): string {
+  if (typeof value !== 'string') throw new Error(`harness.config.json 的 ${key} 必须是 https 地址。`);
+  let url: URL;
+  try { url = new URL(value); }
+  catch { throw new Error(`harness.config.json 的 ${key} 不是合法 URL。`); }
+  if (url.protocol !== 'https:') throw new Error(`harness.config.json 的 ${key} 必须是 https 地址。`);
+  return url.toString();
 }
 
 const raw: RawConfig = JSON.parse(readFileSync(new URL('../../harness.config.json', import.meta.url), 'utf8'));
@@ -25,4 +62,28 @@ export const harnessConfig = {
     baseDelayMs: positiveInteger(raw.retry?.baseDelayMs, 'retry.baseDelayMs'),
     maxAgentDelayMs: positiveInteger(raw.retry?.maxAgentDelayMs, 'retry.maxAgentDelayMs'),
   },
+  web: {
+    searchEndpoint: httpsUrl(raw.web?.searchEndpoint, 'web.searchEndpoint'),
+    fetchEndpoint: httpsUrl(raw.web?.fetchEndpoint, 'web.fetchEndpoint'),
+    timeoutMs: boundedInteger(raw.web?.timeoutMs, 'web.timeoutMs', 60000),
+    maxResponseBytes: boundedInteger(raw.web?.maxResponseBytes, 'web.maxResponseBytes', 8 * 1024 * 1024),
+    maxConcurrent: boundedInteger(raw.web?.maxConcurrent, 'web.maxConcurrent', 32),
+    search: {
+      defaultCount: boundedInteger(raw.web?.search?.defaultCount, 'web.search.defaultCount', 50),
+      maxCount: boundedInteger(raw.web?.search?.maxCount, 'web.search.maxCount', 50),
+    },
+    fetch: { maxChars: boundedInteger(raw.web?.fetch?.maxChars, 'web.fetch.maxChars', 100000) },
+    batch: {
+      warnSearches: positiveInteger(raw.web?.batch?.warnSearches, 'web.batch.warnSearches'),
+      warnFetches: positiveInteger(raw.web?.batch?.warnFetches, 'web.batch.warnFetches'),
+    },
+    task: {
+      maxSearches: positiveInteger(raw.web?.task?.maxSearches, 'web.task.maxSearches'),
+      maxFetches: positiveInteger(raw.web?.task?.maxFetches, 'web.task.maxFetches'),
+    },
+  } satisfies WebPolicy,
 };
+
+if (harnessConfig.web.search.defaultCount > harnessConfig.web.search.maxCount) {
+  throw new Error('harness.config.json 的 web.search.defaultCount 不能大于 web.search.maxCount。');
+}

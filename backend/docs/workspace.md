@@ -19,7 +19,7 @@ macOS 双击项目根目录 `Orbit-Workspace.command`，或执行：
 
 需要 backend 与 frontend 依赖、Node >=22.19、已授权 USB 手机，以及正在运行的 Orbit Phone 电脑连接和无障碍服务。视频使用 WebCodecs H.264，推荐 Chrome/Edge。
 
-模型读取 `backend/.env` 的 `API_KEY`、`BASE_URL`、`DEFAULT_MODEL`。端口、浏览器、手机地址、请求超时、缓存容量、`dataDir` 和 `titleGeneration` 集中在 `backend/ui.config.json`。标题生成默认使用 `deepseek-flash`，提示词、超时、token 上限、标题长度和思考强度均在配置中声明；首条消息先产生截断兜底标题，再通过一次无工具的小模型请求生成标题，手动标题不会被自动覆盖。
+模型读取 `backend/.env` 的 `API_KEY`、`BASE_URL`、`DEFAULT_MODEL`。端口、浏览器、手机地址、请求超时、缓存容量、`dataDir` 和 `titleGeneration` 集中在 `backend/ui.config.json`。语音识别等 DeepSeek 服务的 key 只从 `.env` 的 `DEEPSEEK_API_KEY` 读取，由后端注入；`ui.config.json` 被 git 跟踪，不放任何密钥。联网搜索/抓取（`web_search`/`web_fetch`）的端点、超时、并发与预算集中在 `backend/harness.config.json` 的 `web` 段。设备连接按需保障：纯联网任务不要求手机在线，首次 phone 工具执行时才建立连接，且每次 phone 工具执行前都验证可用。标题生成默认使用 `deepseek-flash`，提示词、超时、token 上限、标题长度和思考强度均在配置中声明；首条消息先产生截断兜底标题，再通过一次无工具的小模型请求生成标题，手动标题不会被自动覆盖。
 
 ## 会话与持久化
 

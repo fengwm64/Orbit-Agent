@@ -22,6 +22,11 @@ export function loadConfig(): AppConfig {
   };
 }
 
+/** DeepSeek 服务（语音识别、联网工具）共用的 key；只从环境变量读取，不进被 git 跟踪的配置文件。须在 loadConfig 之后调用。 */
+export function loadDeepSeekApiKey(): string {
+  return required('DEEPSEEK_API_KEY');
+}
+
 function required(name: string): string {
   const value = process.env[name]?.trim();
   if (!value) throw new Error(`缺少环境变量 ${name}，请在 backend/.env 或系统环境变量中配置。`);

@@ -5,6 +5,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { waitForTimer } from '../src/runtime/timer.js';
 import { createAgentWaitTool } from '../src/tools/agent-wait.js';
 import { createHarnessTools } from '../src/agent/harness-tools.js';
+import { stubWeb } from './web-fixtures.js';
 import { createOrbitSession } from '../src/agent/create-session.js';
 import { Workspace, type WorkspaceEvent } from '../src/workspace/workspace.js';
 
@@ -87,10 +88,10 @@ test('唤醒附带观察：保留 resumed 摘要、观察内容、截图与诊�
   const full = { kind: 'phone_observation', observationId: 'obs-1', capturedAt: 'now', actionable: true,
     inputFocusVerified: false, stability: 'stable', screenshotAvailable: true, summary: '当前手机截图',
     screen: { width: 1080, height: 2408, rotation: 0 }, image: { width: 100, height: 200 } };
-  const [tool] = createHarnessTools(async () => ({
+  const [tool] = createHarnessTools({ web: stubWeb(), observeAfter: async () => ({
     observation: full,
     raw: { screenshot: { metadata: {}, data: new Uint8Array([1]) }, timings: { elapsedMs: 1, attempts: 1 } },
-  }) as never);
+  }) as never });
   const context = {} as Parameters<typeof tool.execute>[4];
   const result = await tool.execute('wait-1', { durationSeconds: 0.005, reason: '等待下载后检查' }, new AbortController().signal, undefined, context);
   const textPart = result.content.find(part => part.type === 'text');
@@ -104,7 +105,7 @@ test('唤醒附带观察：保留 resumed 摘要、观察内容、截图与诊�
 });
 
 test('唤醒观察失败：返回 isError 与 stopTask，不假装成功', async () => {
-  const [tool] = createHarnessTools(async () => { throw new Error('observe failed'); });
+  const [tool] = createHarnessTools({ web: stubWeb(), observeAfter: async () => { throw new Error('observe failed'); } });
   const context = {} as Parameters<typeof tool.execute>[4];
   const result = await tool.execute('wait-2', { durationSeconds: 0.005, reason: '等待后检查' }, new AbortController().signal, undefined, context);
   assert.equal(result.isError, true);

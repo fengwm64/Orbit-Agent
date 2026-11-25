@@ -28,9 +28,9 @@ interface RegistryOptions {
   secrets?: string[];
   titleGenerator?: TitleGenerator;
   maxTitleLength?: number;
-  ensureDevice?(signal: AbortSignal): Promise<void>;
-  /** 当前使用的手机设备（可变持有者），工作台里可切换。 */
-  phoneDevice?: { serial?: string };
+  ensureDevice?(signal: AbortSignal | undefined, options?: { serial?: string }): Promise<void>;
+  /** 当前使用的手机设备（可变持有者），工作台里可切换；generation 随切换递增，供运行时识别旧绑定。 */
+  phoneDevice?: { serial?: string; generation: number };
   prepareAgent(workspace: Workspace, signal: AbortSignal, modelId: string, write: EventWriter, sessionManager?: SessionManager, serviceTier?: () => 'fast' | undefined): Promise<WorkspaceAgent>;
 }
 
@@ -46,7 +46,7 @@ export class SessionRegistry {
   private cursor = 0;
   private evictedThrough = 0;
   private activeTask?: { conversationId: string; taskId: string };
-  private readonly phoneDevice?: { serial?: string };
+  private readonly phoneDevice?: { serial?: string; generation: number };
   private closing = false;
 
   constructor(private readonly options: RegistryOptions) {
@@ -62,8 +62,15 @@ export class SessionRegistry {
   get busy() { return !!this.activeTask; }
   get active() { return this.activeTask ? { ...this.activeTask } : undefined; }
   get phoneSerial() { return this.phoneDevice?.serial; }
-  /** 切换当前使用的手机设备；投屏、agent 任务与手动控制随即全部跟随。 */
-  setPhoneDevice(serial?: string) { if (this.phoneDevice) this.phoneDevice.serial = serial; }
+  /** 切换当前使用的手机设备；投屏、agent 任务与手动控制随即全部跟随。代次递增使运行时丢弃旧 ADB 绑定。
+   *  任务运行中拒绝切换：检查与代次/serial 变更在同一个同步调用里完成，杜绝探测期间的 TOCTOU。 */
+  setPhoneDevice(serial?: string) {
+    if (this.activeTask) throw new Error('任务运行中，请先停止再切换设备。');
+    if (this.phoneDevice) {
+      this.phoneDevice.serial = serial;
+      this.phoneDevice.generation++;
+    }
+  }
   models(): readonly ModelChoice[] { return this.options.models ?? [{ id: this.options.model, name: this.options.model, thinkingLevels: [...thinkingLevels], supportsFast: false }]; }
 
   /** 新会话默认档：按默认模型的中间档；仅在创建时取一次，恢复旧会话不改。 */
@@ -92,7 +99,7 @@ export class SessionRegistry {
     workspace = new Workspace({
       model: store.metadata.model, models: this.options.models,
       eventRetention: this.options.eventRetention, observationRetention: this.options.observationRetention,
-      secrets: this.options.secrets, ensureDevice: this.options.ensureDevice, store,
+      secrets: this.options.secrets, store,
       prepareAgent: (signal, modelId, write, sessionManager, serviceTier) => this.options.prepareAgent(workspace, signal, modelId, write, sessionManager, serviceTier),
     });
     this.workspaces.set(id, workspace);

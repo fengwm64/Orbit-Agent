@@ -1,7 +1,8 @@
 import type { ObservationReference, TapRecord, WorkspaceEvent } from '../app/types';
 
 export const toolLabels: Record<string, string> = {
-  agent_wait: '等待与恢复', ask_human: '请求你的确认', phone_observe: '观察手机界面', phone_tap: '点击屏幕',
+  agent_wait: '等待与恢复', ask_human: '请求你的确认', web_search: '搜索网页', web_fetch: '读取网页',
+  phone_observe: '观察手机界面', phone_tap: '点击屏幕',
   phone_key: '执行按键', phone_open_app: '打开应用', phone_input_text: '输入文字', phone_scroll: '滚动屏幕',
   phone_drag: '拖拽屏幕', task_plan: '创建任务计划', task_progress: '更新任务进度', phone_list_apps: '查看可用应用',
 };
@@ -24,6 +25,8 @@ export function describeArgs(tool: string, value: unknown) {
   if (tool === 'task_plan') return text(args.objective);
   if (tool === 'task_progress') return `${text(args.stepId)} · ${args.status === 'blocked' ? '受阻' : '完成'}`;
   if (tool === 'ask_human') return `求助人类 · ${text(args.question)}`;
+  if (tool === 'web_search') return `搜索「${text(args.query)}」`;
+  if (tool === 'web_fetch') return `读取 ${text(args.url)}`;
   if (tool === 'phone_list_apps') return args.query ? `筛选「${args.query}」` : '列出可启动应用';
   if (tool === 'phone_tap') return `${({ long_press: '长按', double_tap: '双击' } as Record<string, string>)[text(args.kind)] || '点击'}截图 (${args.x}, ${args.y})`;
   if (tool === 'phone_key') return `执行按键 ${text(args.key)}`;
@@ -38,8 +41,14 @@ export function describeArgs(tool: string, value: unknown) {
 export function describeResult(event: WorkspaceEvent) {
   const result = record(event.result);
   if (record(result.error).message) return text(record(result.error).message);
+  if (result.cancelled) return '已取消';
   if (event.tool === 'agent_wait' && !event.isError) return `已等待 ${duration(Number(result.elapsedMs))} · ${text(result.reason)}`;
   if (event.tool === 'ask_human' && !event.isError) return `已收到回答「${text(result.answer)}」`;
+  if (event.tool === 'web_search' && !event.isError) return `${Number(result.count) || 0} 条结果`;
+  if (event.tool === 'web_fetch' && !event.isError) {
+    const size = Number(result.returnedLength) || 0;
+    return `${text(result.title) || '（无标题）'} · ${size} 字符${result.truncated ? '（仅开头）' : ''}`;
+  }
   if (event.tool === 'phone_list_apps' && Array.isArray(result.apps)) return `${result.apps.length} 个应用`;
   if (result.kind === 'phone_observation') {
     const size = result.image ? `${record(result.image).width} × ${record(result.image).height}` : '截图不可用';

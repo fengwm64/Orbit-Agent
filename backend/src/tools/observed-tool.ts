@@ -12,8 +12,10 @@ export interface ActionObservation { kind: 'action'; navigation?: boolean; after
 export interface ObserveObservation { kind: 'observe' }
 export type ObservationPolicy = ActionObservation | ObserveObservation;
 
+export type ObserveCapture = Awaited<ReturnType<ObservationRuntime['observe']>>;
+/** 观察通道；返回 undefined 表示本会话尚未使用手机（懒加载），不追加后观察，也不触发设备连接。 */
 export type Observe = (signal?: AbortSignal, options?: { navigation?: boolean; afterGesture?: boolean }) =>
-  ReturnType<ObservationRuntime['observe']>;
+  Promise<ObserveCapture | undefined>;
 
 function observationFailure(result: ToolResult, error: unknown) {
   const observationError = { code: 'capture_failed', message: error instanceof Error ? error.message : String(error) };
@@ -44,6 +46,7 @@ export function withObservationPolicy(tool: ToolDefinition, policy: ObservationP
     if (policy.kind === 'observe') return result;
     try {
       const captured = await observe(signal, { navigation: policy.navigation, afterGesture: policy.afterGesture });
+      if (!captured) return result;
       const text = result.content.filter(part => part.type === 'text').map(part => part.text).join('\n');
       return withObservation({ ...result, isError: summaryOf(result).status === 'rejected', content: [] },
         observationResult(captured), text);

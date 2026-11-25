@@ -8,7 +8,7 @@ export function agentWaitMetadata(policy: { maxDurationMs: number }) {
   const limitSeconds = policy.maxDurationMs / 1000;
   return {
     name: 'agent_wait', label: '定时等待',
-    description: '暂停当前任务，计时结束后恢复。手机会话唤醒时附带一次新观察。',
+    description: '暂停当前任务，计时结束后恢复。若本会话已使用手机，唤醒后附带一次新观察。',
     parameters: Type.Object({
       durationSeconds: Type.Number({ minimum: 0.001, maximum: limitSeconds, multipleOf: 0.001, description: '等待时长，单位秒。' }),
       reason: Type.String({ minLength: 1, description: '面向用户的简短说明，包含等待事项与唤醒后要检查的内容。' }),

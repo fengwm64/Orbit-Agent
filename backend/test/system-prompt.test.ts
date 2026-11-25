@@ -12,9 +12,9 @@ test('系统提示定义角色、授权边界和不可信界面内容', () => {
 
 test('跨工具策略引用已注册的工具，不重述参数手册', () => {
   const declared = new Set(toolCatalog().map(tool => tool.name));
-  const referenced = new Set(systemPrompt.match(/\b(?:ask|agent|task|phone)_\w+\b/g));
+  const referenced = new Set(systemPrompt.match(/\b(?:ask|agent|task|phone|web)_\w+\b/g));
   for (const name of referenced) assert(declared.has(name), name);
-  for (const name of ['ask_human', 'agent_wait', 'task_plan', 'task_progress']) assert(referenced.has(name), name);
+  for (const name of ['ask_human', 'agent_wait', 'task_plan', 'task_progress', 'web_search', 'web_fetch']) assert(referenced.has(name), name);
   assert.doesNotMatch(systemPrompt, /\b(?:durationSeconds|holdMs|stepId|observationId)\b/);
 });
 

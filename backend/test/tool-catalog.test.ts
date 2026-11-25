@@ -1,17 +1,17 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { PhoneActionQueue } from '../src/devices/phone-action-queue.js';
-import type { ObservationRuntime } from '../src/phone-observation/runtime.js';
-import { createUnifiedPhoneTools } from '../src/phone-observation/tools.js';
+import type { PhoneRuntimeHandle } from '../src/agent/phone-runtime-handle.js';
+import { createDeferredPhoneTools } from '../src/phone-observation/tools.js';
 import { createHarnessTools } from '../src/agent/harness-tools.js';
 import { toolCatalog } from '../src/tools/catalog.js';
 import { TaskTracker } from '../src/tools/task-state.js';
+import { stubWeb } from './web-fixtures.js';
 
 /** catalog 是 UI 投影：名称、顺序和四项元数据必须与真实注册的工具一致，避免两处漂移。 */
 test('toolCatalog 与注册工具的名称、顺序和元数据一致', () => {
   const registered = [
-    ...createHarnessTools(undefined, async () => ({ answer: '继续' })),
-    ...createUnifiedPhoneTools({} as PhoneActionQueue, {} as ObservationRuntime),
+    ...createHarnessTools({ web: stubWeb(), askHuman: async () => ({ answer: '继续' }) }),
+    ...createDeferredPhoneTools({} as PhoneRuntimeHandle),
     ...new TaskTracker().tools(),
   ];
   const catalog = toolCatalog();

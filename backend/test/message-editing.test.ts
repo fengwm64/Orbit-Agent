@@ -27,7 +27,7 @@ test('编辑历史消息回退真实 Pi 上下文、替换后续分支，保留�
       preparations++;
       if (failPreparation) throw new Error('模拟设备未连接');
       const agent = await createOrbitSession({ apiKey: 'local-test-key', baseUrl: `http://127.0.0.1:${address.port}/v1`, modelId: 'gpt-6-luna' }, [echoTool]);
-      return Object.assign(agent, { resetContext() { resets++; } });
+      return Object.assign(agent, { beginTask() { resets++; } });
     },
   });
   const run = async (start: () => string) => {

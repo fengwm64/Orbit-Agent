@@ -13,7 +13,8 @@ import type { AskHumanChannel } from '../tools/ask-human.js';
 
 export interface WorkspaceAgent {
   session: AgentSession;
-  resetContext?(): void;
+  /** 用户任务边界：重置任务状态、联网预算与已初始化的观察帧；SDK 重试/续跑不经过这里。 */
+  beginTask?(): void;
   dispose(): Promise<void>;
 }
 export interface WorkspaceEvent {
@@ -55,8 +56,6 @@ export class Workspace {
     eventRetention: number;
     observationRetention: number;
     secrets?: string[];
-    /** 每次任务开始前调用：确保设备连接仍然可用，而不是只在首次创建 Agent 时检查。 */
-    ensureDevice?(signal: AbortSignal): Promise<void>;
     prepareAgent(signal: AbortSignal, modelId: string, write: EventWriter, sessionManager?: SessionManager, serviceTier?: () => 'fast' | undefined): Promise<WorkspaceAgent>;
     store?: ConversationStore;
   }) {
@@ -228,8 +227,7 @@ export class Workspace {
       let started = false;
       try {
         controller.signal.throwIfAborted();
-        // ADB 转发可能因 USB 重连/adb server 重启随时失效，每个任务都要重新确认。
-        await this.options.ensureDevice?.(controller.signal);
+        // 设备保障由 PhoneRuntimeHandle 在 phone 工具执行前按需进行，纯联网任务不触碰手机。
         const prepare = async () => {
           if (this.agent) return;
           this.agent = await this.options.prepareAgent(controller.signal, modelId, this.publish,
@@ -280,7 +278,7 @@ export class Workspace {
           this.publish('model_changed', { model: modelId, sessionId: agent.session.sessionId });
         }
         controller.signal.throwIfAborted();
-        agent.resetContext?.();
+        agent.beginTask?.();
         agent.session.setThinkingLevel(thinkingLevel, { persist: false });
         this.thinkingLevel = thinkingLevel;
         this.status = 'running';

@@ -11,7 +11,6 @@
   "maxRequestBytes": 65536,
   "asr": {
     "endpoint": "https://api.deepseek.com/v1/tools/asr",
-    "apiKey": "YOUR_API_KEY_HERE",
     "maxAudioBytes": 8388608,
     "timeoutMs": 30000
   },

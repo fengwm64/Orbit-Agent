@@ -294,6 +294,19 @@ export function buildTrace(events: WorkspaceEvent[], reply: TaskReply, userTs?: 
     });
   }
 
+  // 联网预算提醒：一批 web 调用超过参考规模时 backend 发布 web_budget_warning（backend/src/web/budget.ts）。
+  for (const event of events) {
+    if (event.taskId !== reply.taskId) continue;
+    if (event.event !== 'web_budget_warning') continue;
+    const start = Math.max(0, parseOr(event.timestamp, origin) - origin);
+    const searches = Number(event.batchSearches) || 0;
+    const fetches = Number(event.batchFetches) || 0;
+    addItem(`harness-budget-${event.sequence}`, `联网预算提醒 · 搜索 ×${searches} 抓取 ×${fetches}`, 'harness', start, COLORS.state, {
+      label: '联网预算提醒',
+      note: `这一轮包含 ${searches} 次搜索、${fetches} 次抓取，超过每轮参考规模。`,
+    });
+  }
+
   items.sort((a, b) => (a.startTime ?? 0) - (b.startTime ?? 0));
 
   const totalMs = Math.max(maxEnd, Number(reply.durationMs) || 0, 1000);

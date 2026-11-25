@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
-import { ArrowUpRight, Clock3, ListChecks, MousePointer2, ScanEye, Wrench } from 'lucide-react';
+import { ArrowUpRight, Clock3, Globe, ListChecks, MousePointer2, ScanEye, Search, Wrench } from 'lucide-react';
 import { toolLabels, formatElapsed, type ToolCall } from './projection';
 
 function ToolIcon({ tool }: { tool: string }) {
   if (tool === 'phone_observe') return <ScanEye size={13} />;
   if (tool === 'phone_tap') return <MousePointer2 size={13} />;
   if (tool === 'agent_wait') return <Clock3 size={13} />;
+  if (tool === 'web_search') return <Search size={13} />;
+  if (tool === 'web_fetch') return <Globe size={13} />;
   if (tool === 'task_plan' || tool === 'task_progress') return <ListChecks size={13} />;
   return <Wrench size={12} />;
 }

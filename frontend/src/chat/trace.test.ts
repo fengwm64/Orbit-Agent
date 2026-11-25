@@ -170,6 +170,24 @@ describe('buildTrace', () => {
     expect(model.items.find(item => item.id === 'harness-loop-15')?.startTime).toBe(20000);
   });
 
+  it('web_budget_warning 事件生成联网预算提醒行', () => {
+    const events: WorkspaceEvent[] = [
+      { sequence: 1, event: 'user_message', taskId: 'task-1', timestamp: '2026-01-01T00:00:00.000Z', text: '调研' },
+      { sequence: 7, event: 'web_budget_warning', taskId: 'task-1', timestamp: '2026-01-01T00:00:08.000Z',
+        batchSearches: 6, batchFetches: 1, taskSearchesBefore: 0, taskFetchesBefore: 0,
+        warnSearches: 5, warnFetches: 15, warningCallId: 'call-1' },
+      { sequence: 8, event: 'web_budget_warning', taskId: 'task-0', timestamp: '2026-01-01T00:00:09.000Z',
+        batchSearches: 9, batchFetches: 0, warningCallId: 'other' },
+    ];
+    const model = buildTrace(events, reply(), '2026-01-01T00:00:00.000Z');
+    const harness = model.items.filter(item => item.id.startsWith('harness-budget-'));
+    expect(harness.map(item => item.name)).toEqual(['联网预算提醒 · 搜索 ×6 抓取 ×1']);
+    expect(model.entries.get('harness-budget-7')).toMatchObject({
+      kind: 'harness', label: '联网预算提醒', offset: 8000,
+      note: '这一轮包含 6 次搜索、1 次抓取，超过每轮参考规模。',
+    });
+  });
+
   it('助手正文配对到模型条目并成为行标签（真实顺序：usage 先于 assistant_message）', () => {
     const events: WorkspaceEvent[] = [
       { sequence: 3, event: 'model_request', taskId: 'task-1', timestamp: '2026-01-01T00:00:03.000Z', id: 'req-1' },

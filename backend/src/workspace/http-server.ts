@@ -15,7 +15,7 @@ export interface UiConfig {
   host: string; port: number; browserApplication: string; phoneAddress: string; phoneDevicePort: number; phoneRequestTimeoutMs: number;
   eventRetention: number; observationRetention: number; heartbeatMs: number; maxRequestBytes: number; dataDir?: string;
   titleGeneration?: TitleGenerationConfig;
-  asr?: { endpoint: string; apiKey: string; maxAudioBytes: number; timeoutMs: number };
+  asr?: { endpoint: string; maxAudioBytes: number; timeoutMs: number };
 }
 const frontend = fileURLToPath(new URL('../../../frontend/dist/', import.meta.url));
 const contentTypes: Record<string, string> = {
@@ -23,7 +23,7 @@ const contentTypes: Record<string, string> = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2',
 };
 
-export function createWorkspaceServer(registry: SessionRegistry, config: UiConfig, options: { serial?: string } = {}) {
+export function createWorkspaceServer(registry: SessionRegistry, config: UiConfig, options: { serial?: string; deepseekApiKey?: string } = {}) {
   const videoClients = new Set<AbortController>();
   const eventClients = new Set<ServerResponse>();
   // 设备探测口固定偏移可能被无关进程占用（如编辑器插件监听本地端口）；本机已监听的口一律跳过。
@@ -79,6 +79,8 @@ export function createWorkspaceServer(registry: SessionRegistry, config: UiConfi
       const body = await readJson(request, config.maxRequestBytes);
       const { listDevices, forwardPhone, removeForward } = await import('@orbit/phone-host/transport');
       const serial = String(body.serial ?? '');
+      // 任务运行中切换会把已派发或正在初始化的动作带到另一台设备，必须拒绝。
+      if (registry.busy) throw new HttpError(409, '任务运行中，请先停止再切换设备。');
       const candidates = await listDevices();
       if (!candidates.includes(serial)) throw new HttpError(400, '该设备不在已授权设备列表中。');
       // 健康门槛：只允许切换到 Orbit 可达的设备，杜绝切换后控制落到旧设备。
@@ -90,7 +92,11 @@ export function createWorkspaceServer(registry: SessionRegistry, config: UiConfi
       } finally {
         await removeForward(scratch, serial);
       }
-      registry.setPhoneDevice(serial);
+      try {
+        registry.setPhoneDevice(serial);
+      } catch (error) {
+        throw new HttpError(409, error instanceof Error ? error.message : String(error));
+      }
       return json(response, 200, { ok: true });
     }
     // 手动控制手机：工作台实时画面上点按/滑动/按键，与 agent 动作走同一设备协议。
@@ -179,6 +185,9 @@ export function createWorkspaceServer(registry: SessionRegistry, config: UiConfi
       requireSameOrigin(request, origin);
       const asr = config.asr;
       if (!asr) throw new HttpError(503, '未配置语音识别服务。');
+      // 密钥只由后端从环境变量注入，不放在被 git 跟踪的 ui.config.json 里。
+      const apiKey = options.deepseekApiKey;
+      if (!apiKey) throw new HttpError(503, '缺少 DEEPSEEK_API_KEY，请在 backend/.env 配置后再使用语音识别。');
       const audio = await readAudio(request, asr.maxAudioBytes);
       if (!audio.length) throw new HttpError(400, '缺少音频内容。');
       const form = new FormData();
@@ -186,7 +195,7 @@ export function createWorkspaceServer(registry: SessionRegistry, config: UiConfi
       let upstream: Response;
       try {
         upstream = await fetch(asr.endpoint, { method: 'POST',
-          headers: { Authorization: `Bearer ${asr.apiKey}` }, body: form, signal: AbortSignal.timeout(asr.timeoutMs) });
+          headers: { Authorization: `Bearer ${apiKey}` }, body: form, signal: AbortSignal.timeout(asr.timeoutMs) });
       } catch (error) {
         throw new HttpError(504, `语音识别服务不可用：${error instanceof Error ? error.message : String(error)}`);
       }
