@@ -18,4 +18,4 @@
 
 下载、安装、加载等异步任务启动后，即使 `actionable=true`，也应等待后核验进度，而不是反复点击进度控件。等待时长由模型按预期耗时与实际进展选择，等待上限仍由 harness 配置约束；无进展时检查原因或请求用户介入。
 
-Pi 的 `transformContext` 在观察投影后检查本轮连续工具调用。相同工具且参数相同达到 `harness.config.json` 的 `loopDetection.repeatThreshold` 时，在最近一次工具结果的请求副本中追加纯文本循环提醒，并发布 `tool_loop_warning` 诊断事件。手机动作比较执行参数，只排除 `observationId`；其他工具比较完整参数，忽略对象键顺序。不同工具或不同执行参数打断连续计数，新的用户消息重置计数。提醒不修改原始记录、不标记工具失败，恢复策略由系统提示统一定义。
+Pi 的 `transformContext` 在观察投影后检查本轮连续工具调用。相同工具且参数相同达到 `harness.config.toml` 的 `loopDetection.repeatThreshold` 时，在最近一次工具结果的请求副本中追加纯文本循环提醒，并发布 `tool_loop_warning` 诊断事件。手机动作比较执行参数，只排除 `observationId`；其他工具比较完整参数，忽略对象键顺序。不同工具或不同执行参数打断连续计数，新的用户消息重置计数。提醒不修改原始记录、不标记工具失败，恢复策略由系统提示统一定义。

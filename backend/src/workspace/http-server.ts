@@ -185,7 +185,7 @@ export function createWorkspaceServer(registry: SessionRegistry, config: UiConfi
       requireSameOrigin(request, origin);
       const asr = config.asr;
       if (!asr) throw new HttpError(503, '未配置语音识别服务。');
-      // 密钥只由后端从环境变量注入，不放在被 git 跟踪的 ui.config.json 里。
+      // 密钥只由后端从环境变量注入，不放在被 git 跟踪的 ui.config.toml 里。
       const apiKey = options.deepseekApiKey;
       if (!apiKey) throw new HttpError(503, '缺少 DEEPSEEK_API_KEY，请在 backend/.env 配置后再使用语音识别。');
       const audio = await readAudio(request, asr.maxAudioBytes);

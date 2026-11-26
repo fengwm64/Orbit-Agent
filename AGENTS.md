@@ -45,7 +45,7 @@ flowchart TB
 - 模型可调用工具的声明只有一处：`backend/src/tools/` 直接定义最终版名称、描述与 TypeBox schema，不允许在观察层二次改写参数或描述。所有工具 schema 显式拒绝额外参数。
 - 系统提示、工具说明和字段说明各有职责。修改文案时遵循 [Harness 提示词编写准则](backend/docs/prompt-writing.md)。
 - 设备层 RPC 动作（如 `tap`）不是模型工具；新增能力时先确认是否应暴露给模型。
-- 运行时可调参数集中在 `backend/harness.config.json` 与 `backend/ui.config.json`，由 `backend/src/app/harness-config.ts` 统一读取并校验；不在代码或文档中写死数值。
+- 运行时可调参数集中在 `backend/harness.config.toml` 与 `backend/ui.config.toml`，分别由 `backend/src/app/harness-config.ts` 和 `backend/src/app/ui-config.ts` 读取；相关入口保留既有语义校验，不在代码或文档中写死数值。
 - 文档只描述当前实现；历史与规划稿中的旧工具名、已删除脚本和失效配置引用应及时清除，不作为现状依据。
 
 ## 模型请求默认设置
@@ -65,11 +65,11 @@ flowchart TB
 ## 后台服务管理
 
 - 同时只允许一个 Orbit 工作台服务。前端由后端静态托管，不额外启动前端开发服务器。
-- 统一使用 backend/ui.config.json 配置的固定端口（当前4331），禁止通过递增端口保留旧实例或另起测试实例。
+- 统一使用 backend/ui.config.toml 配置的固定端口（当前4331），禁止通过递增端口保留旧实例或另起测试实例。
 - 更新代码需要重载时，先检查运行任务，保存需要的会话/请求记录，再停止旧实例并在同端口重启；不得以保留会话为由持续增加服务。
 - 启动前后检查本项目监听端口和进程；不得停止与本项目无关的服务。
 - 手机端连接按需保障（懒加载）：创建 Agent 会话不触碰手机，纯联网任务不要求设备在线；`PhoneRuntimeHandle` 在**每次 phone 工具执行前**验证可用——健康时只做一次 `status()` 体检，体检失败或切换设备时才调用 `forwardPhone` + 无障碍保障做全量恢复并重建运行时；手机端服务未启动时该 phone 工具返回可恢复的 `phone_unavailable`（不终止任务），不允许工具只报模糊的 `fetch failed`。切换设备时代次递增，旧 ADB 绑定随运行时一并丢弃。手动控制（投屏/工作台按钮）仍按原路径先保障再操作。
-- **统一启动入口**：项目根目录 `Orbit-Workspace.command`（可双击）。默认前台启动且不打开浏览器（`--open` 才打开）；`--background` 后台运行并等待就绪，日志在 `traces/workspace.log`；`--status` 只报告状态；`--restart` 按约定先检查无运行任务、导出会话事件到 `traces/`、只停止本项目旧实例，再在同端口重启；`--serial <设备>` 指定 ADB 设备。脚本从 `backend/ui.config.json` 读取固定端口，检测到已有本项目实例时只报告并退出，不启动第二个、不递增端口；端口被其它进程占用时明确报错且不停止无关服务。
+- **统一启动入口**：项目根目录 `Orbit-Workspace.command`（可双击）。默认前台启动且不打开浏览器（`--open` 才打开）；`--background` 后台运行并等待就绪，日志在 `traces/workspace.log`；`--status` 只报告状态；`--restart` 按约定先检查无运行任务、导出会话事件到 `traces/`、只停止本项目旧实例，再在同端口重启；`--serial <设备>` 指定 ADB 设备。脚本从 `backend/ui.config.toml` 读取固定端口，检测到已有本项目实例时只报告并退出，不启动第二个、不递增端口；端口被其它进程占用时明确报错且不停止无关服务。
 
 ## 手机端 APK 更新（一键脚本）
 
@@ -80,7 +80,7 @@ flowchart TB
 npm --prefix phone-runtime/host run update
 ```
 
-- 入口：`phone-runtime/host/src/update.mjs`；完整 SOP：`phone-runtime/docs/update-apk.md`；端口、超时与安装器按钮适配：`phone-runtime/host/src/deploy/config.json`。
+- 入口：`phone-runtime/host/src/update.mjs`；完整 SOP：`phone-runtime/docs/update-apk.md`；端口、超时与安装器按钮适配：`phone-runtime/host/src/deploy/config.toml`。
 - 脚本覆盖：选择唯一授权设备、Gradle 构建 Debug APK（macOS 未设 `JAVA_HOME` 时自动定位 JDK17）、建立/复用 `adb forward 8765`、非流式安装并只确认 Orbit 的安装提示、启动 MainActivity、必要时自动点击「启动电脑连接」、轮询 `phone.status()` 直到 HTTP 与无障碍均就绪、清理手机临时 UI 文件。
 - 常用参数：`--serial <序列号>`（多设备，或设 `ANDROID_SERIAL`）、`--skip-build`（复用已构建 APK）、`--apk <路径>`（安装指定 APK，不构建）。
 - 脚本不做：启用 USB 安装/权限、修改无障碍开关、安装超时后自动重发、签名不匹配时卸载或清数据；这些情况会明确报错，需人工在手机上处理。

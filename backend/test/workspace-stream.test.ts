@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readFileSync } from 'node:fs';
+import { loadUiConfig } from '../src/app/ui-config.js';
 import { createWorkspaceServer } from '../src/workspace/http-server.js';
 import type { SessionRegistry, GlobalWorkspaceEvent } from '../src/workspace/session-registry.js';
 
@@ -17,7 +17,7 @@ test('大历史记录按背压发送，不因超过1MB断开，实时事件仍�
     },
     close: async () => {},
   } as unknown as SessionRegistry;
-  const config = JSON.parse(readFileSync(new URL('../ui.config.json', import.meta.url), 'utf8'));
+  const config = await loadUiConfig();
   const app = createWorkspaceServer(registry, config);
   await new Promise<void>(resolve => app.server.listen(0, '127.0.0.1', resolve));
   const address = app.server.address(); assert(address && typeof address !== 'string');

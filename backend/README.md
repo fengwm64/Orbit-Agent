@@ -40,7 +40,7 @@ backend/
 
 ## 可视化工作台
 
-在项目根目录双击 `Orbit-Workspace.command`（支持 `--background`、`--status`、`--restart`、`--open`，详见 [启动说明](docs/workspace.md#启动)），或运行 `npm --prefix backend run ui -- --open`，在 `http://127.0.0.1:4331` 使用左侧连续对话、Markdown 消息气泡、工具调用卡片和任务状态，右侧查看实时只读投屏。前端依赖由本目录统一管理，启动时自动打包消息组件，无需更新 APK；推荐 Chrome/Edge。UI 配置集中在 `ui.config.json`，模型继续读取本目录 `.env`。见 [工作台说明](docs/workspace.md)与 [前端模块](../frontend/README.md)。交互只通过 web 工作台进行，不提供 CLI 前端。
+在项目根目录双击 `Orbit-Workspace.command`（支持 `--background`、`--status`、`--restart`、`--open`，详见 [启动说明](docs/workspace.md#启动)），或运行 `npm --prefix backend run ui -- --open`，在 `http://127.0.0.1:4331` 使用左侧连续对话、Markdown 消息气泡、工具调用卡片和任务状态，右侧查看实时只读投屏。前端依赖由本目录统一管理，启动时自动打包消息组件，无需更新 APK；推荐 Chrome/Edge。UI 配置集中在 `ui.config.toml`，模型继续读取本目录 `.env`。见 [工作台说明](docs/workspace.md)与 [前端模块](../frontend/README.md)。交互只通过 web 工作台进行，不提供 CLI 前端。
 
 ## 运行
 
@@ -80,7 +80,7 @@ npm test
 
 工作台事件流按完整消息与文本增量呈现，不输出模型内部思考。
 
-工作台注册完整工具集：`agent_wait`、`ask_human`、`task_plan`、`task_progress` 与下列手机工具。`agent_wait` 的等待上限由 `backend/harness.config.json` 配置，手机会话下到时唤醒并附带一次新观察。
+工作台注册完整工具集：`agent_wait`、`ask_human`、`task_plan`、`task_progress` 与下列手机工具。`agent_wait` 的等待上限由 `backend/harness.config.toml` 配置，手机会话下到时唤醒并附带一次新观察。
 
 | 工具 | 职责 |
 |---|---|
@@ -105,7 +105,7 @@ npm test
 
 ## 观察与设备行为
 
-手机工具按顺序执行。phone_observe 的 best_effort 表示内容变化或来源不确定，不能仅据此循环观察或回退截图。任务统计新增 toolErrors：工具错误交给模型恢复，不再锁存为最终失败；模型传输错误使用 Pi AgentSession 原生有界重试和二进制指数退避，参数集中在 harness.config.json，重试耗尽或取消才结束任务。task_completed 只表示循环结束。详见 [观察策略](../phone-runtime/docs/observation.md)。
+手机工具按顺序执行。phone_observe 的 best_effort 表示内容变化或来源不确定，不能仅据此循环观察或回退截图。任务统计新增 toolErrors：工具错误交给模型恢复，不再锁存为最终失败；模型传输错误使用 Pi AgentSession 原生有界重试和二进制指数退避，参数集中在 harness.config.toml，重试耗尽或取消才结束任务。task_completed 只表示循环结束。详见 [观察策略](../phone-runtime/docs/observation.md)。
 
 模拟输入工具 phone_input_text 通过输入法通道提交 Unicode 文本。先点击输入框并观察焦点，显式传入 insert/replace；输入不自动提交搜索。详见 [输入工具](../phone-runtime/docs/input-text.md)。
 

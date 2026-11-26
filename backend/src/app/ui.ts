@@ -1,29 +1,27 @@
-import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { execFile } from 'node:child_process';
 import { parsePort, resolveDevice, forwardPhone, ensureAccessibility } from '@orbit/phone-host/transport';
 import { loadConfig, loadDeepSeekApiKey } from './config.js';
 import { harnessConfig } from './harness-config.js';
+import { loadUiConfig, uiConfigUrl } from './ui-config.js';
 import { createDeepSeekWeb } from '../web/deepseek-web.js';
 import { SessionRegistry } from '../workspace/session-registry.js';
 import { prepareWorkspaceAgent } from '../workspace/prepare-agent.js';
-import { createWorkspaceServer, type UiConfig } from '../workspace/http-server.js';
+import { createWorkspaceServer } from '../workspace/http-server.js';
 import { loadModelChoices } from '../agent/model-choices.js';
 import { createTitleGenerator } from '../workspace/title-generator.js';
 
 try {
   const { values } = parseArgs({ options: { serial: { type: 'string' }, port: { type: 'string' }, open: { type: 'boolean' }, help: { type: 'boolean' } } });
-  if (values.help) console.info('用法：npm run ui -- [--serial <设备>] [--open]\n启动会话历史、对话与手机状态三栏工作台。配置：backend/ui.config.json');
+  if (values.help) console.info('用法：npm run ui -- [--serial <设备>] [--open]\n启动会话历史、对话与手机状态三栏工作台。配置：backend/ui.config.toml');
   else {
+    const ui = await loadUiConfig();
     const config = loadConfig();
-    const configUrl = new URL('../../ui.config.json', import.meta.url);
-    const ui: UiConfig = JSON.parse(await readFile(configUrl, 'utf8'));
     if (values.port && parsePort(values.port) !== ui.port) throw new Error(`工作台固定使用端口 ${ui.port}，不允许通过 --port 启动额外实例。更新服务请先停止旧实例，再使用 npm run ui。`);
-    if (ui.host !== '127.0.0.1') throw new Error('当前工作台仅支持监听 127.0.0.1。');
     if (ui.asr && (!ui.asr.endpoint || !Number.isSafeInteger(ui.asr.maxAudioBytes) || ui.asr.maxAudioBytes < 1
       || !Number.isSafeInteger(ui.asr.timeoutMs) || ui.asr.timeoutMs < 1))
-      throw new Error('ui.config.json 的 asr 配置不完整：需要 endpoint、正整数的 maxAudioBytes 与 timeoutMs。');
+      throw new Error('ui.config.toml 的 asr 配置不完整：需要 endpoint、正整数的 maxAudioBytes 与 timeoutMs。');
     // 联网工具是 harness 常驻能力：key 未配置就启动失败，不静默降级。
     const deepseekApiKey = loadDeepSeekApiKey();
     const web = createDeepSeekWeb({ ...harnessConfig.web, apiKey: deepseekApiKey });
@@ -51,7 +49,7 @@ try {
       signal?.throwIfAborted();
       await ensureAccessibility(localPort, serial);
     };
-    const registry = new SessionRegistry({ root: fileURLToPath(new URL(ui.dataDir ?? './.data/workbench/', configUrl)),
+    const registry = new SessionRegistry({ root: fileURLToPath(new URL(ui.dataDir ?? './.data/workbench/', uiConfigUrl)),
       model: config.modelId, eventRetention: ui.eventRetention, observationRetention: ui.observationRetention, secrets: [config.apiKey, deepseekApiKey],
       models, titleGenerator, maxTitleLength: ui.titleGeneration?.maxTitleLength, phoneDevice, ensureDevice,
       prepareAgent: (workspace, signal, modelId, write, sessionManager, serviceTier) => prepareWorkspaceAgent({ ...config, modelId },

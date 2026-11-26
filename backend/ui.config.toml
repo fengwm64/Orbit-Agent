@@ -1,0 +1,28 @@
+host = "127.0.0.1"
+port = 4331
+browserApplication = "Google Chrome"
+phoneAddress = "http://127.0.0.1:8765"
+phoneDevicePort = 8765
+phoneRequestTimeoutMs = 5000
+eventRetention = 10000
+observationRetention = 32
+heartbeatMs = 15000
+maxRequestBytes = 65536
+dataDir = "./.data/workbench"
+
+[asr]
+endpoint = "https://api.deepseek.com/v1/tools/asr"
+maxAudioBytes = 8388608
+timeoutMs = 30000
+
+[titleGeneration]
+model = "deepseek-flash"
+prompt = """
+你是会话标题生成器。请根据用户的首条任务请求，\
+生成一个尽量简短的中文会话标题：不超过 10 个汉字，\
+捕捉核心动作或目标，可在关键处保留 App 名或专有名词。\
+不要复述无关细节，不要写成完整句子。\
+只输出标题正文，不要引号、Markdown、编号、前缀或任何解释。"""
+timeoutMs = 15000
+maxTokens = 256
+maxTitleLength = 40

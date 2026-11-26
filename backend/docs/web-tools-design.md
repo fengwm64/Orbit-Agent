@@ -6,7 +6,7 @@
 过程：v1 经 Codex GPT-5.6 Terra（max）审查 → v2；用户推翻三处（要做手机离线纯查网、不做 web 历史投影、预算以柔性为主）→ v3；v3 再与 Terra 讨论 → **本版为双方达成一致的最终设计**。另经真实 API 验证：模型只读 `summary`（用户确认），`snippet`/`content`/`site_icon`/`rerank_score` 不进模型文本。
 
 范围：`web_search` / `web_fetch`、Pi 原生并行批次、设备保障懒加载、批次软警告 + 任务硬阈值。
-不做：codemode / PTC、流式预取、TOML 迁移、自动重试、图片搜索、分段读取、web 结果的历史投影/压缩。
+不做：codemode / PTC、流式预取、自动重试、图片搜索、分段读取、web 结果的历史投影/压缩。
 
 ## 1. 目标
 
@@ -92,20 +92,30 @@ https://weather.com.cn/...
 
 ## 6. 配置与密钥
 
-`backend/harness.config.json`：
+`backend/harness.config.toml`：
 
-```json
-"web": {
-  "searchEndpoint": "https://api.deepseek.com/v1/tools/search",
-  "fetchEndpoint": "https://api.deepseek.com/v1/tools/fetch",
-  "timeoutMs": 30000,
-  "maxResponseBytes": 1048576,
-  "maxConcurrent": 8,
-  "search": { "defaultCount": 5, "maxCount": 8 },
-  "fetch": { "maxChars": 12000 },
-  "batch": { "warnSearches": 5, "warnFetches": 15 },
-  "task": { "maxSearches": 500, "maxFetches": 1000 }
-}
+```toml
+[web]
+searchEndpoint = "https://api.deepseek.com/v1/tools/search"
+fetchEndpoint = "https://api.deepseek.com/v1/tools/fetch"
+timeoutMs = 30000
+maxResponseBytes = 1048576
+maxConcurrent = 8
+
+[web.search]
+defaultCount = 5
+maxCount = 8
+
+[web.fetch]
+maxChars = 12000
+
+[web.batch]
+warnSearches = 5
+warnFetches = 15
+
+[web.task]
+maxSearches = 500
+maxFetches = 1000
 ```
 
 校验：正整数与上界（`timeoutMs<=60000` 等）、`defaultCount<=maxCount<=50`、端点必须 https（单测注入 endpoint/fetch 用 HTTP 桩）。缺 key 启动即报错；key 在 `secrets` 脱敏名单内。
@@ -216,7 +226,7 @@ Pi 执行事实：整条消息收完才执行工具；批内含 sequential 工�
 | `backend/src/workspace/workspace.ts` | 删除任务前 `ensureDevice`；`runTask` 前调 `beginTask()` |
 | `backend/src/workspace/session-registry.ts` | 设备代次；`ensureDevice` 返回设备身份 |
 | `backend/src/app/ui.ts` | 构造 web 客户端、注入 handle；`DEEPSEEK_API_KEY` 总是读取 |
-| `backend/src/app/harness-config.ts`、`backend/harness.config.json` | `web` 段与校验 |
+| `backend/src/app/harness-config.ts`、`backend/harness.config.toml` | `web` 段与校验 |
 | `backend/src/tools/catalog.ts`、`backend/src/agent/system-prompt.ts` | 目录与提示词 |
 | `frontend/src/chat/projection.ts`、`ToolRow.tsx`、`trace.ts` | 第 12 节 |
 | `AGENTS.md`、`backend/src/tools/README.md`、`backend/docs/workspace.md` | 工具数 14、懒加载/保障语义、配置说明 |

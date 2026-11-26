@@ -1,0 +1,35 @@
+[wait]
+maxDurationMs = 300000
+
+[loopDetection]
+repeatThreshold = 3
+
+[observation]
+timeoutMs = 8000
+
+[retry]
+maxRetries = 3
+baseDelayMs = 2000
+maxAgentDelayMs = 60000
+
+[web]
+searchEndpoint = "https://api.deepseek.com/v1/tools/search"
+fetchEndpoint = "https://api.deepseek.com/v1/tools/fetch"
+timeoutMs = 30000
+maxResponseBytes = 1048576
+maxConcurrent = 8
+
+[web.search]
+defaultCount = 5
+maxCount = 8
+
+[web.fetch]
+maxChars = 12000
+
+[web.batch]
+warnSearches = 5
+warnFetches = 15
+
+[web.task]
+maxSearches = 500
+maxFetches = 1000

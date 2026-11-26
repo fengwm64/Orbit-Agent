@@ -4,19 +4,43 @@ set -eu
 
 ROOT="${0:A:h}"
 BACKEND="$ROOT/backend"
-CONFIG="$BACKEND/ui.config.json"
+CONFIG="$BACKEND/ui.config.toml"
 TRACES="$ROOT/traces"
 LOG="$TRACES/workspace.log"
 export PATH="/opt/homebrew/opt/node/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
 
-cfg=$(node -e '
-  const c = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
-  console.log(`${c.host} ${c.port} ${c.browserApplication}`);
-' "$CONFIG")
-HOST=${cfg%% *}
-rest=${cfg#* }
-PORT=${rest%% *}
-BROWSER=${rest#* }
+if ! cfg=$(cd -- "$BACKEND" && node -e '
+  try {
+    const config = require("smol-toml").parse(require("node:fs").readFileSync(process.argv[1], "utf8"));
+    const { host, port, browserApplication } = config;
+    if (typeof host !== "string" || !host || host.includes("\r") || host.includes("\n"))
+      throw new Error("host 必须是非空且不含换行的字符串。");
+    if (host !== "127.0.0.1")
+      throw new Error("当前工作台仅支持监听 127.0.0.1。");
+    if (!Number.isSafeInteger(port) || port < 1 || port > 65535)
+      throw new Error("port 必须是 1 到 65535 的安全整数。");
+    if (typeof browserApplication !== "string" || !browserApplication || browserApplication.includes("\r") || browserApplication.includes("\n"))
+      throw new Error("browserApplication 必须是非空且不含换行的字符串。");
+    process.stdout.write(`${host}\n${port}\n${browserApplication}`);
+  } catch (error) {
+    console.error(`无法读取 ${process.argv[1]}：${error instanceof Error ? error.message : String(error)}`);
+    process.exit(1);
+  }
+' "$CONFIG"); then
+  print -r -- "工作台配置读取失败：$CONFIG" >&2
+  exit 1
+fi
+typeset -a config_fields
+config_fields=("${(@f)cfg}")
+if (( ${#config_fields} != 3 )) || [[ -z "${config_fields[1]}" || -z "${config_fields[2]}" || -z "${config_fields[3]}" ]] \
+  || [[ "${config_fields[1]}" == *$'\r'* || "${config_fields[1]}" == *$'\n'* || "${config_fields[3]}" == *$'\r'* || "${config_fields[3]}" == *$'\n'* ]] \
+  || [[ "${config_fields[2]}" != <-> && "${config_fields[2]}" != -<-> ]]; then
+  print -r -- "工作台配置桥接输出无效：必须恰有非空的 host、port、browserApplication 三行，且 port 为 1 到 65535 的安全整数。" >&2
+  exit 1
+fi
+HOST="${config_fields[1]}"
+PORT="${config_fields[2]}"
+BROWSER="${config_fields[3]}"
 URL="http://$HOST:$PORT"
 
 usage() {

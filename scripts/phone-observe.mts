@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { PhoneClient, type PhoneObservation, type PhoneNode } from '../phone-runtime/host/src/client/phone-client.mjs';
 import { forwardPhone } from '../phone-runtime/host/src/transport/adb.mjs';
 import { createPhoneRuntime } from '../backend/src/agent/phone-runtime.js';
+import { loadUiConfig } from '../backend/src/app/ui-config.js';
 
 async function main() {
   const { values } = parseArgs({
@@ -25,7 +26,7 @@ async function main() {
   if ([values.phone, values.serial, values.out].some(value => value !== undefined && !value.trim()))
     throw new Error('参数不能为空。');
 
-  const ui = JSON.parse(await readFile(new URL('../backend/ui.config.json', import.meta.url), 'utf8'));
+  const ui = await loadUiConfig();
   const address = new URL(values.phone ?? ui.phoneAddress);
   if (!values.phone) {
     await forwardPhone(Number(address.port), ui.phoneDevicePort, values.serial ?? process.env.ANDROID_SERIAL);

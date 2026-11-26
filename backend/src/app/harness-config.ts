@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { parseTomlConfig } from './toml.js';
 
 interface RawConfig {
   loopDetection?: { repeatThreshold?: unknown };
@@ -15,7 +16,7 @@ interface RawConfig {
   };
 }
 
-/** 联网工具的运行时约束：端点、限额、并发与软/硬预算都只在 harness.config.json 声明。 */
+/** 联网工具的运行时约束：端点、限额、并发与软/硬预算都只在 harness.config.toml 声明。 */
 export interface WebPolicy {
   searchEndpoint: string;
   fetchEndpoint: string;
@@ -30,27 +31,27 @@ export interface WebPolicy {
 
 function positiveInteger(value: unknown, key: string): number {
   if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1)
-    throw new Error(`harness.config.json 的 ${key} 必须是正整数。`);
+    throw new Error(`harness.config.toml 的 ${key} 必须是正整数。`);
   return value;
 }
 
 function boundedInteger(value: unknown, key: string, maximum: number): number {
   const parsed = positiveInteger(value, key);
-  if (parsed > maximum) throw new Error(`harness.config.json 的 ${key} 不能超过 ${maximum}。`);
+  if (parsed > maximum) throw new Error(`harness.config.toml 的 ${key} 不能超过 ${maximum}。`);
   return parsed;
 }
 
 /** 生产端点强制 https；本地 HTTP 桩通过注入 endpoint/fetchFn 进入，不走这里的校验。 */
 function httpsUrl(value: unknown, key: string): string {
-  if (typeof value !== 'string') throw new Error(`harness.config.json 的 ${key} 必须是 https 地址。`);
+  if (typeof value !== 'string') throw new Error(`harness.config.toml 的 ${key} 必须是 https 地址。`);
   let url: URL;
   try { url = new URL(value); }
-  catch { throw new Error(`harness.config.json 的 ${key} 不是合法 URL。`); }
-  if (url.protocol !== 'https:') throw new Error(`harness.config.json 的 ${key} 必须是 https 地址。`);
+  catch { throw new Error(`harness.config.toml 的 ${key} 不是合法 URL。`); }
+  if (url.protocol !== 'https:') throw new Error(`harness.config.toml 的 ${key} 必须是 https 地址。`);
   return url.toString();
 }
 
-const raw: RawConfig = JSON.parse(readFileSync(new URL('../../harness.config.json', import.meta.url), 'utf8'));
+const raw = parseTomlConfig(readFileSync(new URL('../../harness.config.toml', import.meta.url), 'utf8'), 'harness.config.toml') as RawConfig;
 
 /** 运行时约束的单一来源；配置缺失或非法时立即失败，不做兜底。 */
 export const harnessConfig = {
@@ -85,5 +86,5 @@ export const harnessConfig = {
 };
 
 if (harnessConfig.web.search.defaultCount > harnessConfig.web.search.maxCount) {
-  throw new Error('harness.config.json 的 web.search.defaultCount 不能大于 web.search.maxCount。');
+  throw new Error('harness.config.toml 的 web.search.defaultCount 不能大于 web.search.maxCount。');
 }

@@ -10,7 +10,7 @@
 | B3：操作闭环 | 点击/返回工具、任务状态与执行记录 | 连接手机端 MVP 3，完成观察→动作→核验；不会因未知动作状态自动重复点击 |
 | B4：扩展学习 | 按独立实验加入 Skills、MCP、记忆，再考虑 MAS | 每项扩展有具体用例、可关闭且能独立验证 |
 
-B0–B3 已完成。运行配置统一使用 API_KEY、BASE_URL、DEFAULT_MODEL，不在代码中提供回退值；运行时参数集中在 `backend/harness.config.json` 与 `backend/ui.config.json`。项目从零实现，不复用之前理解概念时的 demo。
+B0–B3 已完成。运行配置统一使用 API_KEY、BASE_URL、DEFAULT_MODEL，不在代码中提供回退值；运行时参数集中在 `backend/harness.config.toml` 与 `backend/ui.config.toml`。项目从零实现，不复用之前理解概念时的 demo。
 
 B2 的融合观察已实现：`phone_observe` 一次调用返回精简观察元数据与 PNG 截图，无障碍树只进入诊断记录；设备截图协议见 [设备截图能力](../../phone-runtime/docs/screenshot.md)。
 

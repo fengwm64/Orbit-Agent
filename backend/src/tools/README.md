@@ -16,8 +16,8 @@ phone_tap 与 phone_drag 都使用当前观察的截图像素坐标；拖拽由�
 
 `task_plan` 在多步任务开始时接收目标与有序步骤（`id`、`title`），最后一步核验用户目标。`task_progress` 每次只接收当前 `stepId`、`done` 或 `blocked`，以及一条短 `evidence`。Harness 管理进度。完成时推进下一步，受阻时停在原步骤，恢复后可用同一 ID 报告完成。模型收到简短回执，工作台从 `details.summary` 读取完整快照。新用户任务开始时清空执行中的计划。
 
-`agent_wait` 以可取消的异步计时器挂起本轮。等待期间不调用模型或操作手机，到时由 Pi 继续；若本会话已使用手机，唤醒结果附带一次新观察（纯联网任务不因此建立设备连接）。时长上限来自 `backend/harness.config.json`。工作台通过 `tool_execution_update` 显示预计唤醒时间与等待说明。计时不跨进程持久化。
+`agent_wait` 以可取消的异步计时器挂起本轮。等待期间不调用模型或操作手机，到时由 Pi 继续；若本会话已使用手机，唤醒结果附带一次新观察（纯联网任务不因此建立设备连接）。时长上限来自 `backend/harness.config.toml`。工作台通过 `tool_execution_update` 显示预计唤醒时间与等待说明。计时不跨进程持久化。
 
 `ask_human` 不操作手机，等待用户在工作台回答，不设自动超时。工作台经 `POST /api/questions/<toolCallId>/answer` 提交答复，若本会话已使用手机，答复后附带一次新观察。`createHarnessTools` 注入回答通道和观察能力；取消任务会中止等待。设备层不负责识别需要人工接管的界面。
 
-`web_search` / `web_fetch` 不操作手机：后端经 DeepSeek Search/Fetch API 检索与抓取（`src/web/deepseek-web.ts`），模型只看瘦身文本——搜索给标题、网址、站点、日期、权威度标签与摘要（清洗上游杂讯：标题「A - A」重复拼接只留一份、摘要开头重复标题行去掉、实体匿名占位符换类别标签、条目间空行分隔），抓取给标题与截断后的 Markdown（图片只留 alt）；完整结构放 `details.summary`。两者声明 `executionMode: 'parallel'`：同轮纯联网批次并发执行，与手机动作同批时整批串行。端点、超时、并发与预算集中在 `harness.config.json` 的 `web` 段；一批超过参考规模只警告（`web_budget_warning` 事件 + 该批源序第一个结果的提醒文本），任务累计到硬阈值后同类调用不再发往上游。密钥只从 `backend/.env` 的 `DEEPSEEK_API_KEY` 读取。手机工具经懒加载代理注册：创建会话不触碰手机，首次执行才建立连接，初始化失败返回可恢复的 `phone_unavailable`（不终止任务）。
+`web_search` / `web_fetch` 不操作手机：后端经 DeepSeek Search/Fetch API 检索与抓取（`src/web/deepseek-web.ts`），模型只看瘦身文本——搜索给标题、网址、站点、日期、权威度标签与摘要（清洗上游杂讯：标题「A - A」重复拼接只留一份、摘要开头重复标题行去掉、实体匿名占位符换类别标签、条目间空行分隔），抓取给标题与截断后的 Markdown（图片只留 alt）；完整结构放 `details.summary`。两者声明 `executionMode: 'parallel'`：同轮纯联网批次并发执行，与手机动作同批时整批串行。端点、超时、并发与预算集中在 `harness.config.toml` 的 `web` 段；一批超过参考规模只警告（`web_budget_warning` 事件 + 该批源序第一个结果的提醒文本），任务累计到硬阈值后同类调用不再发往上游。密钥只从 `backend/.env` 的 `DEEPSEEK_API_KEY` 读取。手机工具经懒加载代理注册：创建会话不触碰手机，首次执行才建立连接，初始化失败返回可恢复的 `phone_unavailable`（不终止任务）。
