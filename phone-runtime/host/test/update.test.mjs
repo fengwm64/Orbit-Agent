@@ -1,11 +1,22 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
+import { readDeployConfig } from '../src/deploy/config.mjs';
 import { parseUi, installButton, startButton, center } from '../src/deploy/ui.mjs';
 import { installApk } from '../src/deploy/install.mjs';
-const config = JSON.parse(await readFile(new URL('../src/deploy/config.json', import.meta.url), 'utf8'));
+const config = await readDeployConfig();
 const dialog = label => parseUi(`<hierarchy><node package="com.android.packageinstaller" text="已安装相同版本“${label}（0.1.0）”"/><node package="com.android.packageinstaller" content-desc="重新安装" clickable="true" enabled="true" bounds="[270,1976][810,2114]"/></hierarchy>`);
+
+test('部署 TOML 配置保留端口与安装器匹配列表', () => {
+  assert.equal(config.localPort, 8765);
+  assert.equal(config.devicePort, 8765);
+  assert.deepEqual(config.installerPackages, [
+    'com.android.packageinstaller',
+    'com.google.android.packageinstaller',
+    'com.miui.packageinstaller',
+  ]);
+  assert.deepEqual(config.installLabels, ['重新安装', '安装', '继续安装', 'Install', 'Reinstall']);
+});
 
 test('只识别 Orbit 安装页，不点击其他应用、非安装器或禁用按钮；支持 XML 转义', () => {
   assert.deepEqual(center(installButton(dialog('Orbit Phone'), config)), [540, 2045]);

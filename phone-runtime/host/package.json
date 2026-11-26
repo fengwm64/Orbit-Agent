@@ -29,5 +29,8 @@
     "test": "node --test test/*.test.mjs",
     "update": "node src/update.mjs",
     "mirror": "node src/mirror.mjs"
+  },
+  "dependencies": {
+    "smol-toml": "1.9.1"
   }
 }

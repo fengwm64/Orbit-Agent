@@ -7,7 +7,7 @@
 - OrbitAccessibilityService：系统绑定后报告已连接，解绑或销毁后报告未连接。
 - RuntimeService：用户启动的前台连接服务，拥有 HTTP 监听器，退出时释放；返回 START_STICKY，进程被系统杀死后自动拉起恢复监听（显式停止除外）；不申请保活锁。
 - RuntimeHttpServer：NanoHTTPD 提供 HTTP 解析，本层仅处理两个只读路由。
-- host：零依赖客户端与 ADB 转发，不创建模型会话。
+- host：轻量 Node 客户端与 ADB 转发，不创建模型会话；TOML 配置由本包锁定的 `smol-toml` 读取。
 
 前台服务声明 specialUse 类型及用途，让用户进入系统设置或关闭无障碍后，电脑连接仍独立运行。通知与 App 均有停止入口。Android 13+ 通知权限由用户选择；拒绝不阻止前台服务启动。服务异常被杀后系统会以 START_STICKY 自动重启；仅在用户点「停止连接」或强制停止后需重新打开 App 并启动连接。
 

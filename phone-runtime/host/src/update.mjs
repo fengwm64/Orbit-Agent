@@ -1,6 +1,6 @@
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
-import { access, readFile } from 'node:fs/promises';
+import { access } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { resolve, join } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -9,10 +9,10 @@ import { PhoneClient } from './client/phone-client.mjs';
 import { selectDevice, forwardPhone, ensureAccessibility } from './transport/adb.mjs';
 import { parseUi, startButton, center } from './deploy/ui.mjs';
 import { installApk } from './deploy/install.mjs';
+import { readDeployConfig } from './deploy/config.mjs';
 
 const exec = promisify(execFile);
 const androidDirectory = fileURLToPath(new URL('../../android/', import.meta.url));
-const config = JSON.parse(await readFile(new URL('./deploy/config.json', import.meta.url), 'utf8'));
 const log = message => console.info(`[update] ${message}`);
 
 async function build() {
@@ -29,7 +29,7 @@ async function build() {
   });
 }
 
-async function update(values) {
+async function update(values, config) {
   const serial = await selectDevice(values.serial || process.env.ANDROID_SERIAL);
   log(`设备 ${serial}`);
   if (!values.apk && !values['skip-build']) await build();
@@ -89,12 +89,13 @@ async function update(values) {
 }
 
 try {
+  const config = await readDeployConfig();
   const { values } = parseArgs({ options: {
     serial: { type: 'string' }, apk: { type: 'string' }, 'skip-build': { type: 'boolean' }, help: { type: 'boolean' },
   } });
   if (values.help) {
     console.info('用法：npm run update -- [--serial <设备>] [--skip-build | --apk <Orbit APK 路径>]\n默认构建、非流式安装、确认 Orbit 安装提示、打开 App、恢复电脑连接并核验无障碍。');
-  } else await update(values);
+  } else await update(values, config);
 } catch (error) {
   console.error(`[update] ${error.message}`);
   process.exitCode = 1;

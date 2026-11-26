@@ -19,12 +19,22 @@ phone-runtime/
 │   │   ├── screenshot/           # 异步采集、限流与 PNG 编码
 │   │   └── action/               # 快照、去重与串行动作执行
 │   └── res/                      # 配置、文案、服务元数据
-├── host/                         # 零依赖 Node 客户端与 ADB 转发
+├── host/                         # Node 客户端、独立 npm 依赖与 ADB 转发
 ├── protocol/                     # 通信约定
 └── docs/                         # 架构、环境与 MVP 验证记录
 ```
 
 这些是逻辑模块，Android 当前仅有一个 Gradle app 模块。
+
+## 首次使用 Host
+
+`host/` 有独立的 `package-lock.json`。新 clone 或该锁文件更新后，先在项目根目录安装它自己的依赖：
+
+```sh
+npm --prefix phone-runtime/host ci
+```
+
+完成后再运行下方的更新、投屏或 host CLI 命令。双击 `Orbit-Phone.command` 缺少依赖时也会给出同一条安装提示，不会自动安装。
 
 ## 一键更新
 
@@ -43,7 +53,7 @@ JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home ./gradl
 
 产物为 `android/app/build/outputs/apk/debug/app-debug.apk`。安装后打开 Orbit Phone，点击“启动电脑连接”。无障碍服务需在系统设置中手动启用。
 
-监听配置集中在 `android/app/src/main/res/values/runtime_config.xml`，当前为手机 loopback 的 `127.0.0.1:8765`，不开放到 Wi-Fi。电脑端使用 Node >=22，无需安装 npm 依赖：
+监听配置集中在 `android/app/src/main/res/values/runtime_config.xml`，当前为手机 loopback 的 `127.0.0.1:8765`，不开放到 Wi-Fi。电脑端使用 Node >=22；首次先在项目根目录执行 `npm --prefix phone-runtime/host ci`，之后可直接使用：
 
 ```sh
 cd phone-runtime/host

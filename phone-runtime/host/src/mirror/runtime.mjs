@@ -4,6 +4,7 @@ import { constants } from 'node:fs';
 import { access, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { join, resolve } from 'node:path';
+import { parseTomlConfig } from '../toml.mjs';
 
 const exec = promisify(execFile);
 
@@ -61,5 +62,5 @@ export function videoArguments(serial, video) {
 }
 
 export async function readMirrorConfig() {
-  return JSON.parse(await readFile(new URL('./config.json', import.meta.url), 'utf8'));
+  return parseTomlConfig(await readFile(new URL('./config.toml', import.meta.url), 'utf8'), 'mirror/config.toml');
 }

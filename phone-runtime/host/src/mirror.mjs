@@ -2,9 +2,9 @@ import { spawn } from 'node:child_process';
 import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { selectDevice } from './transport/adb.mjs';
-import { ensureScrcpy, readMirrorConfig, videoArguments } from './mirror/runtime.mjs';
 
 async function mirror(values) {
+  const { ensureScrcpy, readMirrorConfig, videoArguments } = await import('./mirror/runtime.mjs');
   const serial = await selectDevice(values.serial || process.env.ANDROID_SERIAL);
   const config = await readMirrorConfig();
   const binary = await ensureScrcpy({
@@ -39,7 +39,7 @@ async function mirror(values) {
 
 try {
   const { values } = parseArgs({ options: {
-    serial: { type: 'string' }, binary: { type: 'string' }, help: { type: 'boolean' },
+    serial: { type: 'string' }, binary: { type: 'string' }, help: { type: 'boolean', short: 'h' },
   } });
   if (values.help) {
     console.info('用法：npm run mirror -- [--serial <设备>] [--binary <scrcpy 路径>]\n打开只读实时投屏窗口，适用于远程桌面查看。首次运行自动安装官方便携包。');

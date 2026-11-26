@@ -1,5 +1,13 @@
 # APK 更新 SOP
 
+## 首次使用
+
+`phone-runtime/host` 有独立的 npm 依赖。新 clone 或其 `package-lock.json` 更新后，先在项目根目录执行：
+
+```sh
+npm --prefix phone-runtime/host ci
+```
+
 在项目根目录执行：
 
 ```sh
@@ -40,7 +48,7 @@ npm --prefix phone-runtime/host run update -- --apk /path/to/app-debug.apk
 - host/src/update.mjs：薄流程入口、构建和就绪核验。
 - host/src/deploy/install.mjs：安装进程与确认页轮询；去重确认、有界等待、不自动重装。
 - host/src/deploy/ui.mjs：UI 属性解析、目标识别与控件中心计算。
-- host/src/deploy/config.json：包名、界面、端口、超时与已支持安装器按钮。手机端口变更时同步本配置。
+- host/src/deploy/config.toml：包名、界面、端口、超时与已支持安装器按钮。手机端口变更时同步本配置。
 - host/src/transport/adb.mjs：共享设备选择与转发。
 
 设备选择和转发先于安装执行，避免对错误设备操作。安装器适配目前依据本机已验证的系统界面；其他 ROM 的不同按钮可在配置中补充，不能承诺所有 Android 机型无确认安装。

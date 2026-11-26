@@ -6,6 +6,12 @@
 
 ## 启动
 
+新 clone 或 `phone-runtime/host/package-lock.json` 更新后，先在项目根目录安装 host 依赖：
+
+```sh
+npm --prefix phone-runtime/host ci
+```
+
 在 Finder 中双击 `phone-runtime/Orbit-Phone.command`，或在项目根目录运行：
 
 ```sh
@@ -24,9 +30,9 @@ npm --prefix phone-runtime/host run mirror -- --serial 10AFCX0JSF0081X
 
 ## 配置与安装
 
-视频配置集中在 [config.json](../host/src/mirror/config.json)：最长边 1280 像素、最高 30 fps、视频目标码率 2 Mbps，保留手机纵横比。静止画面实际帧率可能更低，远程桌面的最终延迟和流量还取决于远程桌面软件。修改配置后重新启动窗口。
+视频配置集中在 [config.toml](../host/src/mirror/config.toml)：最长边 1280 像素、最高 30 fps、视频目标码率 2 Mbps，保留手机纵横比。静止画面实际帧率可能更低，远程桌面的最终延迟和流量还取决于远程桌面软件。修改配置后重新启动窗口。
 
-首次启动自动下载固定版本 scrcpy 5.0.1 官方 macOS 便携包，核验 SHA-256，再解压到 `host/.cache/scrcpy/`。支持 Apple Silicon 和 Intel；下载约 12–13 MB，本机 Apple Silicon 解压后约 28 MB。没有 npm 依赖，也不安装 Homebrew 的 FFmpeg/SDL 依赖树。下载临时目录在完成或失败后清理，缓存已加入忽略规则。
+首次启动自动下载固定版本 scrcpy 5.0.1 官方 macOS 便携包，核验 SHA-256，再解压到 `host/.cache/scrcpy/`。支持 Apple Silicon 和 Intel；下载约 12–13 MB，本机 Apple Silicon 解压后约 28 MB。host 仅用 `smol-toml` 读取配置，不安装 Homebrew 的 FFmpeg/SDL 依赖树。下载临时目录在完成或失败后清理，缓存已加入忽略规则。
 
 后续启动直接使用缓存。可以在关闭投屏后删除 `host/.cache/scrcpy/` 卸载缓存。若已有自备 scrcpy，传入绝对路径：
 
@@ -40,7 +46,7 @@ npm --prefix phone-runtime/host run mirror -- --binary /path/to/scrcpy
 
 - `host/src/mirror.mjs`：参数解析、设备绑定、进程启动与退出信号。
 - `host/src/mirror/runtime.mjs`：便携包下载/校验/缓存，以及视频参数组装。
-- `host/src/mirror/config.json`：版本、平台地址、校验值与视频配置。
+- `host/src/mirror/config.toml`：版本、平台地址、校验值与视频配置。
 - `Orbit-Phone.command`：可双击的 macOS 启动入口。
 
 参考：[macOS 安装](https://github.com/Genymobile/scrcpy/blob/master/doc/macos.md)、[视频配置](https://github.com/Genymobile/scrcpy/blob/master/doc/video.md)、[只读模式](https://github.com/Genymobile/scrcpy/blob/master/doc/control.md)。
