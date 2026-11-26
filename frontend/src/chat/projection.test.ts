@@ -103,4 +103,57 @@ describe('conversation projection', () => {
     // 事件顺序保留：消息与工具段在 segments 中交错
     expect(reply?.segments.map(segment => segment.type)).toEqual(['message', 'tool', 'message']);
   });
+
+  it('收集 web_search 与 web_fetch 来源到 webSources，忽略失败调用与回退分支', () => {
+    const result = projectEvents([
+      event(1, 'user_message', { text: '旧查询' }),
+      event(2, 'tool_execution_end', {
+        tool: 'web_search',
+        toolCallId: 'old',
+        result: { kind: 'web_search', results: [{ title: '旧来源', url: 'https://old.test/a', siteName: 'Old', summary: '旧摘要' }] },
+      }),
+      event(3, 'history_rewound', { beforeSequence: 1 }),
+      event(4, 'user_message', { text: '新查询', taskId: 'task-2' }),
+      event(5, 'tool_execution_end', {
+        tool: 'web_search',
+        toolCallId: 's1',
+        taskId: 'task-2',
+        result: {
+          kind: 'web_search',
+          results: [
+            { title: 'APEC 报道', url: 'https://www.news.cn/apec.html#1', siteName: '新华网', siteIcon: 'https://www.news.cn/favicon.ico', date: '2026-11-20T00:00:00Z', snippet: '简短摘要', summary: '长摘要' },
+            { title: '纯摘要条目', url: 'https://example.com/only-summary', siteName: 'Example', summary: '回退到 summary。' },
+          ],
+        },
+      }),
+      event(6, 'tool_execution_end', {
+        tool: 'web_search',
+        toolCallId: 's-err',
+        taskId: 'task-2',
+        isError: true,
+        result: { kind: 'web_search', results: [{ title: '错误来源', url: 'https://err.test/a' }] },
+      }),
+      event(7, 'tool_execution_end', {
+        tool: 'web_fetch',
+        toolCallId: 'f1',
+        taskId: 'task-2',
+        result: { kind: 'web_fetch', url: 'https://example.com/fetched', title: '抓取页' },
+        modelOutput: { text: '标题：抓取页\n网址：https://example.com/fetched\n正文（共 12 字符）：\n这是抓取到的正文内容。', images: 0 },
+      }),
+    ]);
+
+    expect(result.webSources.get('https://old.test/a')).toBeUndefined();
+    expect(result.webSources.get('https://err.test/a')).toBeUndefined();
+    expect(result.webSources.get('https://www.news.cn/apec.html')).toMatchObject({
+      siteName: '新华网',
+      siteIcon: 'https://www.news.cn/favicon.ico',
+      date: '2026-11-20',
+      summary: '简短摘要',
+    });
+    expect(result.webSources.get('https://example.com/only-summary')?.summary).toBe('回退到 summary。');
+    expect(result.webSources.get('https://example.com/fetched')).toMatchObject({
+      title: '抓取页',
+      summary: '这是抓取到的正文内容。',
+    });
+  });
 });

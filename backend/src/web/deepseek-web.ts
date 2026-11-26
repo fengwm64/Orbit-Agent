@@ -7,6 +7,8 @@ export interface WebSearchItem {
   authority: number;
   rerankScore: number;
   summary: string;
+  snippet?: string;
+  siteIcon?: string;
 }
 export interface WebFetchPage { title: string; content: string }
 
@@ -220,6 +222,8 @@ export function createDeepSeekWeb(options: DeepSeekWebOptions): WebGateway {
           date: typeof item.date === 'string' ? item.date : null,
           authority: Number(item.authority ?? -1), rerankScore: Number(item.rerank_score ?? 0),
           summary: String(item.summary ?? ''),
+          ...(typeof item.snippet === 'string' && item.snippet.trim() ? { snippet: item.snippet } : {}),
+          ...(typeof item.site_icon === 'string' && item.site_icon.trim() ? { siteIcon: item.site_icon.trim() } : {}),
         }));
       });
     },

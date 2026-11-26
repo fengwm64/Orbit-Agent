@@ -269,6 +269,20 @@ test('DeepSeek 客户端：请求头、need_content 与错误映射', async () =
   await expectError(404, 'unavailable', false);
   await expectError(200, 'protocol_error', false, { nope: true });
 
+  web = make(respond(200, {
+    results: [{ title: 'T', url: 'https://example.com', site_name: 'Ex', date: '2026-11-24', authority: 4, rerank_score: 1.5, summary: '长摘要', snippet: '简短片段', site_icon: 'https://example.com/favicon.ico' }],
+  }));
+  const searchItems = await web.search('q', 5);
+  assert.equal(searchItems[0].snippet, '简短片段');
+  assert.equal(searchItems[0].siteIcon, 'https://example.com/favicon.ico');
+
+  const [searchWithSnippet] = createWebTools({ search: async () => searchItems, fetch: async () => ({ title: '', content: '' }) }, new WebBudget(testWebPolicy), testWebPolicy);
+  const snippetResult = await searchWithSnippet.execute('s-snip', { query: 'q' }, new AbortController().signal, undefined, context);
+  assert(!textOf(snippetResult).includes('简短片段'), 'snippet 不进入模型文本');
+  assert(!textOf(snippetResult).includes('favicon.ico'), 'siteIcon 不进入模型文本');
+  assert.equal((summaryOf(snippetResult) as { results: { snippet?: string; siteIcon?: string }[] }).results[0].snippet, '简短片段');
+  assert.equal((summaryOf(snippetResult) as { results: { snippet?: string; siteIcon?: string }[] }).results[0].siteIcon, 'https://example.com/favicon.ico');
+
   web = make(respond(200, { title: 't', content: 'c' }));
   assert.deepEqual(await web.fetch('https://example.com'), { title: 't', content: 'c' });
 });

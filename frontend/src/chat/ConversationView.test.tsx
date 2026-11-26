@@ -16,7 +16,7 @@ const reply = (state: TaskReply['state'], segments?: TaskReply['segments']): Tas
 });
 const projection = (state: TaskReply['state'], segments?: TaskReply['segments']): Projection => ({
   items: [{ type: 'reply', reply: reply(state, segments) }],
-  observations: {}, screens: {}, taps: {}, turns: 1, calls: 1, cache: 0, input: 0,
+  observations: {}, screens: {}, taps: {}, webSources: new Map(), turns: 1, calls: 1, cache: 0, input: 0,
 });
 const noop = vi.fn();
 const stubMatchMedia = (mobile: boolean) => vi.stubGlobal('matchMedia', (query: string) => ({

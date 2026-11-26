@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowUpRight, Check, ChevronDown, ChevronRight, Copy, MessageSquareText, Pencil, Sparkles } from 'lucide-react';
 import type { ReplyMessage, ToolCall } from './projection';
+import type { WebSourceLookup } from './citations';
 import { Markdown } from './Markdown.tsx';
 import { duration, formatCost, formatElapsed, type Projection, type TaskReply } from './projection';
 import { ToolRowView } from './ToolRow';
@@ -58,7 +59,7 @@ function UserMessage({ text: value, timestamp, editingEnabled, onEdit }: {
   </article>;
 }
 /** 执行流中的历史模型输出：工具调用间隙的思考与文字，按事件顺序插在工具行之间。 */
-function ProcessMessage({ message }: { message: ReplyMessage }) {
+function ProcessMessage({ message, sources }: { message: ReplyMessage; sources?: WebSourceLookup }) {
   return <div className="process-message">
     {message.thinking && <details className="process-thought">
       <summary>
@@ -72,12 +73,12 @@ function ProcessMessage({ message }: { message: ReplyMessage }) {
     </details>}
     {message.text && <div className="process-body">
       <MessageSquareText size={13} className="process-body-icon" aria-hidden="true" />
-      <div className="process-text process-answer"><Markdown source={message.text} /></div>
+      <div className="process-text process-answer"><Markdown source={message.text} sources={sources} /></div>
     </div>}
   </div>;
 }
-function TaskProcess({ reply, onOpenCall }: {
-  reply: TaskReply; onOpenCall(card: ToolCall): void;
+function TaskProcess({ reply, sources, onOpenCall }: {
+  reply: TaskReply; sources?: WebSourceLookup; onOpenCall(card: ToolCall): void;
 }) {
   const mobile = useMedia('(max-width: 759px)');
   // 默认展开：completed 不展开；移动端已取消的任务折叠（小屏执行行占满首屏），桌面保持展开。
@@ -131,7 +132,7 @@ function TaskProcess({ reply, onOpenCall }: {
   const render = reply.segments.map(segment => segment.type === 'tool'
     ? <ToolRowView key={segment.tool.key} card={segment.tool} onOpen={onOpenCall} />
     : segment.message.archived && (segment.message.text || segment.message.thinking)
-      ? <ProcessMessage key={segment.message.key} message={segment.message} />
+      ? <ProcessMessage key={segment.message.key} message={segment.message} sources={sources} />
       : null);
   return <details className="execution-process" open={open} onToggle={event => setOpen(event.currentTarget.open)}>
     <summary><ChevronRight size={15} /><strong>执行过程</strong><span>{tools ? `${tools} 次工具调用` : `${steps.length} 个步骤`}{reply.toolErrors ? ` · ${reply.toolErrors} 次错误` : ''}</span>
@@ -143,16 +144,16 @@ function TaskProcess({ reply, onOpenCall }: {
     }}><div className="execution-steps-inner">{render}</div></div>
   </details>;
 }
-function AssistantReply({ reply, onOpenCall }: {
-  reply: TaskReply; onOpenCall(card: ToolCall): void;
+function AssistantReply({ reply, sources, onOpenCall }: {
+  reply: TaskReply; sources?: WebSourceLookup; onOpenCall(card: ToolCall): void;
 }) {
   const answers = reply.segments.filter(segment => segment.type === 'message' && !segment.message.archived);
   return <article className={`chat-message assistant-reply ${reply.state}`}>
     <div className="message-heading"><OrbitMark size={22} thinking={reply.state === 'running'} /><strong>Orbit</strong><span className="agent-badge">AGENT</span><time>{time(reply.timestamp)}</time><ReplyMetrics reply={reply} /></div>
     <div className="assistant-content">
-      <TaskProcess reply={reply} onOpenCall={onOpenCall} />
+      <TaskProcess reply={reply} sources={sources} onOpenCall={onOpenCall} />
       <div className="reply-answer">{answers.map(segment => segment.type === 'message' &&
-        <div className={segment.message.streaming ? 'assistant-message streaming' : 'assistant-message'} key={segment.message.key}><Markdown source={segment.message.text} /></div>)}</div>
+        <div className={segment.message.streaming ? 'assistant-message streaming' : 'assistant-message'} key={segment.message.key}><Markdown source={segment.message.text} sources={sources} /></div>)}</div>
       {reply.state === 'running' && !answers.length && <div className="thinking-row"><span /><span /><span />正在规划下一步</div>}
       {reply.note && <div className={`run-note ${reply.state}`}>{reply.note}</div>}
     </div>
@@ -185,7 +186,7 @@ export function ConversationView({ conversationId, projection, editingEnabled, o
         {!projection.items.length ? <Welcome onPrompt={onPrompt} /> : projection.items.map(item => item.type === 'user'
           ? <UserMessage key={item.key} text={item.text} timestamp={item.timestamp} editingEnabled={editingEnabled}
             onEdit={() => onEdit({ text: item.text, taskId: item.taskId })} />
-          : <AssistantReply key={item.reply.taskId} reply={item.reply} onOpenCall={onOpenCall} />)}
+          : <AssistantReply key={item.reply.taskId} reply={item.reply} sources={projection.webSources} onOpenCall={onOpenCall} />)}
       </div>
     </div>
     <button ref={scroll.jump} className="jump-latest" hidden onClick={scroll.reset}><ArrowDown size={14} />回到最新消息</button>

@@ -1,4 +1,12 @@
 import type { ObservationReference, TapRecord, WorkspaceEvent } from '../app/types';
+import {
+  buildWebSourceIndex,
+  cleanWebExcerpt,
+  dedupeTitle,
+  extractFetchExcerpt,
+  type WebSource,
+  type WebSourceLookup,
+} from './citations';
 
 export const toolLabels: Record<string, string> = {
   agent_wait: '等待与恢复', ask_human: '请求你的确认', web_search: '搜索网页', web_fetch: '读取网页',
@@ -82,7 +90,7 @@ export interface TaskReply {
 export type ConversationItem = { type: 'user'; key: string; taskId: string; text: string; timestamp: string } | { type: 'reply'; reply: TaskReply };
 export interface Projection {
   items: ConversationItem[]; observations: Record<string, ObservationReference>; screens: Record<string, { width: number; height: number }>;
-  taps: Record<string, TapRecord[]>; turns: number; calls: number; cache: number; input: number;
+  taps: Record<string, TapRecord[]>; webSources: WebSourceLookup; turns: number; calls: number; cache: number; input: number;
 }
 
 /** 将活动事件分支投影成 React 数据；不操作 DOM，也不读取手机。 */
@@ -95,6 +103,7 @@ export function projectEvents(events: WorkspaceEvent[]): Projection {
   const screens: Projection['screens'] = {};
   const taps: Projection['taps'] = {};
   const tapsByCall = new Map<string, string>();
+  const collectedSources: WebSource[] = [];
   let currentTaskId = '';
   let turns = 0, calls = 0, cache = 0, input = 0;
 
@@ -213,6 +222,34 @@ export function projectEvents(events: WorkspaceEvent[]): Projection {
         const tap = observationId ? taps[observationId]?.find(item => item.callId === card.callId) : undefined;
         if (tap) { tap.status = event.isError ? 'error' : 'ok'; tap.detail = card.summary; }
       }
+      if (!event.isError && event.tool === 'web_search' && Array.isArray(record(event.result).results)) {
+        for (const item of record(event.result).results as Record<string, unknown>[]) {
+          const url = text(item?.url);
+          if (!url) continue;
+          const title = dedupeTitle(text(item.title));
+          collectedSources.push({
+            url,
+            title,
+            siteName: text(item.siteName) || undefined,
+            siteIcon: text(item.siteIcon) || undefined,
+            date: text(item.date).slice(0, 10) || undefined,
+            summary: cleanWebExcerpt(text(item.snippet) || text(item.summary), title) || undefined,
+            authority: typeof item.authority === 'number' ? item.authority : undefined,
+          });
+        }
+      }
+      if (!event.isError && event.tool === 'web_fetch') {
+        const resultRecord = record(event.result);
+        const url = text(resultRecord.url) || text(record(card.args).url);
+        if (url) {
+          const title = dedupeTitle(text(resultRecord.title));
+          collectedSources.push({
+            url,
+            title,
+            summary: extractFetchExcerpt(text(record(event.modelOutput).text), title) || undefined,
+          });
+        }
+      }
       if (!event.isError && (event.tool === 'task_plan' || event.tool === 'task_progress')) {
         const snapshot = record(event.result);
         if (snapshot.kind === 'task_snapshot' && typeof snapshot.objective === 'string' && Array.isArray(snapshot.steps))
@@ -231,5 +268,5 @@ export function projectEvents(events: WorkspaceEvent[]): Projection {
     }
     if (['task_completed', 'task_failed', 'task_cancelled', 'task_interrupted'].includes(event.event)) finish(event, reply(taskId, event.timestamp));
   }
-  return { items, observations, screens, taps, turns, calls, cache, input };
+  return { items, observations, screens, taps, webSources: buildWebSourceIndex(collectedSources), turns, calls, cache, input };
 }

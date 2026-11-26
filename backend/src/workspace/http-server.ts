@@ -8,6 +8,8 @@ import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 import { openVideoStream } from '@orbit/phone-host/video';
 import { toolCatalog } from '../tools/catalog.js';
+import { WebRequestError } from '../web/deepseek-web.js';
+import { createSiteIconFetcher } from '../web/site-icon.js';
 import type { SessionRegistry } from './session-registry.js';
 import type { TitleGenerationConfig } from './title-generator.js';
 
@@ -23,7 +25,8 @@ const contentTypes: Record<string, string> = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2',
 };
 
-export function createWorkspaceServer(registry: SessionRegistry, config: UiConfig, options: { serial?: string; deepseekApiKey?: string } = {}) {
+export function createWorkspaceServer(registry: SessionRegistry, config: UiConfig, options: { serial?: string; deepseekApiKey?: string; iconFetchFn?: typeof fetch } = {}) {
+  const siteIcons = createSiteIconFetcher({ fetchFn: options.iconFetchFn });
   const videoClients = new Set<AbortController>();
   const eventClients = new Set<ServerResponse>();
   // 设备探测口固定偏移可能被无关进程占用（如编辑器插件监听本地端口）；本机已监听的口一律跳过。
@@ -56,6 +59,33 @@ export function createWorkspaceServer(registry: SessionRegistry, config: UiConfi
     if (url.pathname === '/api/events') return events(request, response, url);
     if (url.pathname === '/api/video') return video(request, response);
     if (url.pathname === '/api/bootstrap' && request.method === 'GET') return json(response, 200, { ...registry.bootstrap(), asr: Boolean(config.asr), tools: toolCatalog() });
+    if (url.pathname === '/api/web/icon' && request.method === 'GET') {
+      const host = url.searchParams.get('host')?.trim() ?? '';
+      const src = url.searchParams.get('src')?.trim() || undefined;
+      if (!host) throw new HttpError(400, '缺少站点主机名。');
+      let icon: Awaited<ReturnType<typeof siteIcons.fetch>>;
+      try {
+        icon = await siteIcons.fetch(host, src);
+      } catch (error) {
+        if (error instanceof WebRequestError && error.code === 'invalid_request') {
+          throw new HttpError(400, error.message);
+        }
+        throw error;
+      }
+      if (!icon) {
+        response.writeHead(404, { 'Cache-Control': 'private, max-age=600' });
+        response.end();
+        return;
+      }
+      response.writeHead(200, {
+        'Content-Type': icon.contentType,
+        'Cache-Control': 'private, max-age=86400',
+        'Content-Security-Policy': "default-src 'none'; sandbox",
+        'X-Content-Type-Options': 'nosniff',
+      });
+      response.end(icon.body);
+      return;
+    }
     if (url.pathname === '/api/phone/devices' && request.method === 'GET') {
       const { listDevicesDetailed, forwardPhone, removeForward } = await import('@orbit/phone-host/transport');
       const selected = registry.phoneSerial;
