@@ -1,0 +1,17 @@
+{
+	admin off
+	auto_https off
+}
+
+# Single public listener. Everything — REST, /documentation, and the root-path
+# CDP WebSocket — requires the same bearer token. Steel sees only requests that
+# already passed this check.
+:8443 {
+	@unauthorized not header Authorization "Bearer {$STEEL_TOKEN}"
+	respond @unauthorized "unauthorized" 401
+
+	reverse_proxy steel:3000 {
+		# Keep WebSocket and streaming responses unbuffered.
+		flush_interval -1
+	}
+}

@@ -1,0 +1,69 @@
+name: orbit-steel
+
+# Steel has no authentication of its own. The only reachable listener is Caddy
+# on :8443; Steel itself stays on 127.0.0.1 (and on the compose network for Caddy).
+# Tokens live in /opt/orbit-steel/.env on the VM, never in this file.
+
+services:
+  steel:
+    image: ghcr.io/steel-dev/steel-browser-api@sha256:6a7644925c588441eaf185db77b0911aebe8c81334ac8c01c988f65060fdd776
+    restart: unless-stopped
+    init: true
+    environment:
+      NODE_ENV: production
+      ENABLE_COMMANDS_API: "true"
+      CHROME_HEADLESS: "true"
+      DEFAULT_TIMEZONE: Asia/Shanghai
+      # websocketUrl is built from DOMAIN; it must be the address clients dial.
+      DOMAIN: ${STEEL_DOMAIN:?STEEL_DOMAIN is required}
+      CDP_DOMAIN: ${STEEL_DOMAIN:?STEEL_DOMAIN is required}
+      USE_SSL: "false"
+      LOG_STORAGE_ENABLED: "false"
+    ports:
+      - "127.0.0.1:3101:3000"
+    mem_limit: 2g
+    memswap_limit: 2g
+    shm_size: 256m
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/v1/sessions').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 40s
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "3"
+
+  caddy:
+    image: docker.m.daocloud.io/library/caddy@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    restart: unless-stopped
+    depends_on:
+      - steel
+    environment:
+      STEEL_TOKEN: ${STEEL_TOKEN:?STEEL_TOKEN is required}
+    ports:
+      - "8443:8443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    mem_limit: 128m
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  caddy_data:
+  caddy_config:

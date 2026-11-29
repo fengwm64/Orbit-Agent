@@ -1,0 +1,123 @@
+{
+  "schema": 1,
+  "refs": {
+    "alpine-base:latest": {
+      "aarch64": "54dcf475-f250-58af-9aec-79b62dab0ad1",
+      "x86_64": "4f070f59-d228-53fd-bdcc-0ad0c8c9e7f9"
+    },
+    "alpine-base:0.1.0": {
+      "aarch64": "35a3d95d-7127-547e-b7df-07ac50cc4443",
+      "x86_64": "c2150715-0e66-5819-bbb6-c747ed3ddd87"
+    },
+    "alpine-base:0.1.1": {
+      "aarch64": "ad0ae835-0f53-5816-a38a-ee2116d2ac3d",
+      "x86_64": "6248284f-cac8-51c0-b828-4f8434bcdca1"
+    },
+    "alpine-base:0.2.0": {
+      "aarch64": "108a1836-bdf3-53f1-a4f1-7c65988152d1",
+      "x86_64": "3cd7a864-f023-5a35-9db1-39a1be5bdcca"
+    },
+    "alpine-base:0.3.0": {
+      "aarch64": "4cef1b83-7c64-59f2-bdee-05126d126560",
+      "x86_64": "d74c68cf-1462-53b7-ade0-b88ce41c8dcd"
+    },
+    "alpine-base:0.3.1": {
+      "aarch64": "e490f153-9700-596d-bb59-9ebf69c725dc",
+      "x86_64": "39bb1ded-2995-5ce9-b1d7-b8f76cb8803b"
+    },
+    "alpine-base:0.3.2": {
+      "aarch64": "856428bc-ded5-5e25-b6d7-43f180bf26ba",
+      "x86_64": "40e2211b-426e-5f45-87e3-9ed47ab20c01"
+    },
+    "alpine-base:0.4.0": {
+      "aarch64": "9ec8f6c5-bd1f-5ac8-9bc2-2efd531c2359",
+      "x86_64": "f59d9a69-1f62-57e0-a392-6800d3dd021d"
+    },
+    "alpine-base:0.5.0": {
+      "aarch64": "54dcf475-f250-58af-9aec-79b62dab0ad1",
+      "x86_64": "4f070f59-d228-53fd-bdcc-0ad0c8c9e7f9"
+    }
+  },
+  "builds": {
+    "35a3d95d-7127-547e-b7df-07ac50cc4443": {
+      "arch": "aarch64",
+      "url": "https://github.com/earendil-works/gondolin/releases/download/image-alpine-base--0.1.0/gondolin-image-alpine-base-0.1.0-aarch64.tar.gz",
+      "sha256": "1be400e1cfb49ff0cee13b6f315abe47d93f3cf5789ea6ba5c59cfc6a3d6ce44"
+    },
+    "c2150715-0e66-5819-bbb6-c747ed3ddd87": {
+      "arch": "x86_64",
+      "url": "https://github.com/earendil-works/gondolin/releases/download/image-alpine-base--0.1.0/gondolin-image-alpine-base-0.1.0-x86_64.tar.gz",
+      "sha256": "80fe91967a9ddf3c6de6e5f252f93410634d16aa794b425ebf3a88242f51973f"
+    },
+    "ad0ae835-0f53-5816-a38a-ee2116d2ac3d": {
+      "arch": "aarch64",
+      "url": "https://github.com/earendil-works/gondolin/releases/download/image-alpine-base--0.1.1/gondolin-image-alpine-base-0.1.1-aarch64.tar.gz",
+      "sha256": "ababef5cd11754906da32de5ce821e6c76d4fa3ff50cbb0e417b57c980f92ee9"
+    },
+    "6248284f-cac8-51c0-b828-4f8434bcdca1": {
+      "arch": "x86_64",
+      "url": "https://github.com/earendil-works/gondolin/releases/download/image-alpine-base--0.1.1/gondolin-image-alpine-base-0.1.1-x86_64.tar.gz",
+      "sha256": "93fa1de30305b79b58e10447c51bc818e4d12a7192e66281e611e87242c3bc4f"
+    },
+    "108a1836-bdf3-53f1-a4f1-7c65988152d1": {
+      "arch": "aarch64",
+      "url": "https://github.com/earendil-works/gondolin/releases/download/image-alpine-base--0.2.0/gondolin-image-alpine-base-0.2.0-aarch64.tar.gz",
+      "sha256": "153f4994409c250ef80ee5c8ca1be194591fe9adf2ece1c2846027cbc188bdfd"
+    },
+    "3cd7a864-f023-5a35-9db1-39a1be5bdcca": {
+      "arch": "x86_64",
+      "url": "https://github.com/earendil-works/gondolin/releases/download/image-alpine-base--0.2.0/gondolin-image-alpine-base-0.2.0-x86_64.tar.gz",
+      "sha256": "ee3054f1b948c481b35d3a5a4ff9eb3db67ea2e1fdb5159d869fee5ede085bab"
+    },
+    "4cef1b83-7c64-59f2-bdee-05126d126560": {
+      "arch": "aarch64",
+      "url": "https://github.com/earendil-works/gondolin/releases/download/image-alpine-base--0.3.0/gondolin-image-alpine-base-0.3.0-aarch64.tar.gz",
+      "sha256": "b1021960ba918c3394c19d650c5e7e706308e329b21dd46aa5c5687a03ff72ee"
+    },
+    "d74c68cf-1462-53b7-ade0-b88ce41c8dcd": {
+      "arch": "x86_64",
+      "url": "https://github.com/earendil-works/gondolin/releases/download/image-alpine-base--0.3.0/gondolin-image-alpine-base-0.3.0-x86_64.tar.gz",
+      "sha256": "9b0db2cbd1c92ea7012efc819fae97e205438d6252dfcf9db905de889541194f"
+    },
+    "e490f153-9700-596d-bb59-9ebf69c725dc": {
+      "arch": "aarch64",
+      "url": "https://github.com/earendil-works/gondolin/releases/download/image-alpine-base--0.3.1/gondolin-image-alpine-base-0.3.1-aarch64.tar.gz",
+      "sha256": "9754dd53e8b23ba5b19fb9b78ab703af6abbbc38d478b92ea532c3c57d6847c7"
+    },
+    "39bb1ded-2995-5ce9-b1d7-b8f76cb8803b": {
+      "arch": "x86_64",
+      "url": "https://github.com/earendil-works/gondolin/releases/download/image-alpine-base--0.3.1/gondolin-image-alpine-base-0.3.1-x86_64.tar.gz",
+      "sha256": "a0bc2bde375fc73948ed8df3de147179403735928f8443b961372f23f4f99096"
+    },
+    "856428bc-ded5-5e25-b6d7-43f180bf26ba": {
+      "arch": "aarch64",
+      "url": "https://github.com/earendil-works/gondolin/releases/download/image-alpine-base--0.3.2/gondolin-image-alpine-base-0.3.2-aarch64.tar.gz",
+      "sha256": "516f4726a18e94b8f376c2389f97d7acf7fd2b3ad0aca14847a092c22154e8bb"
+    },
+    "40e2211b-426e-5f45-87e3-9ed47ab20c01": {
+      "arch": "x86_64",
+      "url": "https://github.com/earendil-works/gondolin/releases/download/image-alpine-base--0.3.2/gondolin-image-alpine-base-0.3.2-x86_64.tar.gz",
+      "sha256": "3fc8c167b1d70e476d26b8e35031bcebc2a8fa233e90b4541b10aefbc3fdcf80"
+    },
+    "9ec8f6c5-bd1f-5ac8-9bc2-2efd531c2359": {
+      "arch": "aarch64",
+      "url": "https://github.com/earendil-works/gondolin/releases/download/image-alpine-base--0.4.0/gondolin-image-alpine-base-0.4.0-aarch64.tar.gz",
+      "sha256": "e39e3c0ef8d19da93ef1a3090f208511aebd2156285a00e7bcc22ceab9589610"
+    },
+    "f59d9a69-1f62-57e0-a392-6800d3dd021d": {
+      "arch": "x86_64",
+      "url": "https://github.com/earendil-works/gondolin/releases/download/image-alpine-base--0.4.0/gondolin-image-alpine-base-0.4.0-x86_64.tar.gz",
+      "sha256": "45cc0dd93181380b2c4b0bc2ea7496c961f39f8259122cd519f9efecf14fcaeb"
+    },
+    "54dcf475-f250-58af-9aec-79b62dab0ad1": {
+      "arch": "aarch64",
+      "url": "https://github.com/earendil-works/gondolin/releases/download/image-alpine-base--0.5.0/gondolin-image-alpine-base-0.5.0-aarch64.tar.gz",
+      "sha256": "aecf0e3aa3db437b590ff87300e83bd1244175479308e89614deea04db4a4693"
+    },
+    "4f070f59-d228-53fd-bdcc-0ad0c8c9e7f9": {
+      "arch": "x86_64",
+      "url": "https://github.com/earendil-works/gondolin/releases/download/image-alpine-base--0.5.0/gondolin-image-alpine-base-0.5.0-x86_64.tar.gz",
+      "sha256": "5a5c1350f54f7ae4396a44b98e3d5ee60144ea2e5f6d6ebcc692ac74ba12a442"
+    }
+  }
+}

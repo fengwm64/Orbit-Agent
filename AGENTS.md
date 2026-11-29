@@ -4,6 +4,8 @@
 
 基于 Pi Agent 构建面向移动应用生态的个性化 GUI 智能体助手，融合长期记忆、多智能体协作与任务调度，通过视觉感知实现跨 App 自主操作，结合 RAG 与 MCP 获取外部信息和服务，并从人类经验及执行轨迹中提炼可复用 Skills，实现生活事务自动化与技能自进化。
 
+> **Orbit 是一个拥有专属数字工作空间的 Personal Agent。它能够在用户授权下协同操作手机 App、独立浏览器和隔离代码环境，持续管理任务及成果，并在关键步骤请求用户确认或接管。**
+
 ## 总体架构
 
 整体链路为：`backend` 决策 → `phone-runtime/host` 通信 → Android App 执行。
@@ -58,7 +60,7 @@ flowchart TB
 
 ## 可用 Android 设备
 
-- **redroid14_x86_64（虚拟设备）**：跑在 PVE 虚拟机上的 redroid（Android 14, x86_64），地址 `192.168.211.230:5555`。校外/宿舍走 SSH 隧道：`ssh -f -N -L 127.0.0.1:15555:192.168.211.230:5555 pve`，然后 `adb connect 127.0.0.1:15555`；局域网内直接 `adb connect 192.168.211.230:5555`。PVE 或设备重启后需重建隧道并重新 `adb connect`；无障碍服务（`settings put secure enabled_accessibility_services dev.orbit.phone/.accessibility.OrbitAccessibilityService` + `accessibility_enabled 1`）可能失效；工作台的设备保障逻辑（`ensureAccessibility`）会在每次任务/手动控制前探测绑定并在丢失时自动重绑，redroid 上需注意它只认短形式组件名。看屏可用 `scrcpy -s 127.0.0.1:15555`。注意：重装 APK 后首次启动 App 会弹系统通知权限对话框（Android 13+），一键脚本未适配该弹窗，会导致运行核验失败，需手动点 ALLOW 后再点「启动电脑连接」。RPC 服务返回 START_STICKY，被杀后自动重启；redroid 建议将其加入电池优化白名单（`adb shell dumpsys deviceidle whitelist +dev.orbit.phone`）。
+- **redroid14_x86_64（虚拟设备）**：跑在 PVE LXC 容器（CT121）里的 redroid（Android 14, x86_64），地址 `192.168.211.230:5555`。校外/宿舍走 SSH 隧道：`ssh -f -N -L 127.0.0.1:15555:192.168.211.230:5555 lab_pve`，然后 `adb connect 127.0.0.1:15555`；局域网内直接 `adb connect 192.168.211.230:5555`。PVE 或设备重启后需重建隧道并重新 `adb connect`；无障碍服务（`settings put secure enabled_accessibility_services dev.orbit.phone/.accessibility.OrbitAccessibilityService` + `accessibility_enabled 1`）可能失效；工作台的设备保障逻辑（`ensureAccessibility`）会在每次任务/手动控制前探测绑定并在丢失时自动重绑，redroid 上需注意它只认短形式组件名。看屏可用 `scrcpy -s 127.0.0.1:15555`。注意：重装 APK 后首次启动 App 会弹系统通知权限对话框（Android 13+），一键脚本未适配该弹窗，会导致运行核验失败，需手动点 ALLOW 后再点「启动电脑连接」。RPC 服务返回 START_STICKY，被杀后自动重启；redroid 建议将其加入电池优化白名单（`adb shell dumpsys deviceidle whitelist +dev.orbit.phone`）。
 - **vivo 真机（V2445A）**：USB 连接的物理设备，adb 序列号以 `adb devices` 实时为准。无特殊恢复流程；更新 APK 用下节一键脚本即可。
 - 真机（USB adb 设备）与该虚拟设备可同时在线；工作台设备选择器或 `Orbit-Workspace.command --serial <设备>` 决定当前激活设备。
 

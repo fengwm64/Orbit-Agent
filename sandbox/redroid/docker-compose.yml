@@ -1,0 +1,61 @@
+# Orbit Android Sandbox · redroid（PVE LXC 内 Docker）
+#
+# 1:1 复刻 pve1 / CT121 上正在运行的实例（2026-11-29 只读摸底）。
+# 运行前提：宿主已准备 binderfs 与 /dev/dri，CT 内已装 docker（见 provision.sh）。
+# 默认值保持现状；生产加固项以注释给出，确认后再逐项打开。
+#
+# 警告：不要在 CT121 上执行 compose up —— 同名容器 android 会被 Compose
+# 接管/重建，打断正在服务的开发闭环。本文件用于新机器或新 VMID。
+
+name: orbit-redroid
+
+x-orbit-android: &orbit-android
+  # 镜像 = redroid/redroid:14.0.0-latest（OCI index digest 已锁）
+  #        + 自定义 /vendor/etc/init/adb_tcp.rc（打开 adb TCP 5555）。
+  # CT121 上的构建产物：redroid-adb:14.0.0，image id sha256:53c96…
+  # 该镜像只在本地构建、没有 registry；换机重建后 digest 会变，
+  # provision.sh 会把新 digest 写进同目录 .env 的 REDROID_IMAGE 覆盖这里。
+  image: ${REDROID_IMAGE:-redroid-adb@sha256:53c9648892c34bc917bf1f13748c6805d1ea1dc05cf536776cf371a4c81e622a}
+  pull_policy: never
+  privileged: true
+  restart: unless-stopped
+  # 端口：现状 0.0.0.0:5555，LAN 内任意主机可连（adb 明文 + ro.adb.secure=0）。
+  # 加固：REDROID_BIND=127.0.0.1 REDROID_HOST_PORT=15555，只走 SSH 隧道。
+  ports:
+    - "${REDROID_BIND:-0.0.0.0}:${REDROID_HOST_PORT:-5555}:5555"
+  volumes:
+    - ${REDROID_DATA_DIR:-/opt/redroid/data}:/data
+    - /dev/binderfs:/dev/binderfs
+  command:
+    - androidboot.redroid_gpu_mode=${REDROID_GPU_MODE:-host}
+    - androidboot.redroid_gpu_node=${REDROID_GPU_NODE:-/dev/dri/renderD128}
+    - androidboot.use_memfd=true
+    - androidboot.redroid_width=1080
+    - androidboot.redroid_height=1920
+    - androidboot.redroid_dpi=420
+  # 资源限制：现状未设（Android 看到的是 CT 的 8C/8G，见 redroid-doc #943）。
+  # 生产建议：单实例 2 vCPU / 3GB 起步，按实测校准。
+  # cpus: 2.0
+  # mem_limit: 3g
+  # memswap_limit: 3g
+  # 健康探针：现状无，只有 restart: unless-stopped。
+  # healthcheck:
+  #   test: ["CMD-SHELL", "getprop sys.boot_completed 2>/dev/null | grep -q 1"]
+  #   interval: 30s
+  #   timeout: 10s
+  #   retries: 3
+  #   start_period: 180s
+
+services:
+  android:
+    <<: *orbit-android
+    container_name: android
+
+  # 多实例（调研报告 §2.2 / §7.2）：端口从 15555 起、每实例独立 /data。
+  # 冷启动必须串行（redroid-doc #904：并发 boot 会让 ADB 超时），
+  # 前一个 sys.boot_completed=1 后再 up 下一个。
+  # android-02:
+  #   <<: *orbit-android
+  #   container_name: orbit-android-02
+  #   ports: ["127.0.0.1:15556:5555"]
+  #   volumes: ["/srv/orbit/android/02/data:/data"]
