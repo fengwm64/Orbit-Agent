@@ -49,6 +49,10 @@ function loadConfig() {
     vmMemory: process.env.GATEWAY_VM_MEMORY || "1G",
     vmCpus: 2,
     startTimeoutMs: 30000,
+    // review P1-3: every guest interaction must be bounded. probeShell runs
+    // one exec per fresh VM boot; a wedged guest must not hold the lifecycle.
+    probeTimeoutMs: 10000,
+    checkpointTimeoutMs: 15000,
     allowedHosts: (process.env.GATEWAY_ALLOWED_HOSTS ?? "")
       .split(",")
       .map((host) => host.trim())
@@ -317,6 +321,9 @@ async function main() {
     shuttingDown = true;
     log(`${signal}: draining, checkpointing live VMs`);
     server.close();
+    // shutdownAll settles every live-VM checkpoint (each one is individually
+    // bounded by the checkpoint deadline), so awaiting it fully — then
+    // exiting — never truncates a checkpoint (review P2-2).
     await gateway.shutdownAll();
     process.exit(0);
   };

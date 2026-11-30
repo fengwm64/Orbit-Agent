@@ -3,16 +3,24 @@
  *
  * Frames: {"type":"stdout"|"stderr","text":...} then a terminal
  * {"type":"exit", ...}. Both exec streams are drained concurrently (upstream
- * backpressure window is 256 KiB; an undrained command may never finish).
+ * backpressure window is 256 KiB; an undrained command may never finish) and
+ * decoded with a per-stream StringDecoder so multi-byte utf-8 sequences split
+ * across chunk boundaries survive.
  *
- * Timeout model: AbortSignal on deadline (default = hard cap 10 min); if the
- * guest ignores the resulting SIGKILL for GRACE_MS, the whole VM is closed.
+ * Timeout/disconnect model: AbortSignal on deadline (default = hard cap
+ * 10 min). The SDK only rejects the local promise on abort — it never signals
+ * the guest — so on abort we run an independent guest-side kill: SIGKILL the
+ * recorded process and its whole descendant tree, verify it is gone, and keep
+ * the VM alive. If the kill cannot be confirmed (guest wedged, kill exec
+ * failed), the whole VM is force-closed instead; workspace and the last
+ * checkpoint survive that, rootfs deltas do not.
  */
 
 import { once } from "node:events";
+import { StringDecoder } from "node:string_decoder";
 import { httpError } from "./http-util.mjs";
 
-const GRACE_MS = 5000;
+const KILL_TIMEOUT_MS = 3000;
 const SIGNAL_NAMES = { 1: "SIGHUP", 2: "SIGINT", 3: "SIGQUIT", 6: "SIGABRT", 9: "SIGKILL", 14: "SIGALRM", 15: "SIGTERM" };
 
 export function validateExecParams(body, cfg) {
@@ -58,8 +66,15 @@ export function runExecJob(gateway, session, params, { res, startStream, abortCt
     try {
       session.execSeq += 1;
       gateway.clearTtl(session);
+      const hadVm = Boolean(session.vm);
       const vm = await session.lifecycle.run(() => gateway.ensureVm(session));
-      if (abortCtl.signal.aborted) throw abortedError(session, clientGone);
+      if (abortCtl.signal.aborted) {
+        // Abort before any command ran. If this exec had to build the VM,
+        // there is no guest state to preserve — close it instead of idling
+        // until TTL (review P2-4). A pre-existing VM keeps its state.
+        if (!hadVm) await gateway.forceClose(session);
+        throw abortedError(session, clientGone);
+      }
       await runStreaming(gateway, session, params, vm, { res, startStream, abortCtl, clientGone, t0 });
     } finally {
       clearTimeout(timer);
@@ -80,7 +95,14 @@ async function runStreaming(gateway, session, params, vm, { res, startStream, ab
   try {
     startStream();
 
-    const proc = vm.exec([session.shellPath, "-lc", params.command], {
+    // Record the guest shell pid before the command runs so an abort can kill
+    // the exact process tree. `exec` replaces the shell, so the recorded pid
+    // is the command process itself for the common single-command case.
+    // Fixed name: one VM serves one session, and execs are FIFO-serialized.
+    const pidFile = "/tmp/.orbit-exec.pid";
+    const wrapped = `trap '[ -n "$__orbit_pf" ] && rm -f "$__orbit_pf"' EXIT; __orbit_pf=${shellQuote(pidFile)}; printf '%s\\n' "$$" > "$__orbit_pf"; ${params.command}`;
+
+    const proc = vm.exec([session.shellPath, "-lc", wrapped], {
       cwd: params.cwd ?? "/workspace",
       env: params.env,
       signal: abortCtl.signal,
@@ -103,19 +125,18 @@ async function runStreaming(gateway, session, params, vm, { res, startStream, ab
     }
 
     if (!result && abortCtl.signal.aborted) {
-      // The kill was delivered; give the guest a short window to settle.
-      const settled = await Promise.race([
-        pumps.then(
-          () => true,
-          () => true,
-        ),
-        new Promise((resolve) => setTimeout(() => resolve(false), GRACE_MS)),
-      ]);
-      if (!settled) {
+      // Abort fired while the command was still running: the SDK only
+      // rejected locally, so the guest process is still alive. Kill the
+      // recorded tree; keep the VM only if the kill is confirmed.
+      const killed = await killGuestProcess(vm, pidFile);
+      await pumps;
+      if (!killed) {
         await gateway.forceClose(session);
         send(exitFrame({ aborted: abortReason(clientGone), hardClosed: true, durationMs: Date.now() - t0 }));
         return;
       }
+      send(exitFrame({ aborted: abortReason(clientGone), durationMs: Date.now() - t0 }));
+      return;
     }
     await pumps;
 
@@ -145,18 +166,87 @@ async function runStreaming(gateway, session, params, vm, { res, startStream, ab
   }
 }
 
+/**
+ * Kill the exec's guest process tree via an independent exec (the aborted
+ * session's queue must not be reused), then verify. Returns true only when
+ * the recorded process is confirmed dead; anything uncertain (missing
+ * pidfile is fine — nothing started — but a hung or failed kill is not) makes
+ * the caller force-close the VM.
+ */
+async function killGuestProcess(vm, pidFile) {
+  const killAbort = new AbortController();
+  const timer = setTimeout(() => killAbort.abort(), KILL_TIMEOUT_MS);
+  try {
+    const script = [
+      `pf=${shellQuote(pidFile)}`,
+      `root=$(cat "$pf" 2>/dev/null || true)`,
+      `if [ -n "$root" ] && kill -0 "$root" 2>/dev/null; then`,
+      `  marked=" $root "`,
+      `  changed=1`,
+      `  while [ "$changed" = 1 ]; do`,
+      `    changed=0`,
+      `    for st in /proc/[0-9]*/stat; do`,
+      `      pid=\${st#/proc/}; pid=\${pid%/stat}`,
+      `      case "$marked" in *" $pid "*) continue ;; esac`,
+      `      line=$(cat "$st" 2>/dev/null) || continue`,
+      `      set -- \${line#*) }`,
+      `      ppid=$2`,
+      `      case "$marked" in *" $ppid "*) marked="$marked $pid "; changed=1 ;; esac`,
+      `    done`,
+      `  done`,
+      `  for pid in $marked; do kill -9 "$pid" 2>/dev/null || true; done`,
+      `fi`,
+      `rm -f "$pf"`,
+      `i=0`,
+      `while [ "$i" -lt 10 ]; do`,
+      `  kill -0 "$root" 2>/dev/null || break`,
+      `  sleep 0.1; i=$((i+1))`,
+      `done`,
+      `if kill -0 "$root" 2>/dev/null; then`,
+      `  st=$(awk '{print $3}' "/proc/$root/stat" 2>/dev/null || true)`,
+      `  if [ "$st" = "Z" ]; then echo DEAD; else echo ALIVE; fi`,
+      `else`,
+      `  echo DEAD`,
+      `fi`,
+    ].join("\n");
+    const result = await vm.exec(["/bin/sh", "-c", script], { signal: killAbort.signal });
+    return result.stdout.trim().endsWith("DEAD");
+  } catch {
+    // Kill exec failed or timed out: the guest state is unverifiable.
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function shellQuote(value) {
+  return `'${value.replaceAll("'", `'\\''`)}'`;
+}
+
+/**
+ * Pump one exec output stream to the HTTP response as NDJSON frames. A
+ * per-stream StringDecoder keeps multi-byte utf-8 sequences intact across
+ * chunk boundaries (review P1-1); the tail is flushed when the stream ends.
+ */
 async function drain(stream, type, res, abortCtl) {
   if (!stream) return;
-  for await (const chunk of stream) {
-    const text = typeof chunk === "string" ? chunk : chunk.toString("utf8");
+  const decoder = new StringDecoder("utf8");
+  const writeFrame = async (text) => {
     if (!res.write(JSON.stringify({ type, text }) + "\n")) {
       try {
         await once(res, "drain", { signal: abortCtl.signal });
       } catch {
-        break; // client hung up; the close listener aborts the exec
+        return false; // client hung up; the close listener aborts the exec
       }
     }
+    return true;
+  };
+  for await (const chunk of stream) {
+    const text = typeof chunk === "string" ? chunk : decoder.write(chunk);
+    if (!(await writeFrame(text))) return;
   }
+  const tail = decoder.end();
+  if (tail) await writeFrame(tail);
 }
 
 function exitFrame({ exitCode = null, signal = null, aborted = false, error, hardClosed, durationMs }) {

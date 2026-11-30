@@ -20,6 +20,16 @@ import { VM, VmCheckpoint, RealFSProvider, createHttpHooks } from "@earendil-wor
 
 import { httpError } from "./http-util.mjs";
 
+/** Resolve `promise` against a hard deadline; on timeout the original
+ * promise keeps running (callers must make that safe). */
+function withDeadline(promise, timeoutMs, message) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(httpError(503, "deadline_exceeded", message)), timeoutMs);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
 /** Serializable chain: `run(fn)` never lets one failure wedge the lock. */
 export class Mutex {
   #tail = Promise.resolve();
@@ -40,6 +50,7 @@ export class Session {
     this.vm = null;
     this.shellPath = null;
     this.hasCheckpoint = false;
+    this.purged = false;
     this.execChain = Promise.resolve();
     this.execSeq = 0;
     this.pendingExecs = 0;
@@ -99,9 +110,40 @@ export class Gateway {
       const session = new Session(id, meta.ttlMs ?? this.cfg.idleTtlMs);
       if (meta.createdAt) session.createdAt = meta.createdAt;
       fs.mkdirSync(this.workspaceDir(id), { recursive: true });
-      session.hasCheckpoint = fs.existsSync(this.checkpointPath(id));
+      // Validate the checkpoint, not just its existence: a truncated or
+      // trailer-less file must never be treated as resumable (review P0-2).
+      session.hasCheckpoint = this.hasValidCheckpoint(id);
       this.sessions.set(id, session);
     }
+  }
+
+  /**
+   * A checkpoint is valid only if `VmCheckpoint.load` accepts the file
+   * (trailer intact, schema version supported). Corrupt files are quarantined
+   * as `checkpoint.corrupt` and reported as absent.
+   */
+  hasValidCheckpoint(id) {
+    const p = this.checkpointPath(id);
+    if (!fs.existsSync(p)) return false;
+    try {
+      VmCheckpoint.load(p);
+      return true;
+    } catch (error) {
+      this.quarantineCheckpoint(id, error);
+      return false;
+    }
+  }
+
+  /** Move a corrupt checkpoint aside so it can never wedge the session. */
+  quarantineCheckpoint(id, error) {
+    const src = this.checkpointPath(id);
+    const dst = `${src}.corrupt`;
+    try {
+      fs.renameSync(src, dst);
+    } catch {
+      // Best effort: if the file vanished, there is nothing to quarantine.
+    }
+    console.error(`[checkpoint:${id}] quarantined to ${dst}: ${error.message}`);
   }
 
   readMeta(id) {
@@ -140,8 +182,20 @@ export class Gateway {
     return { session, created: true };
   }
 
-  /** Register and return the session for an exec call (lazy-create allowed). */
+  /**
+   * Register and return the session for an exec call (lazy-create allowed).
+   * A purged session is never resurrected here: late execs holding the old
+   * object are refused, and a same-name session after purge gets a fresh
+   * object via ensureSession (review P1-2).
+   */
   sessionForExec(id) {
+    const existing = this.sessions.get(id);
+    if (existing) {
+      if (existing.purged) {
+        throw httpError(410, "session_purged", `session '${id}' was purged; create it again to start over`);
+      }
+      return existing;
+    }
     return this.ensureSession(id).session;
   }
 
@@ -154,6 +208,11 @@ export class Gateway {
   // ── exec serialization ────────────────────────────────────────────────────
 
   submitExec(session, job) {
+    // Late exec holding a purged session object: refuse instead of racing the
+    // deletion (review P1-2). Fresh sessions (post-purge re-ensure) pass.
+    if (session.purged) {
+      throw httpError(410, "session_purged", `session '${session.id}' was purged`);
+    }
     session.pendingExecs += 1;
     const run = session.execChain.then(job, job);
     session.execChain = run.catch(() => {});
@@ -220,10 +279,24 @@ export class Gateway {
     }
     this.activeVms += 1;
     let vm = null;
+    let checkpoint = null;
     try {
       const mounts = { "/workspace": new RealFSProvider(this.workspaceDir(session.id)) };
+      // Load-phase errors (trailer/corruption) self-heal: quarantine the bad
+      // file and fall back to a fresh VM so the workspace is preserved. Start-
+      // phase errors (startTimeout, guest readiness) propagate unchanged —
+      // the checkpoint itself is fine and must not be discarded.
       if (session.hasCheckpoint) {
-        vm = await VmCheckpoint.load(this.checkpointPath(session.id)).resume({
+        try {
+          checkpoint = VmCheckpoint.load(this.checkpointPath(session.id));
+        } catch (error) {
+          this.quarantineCheckpoint(session.id, error);
+          session.hasCheckpoint = false;
+          checkpoint = null;
+        }
+      }
+      if (checkpoint) {
+        vm = await checkpoint.resume({
           vfs: { mounts },
           startTimeoutMs: this.cfg.startTimeoutMs,
         });
@@ -238,7 +311,11 @@ export class Gateway {
           sessionLabel: `orbit:${session.id}`,
         });
       }
-      session.shellPath = await probeShell(vm);
+      session.shellPath = await withDeadline(
+        probeShell(vm),
+        this.cfg.probeTimeoutMs,
+        `shell probe timed out after ${this.cfg.probeTimeoutMs}ms`,
+      );
       session.vm = vm;
       return vm;
     } catch (error) {
@@ -248,19 +325,33 @@ export class Gateway {
     }
   }
 
-  /** checkpoint() closes the VM; workspace and checkpoint survive on disk. */
+  /**
+   * checkpoint() closes the VM; workspace and checkpoint survive on disk.
+   *
+   * Writes to a tmp file and atomically renames into place, never removing the
+   * previous checkpoint first — a failed/hung checkpoint keeps the old one and
+   * the session stays recoverable. The hard deadline bounds a wedged guest
+   * (upstream #182): on timeout the VM is force-closed and a recoverable
+   * error surfaces.
+   */
   async checkpointAndClose(session) {
     const vm = session.vm;
     if (!vm) return;
     session.vm = null;
     this.clearTtl(session);
+    const tmpPath = `${this.checkpointPath(session.id)}.tmp`;
     try {
-      await fsp.rm(this.checkpointPath(session.id), { force: true });
-      await vm.checkpoint(this.checkpointPath(session.id));
+      await withDeadline(
+        vm.checkpoint(tmpPath),
+        this.cfg.checkpointTimeoutMs,
+        `checkpoint timed out after ${this.cfg.checkpointTimeoutMs}ms`,
+      );
+      await fsp.rename(tmpPath, this.checkpointPath(session.id));
       session.hasCheckpoint = true;
     } catch (error) {
+      // Partial tmp file is disposable; the previous checkpoint is untouched.
+      await fsp.rm(tmpPath, { force: true }).catch(() => {});
       await closeQuietly(vm);
-      session.hasCheckpoint = fs.existsSync(this.checkpointPath(session.id));
       throw error;
     } finally {
       this.activeVms -= 1;
@@ -275,8 +366,8 @@ export class Gateway {
     session.vm = null;
     session.shellPath = null;
     this.clearTtl(session);
-    this.activeVms -= 1;
     await closeQuietly(vm, timeoutMs);
+    this.activeVms -= 1;
     // An existing checkpoint stays valid (resume overlay is discarded); a
     // session without one falls back to a fresh VM. Workspace is untouched.
   }
@@ -286,32 +377,45 @@ export class Gateway {
     await this.waitExecIdle(session);
     return session.lifecycle.run(async () => {
       if (!session.vm) return { checkpointed: session.hasCheckpoint, wasRunning: false };
-      await this.checkpointAndClose(session);
-      return { checkpointed: true, wasRunning: true };
+      try {
+        await this.checkpointAndClose(session);
+        return { checkpointed: true, wasRunning: true };
+      } catch (error) {
+        // Bounded failure (timeout / checkpoint error): the VM is closed and
+        // the old checkpoint kept. Surface a recoverable error, not a wedge.
+        throw httpError(503, "checkpoint_failed", `checkpoint failed, VM closed, session remains recoverable: ${error.message}`);
+      }
     });
   }
 
   /** POST /purge: drop VM, checkpoint and workspace. Waits for in-flight execs. */
   async purgeSession(session) {
+    // Tombstone before waiting: execs arriving from now on must be refused
+    // instead of racing the deletion (review P1-2).
+    session.purged = true;
     await this.waitExecIdle(session);
     await session.lifecycle.run(async () => {
       this.clearTtl(session);
       if (session.vm) await this.forceClose(session);
       await fsp.rm(this.sessionDir(session.id), { recursive: true, force: true });
-      this.sessions.delete(session.id);
+      if (this.sessions.get(session.id) === session) this.sessions.delete(session.id);
     });
   }
 
-  async shutdownAll({ budgetMs = 20000 } = {}) {
+  /**
+   * SIGTERM drain: checkpoint every live VM, then return. Checkpoints are
+   * individually bounded (checkpointAndClose), so this always settles; the
+   * caller may only exit once every checkpoint has finished.
+   */
+  async shutdownAll() {
     const alive = [...this.sessions.values()].filter((s) => s.vm);
     if (!alive.length) return;
-    const deadline = Date.now() + budgetMs;
     const work = alive.map((session) =>
       session.lifecycle.run(() => this.checkpointAndClose(session)).catch((error) => {
         console.error(`[shutdown:${session.id}] checkpoint failed: ${error.message}`);
       }),
     );
-    await Promise.race([Promise.allSettled(work), new Promise((resolve) => setTimeout(resolve, Math.max(0, deadline - Date.now())))]);
+    await Promise.allSettled(work);
   }
 
   status() {

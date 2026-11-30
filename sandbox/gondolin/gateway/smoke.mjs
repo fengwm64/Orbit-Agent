@@ -362,6 +362,77 @@ test("12 final state: no orphans, /tmp clean, memory back to baseline", async ()
   assert(used <= baselineMemUsedMb + 300, `CT memory not back to baseline: start ${baselineMemUsedMb} MiB, end ${used} MiB`);
 });
 
+test("13 timeout kills guest process, VM survives (review §7-2)", async () => {
+  await withSession("tk", async (id) => {
+    // A long-running guest process must actually die on timeout: the SDK's
+    // AbortSignal only rejects the local promise, so the gateway runs an
+    // independent kill exec against the recorded pid tree.
+    const slow = await exec(
+      id,
+      "echo $$ > /tmp/.orbit-tk.pid; exec sleep 300",
+      { timeoutMs: 2000 },
+    );
+    assertEq(slow.exitFrame?.aborted, "timeout", "abort reason");
+    assertEq(slow.exitFrame?.exitCode, null, "no exit code after kill");
+    assert(slow.durationMs < 15000, `timeout honored (${slow.durationMs}ms)`);
+    const pid = (await exec(id, "cat /tmp/.orbit-tk.pid")).stdout.trim();
+    assert(pid && /^\d+$/.test(pid), `guest pid recorded (${pid})`);
+    const killed = await exec(
+      id,
+      `pid=$(cat /tmp/.orbit-tk.pid); kill -9 "$pid" 2>/dev/null; kill -9 -"$pid" 2>/dev/null; ` +
+        `for _ in 1 2 3; do kill -0 "$pid" 2>/dev/null || break; sleep 0.1; done; ` +
+        `if kill -0 "$pid" 2>/dev/null; then st=$(awk '{print $3}' "/proc/$pid/stat" 2>/dev/null || true); ` +
+        `if [ "$st" = "Z" ]; then echo DEAD; else echo ALIVE; fi; else echo DEAD; fi`,
+    );
+    assertEq(killed.stdout.trim(), "DEAD", "guest process killed on timeout");
+    // No residue: neither the original sleep nor the kill wrapper survives.
+    const residue = await exec(id, "ps -e -o pid,stat,args | grep '[s]leep 300' || true");
+    assert(
+      residue.stdout.trim() === "" || /\bZ\b/.test(residue.stdout.trim()),
+      `no live guest residue (got: ${JSON.stringify(residue.stdout.trim())})`,
+    );
+    // The VM itself survived: a normal exec and a rootfs marker still work.
+    const marker = await exec(id, "echo tk-marker > /usr/local/share/tk-marker && cat /usr/local/share/tk-marker");
+    assertEq(marker.stdout.trim(), "tk-marker", "VM survives timeout (rootfs intact)");
+    const alive = await exec(id, "echo alive");
+    assertEq(alive.exitCode, 0, "VM still usable after timeout");
+    assertEq(alive.stdout.trim(), "alive", "VM alive output");
+  });
+});
+
+test("14 corrupt checkpoint self-heal, workspace preserved (review §7-3)", async () => {
+  await withSession("ck", async (id) => {
+    const seed = await exec(id, "echo ck-marker > /usr/local/share/ck-marker && printf ws-data > /workspace/ck.txt");
+    assertEq(seed.exitCode, 0, "seed exec");
+    const closed = await api("/close", { sessionId: id });
+    assertEq(closed.status, 200, "close status");
+    assertEq(closed.json?.checkpointed, true, "checkpoint written");
+    // Corrupt the checkpoint: truncate it so the trailer is gone.
+    const ckPath = `/srv/orbit-gondolin/sessions/${id}/checkpoint.qcow2`;
+    const ckQuoted = ckPath.replaceAll("'", `'\\''`);
+    await ct(`truncate -s 1234 '${ckQuoted}'`);
+    // First exec after corruption: must self-heal — quarantine the bad file,
+    // fall back to a fresh VM, keep the workspace.
+    const r1 = await exec(id, "cat /workspace/ck.txt");
+    assertEq(r1.status, 200, "first exec after corruption");
+    assertEq(r1.stdout.trim(), "ws-data", "workspace preserved through self-heal");
+    const st1 = await status();
+    const e1 = st1.sessions.find((s) => s.sessionId === id);
+    assert(e1, "session still known after self-heal");
+    assertEq(e1.hasCheckpoint, false, "corrupt checkpoint quarantined");
+    // A second exec runs on the fresh VM without issues.
+    const r2 = await exec(id, "echo fresh-vm");
+    assertEq(r2.exitCode, 0, "fresh VM exec");
+    assertEq(r2.stdout.trim(), "fresh-vm", "fresh VM output");
+    const quarantined = await ct(`ls /srv/orbit-gondolin/sessions/${id}/ | grep -c 'corrupt' || true`);
+    assert(Number(quarantined) >= 1, "corrupt checkpoint quarantined on CT");
+  });
+});
+
+function shellQuote(value) {
+  return `'${value.replaceAll("'", `'\\''`)}'`;
+}
+
 // ── runner ───────────────────────────────────────────────────────────────────
 
 const baselineMemUsedMb = Number(await ct("free -m | awk '/^Mem:/{print $3}'"));

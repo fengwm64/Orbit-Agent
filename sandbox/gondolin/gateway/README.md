@@ -28,7 +28,7 @@ Mac backend (M2) ──HTTP/JSON──▶ 本网关(CT123, systemd) ──进程
 | 2 | `resume()` 不自动重挂 vfs.mounts（PoC B） | 每次 resume 显式传 `{ vfs: { mounts: { "/workspace": … } } }` |
 | 3 | guest `/root` 是 tmpfs，不进 checkpoint | 会话工作目录一律挂 guest `/workspace` |
 | 4 | `checkpoint()` 自动 close VM；resume 仅 ~18ms | TTL 驱逐走 checkpoint，环境近零成本恢复 |
-| 5 | exec 无内建超时；流必须 drain（256KiB 背压窗） | deadline → AbortSignal → SIGKILL 进程组；5s grace 后整 VM close；stdout/stderr 双流并发 drain |
+| 5 | exec 无内建超时；流必须 drain（256KiB 背压窗） | deadline → AbortSignal；abort 后用**独立 kill exec**（不复用已 abort 的会话队列）向 guest 发送 SIGKILL，杀掉记录的进程及其全部子孙（/proc 树遍历）；确认杀掉则保留 VM，确认不了则整 VM close |
 | 6 | 白名单永不为空（#213 默认 allow-all） | `createHttpHooks({ allowedHosts })` 启动期强制非空，默认白名单见 unit 文件 |
 | 7 | CT 3GiB 红线 | 并发活 VM 信号量硬上限 2，超限返回 409 `sandbox_capacity`（不做 LRU，不调 CT 配额） |
 | 8 | vm.fs 读写 rootfs/tmpfs 会挂起（#179） | 文件操作全部走 host 侧挂载目录，不经 VM |
@@ -43,7 +43,7 @@ Mac backend (M2) ──HTTP/JSON──▶ 本网关(CT123, systemd) ──进程
 | 端点 | 语义 |
 | --- | --- |
 | `POST /ensure` `{sessionId, ttlMs?}` | 幂等；把会话登记为已知（建 workspace 目录 + meta.json）。**不建 VM**（VM 懒建）。`ttlMs` 可按会话覆盖空闲 TTL（默认 30min） |
-| `POST /exec` `{sessionId, command, cwd?, env?, timeoutMs?}` | 在会话 VM 内执行；响应为 NDJSON 流：`{"type":"stdout"|"stderr","text"}` 帧若干 + 终帧 `{"type":"exit", exitCode, signal, aborted, durationMs, error?, hardClosed?}`。客户端断连 → kill 进程组。`timeoutMs`（1000..600000，默认 600000）超时同样 kill 进程组；SIGKILL 5s 内未生效则整 VM close（`hardClosed:true`）。首次 exec 会自动建 VM（有 checkpoint 则 resume，否则冷建） |
+| `POST /exec` `{sessionId, command, cwd?, env?, timeoutMs?}` | 在会话 VM 内执行；响应为 NDJSON 流：`{"type":"stdout"|"stderr","text"}` 帧若干 + 终帧 `{"type":"exit", exitCode, signal, aborted, durationMs, error?, hardClosed?}`。客户端断连或超时 → 独立 kill exec 杀掉 guest 进程树，确认死亡则保留 VM，确认不了才整 VM 关闭（`hardClosed:true`）。`timeoutMs`（1000..600000，默认 600000）超时同样处理；跨 chunk 的 utf-8 序列由 StringDecoder 拼接，exec 保证 utf-8 文本正确，二进制请走 fs 端点。首次 exec 会自动建 VM（有 checkpoint 则 resume，否则冷建） |
 | `POST /fs/read` `{sessionId, path, offset?, length?}` | host 侧直读 workspace；响应原始字节（`application/octet-stream`，`x-orbit-file-size` 为全文件大小），二进制安全、支持 range |
 | `POST /fs/write?session=…&path=…` | body 为原始字节，整文件替换（tmp+rename 原子写），自动建父目录 |
 | `POST /fs/mkdir` `{sessionId, path, recursive?}` | recursive 默认 true |
@@ -51,9 +51,9 @@ Mac backend (M2) ──HTTP/JSON──▶ 本网关(CT123, systemd) ──进程
 | `POST /fs/stat` `{sessionId, path?}` | `{kind, size, mode, mtimeMs}`，path 缺省为 workspace 根 |
 | `POST /fs/access` `{sessionId, path, mode?}` | mode ∈ exists/read/write/execute，默认 exists |
 | `POST /fs/glob` `{sessionId, patterns, cwd?, dot?, limit?}` | 最小 glob：`*`/`?`/`**`/`[a-z]`/`{a,b}`；返回相对 cwd 的路径列表 + `truncated`；上限 5000（默认）/50000 |
-| `POST /close` `{sessionId}` | 幂等；checkpoint + close（环境保留、workspace 保留）；等待在跑 exec 完成后再迁移 |
+| `POST /close` `{sessionId}` | 幂等；checkpoint + close（环境保留、workspace 保留）；等待在跑 exec 完成后再迁移。checkpoint 有 15s 硬超时：超时/失败时硬关闭 VM、保留旧 checkpoint、返回 503 `checkpoint_failed`（可恢复，重试即可） |
 | `GET /status` | 网关与会话概览：`activeVms`、每会话 `state`(new/idle/busy/evicted)、`vmAlive`、`hasCheckpoint`、`ttlMsRemaining`、`queuedExecs` |
-| `POST /purge` `{sessionId}` | 幂等；全删（workspace + checkpoint + 注册项） |
+| `POST /purge` `{sessionId}` | 幂等；全删（workspace + checkpoint + 注册项）。purge 一开始就拒绝后续 exec（410 `session_purged`）；purge 后同名会话重新 ensure/exec 会得到全新会话对象 |
 
 约定：
 
@@ -103,10 +103,13 @@ sandbox/gondolin/gateway/smoke.sh          # 默认打 http://192.168.211.232:88
 GW_URL=http://<host>:<port> smoke.sh       # 自定义网关地址
 ```
 
-12 个场景：健康检查、exec、fs 双向、TTL 驱逐+恢复、双 VM 并行、容量 409、
+14 个场景：健康检查、exec、fs 双向、TTL 驱逐+恢复、双 VM 并行、容量 409、
 close/purge 语义、restart 后 checkpoint 恢复、同会话串行、exec 超时自愈、
 kill -9 自愈（无 runner 孤儿、workspace 保留）、终态清扫（/tmp 无残留、内存
-回基线）。每项 PASS/FAIL，末尾汇总；不伪造 PASS。
+回基线）、超时后 guest 无残留进程且 VM 保留、坏 checkpoint 自愈（隔离坏文件
++ 新建 VM + workspace 保留）。每项 PASS/FAIL，末尾汇总；不伪造 PASS。
+purge 竞态与冻结 runner 两项是时序敏感的手工探针（见审查报告 §7-4/§7-5），
+不进 smoke。
 
 ## 6. 排障
 
@@ -114,7 +117,7 @@ kill -9 自愈（无 runner 孤儿、workspace 保留）、终态清扫（/tmp �
 | --- | --- |
 | 409 `sandbox_capacity` | 预期行为：close/purge 一个空闲会话释放名额后重试；`GET /status` 看谁占着 |
 | 会话 state `evicted` | 空闲被驱逐，下次 exec 自动 resume（~18ms + boot），无需干预 |
-| exec 卡住不动 | `journalctl -u orbit-gateway`；exec 有 10min 硬顶 + 5s grace 强杀，不会永久挂起 |
+| exec 卡住不动 | `journalctl -u orbit-gateway`；exec 有 10min 硬顶 + abort 后独立 kill exec（杀记录的进程树，确认死亡保留 VM，确认不了整 VM 关），不会永久挂起 |
 | 网关重启后会话丢了 VM | 正常：未 checkpoint 的 VM 随网关死（systemd cgroup 连坐），workspace 仍在，下次 exec 冷建 |
 | `gondolin image ls` 找不到镜像 | 镜像对象在网关用户的 cache：重新跑 `deploy.sh`（会从 /root/.cache 重新复制）；root 侧新 import 的镜像也要重跑 deploy 才对网关可见 |
 | /tmp 出现 gondolin-* 残留 | 网关启动期会清扫；若运行中出现，说明有 VM 异常，重启服务即可（cgroup 连坐） |
@@ -134,3 +137,10 @@ kill -9 自愈（无 runner 孤儿、workspace 保留）、终态清扫（/tmp �
 
 - 2026-11-30：部署到 CT123 `/srv/orbit-gondolin/gateway/`，
   `orbit-gateway.service` enabled，smoke 12/12 PASS（记录见 git 提交信息）。
+- 2026-11-30：独立审查（`docs/research/l5-m1-gateway-review.md`）后修复
+  P0×2 + P1×3：exec abort 改为独立 kill exec 杀 guest 进程树（确认死亡保留
+  VM）；checkpoint 改为 tmp+原子 rename、损坏自愈（隔离坏文件 + 降级新建，
+  启动期错误不降级）；exec 流每流 StringDecoder（utf-8 跨帧安全）；purge 墓
+  碑拒绝迟到 exec（410 `session_purged`）；checkpoint 15s / shell probe 10s
+  硬超时，超时硬关闭保留旧 checkpoint；shutdown 等全部 checkpoint settle 后
+  才退出。smoke 14/14 PASS。
