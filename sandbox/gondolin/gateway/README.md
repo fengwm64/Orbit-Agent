@@ -1,0 +1,136 @@
+# Orbit Gondolin Gateway（L5 Computer Driver · M1）
+
+CT123（orbit-gondolin）内常驻的 HTTP/JSON 网关，把 Gondolin micro-VM 封装成
+「会话」：每个会话一个 workspace 目录 + 一台按需懒建的 VM，空闲后 checkpoint
+驱逐，全程受并发红线约束。M1 只交付网关本体；backend 集成与模型工具是 M2。
+
+- 运行形态：systemd 服务 `orbit-gateway.service`，专用非 root 用户
+  `orbit-gw`（kvm 组），监听 `0.0.0.0:8871`（LAN 内直连）
+- 代码：纯 ESM Node，零构建步，唯一依赖是 CT 内全局安装的
+  `@earendil-works/gondolin@0.14.0`（经 `node_modules` 符号链接解析）
+- 状态：2026-11-30 部署并通过 smoke（见 §7）
+
+## 1. 架构与硬约束（来自 PoC 实测，全部成立）
+
+```
+Mac backend (M2) ──HTTP/JSON──▶ 本网关(CT123, systemd) ──进程内 SDK──▶ gondolin-krun-runner ──▶ micro-VM
+                                     │
+                                     └─ 直接读写 /srv/orbit-gondolin/sessions/<id>/workspace
+                                        （fs 端点不经过 VM，VM 不在线也能用）
+```
+
+0.14.0 krun 拓扑是 controller → runner 直连（无 gondolind）；1 runner = 1 VM。
+由此推出来的硬约束（违反即出事）：
+
+| # | 约束 | 网关对策 |
+| --- | --- | --- |
+| 1 | SIGKILL 控制器会孤儿化 runner（PoC A7） | systemd `KillMode=control-group`，runner 与网关同 cgroup 连坐回收 |
+| 2 | `resume()` 不自动重挂 vfs.mounts（PoC B） | 每次 resume 显式传 `{ vfs: { mounts: { "/workspace": … } } }` |
+| 3 | guest `/root` 是 tmpfs，不进 checkpoint | 会话工作目录一律挂 guest `/workspace` |
+| 4 | `checkpoint()` 自动 close VM；resume 仅 ~18ms | TTL 驱逐走 checkpoint，环境近零成本恢复 |
+| 5 | exec 无内建超时；流必须 drain（256KiB 背压窗） | deadline → AbortSignal → SIGKILL 进程组；5s grace 后整 VM close；stdout/stderr 双流并发 drain |
+| 6 | 白名单永不为空（#213 默认 allow-all） | `createHttpHooks({ allowedHosts })` 启动期强制非空，默认白名单见 unit 文件 |
+| 7 | CT 3GiB 红线 | 并发活 VM 信号量硬上限 2，超限返回 409 `sandbox_capacity`（不做 LRU，不调 CT 配额） |
+| 8 | vm.fs 读写 rootfs/tmpfs 会挂起（#179） | 文件操作全部走 host 侧挂载目录，不经 VM |
+
+## 2. HTTP 契约
+
+错误统一为 `{ "error": { "code", "message" } }`。常用错误码：
+`invalid_request`/`invalid_json`(400)、`session_not_found`(404)、
+`sandbox_capacity`(409，可恢复)、`not_found`(404)、`payload_too_large`(413)、
+`internal_error`(500)。sessionId 必须匹配 `[A-Za-z0-9][A-Za-z0-9._-]{0,127}`。
+
+| 端点 | 语义 |
+| --- | --- |
+| `POST /ensure` `{sessionId, ttlMs?}` | 幂等；把会话登记为已知（建 workspace 目录 + meta.json）。**不建 VM**（VM 懒建）。`ttlMs` 可按会话覆盖空闲 TTL（默认 30min） |
+| `POST /exec` `{sessionId, command, cwd?, env?, timeoutMs?}` | 在会话 VM 内执行；响应为 NDJSON 流：`{"type":"stdout"|"stderr","text"}` 帧若干 + 终帧 `{"type":"exit", exitCode, signal, aborted, durationMs, error?, hardClosed?}`。客户端断连 → kill 进程组。`timeoutMs`（1000..600000，默认 600000）超时同样 kill 进程组；SIGKILL 5s 内未生效则整 VM close（`hardClosed:true`）。首次 exec 会自动建 VM（有 checkpoint 则 resume，否则冷建） |
+| `POST /fs/read` `{sessionId, path, offset?, length?}` | host 侧直读 workspace；响应原始字节（`application/octet-stream`，`x-orbit-file-size` 为全文件大小），二进制安全、支持 range |
+| `POST /fs/write?session=…&path=…` | body 为原始字节，整文件替换（tmp+rename 原子写），自动建父目录 |
+| `POST /fs/mkdir` `{sessionId, path, recursive?}` | recursive 默认 true |
+| `POST /fs/readdir` `{sessionId, path?}` | `{entries:[{name, kind}]}`，kind ∈ file/directory/symlink/other |
+| `POST /fs/stat` `{sessionId, path?}` | `{kind, size, mode, mtimeMs}`，path 缺省为 workspace 根 |
+| `POST /fs/access` `{sessionId, path, mode?}` | mode ∈ exists/read/write/execute，默认 exists |
+| `POST /fs/glob` `{sessionId, patterns, cwd?, dot?, limit?}` | 最小 glob：`*`/`?`/`**`/`[a-z]`/`{a,b}`；返回相对 cwd 的路径列表 + `truncated`；上限 5000（默认）/50000 |
+| `POST /close` `{sessionId}` | 幂等；checkpoint + close（环境保留、workspace 保留）；等待在跑 exec 完成后再迁移 |
+| `GET /status` | 网关与会话概览：`activeVms`、每会话 `state`(new/idle/busy/evicted)、`vmAlive`、`hasCheckpoint`、`ttlMsRemaining`、`queuedExecs` |
+| `POST /purge` `{sessionId}` | 幂等；全删（workspace + checkpoint + 注册项） |
+
+约定：
+
+- **路径**：fs 端点的 path 相对 workspace 根；接受 `x`、`/x`、`/workspace/x`，
+  `..` 逃逸一律 400 `invalid_path`。
+- **exec cwd** 默认 `/workspace`；shell 为 `/bin/sh -lc`（每 VM boot 时探测，
+  有 bash 则用 `/bin/bash -lc`）。
+- **exec 流是 utf-8 文本**；二进制内容请走 fs 端点。
+- fs 端点不触碰 VM（不建、不需要在线）。
+- 会话真相源是文件系统：`sessions/<id>/workspace` 存在即已知，
+  `sessions/<id>/checkpoint.qcow2` 存在即可 resume；网关重启后从目录恢复注册表。
+
+## 3. 会话生命周期
+
+1. `ensure` → workspace + meta.json（`ttlMs`、`createdAt`）落盘，state `new`
+2. 首次 `exec` → 建或 resume VM（占一个信号量名额），state `idle`/`busy`
+3. 仅 exec 重置空闲时钟；TTL（默认 30min）到期 → 等在跑 exec 完成 →
+   checkpoint + close → state `evicted`，信号量释放
+4. 驱逐后再 `exec` → 从 checkpoint resume（显式重挂 /workspace）
+5. `close` → checkpoint + close，workspace 保留；`purge` → 全删
+6. 并发活 VM == 2 时，需要新建/resume VM 的请求得 409 `sandbox_capacity`
+   （close/purge 别的会话后重试即可恢复）
+
+## 4. 部署
+
+前置：CT123 已由 `sandbox/gondolin/provision.sh` 建好（Node 22、全局 SDK、
+orbit-coding:0.1.0 镜像、gondolin-registry 服务）。
+
+```sh
+# Mac 上一条命令：同步代码 + 装服务 + 健康检查
+sandbox/gondolin/gateway/deploy.sh
+```
+
+deploy.sh 做的事：护栏校验（CT123 必须 hostname=orbit-gondolin）→ tar over
+ssh 同步代码到 `/srv/orbit-gondolin/gateway/` → 建 `orbit-gw` 用户（kvm 组）→
+SDK 符号链接 `gateway/node_modules/@earendil-works/gondolin → 全局包` →
+从 `/root/.cache/gondolin` 复制 images/build/sandbox-helpers/ssl 到
+`/srv/orbit-gondolin/cache/gondolin/`（网关用户的 XDG_CACHE_HOME）→ 安装并重启
+`orbit-gateway.service` → 健康检查。**部署不删除任何会话数据。**
+
+日志：`ssh lab_pve 'pct exec 123 -- journalctl -u orbit-gateway -n 50 --no-pager'`
+
+## 5. Smoke
+
+```sh
+sandbox/gondolin/gateway/smoke.sh          # 默认打 http://192.168.211.232:8871
+GW_URL=http://<host>:<port> smoke.sh       # 自定义网关地址
+```
+
+12 个场景：健康检查、exec、fs 双向、TTL 驱逐+恢复、双 VM 并行、容量 409、
+close/purge 语义、restart 后 checkpoint 恢复、同会话串行、exec 超时自愈、
+kill -9 自愈（无 runner 孤儿、workspace 保留）、终态清扫（/tmp 无残留、内存
+回基线）。每项 PASS/FAIL，末尾汇总；不伪造 PASS。
+
+## 6. 排障
+
+| 症状 | 处置 |
+| --- | --- |
+| 409 `sandbox_capacity` | 预期行为：close/purge 一个空闲会话释放名额后重试；`GET /status` 看谁占着 |
+| 会话 state `evicted` | 空闲被驱逐，下次 exec 自动 resume（~18ms + boot），无需干预 |
+| exec 卡住不动 | `journalctl -u orbit-gateway`；exec 有 10min 硬顶 + 5s grace 强杀，不会永久挂起 |
+| 网关重启后会话丢了 VM | 正常：未 checkpoint 的 VM 随网关死（systemd cgroup 连坐），workspace 仍在，下次 exec 冷建 |
+| `gondolin image ls` 找不到镜像 | 镜像对象在网关用户的 cache：重新跑 `deploy.sh`（会从 /root/.cache 重新复制）；root 侧新 import 的镜像也要重跑 deploy 才对网关可见 |
+| /tmp 出现 gondolin-* 残留 | 网关启动期会清扫；若运行中出现，说明有 VM 异常，重启服务即可（cgroup 连坐） |
+
+已知事实（与 `../README.md`、PoC 报告一致）：
+
+- guest `/root` 是 tmpfs：`exec` 里落 `/root` 的文件 checkpoint 后即失；
+  要保留的产物放 `/workspace`。
+- **安全暂缓（用户明确决定）**：网关不做 token/认证，监听 LAN；本 CT 是单一
+  信任域，LAN 视为可信环境。将来接入不可信网络时再补认证。
+- 挂载内容不进 checkpoint：checkpoint 只保 rootfs；workspace 是 host 目录，
+  本身就是持久层。
+- 上游 0.14.0 x86_64 krun kernel 提取 bug 已在镜像构建期打补丁（见
+  `../ct-setup.sh`）；升级 SDK/镜像版本时先重验 smoke。
+
+## 7. 当前状态
+
+- 2026-11-30：部署到 CT123 `/srv/orbit-gondolin/gateway/`，
+  `orbit-gateway.service` enabled，smoke 12/12 PASS（记录见 git 提交信息）。

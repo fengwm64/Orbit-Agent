@@ -1,0 +1,7 @@
+{
+  "name": "orbit-gondolin-gateway",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Orbit L5 Computer Driver M1: HTTP/JSON gateway over Gondolin micro-VMs (CT123)"
+}

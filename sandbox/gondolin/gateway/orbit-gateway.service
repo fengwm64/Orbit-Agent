@@ -1,0 +1,31 @@
+[Unit]
+Description=Orbit Gondolin gateway (L5 Computer Driver M1)
+After=network-online.target gondolin-registry.service
+Wants=network-online.target gondolin-registry.service
+
+[Service]
+Type=simple
+User=orbit-gw
+Group=orbit-gw
+SupplementaryGroups=kvm
+WorkingDirectory=/srv/orbit-gondolin/gateway
+ExecStart=/usr/bin/node /srv/orbit-gondolin/gateway/gateway.mjs
+Environment=NODE_OPTIONS=--dns-result-order=ipv4first
+Environment=GATEWAY_PORT=8871
+Environment=GATEWAY_BIND=0.0.0.0
+Environment=GATEWAY_SESSIONS_ROOT=/srv/orbit-gondolin/sessions
+Environment=XDG_CACHE_HOME=/srv/orbit-gondolin/cache
+Environment=GONDOLIN_VMM=krun
+Environment=GONDOLIN_DEFAULT_IMAGE=orbit-coding:0.1.0
+Environment=GONDOLIN_IMAGE_REGISTRY_URL=http://127.0.0.1:8879/builtin-image-registry.json
+Environment=GONDOLIN_SANDBOX_HELPER_REGISTRY_URL=http://127.0.0.1:8879/builtin-sandbox-helper-registry.json
+Environment=GATEWAY_ALLOWED_HOSTS=registry.npmjs.org,npmjs.com,pypi.org,files.pythonhosted.org,github.com,codeload.github.com,api.github.com,objects.githubusercontent.com,release-assets.githubusercontent.com,dl-cdn.alpinelinux.org,deb.debian.org,security.debian.org
+Restart=on-failure
+RestartSec=2
+# Own the whole cgroup: a SIGKILLed gateway must take its krun runners with it
+# (PoC A7: an orphaned runner keeps its VM alive and burns the memory budget).
+KillMode=control-group
+TimeoutStopSec=40
+
+[Install]
+WantedBy=multi-user.target
