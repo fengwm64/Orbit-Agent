@@ -42,15 +42,9 @@ export interface GatewayExitFrame {
   hardClosed?: boolean;
 }
 
-export interface GatewayStatus {
-  activeVms: number;
-  sessions: { sessionId: string; state: string; vmAlive: boolean; hasCheckpoint: boolean }[];
-}
-
 export interface ExecRequest {
   command: string;
   cwd?: string;
-  env?: Record<string, string>;
   timeoutMs?: number;
   signal?: AbortSignal;
   onOutput: (data: Buffer) => void;
@@ -87,6 +81,8 @@ export interface GatewayClientOptions {
   baseUrl: string;
   /** 测试注入的 HTTP 实现；生产用全局 fetch。 */
   fetchFn?: typeof fetch;
+  /** fs/管理请求的往返超时（毫秒）；默认 30s，测试可缩短。 */
+  requestTimeoutMs?: number;
 }
 
 /** fs/管理请求的单次往返上限；exec 不套这个超时（其期限由网关 timeoutMs 与调用方 signal 约束）。 */
@@ -116,9 +112,11 @@ function errnoError(code: string, message: string): Error {
 
 export class GatewayClient {
   private readonly fetchFn: typeof fetch;
+  private readonly requestTimeoutMs: number;
 
   constructor(private readonly options: GatewayClientOptions) {
     this.fetchFn = options.fetchFn ?? globalThis.fetch;
+    this.requestTimeoutMs = options.requestTimeoutMs ?? REQUEST_TIMEOUT_MS;
   }
 
   async ensure(sessionId: string, ttlMs?: number): Promise<void> {
@@ -133,30 +131,23 @@ export class GatewayClient {
     await this.postJson('/purge', { sessionId });
   }
 
-  async status(): Promise<GatewayStatus> {
-    let response: Response;
-    try {
-      response = await this.fetchFn(this.url('/status'), { signal: this.deadline() });
-    } catch (error) {
-      throw new ComputerDriverError('sandbox_unavailable', `无法连接沙盒网关：${errorMessage(error)}`);
-    }
-    if (!response.ok) {
-      const failure = await parseErrorResponse(response);
-      throw classifyGatewayError(failure.status, failure.code, failure.message);
-    }
-    return JSON.parse(new TextDecoder().decode(await response.bytes())) as GatewayStatus;
-  }
-
   async fsRead(sessionId: string, path: string): Promise<Buffer> {
-    const response = await this.postRaw('/fs/read', { sessionId, path });
+    const response = await this.roundTrip('/fs/read', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ sessionId, path }),
+    });
     return Buffer.from(await response.bytes());
   }
 
   async fsWrite(sessionId: string, path: string, data: Uint8Array): Promise<void> {
-    const url = this.url(`/fs/write?session=${encodeURIComponent(sessionId)}&path=${encodeURIComponent(path)}`);
     // BodyInit 的类型面只认 ArrayBuffer 后备的视图；网关契约是原始字节。
     const body = new Uint8Array(data);
-    await this.fetchJson(url, { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body, signal: this.deadline() });
+    await this.roundTrip(`/fs/write?session=${encodeURIComponent(sessionId)}&path=${encodeURIComponent(path)}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/octet-stream' },
+      body,
+    });
   }
 
   async fsMkdir(sessionId: string, path: string): Promise<void> {
@@ -199,7 +190,6 @@ export class GatewayClient {
           sessionId,
           command: request.command,
           ...(request.cwd !== undefined ? { cwd: request.cwd } : {}),
-          ...(request.env !== undefined ? { env: request.env } : {}),
           ...(request.timeoutMs !== undefined ? { timeoutMs: request.timeoutMs } : {}),
         }),
         signal: request.signal,
@@ -221,39 +211,37 @@ export class GatewayClient {
     return new URL(path, this.options.baseUrl).toString();
   }
 
-  private deadline(external?: AbortSignal): AbortSignal {
-    const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
-    return external ? AbortSignal.any([external, timeout]) : timeout;
-  }
-
-  private async postRaw(path: string, body: Record<string, unknown>, signal?: AbortSignal): Promise<Response> {
-    return this.fetchJson(this.url(path), {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(body),
-      signal: this.deadline(signal),
-    });
-  }
-
-  private async postJson<T = Record<string, unknown>>(path: string, body?: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
-    const response = await this.postRaw(path, body ?? {}, signal);
-    return JSON.parse(new TextDecoder().decode(await response.bytes())) as T;
-  }
-
-  private async fetchJson(url: string, init: RequestInit): Promise<Response> {
+  /**
+   * 单次 HTTP 往返：合并外部取消与往返超时（默认 30s）为一个 signal；
+   * 超时与连接失败都映射为可恢复的 ComputerDriverError（message 区分
+   * 「超时」与「连不上」），外部取消按原样上抛。
+   */
+  private async roundTrip(path: string, init: RequestInit, external?: AbortSignal): Promise<Response> {
+    const timeout = AbortSignal.timeout(this.requestTimeoutMs);
+    const signal = external ? AbortSignal.any([external, timeout]) : timeout;
     let response: Response;
     try {
-      response = await this.fetchFn(url, init);
+      response = await this.fetchFn(this.url(path), { ...init, signal });
     } catch (error) {
-      const signal = init.signal as AbortSignal | undefined;
-      if (signal?.aborted) throw error;
-      throw new ComputerDriverError('sandbox_unavailable', `无法连接沙盒网关：${errorMessage(error)}`);
+      if (external?.aborted) throw error;
+      throw new ComputerDriverError('sandbox_unavailable', timeout.aborted
+        ? `沙盒请求超时（${this.requestTimeoutMs / 1000}s 往返上限）：${errorMessage(error)}`
+        : `无法连接沙盒网关：${errorMessage(error)}`);
     }
     if (!response.ok) {
       const failure = await parseErrorResponse(response);
       throw classifyGatewayError(failure.status, failure.code, failure.message);
     }
     return response;
+  }
+
+  private async postJson<T = Record<string, unknown>>(path: string, body?: Record<string, unknown>, external?: AbortSignal): Promise<T> {
+    const response = await this.roundTrip(path, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    }, external);
+    return JSON.parse(new TextDecoder().decode(await response.bytes())) as T;
   }
 }
 
@@ -325,6 +313,10 @@ export function classifyGatewayError(status: number, code: string, message: stri
     case 'insufficient_storage':
     case 'internal_error':
       return new ComputerDriverError('sandbox_unavailable', `沙盒暂时不可用（${code}）：${message}`);
+    case 'exec_cancelled':
+      // 冷启动/排队超时（网关对 exec 期限的硬顶）：按可恢复的超时语义处理，
+      // 不归为调用方参数错误。
+      return new ComputerDriverError('sandbox_unavailable', `沙盒 exec 未能及时完成（exec_cancelled）：${message}`);
     default:
       if (status >= 500) return new ComputerDriverError('sandbox_unavailable', `沙盒暂时不可用（${code}）：${message}`);
       return new Error(`沙盒请求被拒绝（${code}）：${message}`);

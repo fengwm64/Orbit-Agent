@@ -19,7 +19,7 @@ import fsp from "node:fs/promises";
 import path from "node:path";
 
 import { httpError } from "./http-util.mjs";
-import { globToRegExp } from "./glob.mjs";
+import { globToRegExp, ignoreRegexes } from "./glob.mjs";
 
 const MAX_LINE_LENGTH = 500;
 const TRUNCATED_SUFFIX = "... [truncated]";
@@ -105,7 +105,7 @@ function truncateLine(line) {
 export async function searchWorkspace(rootAbs, params, { dot = false } = {}) {
   const rootStat = await fsp.stat(rootAbs);
   const rootIsDirectory = rootStat.isDirectory();
-  const ignore = buildIgnoreRegexes(params.ignore);
+  const ignore = ignoreRegexes(params.ignore);
   const globFilter = params.glob ? (rel) => matchesFileGlob(rel, params.glob) : () => true;
 
   const matches = [];
@@ -186,7 +186,7 @@ export async function searchWorkspace(rootAbs, params, { dot = false } = {}) {
         }
         if (!dot && entry.name.startsWith(".")) continue;
         const relPath = rel ? `${rel}/${entry.name}` : entry.name;
-        if (ignore.ignored.some((regex) => regex.test(relPath))) continue;
+        if (ignore.full.some((regex) => regex.test(relPath))) continue;
         if (entry.isDirectory()) {
           if (depth < 32 && !ignore.prune.some((regex) => regex.test(relPath))) {
             stack.push([relPath, path.join(abs, entry.name), depth + 1]);
@@ -229,21 +229,6 @@ function buildMatch(displayPath, lines, lineIndex, contextLines) {
   }
   match.context = context;
   return match;
-}
-
-function buildIgnoreRegexes(ignore) {
-  const ignored = [];
-  const prune = [];
-  for (const pattern of ignore) {
-    const regex = globToRegExp(pattern);
-    ignored.push(regex);
-    prune.push(regex);
-    if (/\/\*\*$/.test(pattern)) {
-      const prefix = pattern.replace(/\/\*\*$/, "");
-      if (prefix) prune.push(globToRegExp(prefix));
-    }
-  }
-  return { ignored, prune };
 }
 
 function optInt(value, fallback, min, max, field) {

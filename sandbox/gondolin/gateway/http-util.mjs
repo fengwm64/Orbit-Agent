@@ -1,5 +1,8 @@
 /** Shared HTTP plumbing: errors, body reading, JSON responses. */
 
+import fs from "node:fs";
+import { pipeline } from "node:stream/promises";
+
 /** Session ids are filesystem directory names; keep them boring and safe. */
 export const VALID_SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 
@@ -90,6 +93,30 @@ export async function readJsonBody(req, cap) {
   } catch (error) {
     throw httpError(400, "invalid_json", `invalid JSON body: ${error.message}`);
   }
+}
+
+/**
+ * Stream a raw request body into `filePath` with constant memory (review
+ * P2-5: a 512MiB Buffer.concat on a 3GiB CT is an OOM waiting to happen).
+ * Enforces `cap` mid-stream; pipeline tears down both sides on failure and
+ * the caller removes the temp file. Resolves with the byte count.
+ */
+export async function readBodyToFile(req, filePath, cap) {
+  let size = 0;
+  await pipeline(
+    req,
+    async function* (source) {
+      for await (const chunk of source) {
+        size += chunk.length;
+        if (size > cap) {
+          throw httpError(413, "payload_too_large", `request body exceeds ${cap} bytes`);
+        }
+        yield chunk;
+      }
+    },
+    fs.createWriteStream(filePath, { flags: "wx" }),
+  );
+  return size;
 }
 
 export function requireValidSessionId(sessionId) {

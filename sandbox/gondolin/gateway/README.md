@@ -45,14 +45,14 @@ Mac backend (M2) ──HTTP/JSON──▶ 本网关(CT123, systemd) ──进程
 | --- | --- |
 | `POST /ensure` `{sessionId, ttlMs?}` | 幂等；把会话登记为已知（建 workspace 目录 + meta.json）。**不建 VM**（VM 懒建）。`ttlMs` 可按会话覆盖空闲 TTL（默认 30min） |
 | `POST /exec` `{sessionId, command, cwd?, env?, timeoutMs?}` | 在会话 VM 内执行；响应为 NDJSON 流：`{"type":"stdout"|"stderr","text"}` 帧若干 + 终帧 `{"type":"exit", exitCode, signal, aborted, durationMs, error?, hardClosed?}`。客户端断连或超时 → 独立 kill exec 杀掉 guest 进程树，确认死亡则保留 VM，确认不了才整 VM 关闭（`hardClosed:true`）。`timeoutMs`（1000..600000，默认 600000）超时同样处理；跨 chunk 的 utf-8 序列由 StringDecoder 拼接，exec 保证 utf-8 文本正确，二进制请走 fs 端点。首次 exec 会自动建 VM（有 checkpoint 则 resume，否则冷建） |
-| `POST /fs/read` `{sessionId, path, offset?, length?}` | host 侧直读 workspace；响应原始字节（`application/octet-stream`，`x-orbit-file-size` 为全文件大小），二进制安全、支持 range |
-| `POST /fs/write?session=…&path=…` | body 为原始字节，整文件替换（tmp+rename 原子写），自动建父目录 |
+| `POST /fs/read` `{sessionId, path, offset?, length?}` | host 侧直读 workspace；响应原始字节（`application/octet-stream`，`x-orbit-file-size` 为全文件大小），二进制安全、支持 range。单次响应上限 64MiB：无 `length` 且剩余超过上限时返回 413 `file_too_large`（用 `offset`/`length` 分段读），显式 `length` 超上限同样 413 |
+| `POST /fs/write?session=…&path=…` | body 为原始字节，整文件替换（请求体边收边写临时文件后原子 rename，恒定内存），自动建父目录；单次写入上限 512MiB（超出 413） |
 | `POST /fs/mkdir` `{sessionId, path, recursive?}` | recursive 默认 true |
 | `POST /fs/readdir` `{sessionId, path?}` | `{entries:[{name, kind}]}`，kind ∈ file/directory/symlink/other |
 | `POST /fs/stat` `{sessionId, path?}` | `{kind, size, mode, mtimeMs}`，path 缺省为 workspace 根 |
 | `POST /fs/access` `{sessionId, path, mode?}` | mode ∈ exists/read/write/execute，默认 exists |
 | `POST /fs/glob` `{sessionId, patterns, cwd?, dot?, ignore?, limit?}` | 最小 glob：`*`/`?`/`**`/`[a-z]`/`{a,b}`；`ignore` 为最多 16 个 glob 模式，命中任一模式的路径被跳过，命中 ignore 的目录整棵不再下钻（`**/x/**` 形式也会剪掉 `x` 目录）；返回相对 cwd 的路径列表 + `truncated`；上限 5000（默认）/50000 |
-| `POST /fs/search` `{sessionId, pattern, path?, glob?, ignore?, ignoreCase?, literal?, context?, limit?, maxFileBytes?, dot?}` | 服务端文本搜索（宿主侧直读 workspace 文件，替代 pi grep 的宿主 rg 依赖，单次往返）。`literal` 默认 false（`pattern` 按 JS 正则解释，非法 400）；`context` 0–10；`limit` 默认 100、上限 1000；超过 `maxFileBytes`（默认/上限 1MiB/16MiB）或含 NUL 的文件跳过并计入 `skippedFiles`；每行截断到 500 字符（`... [truncated]` 后缀，任一行被截即 `linesTruncated:true`）。返回 `{matches:[{file,line,text,context:[{line,text,match}]}], matchLimitReached, linesTruncated, skippedFiles, truncated}`，`file` 相对搜索根，结果按 (file,line) 排序。达到 `limit` 后提前停止遍历（不再 stat/read 后续文件）。隐藏条目默认跳过（`dot` 开启则包含）；符号链接会被跟随并读取目标内容（M1 已知安全边界，LAN 可信、按用户决定暂缓加固），单文件 stat/read 失败（如 broken symlink、读取竞态）跳过并计入 `skippedFiles` |
+| `POST /fs/search` `{sessionId, pattern, path?, glob?, ignore?, ignoreCase?, literal?, context?, limit?, maxFileBytes?, dot?}` | 服务端文本搜索（宿主侧直读 workspace 文件，替代 pi grep 的宿主 rg 依赖，单次往返）。`literal` 默认 false（`pattern` 按 JS 正则解释，非法 400）；`context` 0–10；`limit` 默认 100、上限 1000；超过 `maxFileBytes`（默认/上限 1MiB/16MiB）或含 NUL 的文件跳过并计入 `skippedFiles`；每行截断到 500 字符（`... [truncated]` 后缀，任一行被截即 `linesTruncated:true`）。返回 `{matches:[{file,line,text,context:[{line,text,match}]}], matchLimitReached, linesTruncated, skippedFiles, truncated}`，`file` 相对搜索根，结果按 (file,line) 排序。达到 `limit` 后提前停止遍历（不再 stat/read 后续文件）。隐藏条目默认跳过（`dot` 开启则包含）；符号链接（文件）会被跟随并读取目标内容（M1 已知安全边界，LAN 可信、按用户决定暂缓加固），单文件 stat/read 失败（如 broken symlink、读取竞态）跳过并计入 `skippedFiles`。**搜索范围说明**：`.gitignore` 不参与过滤（SDK grep 工厂描述里的 "Respects .gitignore" 是继承声明，本网关未实现该语义），过滤只来自 `ignore` 参数与隐藏条目规则 |
 | `POST /close` `{sessionId}` | 幂等；checkpoint + close（环境保留、workspace 保留）；等待在跑 exec 完成后再迁移。checkpoint 有 15s 硬超时：超时/失败时硬关闭 VM、保留旧 checkpoint、返回 503 `checkpoint_failed`（可恢复，重试即可） |
 | `GET /status` | 网关与会话概览：`activeVms`、每会话 `state`(new/idle/busy/evicted)、`vmAlive`、`hasCheckpoint`、`ttlMsRemaining`、`queuedExecs` |
 | `POST /purge` `{sessionId}` | 幂等；全删（workspace + checkpoint + 注册项）。purge 一开始就拒绝后续 exec（410 `session_purged`）；purge 后同名会话重新 ensure/exec 会得到全新会话对象 |
@@ -79,6 +79,18 @@ Mac backend (M2) ──HTTP/JSON──▶ 本网关(CT123, systemd) ──进程
 6. 并发活 VM == 2 时，需要新建/resume VM 的请求得 409 `sandbox_capacity`
    （close/purge 别的会话后重试即可恢复）
 
+### 3.1 闲置回收（GC）
+
+网关会自动清理长期不用的会话（purge 语义：连 workspace 一起删）：
+
+- 触发时机：网关启动时扫一次 + 每小时周期扫（`GATEWAY_SESSION_GC_INTERVAL_MS`，默认 3600000ms）
+- 回收条件：会话闲置超过 `GATEWAY_SESSION_MAX_AGE_MS`（默认 7 天，`0` 表示关闭）。
+  判定看最近活动时间：exec/fs 活动都会刷新；重启后依据 meta/checkpoint mtime
+  与 workspace 内容 mtime 判定。**有在跑 exec 或 VM 在线的会话绝不回收。**
+- 后果：被回收会话的后续请求按「未知会话」处理（客户端 `session_not_found` →
+  换绑新会话重试）；需要长期保留的产物不要只存在会话 workspace 里。
+- 契约影响：回收是磁盘与注册项层面的清理，不改变 fs/exec 端点行为。
+
 ## 4. 部署
 
 前置：CT123 已由 `sandbox/gondolin/provision.sh` 建好（Node 22、全局 SDK、
@@ -97,6 +109,9 @@ SDK 符号链接 `gateway/node_modules/@earendil-works/gondolin → 全局包` �
 `orbit-gateway.service` → 健康检查。**部署不删除任何会话数据。**
 
 日志：`ssh lab_pve 'pct exec 123 -- journalctl -u orbit-gateway -n 50 --no-pager'`
+
+部署语义：tar 同步前会先按新部署集清理目标目录——仓库里已删除/改名的文件不会
+残留（保留 `node_modules` 与会话/资产数据，见 §4 的 prune 步骤）。
 
 ## 5. Smoke
 
@@ -151,3 +166,8 @@ purge 竞态与冻结 runner 两项是时序敏感的手工探针（见审查报
   停止遍历；单文件 stat/read 错误跳过计入 skippedFiles；本文件 `/fs/search`
   行的符号链接描述改为与实测一致（跟随读取，安全暂缓按用户决定）。
   smoke 14/14 PASS。
+- 2026-11-30：M3 韧性强化：`/fs/write` 改为边收边写临时文件（恒定内存）、
+  `/fs/read` 单次响应上限 64MiB；`/fs/search` 支持的搜索范围说明落到本文档；
+  会话闲置回收（`GATEWAY_SESSION_MAX_AGE_MS`，默认 7 天）；recover 只登记
+  含 workspace/checkpoint/meta.json 的目录；deploy 前先清理部署集中已不存在
+  的旧文件。

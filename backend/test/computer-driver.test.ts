@@ -1,16 +1,17 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import { createServer, type Server, type ServerResponse } from 'node:http';
 import { once } from 'node:events';
 
 import { ComputerDriver, bashTimeoutMs, workspaceRelative } from '../src/computer/driver.js';
 import { createComputerTools } from '../src/computer/tools.js';
-import { ComputerDriverError, exitCodeFromSignal, isRecoverableDriverError } from '../src/computer/gateway-client.js';
+import { ComputerDriverError, GatewayClient, exitCodeFromSignal, isRecoverableDriverError } from '../src/computer/gateway-client.js';
 
 interface RecordedRequest { url: string; body: Buffer; query: URLSearchParams }
 
 /** M1 契约的最小 mock：记录请求，脚本化的 exec NDJSON 流与 fs 应答。 */
 async function mockGateway(handlers: {
+  ensure?: (body: Record<string, unknown>, res: ServerResponse) => void;
   exec?: (body: Record<string, unknown>, res: ServerResponse) => void;
   fs?: (route: string, body: Record<string, unknown>, res: ServerResponse, query: URLSearchParams) => boolean;
 } = {}) {
@@ -33,7 +34,8 @@ async function mockGateway(handlers: {
           return;
         }
         if (url.pathname === '/ensure') {
-          json(res, { ok: true, created: true });
+          if (handlers.ensure) handlers.ensure(parsed, res);
+          else json(res, { ok: true, created: true });
           return;
         }
         if (url.pathname === '/exec') {
@@ -97,8 +99,10 @@ function emptyWorkspaceFs(route: string, body: Record<string, unknown>, res: Ser
   return false;
 }
 
-async function fixture(handlers: Parameters<typeof mockGateway>[0], driverOptions: { ttlMs?: number } = {}) {
+async function fixture(t: TestContext, handlers: Parameters<typeof mockGateway>[0], driverOptions: { ttlMs?: number } = {}) {
   const gateway = await mockGateway(handlers);
+  // 失败路径也要退出监听句柄：无论断言成败都关闭 mock server（node --test 不挂起）。
+  t.after(() => gateway.close());
   const driver = new ComputerDriver({ gatewayUrl: gateway.gatewayUrl, fetchFn: fetch, ...driverOptions });
   return { gateway, driver, tools: Object.fromEntries(createComputerTools(driver).map(tool => [tool.name, tool])) };
 }
@@ -118,8 +122,8 @@ test('工具面：7 个 computer_* 工具，schema 来自 SDK 工厂', () => {
   }
 });
 
-test('懒绑定：创建驱动与工具不碰网关，首次执行才 ensure，且会话复用', async () => {
-  const { gateway, driver, tools } = await fixture({ fs: emptyWorkspaceFs });
+test('懒绑定：创建驱动与工具不碰网关，首次执行才 ensure，且会话复用', async t => {
+  const { gateway, driver, tools } = await fixture(t, { fs: emptyWorkspaceFs });
   assert.equal(gateway.requests.length, 0);
   const result = await tools.computer_ls!.execute('call-1', { }, undefined, undefined, ctx);
   assert.equal(result.isError, undefined);
@@ -131,37 +135,34 @@ test('懒绑定：创建驱动与工具不碰网关，首次执行才 ensure，�
   assert.equal(statCalls.length, 2);
   assert.equal(JSON.parse(statCalls[0].body.toString()).sessionId, JSON.parse(statCalls[1].body.toString()).sessionId);
   await driver.dispose();
-  await gateway.close();
 });
 
-test('路径映射：/workspace 前缀转 workspace 相对路径', async () => {
-  const { gateway, tools } = await fixture({ fs: emptyWorkspaceFs });
+test('路径映射：/workspace 前缀转 workspace 相对路径', async t => {
+  const { gateway, tools } = await fixture(t, { fs: emptyWorkspaceFs });
   await tools.computer_read!.execute('c', { path: '/workspace/src/a.ts' }, undefined, undefined, ctx);
   const read = gateway.requests.find(request => request.url === '/fs/read')!;
   assert.equal(JSON.parse(read.body.toString()).path, 'src/a.ts');
   await tools.computer_ls!.execute('c', { path: '/workspace' }, undefined, undefined, ctx);
   const stat = gateway.requests.find(request => request.url === '/fs/stat')!;
   assert.equal(JSON.parse(stat.body.toString()).path, '');
-  await gateway.close();
 });
 
-test('路径映射：越界路径在驱动层显式拒绝并指引用 bash（SDK read 呈现为错误结果）', async () => {
+test('路径映射：越界路径在驱动层显式拒绝并指引用 bash（SDK read 呈现为错误结果）', async t => {
   assert.throws(() => workspaceRelative('/tmp/x'), /workspace/);
   assert.throws(() => workspaceRelative('/etc/passwd'), /workspace/);
   assert.throws(() => workspaceRelative('/workspaceX'), /workspace/);
   assert.equal(workspaceRelative('/workspace'), '');
   assert.equal(workspaceRelative('/workspace/a/b.txt'), 'a/b.txt');
-  const { gateway, tools } = await fixture({ fs: emptyWorkspaceFs });
+  const { tools } = await fixture(t, { fs: emptyWorkspaceFs });
   // SDK 工具不吞操作错误：越界拒绝按原样抛出，由 agent 循环转成错误结果。
   await assert.rejects(
     () => tools.computer_read!.execute('c', { path: '/tmp/x' }, undefined, undefined, ctx),
     /computer_bash/,
   );
-  await gateway.close();
 });
 
-test('operations 映射：write/mkdir/find/edit 走对应 fs 端点并携带参数', async () => {
-  const { gateway, tools } = await fixture({
+test('operations 映射：write/mkdir/find/edit 走对应 fs 端点并携带参数', async t => {
+  const { gateway, tools } = await fixture(t, {
     fs: (route, body, res) => {
       if (route === '/fs/glob') return json(res, { ok: true, matches: ['a.ts'], truncated: false });
       return emptyWorkspaceFs(route, body, res);
@@ -186,11 +187,10 @@ test('operations 映射：write/mkdir/find/edit 走对应 fs 端点并携带参�
   assert.deepEqual(access.map(request => JSON.parse(request.body.toString()).mode), ['exists', 'read', 'write'], 'edit 要求存在且可读可写');
   const written = gateway.requests.filter(request => request.url === '/fs/write').at(-1)!;
   assert.equal(written.query.get('path'), 'note.md');
-  await gateway.close();
 });
 
-test('NDJSON 解析：stdout/stderr 文本帧转 Buffer，utf-8 跨块不花', async () => {
-  const { gateway, driver, tools } = await fixture({
+test('NDJSON 解析：stdout/stderr 文本帧转 Buffer，utf-8 跨块不花', async t => {
+  const { gateway, tools } = await fixture(t, {
     exec: (_body, res) => {
       res.writeHead(200, { 'content-type': 'application/x-ndjson' });
       const payload = JSON.stringify({ type: 'stdout', text: '中文输出' }) + '\n';
@@ -213,12 +213,10 @@ test('NDJSON 解析：stdout/stderr 文本帧转 Buffer，utf-8 跨块不花', a
   assert.ok(text.includes('中文输出'), `应包含完整中文：${text}`);
   assert.ok(!text.includes('\uFFFD'), '不允许花字');
   assert.equal(gateway.requests.filter(request => request.url === '/exec').length, 1);
-  await driver.dispose();
-  await gateway.close();
 });
 
-test('exec 信号终止折算 128+n', async () => {
-  const { gateway, tools } = await fixture({
+test('exec 信号终止折算 128+n', async t => {
+  const { tools } = await fixture(t, {
     exec: (_body, res) => {
       res.writeHead(200, { 'content-type': 'application/x-ndjson' });
       res.end(JSON.stringify({ type: 'exit', exitCode: null, signal: 'SIGKILL', aborted: false, durationMs: 5 }) + '\n');
@@ -227,7 +225,6 @@ test('exec 信号终止折算 128+n', async () => {
   const result = await tools.computer_bash!.execute('c', { command: 'x' }, undefined, undefined, ctx);
   assert.equal(result.isError, true, '非零退出是错误结果');
   assert.match((result.content[0] as { text: string }).text, /137/);
-  await gateway.close();
 });
 
 test('超时换算：秒 → timeoutMs 钳制进网关合法区间', () => {
@@ -237,8 +234,8 @@ test('超时换算：秒 → timeoutMs 钳制进网关合法区间', () => {
   assert.equal(bashTimeoutMs(100000), 600000, '超过网关硬顶时钳到 600000');
 });
 
-test('网关超时 → 驱动抛 timeout:N；请求携带钳制后的 timeoutMs；env 不透传', async () => {
-  const { gateway, driver, tools } = await fixture({
+test('网关超时 → 驱动抛 timeout:N；请求携带钳制后的 timeoutMs；env 不透传', async t => {
+  const { driver, tools } = await fixture(t, {
     exec: (body, res) => {
       assert.equal(body.timeoutMs, 2000);
       assert.equal(body.env, undefined, '宿主 env 不进沙盒');
@@ -251,11 +248,10 @@ test('网关超时 → 驱动抛 timeout:N；请求携带钳制后的 timeoutMs�
     () => driver.execBash('sleep 100', '/workspace', { onData: () => {}, timeout: 2 }),
     /timeout:2/,
   );
-  await gateway.close();
 });
 
-test('错误分类：sandbox_capacity 是可恢复错误，工具返回 isError + 指引而不抛出', async () => {
-  const { gateway, tools } = await fixture({
+test('错误分类：sandbox_capacity 是可恢复错误，工具返回 isError + 指引而不抛出', async t => {
+  const { tools } = await fixture(t, {
     fs: (_route, _body, res) => {
       res.writeHead(409, { 'content-type': 'application/json' });
       res.end(JSON.stringify({ error: { code: 'sandbox_capacity', message: 'concurrent live VM limit reached (2)' } }));
@@ -267,7 +263,6 @@ test('错误分类：sandbox_capacity 是可恢复错误，工具返回 isError 
   const text = (result.content[0] as { text: string }).text;
   assert.match(text, /沙盒容量已满/);
   assert.match(text, /稍后重试/);
-  await gateway.close();
 });
 
 test('错误分类：网关不可达是可恢复错误', async () => {
@@ -280,8 +275,8 @@ test('错误分类：网关不可达是可恢复错误', async () => {
   assert.match(text, /稍后重试/);
 });
 
-test('错误分类：fs not_found → 驱动层 ENOENT 语义（SDK ls 呈现 Path not found）', async () => {
-  const { gateway, driver } = await fixture({
+test('错误分类：fs not_found → 驱动层 ENOENT 语义（SDK ls 呈现 Path not found）', async t => {
+  const { driver } = await fixture(t, {
     fs: (route, _body, res) => {
       if (route === '/fs/stat') {
         res.writeHead(404, { 'content-type': 'application/json' });
@@ -295,13 +290,12 @@ test('错误分类：fs not_found → 驱动层 ENOENT 语义（SDK ls 呈现 Pa
     () => driver.stat('/workspace/missing'),
     (error: NodeJS.ErrnoException) => error.code === 'ENOENT',
   );
-  await gateway.close();
 });
 
-test('purge 墓碑：410 后换新会话重试一次', async () => {
+test('purge 墓碑：410 后换新会话重试一次', async t => {
   let tombstones = 0;
   const sessionIds: string[] = [];
-  const { gateway, driver, tools } = await fixture({
+  const { gateway, driver, tools } = await fixture(t, {
     fs: (route, body, res) => {
       if (route === '/fs/access' || route === '/fs/stat') {
         const sessionId = body.sessionId as string;
@@ -335,11 +329,11 @@ test('purge 墓碑：410 后换新会话重试一次', async () => {
   await gateway.close();
 });
 
-test('并发换绑：两个在飞调用先后收到 410，只换绑一次（无双开会话）', async () => {
+test('并发换绑：两个在飞调用先后收到 410，只换绑一次（无双开会话）', async t => {
   let firstSession: string | undefined;
   let statOnFirst = 0;
   const successSessions: string[] = [];
-  const { gateway, driver } = await fixture({
+  const { gateway, driver } = await fixture(t, {
     fs: (route, body, res) => {
       if (route === '/purge') return json(res, { ok: true });
       if (route !== '/fs/stat') return false;
@@ -376,8 +370,8 @@ test('并发换绑：两个在飞调用先后收到 410，只换绑一次（无�
   await gateway.close();
 });
 
-test('AbortSignal：exec 期间取消 → 抛出任务取消原因', async () => {
-  const { gateway, tools } = await fixture({
+test('AbortSignal：exec 期间取消 → 抛出任务取消原因', async t => {
+  const { tools } = await fixture(t, {
     exec: (_body, res) => {
       res.writeHead(200, { 'content-type': 'application/x-ndjson' });
       res.write(JSON.stringify({ type: 'stdout', text: 'start' }) + '\n');
@@ -388,12 +382,11 @@ test('AbortSignal：exec 期间取消 → 抛出任务取消原因', async () =>
   const pending = tools.computer_bash!.execute('c', { command: 'sleep 100' }, controller.signal, undefined, ctx);
   setTimeout(() => controller.abort(new Error('用户取消')), 30);
   await assert.rejects(() => pending, /用户取消/);
-  await gateway.close();
 });
 
 test('computer_grep：服务端结果格式化为官方形状（file:line: 文本、上下文、通知）', async t => {
   await t.test('匹配与上下文分隔符', async () => {
-    const { gateway, driver, tools } = await fixture({
+    const { gateway, driver, tools } = await fixture(t, {
       fs: (route, body, res) => {
         if (route === '/fs/search') {
           assert.equal(body.path, 'src');
@@ -420,7 +413,7 @@ test('computer_grep：服务端结果格式化为官方形状（file:line: 文�
   });
   await t.test('无匹配与截断通知', async () => {
     let searchCalls = 0;
-    const { gateway, tools } = await fixture({
+    const { tools } = await fixture(t, {
       fs: (route, _body, res) => {
         if (route === '/fs/search') {
           searchCalls += 1;
@@ -437,7 +430,6 @@ test('computer_grep：服务端结果格式化为官方形状（file:line: 文�
     assert.equal((empty.content[0] as { text: string }).text, 'No matches found');
     const notice = await tools.computer_grep!.execute('c', { pattern: 'x' }, undefined, undefined, ctx);
     assert.match((notice.content[0] as { text: string }).text, /\[100 matches limit reached\. long lines truncated\]/);
-    await gateway.close();
   });
 });
 
@@ -446,4 +438,86 @@ test('exitCodeFromSignal：信号名与 signal:N 形式都折算 128+n', () => {
   assert.equal(exitCodeFromSignal('SIGTERM'), 143);
   assert.equal(exitCodeFromSignal('signal:9'), 137);
   assert.equal(exitCodeFromSignal(null), null);
+});
+
+test('dispose 竞态：在飞 ensure 期间 dispose，仍等 ensure 完成并关闭会话', async t => {
+  let release!: () => void;
+  const gated = new Promise<void>(resolve => { release = resolve; });
+  const { gateway, driver } = await fixture(t, {
+    ensure: async (_body, res) => {
+      await gated;
+      json(res, { ok: true, created: true });
+    },
+  });
+  const ensured = driver.ensure();
+  await Promise.resolve(); // 让 ensure 先进入挂起状态
+  const disposed = driver.dispose();
+  release();
+  await disposed;
+  assert.ok(ensured instanceof Promise);
+  assert.ok(gateway.requests.some(request => request.url === '/close'), 'dispose 应等到在飞 ensure 完成后关闭会话');
+});
+
+test('dispose 后 ensure 被拒绝（closed 标志，迟到绑定不复活会话）', async t => {
+  const { driver } = await fixture(t, { fs: emptyWorkspaceFs });
+  await driver.dispose();
+  await assert.rejects(() => driver.ensure(), /已关闭/);
+});
+
+test('错误分类：fs 往返超时映射为可恢复超时错误（而非原始栈）', async () => {
+  const server = createServer(() => { /* 永不应答：模拟网关假死 */ });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const client = new GatewayClient({
+    baseUrl: `http://127.0.0.1:${(server.address() as { port: number }).port}`,
+    requestTimeoutMs: 100,
+  });
+  try {
+    await assert.rejects(
+      () => client.ensure('s1'),
+      (error: ComputerDriverError) => error.code === 'sandbox_unavailable' && /超时/.test(error.message),
+    );
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+});
+
+test('错误分类：exec_cancelled → 可恢复超时语义（不再是裸 Error）', async t => {
+  const { driver } = await fixture(t, {
+    exec: (_body, res) => {
+      res.writeHead(409, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ error: { code: 'exec_cancelled', message: 'exec cancelled before start (timeout)' } }));
+    },
+  });
+  await assert.rejects(
+    () => driver.execBash('sleep 100', '/workspace', { onData: () => {} }),
+    (error: ComputerDriverError) => error.code === 'sandbox_unavailable' && /exec_cancelled/.test(error.message),
+  );
+});
+
+test('computer_grep：limit/context 钳制到网关上限；skipped/scan 截断上浮', async t => {
+  const { tools } = await fixture(t, {
+    fs: (route, body, res) => {
+      if (route === '/fs/search') {
+        assert.equal(body.limit, 1000, 'limit 钳到网关上限');
+        assert.equal(body.context, 10, 'context 钳到网关上限');
+        return json(res, {
+          ok: true,
+          matches: [{ file: 'a.ts', line: 1, text: 'x', context: [{ line: 1, text: 'x', match: true }] }],
+          matchLimitReached: true,
+          linesTruncated: false,
+          skippedFiles: 3,
+          truncated: true,
+        });
+      }
+      return false;
+    },
+  });
+  const result = await tools.computer_grep!.execute('c', { pattern: 'x', limit: 5000, context: 50 }, undefined, undefined, ctx);
+  assert.match((result.content[0] as { text: string }).text, /3 files skipped/);
+  assert.match((result.content[0] as { text: string }).text, /scan truncated/);
+  const details = result.details as Record<string, unknown>;
+  assert.equal(details.skippedFiles, 3);
+  assert.equal(details.searchTruncated, true);
 });

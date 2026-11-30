@@ -106,6 +106,9 @@ export class Gateway {
     for (const entry of entries) {
       if (!entry.isDirectory()) continue;
       const id = entry.name;
+      // Only real session directories qualify (review P2: stray directories
+      // like lost+found must not resurrect as phantom sessions).
+      if (!this.looksLikeSession(id)) continue;
       const meta = this.readMeta(id);
       const session = new Session(id, meta.ttlMs ?? this.cfg.idleTtlMs);
       if (meta.createdAt) session.createdAt = meta.createdAt;
@@ -114,6 +117,20 @@ export class Gateway {
       // trailer-less file must never be treated as resumable (review P0-2).
       session.hasCheckpoint = this.hasValidCheckpoint(id);
       this.sessions.set(id, session);
+    }
+  }
+
+  /**
+   * A directory counts as a session only if it carries session state:
+   * a workspace, a checkpoint, or session metadata. Anything else is noise.
+   */
+  looksLikeSession(id) {
+    try {
+      if (fs.existsSync(path.join(this.sessionDir(id), "workspace"))) return true;
+      if (fs.existsSync(this.checkpointPath(id))) return true;
+      return fs.existsSync(this.metaPath(id));
+    } catch {
+      return false;
     }
   }
 
@@ -173,6 +190,7 @@ export class Gateway {
         this.writeMeta(session);
         if (session.vm) this.armTtl(session);
       }
+      session.lastActivityMs = Date.now();
       return { session, created: false };
     }
     fs.mkdirSync(this.workspaceDir(id), { recursive: true });
@@ -403,6 +421,70 @@ export class Gateway {
   }
 
   /**
+   * GC sweep (review P2: unbounded session accumulation). Purges sessions
+   * that have been idle beyond cfg.sessionMaxAgeMs — evidence of activity is
+   * the in-memory activity stamp plus, on disk, workspace/checkpoint mtimes.
+   * Never touches sessions with a live VM or in-flight exec; Active entries
+   * are always kept.
+   */
+  async sweepStaleSessions() {
+    const cutoff = Date.now() - this.cfg.sessionMaxAgeMs;
+    const stale = [];
+    for (const session of this.sessions.values()) {
+      if (session.vm || session.purged) continue;
+      if (session.pendingExecs > 0) continue;
+      if (session.lastActivityMs != null && session.lastActivityMs >= cutoff) continue;
+      if (session.createdAt >= cutoff) continue;
+      if (await this.hasFreshDiskActivity(session.id, cutoff)) continue;
+      stale.push(session);
+    }
+    const purged = [];
+    for (const session of stale) {
+      try {
+        await this.purgeSession(session);
+        purged.push(session.id);
+      } catch (error) {
+        console.error(`[gc:${session.id}] purge failed: ${error.message}`);
+      }
+    }
+    return purged;
+  }
+
+  /**
+   * True when there is disk evidence of recent activity: meta.json /
+   * checkpoint mtimes, or any file under workspace/ newer than `cutoff`
+   * (bounded walk). A pathological tree stops the walk conservatively —
+   * GC would rather keep a session than purge one that might be active.
+   */
+  hasFreshDiskActivity(id, cutoff) {
+    for (const p of [this.metaPath(id), this.checkpointPath(id), this.workspaceDir(id)]) {
+      try {
+        if (fs.statSync(p).mtimeMs >= cutoff) return true;
+      } catch { /* absent: fine */ }
+    }
+    const stack = [this.workspaceDir(id)];
+    let budget = 200000;
+    while (stack.length > 0) {
+      const dir = stack.pop();
+      let entries;
+      try {
+        entries = fs.readdirSync(dir, { withFileTypes: true });
+      } catch {
+        continue;
+      }
+      for (const entry of entries) {
+        if (budget-- <= 0) return true;
+        try {
+          if (fs.statSync(path.join(dir, entry.name)).mtimeMs >= cutoff) return true;
+        } catch {
+          continue; // raced away: nothing to scan
+        }
+      }
+    }
+    return false;
+  }
+
+  /**
    * SIGTERM drain: checkpoint every live VM, then return. Checkpoints are
    * individually bounded (checkpointAndClose), so this always settles; the
    * caller may only exit once every checkpoint has finished.
@@ -425,7 +507,7 @@ export class Gateway {
       version: "m1",
       uptimeMs: now - this.startedAt,
       activeVms: this.activeVms,
-      limits: { maxActiveVms: this.cfg.maxVms, idleTtlMs: this.cfg.idleTtlMs, execTimeoutMs: this.cfg.execTimeoutMs },
+      limits: { maxActiveVms: this.cfg.maxVms, idleTtlMs: this.cfg.idleTtlMs, execTimeoutMs: this.cfg.execTimeoutMs, sessionMaxAgeMs: this.cfg.sessionMaxAgeMs, sessionGcIntervalMs: this.cfg.sessionGcIntervalMs },
       sessions: [...this.sessions.values()].map((session) => ({
         sessionId: session.id,
         state: session.state(),

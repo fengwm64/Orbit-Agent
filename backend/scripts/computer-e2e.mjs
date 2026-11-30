@@ -109,6 +109,38 @@ try {
   const bashFileRead = await tools.computer_read.execute('r3', { path: 'notes/from-bash.txt' }, undefined, undefined, ctx);
   ok('bash-written file visible to read', text(bashFileRead).includes('from-bash'), text(bashFileRead));
 
+  // ── fs 内存红线：大读被拒（413 + range 可用）、大写成功（流式落盘）────────────
+  // 65MiB 文件超过 /fs/read 单次响应上限（64MiB）：整读必须 413 并指引分段。
+  await tools.computer_bash.execute('big0', { command: 'dd if=/dev/zero of=/workspace/big.bin bs=1M count=65 status=none' }, undefined, undefined, ctx);
+  const bigSession = await driver.ensure();
+  const bigRead = await fetch(`${gatewayUrl}/fs/read`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ sessionId: bigSession, path: 'big.bin' }), signal: AbortSignal.timeout(30_000),
+  });
+  ok('big read rejected with 413', bigRead.status === 413, `status ${bigRead.status}`);
+  const bigReadBody = await bigRead.json();
+  ok('big read error names the cap', bigReadBody.error?.code === 'file_too_large' && bigReadBody.error?.message?.includes('offset'), JSON.stringify(bigReadBody));
+  const ranged = await fetch(`${gatewayUrl}/fs/read`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ sessionId: bigSession, path: 'big.bin', offset: 1048576, length: 1048576 }), signal: AbortSignal.timeout(30_000),
+  });
+  const rangedBytes = Buffer.from(await ranged.arrayBuffer());
+  ok('range read works on big file', ranged.status === 200 && rangedBytes.length === 1048576 && rangedBytes.every(b => b === 0));
+
+  // 65MiB 单次写入应成功：请求体边收边写临时文件，网关不整载内存。
+  const bigPayload = Buffer.alloc(65 * 1024 * 1024, 7);
+  const bigWrite = await fetch(`${gatewayUrl}/fs/write?session=${encodeURIComponent(bigSession)}&path=big-written.bin`, {
+    method: 'POST', headers: { 'content-type': 'application/octet-stream' },
+    body: bigPayload, signal: AbortSignal.timeout(120_000),
+  });
+  ok('big write accepted', bigWrite.status === 200, `status ${bigWrite.status}`);
+  ok('big write size echoed', ((await bigWrite.json()).size) === 65 * 1024 * 1024);
+  const statBig = await fetch(`${gatewayUrl}/fs/stat`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ sessionId: bigSession, path: 'big-written.bin' }), signal: AbortSignal.timeout(30_000),
+  });
+  ok('big write size on disk', ((await statBig.json()).size) === 65 * 1024 * 1024);
+
   // ── 越界路径拒绝 ────────────────────────────────────────────────────────────
   let oobMessage = '';
   try {

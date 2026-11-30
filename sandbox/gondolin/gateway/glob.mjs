@@ -114,8 +114,10 @@ function splitTopLevel(text) {
  * the form `<dir>/**` (a double-star segment after the directory) also prune
  * the directory itself via its `<dir>` prefix form, so large ignored trees
  * never cost readdir round-trips.
+ *
+ * Shared with search.mjs — keep exactly one definition of this mapping.
  */
-function ignoreRegexes(ignore) {
+export function ignoreRegexes(ignore) {
   const full = [];
   const prune = [];
   for (const pattern of ignore) {

@@ -54,15 +54,6 @@ export function workspaceRelative(guestPath: string): string {
   );
 }
 
-function sanitizeEnv(env: NodeJS.ProcessEnv | undefined): Record<string, string> | undefined {
-  if (!env) return undefined;
-  const result: Record<string, string> = {};
-  for (const [key, value] of Object.entries(env)) {
-    if (typeof value === 'string') result[key] = value;
-  }
-  return Object.keys(result).length > 0 ? result : undefined;
-}
-
 /** 网关 /fs/stat → LsOperations.stat 的最小形状。 */
 interface WorkspaceStat { kind: string; size: number; mtimeMs: number; isDirectory(): boolean }
 
@@ -71,6 +62,7 @@ export class ComputerDriver {
   private readonly ttlMs?: number;
   private sessionId?: string;
   private ensuring?: Promise<string>;
+  private closed = false;
 
   constructor(options: ComputerDriverOptions) {
     this.client = new GatewayClient({ baseUrl: options.gatewayUrl, fetchFn: options.fetchFn });
@@ -79,6 +71,7 @@ export class ComputerDriver {
 
   /** 懒登记会话（幂等）：首个工具执行触发；fs 端点要求会话已知。 */
   async ensure(): Promise<string> {
+    if (this.closed) throw new ComputerDriverError('sandbox_unavailable', '沙盒驱动已关闭（dispose 后不能再绑定会话）。');
     if (this.sessionId) return this.sessionId;
     this.ensuring ??= this.createSession().finally(() => { this.ensuring = undefined; });
     return this.ensuring;
@@ -175,13 +168,13 @@ export class ComputerDriver {
   /**
    * BashOperations.exec：NDJSON 流 → onData(Buffer)；exit 帧按契约映射——
    * 信号终止 128+n、父 signal 取消抛 'aborted'、网关超时抛 `timeout:N`。
-   * env 不透传：宿主环境不进沙盒（guest 用自己的登录 shell 环境）。
+   * env 不透传（且不是本方法的入参）：宿主环境不进沙盒，guest 用自己的登录
+   * shell 环境。
    */
   async execBash(command: string, cwd: string, options: {
     onData: (data: Buffer) => void;
     signal?: AbortSignal;
     timeout?: number;
-    env?: NodeJS.ProcessEnv;
   }): Promise<{ exitCode: number | null }> {
     const signal = options.signal;
     signal?.throwIfAborted();
@@ -216,8 +209,14 @@ export class ComputerDriver {
 
   // ── 生命周期 ─────────────────────────────────────────────────────────────
 
+  /** 等待在飞 ensure 结束：close/purge/dispose 看到的 sessionId 才是最终态。 */
+  private async settleEnsure(): Promise<void> {
+    if (this.ensuring) await this.ensuring.catch(() => { /* ensure 失败即无会话可关 */ });
+  }
+
   /** 优雅关闭：checkpoint + close（workspace 保留，环境可恢复）。 */
   async close(): Promise<void> {
+    await this.settleEnsure();
     if (!this.sessionId) return;
     const sessionId = this.sessionId;
     this.sessionId = undefined;
@@ -226,17 +225,24 @@ export class ComputerDriver {
 
   /** 全删（workspace + checkpoint + 注册项）；e2e 与显式清理用。 */
   async purge(): Promise<void> {
+    await this.settleEnsure();
     if (!this.sessionId) return;
     const sessionId = this.sessionId;
     this.sessionId = undefined;
     await this.client.purge(sessionId);
   }
 
-  /** 会话结束时的兜底：尽力 close；网关不可达时不阻塞收尾（TTL 是后盾）。 */
+  /**
+   * 会话结束时的兜底：尽力 close；网关不可达时不阻塞收尾（TTL 是后盾）。
+   * 先置 closed 再等在飞 ensure——否则「dispose 时 sessionId 还为空、ensure
+   * 随后成功」的竞态会让会话无人关闭（M2 审查 P2-7）；closed 同时拒绝迟到
+   * 的 ensure，保证 dispose 之后不再有新会话被建出来。
+   */
   async dispose(): Promise<void> {
-    if (!this.sessionId) return;
+    this.closed = true;
     try {
-      await this.close();
+      await this.settleEnsure();
+      if (this.sessionId) await this.close();
     } catch {
       // 关闭失败（网关不可达/checkpoint 失败）交由 TTL 驱逐兜底，不阻塞 dispose。
     }

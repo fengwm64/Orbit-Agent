@@ -22,7 +22,7 @@ import { promisify } from "node:util";
 import { Gateway } from "./sessions.mjs";
 import { runExecJob, validateExecParams } from "./exec-ops.mjs";
 import * as fsOps from "./fs-ops.mjs";
-import { httpError, readJsonBody, readBody, requireString, requireValidSessionId, sendJson, sendJsonError, sendRaw, VALID_SESSION_ID } from "./http-util.mjs";
+import { httpError, readJsonBody, readBodyToFile, requireString, requireValidSessionId, sendJson, sendJsonError, sendRaw, VALID_SESSION_ID } from "./http-util.mjs";
 
 const execFileP = promisify(execFile);
 
@@ -34,6 +34,11 @@ function loadConfig() {
   const int = (value, fallback) => {
     const n = Number(value);
     return Number.isInteger(n) && n > 0 ? n : fallback;
+  };
+  // Like int(), but 0 is a meaningful value (GC off).
+  const intOrZero = (value, fallback) => {
+    const n = Number(value);
+    return n === 0 ? 0 : int(value, fallback);
   };
   const cfg = {
     port: int(process.env.GATEWAY_PORT, 8871),
@@ -53,6 +58,9 @@ function loadConfig() {
     // one exec per fresh VM boot; a wedged guest must not hold the lifecycle.
     probeTimeoutMs: 10000,
     checkpointTimeoutMs: 15000,
+    // Session GC: purge sessions idle beyond the max age (0 disables).
+    sessionMaxAgeMs: intOrZero(process.env.GATEWAY_SESSION_MAX_AGE_MS, 7 * 24 * 60 * 60 * 1000),
+    sessionGcIntervalMs: int(process.env.GATEWAY_SESSION_GC_INTERVAL_MS, 60 * 60 * 1000),
     allowedHosts: (process.env.GATEWAY_ALLOWED_HOSTS ?? "")
       .split(",")
       .map((host) => host.trim())
@@ -136,8 +144,10 @@ async function handleFsEndpoint(route, gateway, req, res, cfg, url) {
   if (route === "/fs/write") {
     const session = gateway.requireKnown(requireValidSessionId(url.searchParams.get("session") ?? ""));
     const pathInput = url.searchParams.get("path");
-    const data = await readBody(req, cfg.maxRawBytes);
-    sendJson(res, 200, await fsOps.fsWrite(gateway, session, pathInput, data));
+    // Stream straight into a temp file (constant CT memory), then fs-ops
+    // renames it into place — never buffering the whole body (review P2-5).
+    sendJson(res, 200, await fsOps.fsWrite(gateway, session, pathInput,
+      (tmpPath) => readBodyToFile(req, tmpPath, cfg.maxRawBytes)));
     return;
   }
   const body = await readJsonBody(req, cfg.maxJsonBytes);
@@ -319,6 +329,19 @@ async function main() {
     server.listen(cfg.port, cfg.bind, resolve);
   });
   log(`listening on http://${cfg.bind}:${cfg.port}`);
+
+  // Session GC: one sweep at boot, then a low-frequency periodic sweep.
+  // purgeSession is tombstone-first and exec-idle-aware, so a sweep can never
+  // race an in-flight exec into a deleted directory.
+  if (cfg.sessionMaxAgeMs > 0) {
+    const sweep = () => gateway.sweepStaleSessions().then((purged) => {
+      if (purged.length > 0) log(`session gc: purged ${purged.length} idle session(s): ${purged.join(", ")}`);
+    }).catch((error) => log(`session gc failed: ${error.message}`));
+    void sweep();
+    const gcTimer = setInterval(sweep, cfg.sessionGcIntervalMs);
+    gcTimer.unref?.();
+    log(`session gc: max age ${cfg.sessionMaxAgeMs}ms, sweep every ${cfg.sessionGcIntervalMs}ms`);
+  }
 
   let shuttingDown = false;
   const shutdown = async (signal) => {

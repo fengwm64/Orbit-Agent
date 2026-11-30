@@ -41,6 +41,25 @@ ct "tar -xf /tmp/orbit-gateway.tar --no-same-owner -C /srv/orbit-gondolin/gatewa
 ct "rm -f /tmp/orbit-gateway.tar"
 ct "find /srv/orbit-gondolin/gateway -name '._*' -delete"
 
+# ── prune files the deployment set no longer contains ────────────────────────
+# tar over ssh overwrites but never deletes: files removed or renamed in the
+# repo would keep living on the CT (the smoke.mjs one-line drift was exactly
+# this). node_modules is managed below and never pruned; sessions and the
+# asset cache live outside the gateway directory and are never touched.
+log "pruning files no longer in the deployment set"
+COPYFILE_DISABLE=1 tar -C "$HERE" --exclude=./node_modules --exclude=.DS_Store --exclude='._*' --exclude='*.log' -cf - . | tar -tf - | grep -v '/$' | LC_ALL=C sort > /tmp/orbit-gateway.files
+# The list is consumed inside the CT, so relay it via the PVE host like the tar
+# above: pct push is the only way across the CT boundary.
+ssh "$PVE_SSH" "cat > /tmp/orbit-gateway.files" < /tmp/orbit-gateway.files
+ssh "$PVE_SSH" "pct push $CTID /tmp/orbit-gateway.files /tmp/orbit-gateway.files --perms 0644"
+ssh "$PVE_SSH" "rm -f /tmp/orbit-gateway.files"
+rm -f /tmp/orbit-gateway.files
+ct "cd /srv/orbit-gondolin/gateway && find . -mindepth 1 -name node_modules -prune -o -type f -print -o -type l -print | LC_ALL=C sort > /tmp/orbit-gateway.present"
+ct "comm -13 /tmp/orbit-gateway.files /tmp/orbit-gateway.present > /tmp/orbit-gateway.stale"
+ct "cd /srv/orbit-gondolin/gateway && while IFS= read -r f; do rm -f -- \"\$f\"; done < /tmp/orbit-gateway.stale"
+ct "rm -f /tmp/orbit-gateway.files /tmp/orbit-gateway.present /tmp/orbit-gateway.stale"
+ct "find /srv/orbit-gondolin/gateway -depth -type d -empty -not -path '*/node_modules*' -delete"
+
 # ── user + groups (non-root, /dev/kvm readable via kvm group) ────────────────
 log "ensuring user $GW_USER (kvm group)"
 ct "id '$GW_USER' >/dev/null 2>&1 || useradd --system --home-dir /srv/orbit-gondolin --shell /usr/sbin/nologin '$GW_USER'"

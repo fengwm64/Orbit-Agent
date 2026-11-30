@@ -42,6 +42,15 @@ import type { ToolMetadata } from '../tools/tool-metadata.js';
 const DEFAULT_GREP_LIMIT = 100;
 /** grep 默认扫描范围：依赖树与 VCS 元数据不进内容搜索（对齐官方 gondolin 示例与 find 的默认）。 */
 const DEFAULT_GREP_IGNORE = ['**/node_modules/**', '**/.git/**'];
+/** 网关 /fs/search 的参数硬上限：越界先钳再发，模型不收裸 400。 */
+const GREP_MAX_LIMIT = 1000;
+const GREP_MAX_CONTEXT = 10;
+
+/** GrepToolDetails + 服务端搜索的完整性信号（跳过文件数、条目扫描截断）。 */
+interface ComputerGrepDetails extends GrepToolDetails {
+  skippedFiles?: number;
+  searchTruncated?: boolean;
+}
 
 /** workspace 内图片扩展名 → MIME；非图片返回 null（与官方示例一致，不做内容探测）。 */
 const IMAGE_MIME_BY_EXTENSION: Record<string, string> = {
@@ -125,21 +134,37 @@ function createFactoryTools(ops?: ComputerOperations) {
 /** computer_grep：结果形状对齐官方 gondolin 示例（file:line: 文本 + 截断通知）。 */
 async function executeComputerGrep(driver: ComputerDriver, params: GrepToolInput, signal?: AbortSignal): Promise<{
   content: { type: 'text'; text: string }[];
-  details: GrepToolDetails | undefined;
+  details: ComputerGrepDetails | undefined;
 }> {
-  const effectiveLimit = Math.max(1, params.limit ?? DEFAULT_GREP_LIMIT);
+  const effectiveLimit = Math.min(Math.max(1, params.limit ?? DEFAULT_GREP_LIMIT), GREP_MAX_LIMIT);
+  const effectiveContext = params.context === undefined ? undefined : Math.min(Math.max(0, params.context), GREP_MAX_CONTEXT);
   const result = await driver.search({
     pattern: params.pattern,
     path: resolveGuestPath(params.path),
     ...(params.glob !== undefined ? { glob: params.glob } : {}),
     ...(params.ignoreCase === true ? { ignoreCase: true } : {}),
     ...(params.literal === true ? { literal: true } : {}),
-    ...(params.context !== undefined && params.context > 0 ? { context: params.context } : {}),
+    ...(effectiveContext !== undefined ? { context: effectiveContext } : {}),
     ignore: DEFAULT_GREP_IGNORE,
     limit: effectiveLimit,
   }, signal);
 
+  const notices: string[] = [];
+  const details: ComputerGrepDetails = {};
+  if (result.skippedFiles > 0) {
+    details.skippedFiles = result.skippedFiles;
+    notices.push(`${result.skippedFiles} files skipped`);
+  }
+  if (result.truncated) {
+    details.searchTruncated = true;
+    notices.push('scan truncated (entry limit)');
+  }
   if (result.matches.length === 0) {
+    // 无匹配也要带上跳过/截断信号：否则系统性 I/O 失败会伪装成「无结果」。
+    if (notices.length > 0) return {
+      content: [{ type: 'text', text: `No matches found\n\n[${notices.join('. ')}]` }],
+      details,
+    };
     return { content: [{ type: 'text', text: 'No matches found' }], details: undefined };
   }
 
@@ -153,9 +178,7 @@ async function executeComputerGrep(driver: ComputerDriver, params: GrepToolInput
     }
   }
   const truncation = truncateHead(outputLines.join('\n'), { maxLines: Number.MAX_SAFE_INTEGER });
-  const notices: string[] = [];
   let output = truncation.content;
-  const details: GrepToolDetails = {};
   if (result.matchLimitReached) {
     details.matchLimitReached = effectiveLimit;
     notices.push(`${effectiveLimit} matches limit reached`);

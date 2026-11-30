@@ -39,7 +39,7 @@ flowchart TB
 ## 当前阶段
 
 - 已跑通基于上述链路的 ReAct 闭环：`backend` 注册 21 个工具（等待、求助、任务计划、8 个手机工具、`web_search`/`web_fetch`，以及 7 个 `computer_*` 沙盒工具），`phone_observe` 返回截图与统一观察，动作结果统一附带 `afterObservation`，上下文投影把旧观察替换为占位符。联网工具走 DeepSeek Search/Fetch API，后端持有密钥；同一轮里互相独立的联网调用并行执行。
-- `computer_*`（read/write/edit/bash/ls/find/grep）在 CT123 的 Gondolin 沙盒网关（`backend/harness.config.toml` 的 `computer.gatewayUrl`）上执行：文件操作走网关 fs 端点（宿主侧直读直写 workspace，VM 关闭仍可用），bash 走网关 `/exec` NDJSON 流，grep 走网关 `/fs/search`（不依赖宿主 rg）。会话懒登记、VM 懒建、空闲 TTL 驱逐与并发容量（409 `sandbox_capacity`，可恢复错误）由网关管理。
+- `computer_*`（read/write/edit/bash/ls/find/grep）在 CT123 的 Gondolin 沙盒网关（`backend/harness.config.toml` 的 `computer.gatewayUrl`）上执行：文件操作走网关 fs 端点（宿主侧直读直写 workspace，VM 关闭仍可用），bash 走网关 `/exec` NDJSON 流，grep 走网关 `/fs/search`（不依赖宿主 rg）。会话懒登记、VM 懒建、空闲 TTL 驱逐与并发容量（409 `sandbox_capacity`，可恢复错误）由网关管理；闲置会话由网关按上限回收（默认 7 天，见网关 README），fs 读写带内存上限（单次响应 ≤64MiB、写请求 ≤512MiB）。
 - 当前重点是真机闭环验收、长任务的上下文管理，以及按需启用 SDK 官方扩展层；不是继续扩充手机工具数量。
 
 ## 工具与 SDK 约定

@@ -7,13 +7,16 @@
  */
 
 import fsp from "node:fs/promises";
+import crypto from "node:crypto";
 import path from "node:path";
 
 import { httpError } from "./http-util.mjs";
 import { walkMatches } from "./glob.mjs";
 import { searchWorkspace, validateSearchParams } from "./search.mjs";
 
-const MAX_READ_CHUNK = 256 * 1024 * 1024;
+// Single-response read cap (review P2-5): a 1GB file read in one shot would
+// allocate the whole thing on a 3GiB CT. Larger files must be read in ranges.
+const MAX_READ_CHUNK = 64 * 1024 * 1024;
 const MAX_GLOB_PATTERNS = 16;
 const MAX_GLOB_PATTERN_LEN = 512;
 const MAX_IGNORE_PATTERNS = 16;
@@ -44,9 +47,12 @@ export async function fsRead(gateway, session, body) {
   if (!stat.isFile()) throw httpError(400, "invalid_path", "not a regular file");
   const offset = optInt(body.offset, 0, 0, Number.MAX_SAFE_INTEGER);
   const length = body.length == null ? null : optInt(body.length, null, 0, MAX_READ_CHUNK);
-  if (length != null && body.length > MAX_READ_CHUNK) throw httpError(400, "invalid_request", `field 'length' must be <= ${MAX_READ_CHUNK}`);
   const from = Math.min(offset, stat.size);
   const want = Math.min(length ?? stat.size - from, stat.size - from);
+  if (want > MAX_READ_CHUNK) {
+    throw httpError(413, "file_too_large",
+      `read spans ${want} bytes (cap ${MAX_READ_CHUNK}); pass offset/length to read '${body.path}' in ranges`);
+  }
   const buffer = Buffer.allocUnsafe(want);
   const handle = await fsp.open(file, "r");
   let bytesRead = 0;
@@ -62,18 +68,18 @@ export async function fsRead(gateway, session, body) {
   };
 }
 
-export async function fsWrite(gateway, session, pathInput, data) {
+export async function fsWrite(gateway, session, pathInput, receive) {
   const file = resolveWorkspacePath(gateway, session, pathInput);
   await fsp.mkdir(path.dirname(file), { recursive: true });
-  const tmp = `${file}.orbit-tmp-${process.pid}-${Date.now()}`;
+  const tmp = `${file}.orbit-tmp-${process.pid}-${crypto.randomUUID()}`;
   try {
-    await fsp.writeFile(tmp, data);
+    const size = await receive(tmp);
     await fsp.rename(tmp, file);
+    return { ok: true, size };
   } catch (error) {
     await fsp.rm(tmp, { force: true }).catch(() => {});
     throw error;
   }
-  return { ok: true, size: data.length };
 }
 
 export async function fsMkdir(gateway, session, body) {
