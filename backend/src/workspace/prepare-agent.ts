@@ -39,6 +39,8 @@ export async function prepareWorkspaceAgent(config: AppConfig, options: {
     token: loadSteelToken(),
     viewport: harnessConfig.browser.viewport,
     maxCommandsPerBatch: harnessConfig.browser.maxCommandsPerBatch,
+    ...(harnessConfig.browser.persistContext !== undefined ? { persistContext: harnessConfig.browser.persistContext } : {}),
+    ...(harnessConfig.browser.idleTtlMs !== undefined ? { idleTtlMs: harnessConfig.browser.idleTtlMs } : {}),
   });
   const handle = new PhoneRuntimeHandle({
     phoneAddress: options.phoneAddress, phoneRequestTimeoutMs: options.phoneRequestTimeoutMs,

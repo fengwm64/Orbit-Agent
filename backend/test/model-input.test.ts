@@ -126,7 +126,9 @@ test('真实 Pi 编码后的请求与诊断图片一致，历史策略标签不�
     const prefix = comparePayloadPrefix(prior, nextPayload);
     assert.equal(prefix.staticMatches, true);
     assert(prefix.unchangedItems >= prior.items - 1);
-    assert.equal(nextPayload.images.length, 0);
+    // N2 双轨投影：追加的新观察无截图时保留上一张真实截图（shot('after')），
+    // 无图观察不夺走截图——旧断言 images=0 是被修复前的「截图被动作清空」语义。
+    assert.equal(nextPayload.images.length, 1);
     assert.equal(JSON.stringify(history), original);
 
   } finally {

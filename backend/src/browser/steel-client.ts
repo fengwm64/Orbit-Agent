@@ -36,6 +36,14 @@ export class SteelRequestRejected extends Error {
   }
 }
 
+/** after token 乱写/过期（422 invalid_operation_token）：驱动层降级重发一次不带 after。 */
+export class InvalidAfterTokenError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'InvalidAfterTokenError';
+  }
+}
+
 export function isRecoverableBrowserError(error: unknown): error is SteelDriverError {
   return error instanceof SteelDriverError;
 }
@@ -52,6 +60,15 @@ export interface SteelSession {
 export interface SteelTabInfo { tab: string; url?: string; title?: string }
 
 export interface SteelDialog { id: string; tab?: string; type?: string; message?: string }
+
+/** GET /context 的登录态形状（2026-11-30 VM130 实测）；create 时经 sessionContext 注入。 */
+export interface BrowserContext {
+  cookies?: unknown[];
+  localStorage?: Record<string, unknown>;
+  sessionStorage?: Record<string, unknown>;
+  indexedDB?: Record<string, unknown>;
+  [key: string]: unknown;
+}
 
 /** results[] 条目：ok:false 时带 error{code,message,reason}；其余字段随命令类型变化。 */
 export interface SteelCommandResult {
@@ -88,6 +105,16 @@ export interface SteelCommandsResponse {
   execution?: { id: string; state: string; effect?: string; replayed?: boolean; ran?: number };
 }
 
+/**
+ * Commands 请求选项：after 是上次响应的 next token（服务端据此把断线重试
+ * 收敛成单次执行，PoC §2.3）；after 乱写/过期返回 422 invalid_operation_token。
+ */
+export interface CommandsOptions {
+  after?: string;
+  /** 测试固定用；生产省略即随机 UUID。 */
+  idempotencyKey?: string;
+}
+
 export interface SteelFileInfo { path: string; size: number; lastModified?: string }
 
 export interface SteelClientOptions {
@@ -112,8 +139,10 @@ export class SteelClient {
 
   // ── 会话生命周期（REST） ────────────────────────────────────────────────────
 
-  async createSession(viewport: SteelViewport, signal?: AbortSignal): Promise<SteelSession> {
-    return this.postJson('/v1/sessions', { dimensions: { width: viewport.width, height: viewport.height } }, signal) as Promise<SteelSession>;
+  async createSession(viewport: SteelViewport, options?: { sessionContext?: BrowserContext; signal?: AbortSignal }): Promise<SteelSession> {
+    const body: Record<string, unknown> = { dimensions: { width: viewport.width, height: viewport.height } };
+    if (options?.sessionContext) body.sessionContext = options.sessionContext;
+    return this.postJson('/v1/sessions', body, options?.signal) as Promise<SteelSession>;
   }
 
   async releaseSession(sessionId: string, signal?: AbortSignal): Promise<void> {
@@ -130,11 +159,13 @@ export class SteelClient {
 
   /**
    * 执行一批命令（顺序执行、遇错即停）。每个 execution 带随机 Idempotency-Key
-   * （PoC §5-②：同 key 重放返回存储结果；本层不做自动重试，key 仅兜底网络重发）。
+   * （PoC §5-②：同 key 重放返回存储结果；本层不做自动重试，key 仅兜底网络重发）；
+   * after 携带上次响应的 next（同 after 重试只跑一次，PoC §2.3）。
    */
-  async commands(sessionId: string, commands: Record<string, unknown>[], signal?: AbortSignal): Promise<SteelCommandsResponse> {
-    return this.postJson(`/v1/sessions/${encodeURIComponent(sessionId)}/commands`, { commands }, signal, {
-      'Idempotency-Key': crypto.randomUUID(),
+  async commands(sessionId: string, commands: Record<string, unknown>[], options?: CommandsOptions & { signal?: AbortSignal }): Promise<SteelCommandsResponse> {
+    const { after, idempotencyKey, signal } = options ?? {};
+    return this.postJson(`/v1/sessions/${encodeURIComponent(sessionId)}/commands`, after ? { commands, after } : { commands }, signal, {
+      'Idempotency-Key': idempotencyKey ?? crypto.randomUUID(),
     }) as Promise<SteelCommandsResponse>;
   }
 
@@ -166,6 +197,17 @@ export class SteelClient {
       body: form,
     }, signal);
     return JSON.parse(new TextDecoder().decode(await response.bytes())) as SteelFileInfo;
+  }
+
+  // ── 登录态导出导入（GET /context + create sessionContext 注入） ────────────
+
+  /**
+   * 导出登录态（cookies + localStorage 等）。实测（2026-11-30，VM130）：
+   * GET /v1/sessions/{id}/context 返回 200 `{cookies, localStorage, sessionStorage, indexedDB}`；
+   * create 请求体带 sessionContext 字段注入，cookie 与 localStorage 往返存活。
+   */
+  async exportContext(sessionId: string, signal?: AbortSignal): Promise<BrowserContext> {
+    return this.getJson(`/v1/sessions/${encodeURIComponent(sessionId)}/context`, signal) as Promise<BrowserContext>;
   }
 
   // ── HTTP 基础 ──────────────────────────────────────────────────────────────
@@ -231,6 +273,11 @@ async function parseErrorBody(response: Response): Promise<SteelErrorBody> {
 /** Steel HTTP 状态与错误码 → 会话换绑 / 可恢复 / 请求被拒三类。 */
 export function classifySteelError(status: number, body: SteelErrorBody): Error {
   if (status === 410) return new SessionEndedError(body.message || '会话已结束（session_ended）。');
+  if (status === 422 && body.code === 'invalid_operation_token') {
+    // after token 乱写/过期（PoC §2.3）：单独分类，驱动层降级重发一次不带 after。
+    const rejection = new SteelRequestRejected(status, body.code, `浏览器命令被拒绝（${body.code}）：${body.message}`);
+    return new InvalidAfterTokenError(rejection.message);
+  }
   if (status === 401) {
     return new SteelDriverError('browser_unavailable',
       `浏览器沙盒鉴权失败（401）：${body.message}。请检查 backend/.env 的 STEEL_API_TOKEN。`);

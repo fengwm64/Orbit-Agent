@@ -44,3 +44,7 @@ timeoutMs = 90000
 maxCommandsPerBatch = 10
 viewportWidth = 1280
 viewportHeight = 720
+# 跨会话登录态保持（dispose 前导出 /context、建会话时注入 sessionContext）；默认关。
+persistContext = false
+# 空闲会话自动释放（毫秒）：无 browser 工具调用超过该时长后取件并 release，下次调用懒重建；0 = 不自动释放。
+idleTtlMs = 3600000

@@ -21,6 +21,8 @@ interface RawConfig {
     maxCommandsPerBatch?: unknown;
     viewportWidth?: unknown;
     viewportHeight?: unknown;
+    persistContext?: unknown;
+    idleTtlMs?: unknown;
   };
 }
 
@@ -53,6 +55,22 @@ function boundedInteger(value: unknown, key: string, maximum: number): number {
   const parsed = positiveInteger(value, key);
   if (parsed > maximum) throw new Error(`harness.config.toml 的 ${key} 不能超过 ${maximum}。`);
   return parsed;
+}
+
+/** 可选布尔：未声明返回 undefined（驱动用默认值）；声明了则必须是布尔。 */
+function booleanOrUndefined(value: unknown, key: string): boolean | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== 'boolean') throw new Error(`harness.config.toml 的 ${key} 必须是布尔值。`);
+  return value;
+}
+
+/** 可选非负整数（0 有「关闭」语义）：未声明返回 undefined。 */
+function nonNegativeInteger(value: unknown, key: string, maximum: number): number | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0)
+    throw new Error(`harness.config.toml 的 ${key} 必须是非负整数。`);
+  if (value > maximum) throw new Error(`harness.config.toml 的 ${key} 不能超过 ${maximum}。`);
+  return value;
 }
 
 /** 生产端点强制 https；本地 HTTP 桩通过注入 endpoint/fetchFn 进入，不走这里的校验。 */
@@ -99,6 +117,9 @@ export const harnessConfig = {
       width: viewportDimension(raw.browser?.viewportWidth, 'browser.viewportWidth'),
       height: viewportDimension(raw.browser?.viewportHeight, 'browser.viewportHeight'),
     },
+    persistContext: booleanOrUndefined(raw.browser?.persistContext, 'browser.persistContext'),
+    // 0 = 不自动释放；上限 24h 防止配置笔误把占用写成长期驻留。
+    idleTtlMs: nonNegativeInteger(raw.browser?.idleTtlMs, 'browser.idleTtlMs', 24 * 60 * 60 * 1000),
   },
   web: {
     searchEndpoint: httpsUrl(raw.web?.searchEndpoint, 'web.searchEndpoint'),

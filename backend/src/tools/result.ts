@@ -22,8 +22,11 @@ export function screenObservationOf(result: object): Record<string, unknown> | u
   if (summary.kind === 'phone_observation' || summary.kind === 'browser_observation') return summary;
   if (summary.kind === 'browser_act' && summary.observation && typeof summary.observation === 'object')
     return summary.observation as Record<string, unknown>;
+  // afterObservation 兜底要求 observationId（生产唯一生产者 withObservation 恒带），
+  // 防止未来新生产点把任意对象误判为屏幕观察（P0 复判 R2.3 记录项）。
   const after = summary.afterObservation;
-  return after && typeof after === 'object' ? after as Record<string, unknown> : undefined;
+  return after && typeof after === 'object' && typeof (after as Record<string, unknown>).observationId === 'string'
+    ? after as Record<string, unknown> : undefined;
 }
 
 /** 手机侧既有调用方专用：只认手机观察（phone_observe 正文与动作 afterObservation）。 */

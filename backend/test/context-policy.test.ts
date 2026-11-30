@@ -134,3 +134,48 @@ test('纯浏览器会话（无手机观察）投影不退化', () => {
   assert.equal(textOf(projected[1]), placeholder);
   assert.match(textOf(projected[2]), /页面：https:\/\/example\.com\/w2/);
 });
+
+// ── N2：无截图的观察不顶掉上一张真实截图 ──────────────────────────────────────
+
+test('N2：act（无截图）后上一张 observe 截图仍在；act 文本在被更新观察取代后占位', () => {
+  const messages = [browserShot('one', 'one'), browserAct('act-no-img'), browserShot('two', 'two')];
+  const projected = projectContext(messages);
+  const images = projected.flatMap(message => message.role === 'toolResult'
+    ? message.content.filter(part => part.type === 'image') : []);
+  assert.equal(images.length, 1, '最新含图观察的截图保留（无图 act 未夺走前一张）');
+  assert.equal(images[0].data, Buffer.from('two').toString('base64'));
+  assert.equal(textOf(projected[0]), placeholder, '旧 observe 文本被占位');
+  assert.equal(textOf(projected[1]), placeholder, '无图 act 文本在被更新观察取代后占位');
+  assert.match(textOf(projected[2]), /页面：https:\/\/example\.com\/two/);
+});
+
+test('N2：screenshot 命令失败的 observe 不清空上一张截图', () => {
+  const failedShot = result('browser_observe', 'bad', '页面：https://example.com/x', undefined,
+    { summary: { kind: 'browser_observation', url: 'https://example.com/x', screenshot: undefined } });
+  const messages = [browserShot('good', 'good'), failedShot];
+  const projected = projectContext(messages);
+  const images = projected.flatMap(message => message.role === 'toolResult'
+    ? message.content.filter(part => part.type === 'image') : []);
+  assert.equal(images.length, 1);
+  assert.equal(images[0].data, Buffer.from('good').toString('base64'));
+});
+
+test('N2：无图 act 之后再次含图 observe，最新截图胜出', () => {
+  const messages = [browserShot('w1', 'w1'), browserAct('a1'), browserShot('w2', 'w2'), browserAct('a2')];
+  const projected = projectContext(messages);
+  const images = projected.flatMap(message => message.role === 'toolResult'
+    ? message.content.filter(part => part.type === 'image') : []);
+  assert.equal(images.length, 1);
+  assert.equal(images[0].data, Buffer.from('w2').toString('base64'), '保留的是最近一次含图观察的截图');
+  // 末尾无图 act 是最新观察：其文本是当前信息（不占位），截图仍来自 w2——双轨各自语义。
+  assert.match(textOf(projected[3]), /命令结果/, '最新无图 act 的文本保留为当前信息');
+});
+
+test('afterObservation 兜底收紧：缺 observationId 的对象不再被识别为屏幕观察', () => {
+  const impostor = result('phone_tap', 'x', '设备动作：已提交', undefined, { summary: { afterObservation: { note: '任意对象' } } });
+  const messages = [shot('one'), impostor];
+  const projected = projectContext(messages);
+  assert.equal(textOf(projected[0]), placeholder, 'shot 仍被占位（changesScreen 命中）');
+  assert.match(textOf(projected[1]), /设备动作：已提交/, 'impostor 文本不被占位（未被认定为屏幕观察）');
+  assert.equal(describeContext(projected).images.length, 1, '上一张截图未被顶掉');
+});
