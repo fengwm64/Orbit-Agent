@@ -11,7 +11,7 @@
  * - 幂等：after=上次响应 next 的链路（断线重试只跑一次，PoC §2.3）；after
  *   乱写/过期（422 invalid_operation_token）降级重发一次不带 after。换绑后
  *   after 链作废（token 属于旧会话）。Idempotency-Key 每次 execution 随机
- *   生成且从不复用，不构成实际去重（服务端同 key 重放语义未被驱动使用）。
+ *   生成且从不复用（服务端实测有同 key 重放语义，但驱动未使用它）。
  * - epoch 跟踪：响应 epoch 低于上次（会话重建后纪元重置）时记日志提示页面
  *   状态可能已重置；不自动重建（410 才重建）。
  * - 会话在外部死亡（410 session_ended：被新会话顶掉、Steel 重启）时换新

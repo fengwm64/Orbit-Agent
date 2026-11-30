@@ -159,9 +159,10 @@ export class SteelClient {
 
   /**
    * 执行一批命令（顺序执行、遇错即停）。每个 execution 带随机 Idempotency-Key
-   * （每次随机生成、驱动从不复用，不构成实际去重——部署版对 commands 不做
-   * 同 key 缓存重放，key 仅作为头部约定透传）；after 携带上次响应的 next
-   * （同 after 重试只跑一次，PoC §2.3）。
+   * （实测服务端对同 key 同命令会重放返回存储结果、同 key 异命令 422 key_conflict；
+   * 驱动每次随机生成且从不复用，重放语义未被使用——若未来做网络层自动重试，
+   * 复用同 key 即可安全收敛）；after 携带上次响应的 next（同 after 重试只跑
+   * 一次，PoC §2.3）。
    */
   async commands(sessionId: string, commands: Record<string, unknown>[], options?: CommandsOptions & { signal?: AbortSignal }): Promise<SteelCommandsResponse> {
     const { after, idempotencyKey, signal } = options ?? {};
