@@ -2,7 +2,8 @@
 
 CT123（orbit-gondolin）内常驻的 HTTP/JSON 网关，把 Gondolin micro-VM 封装成
 「会话」：每个会话一个 workspace 目录 + 一台按需懒建的 VM，空闲后 checkpoint
-驱逐，全程受并发红线约束。M1 只交付网关本体；backend 集成与模型工具是 M2。
+驱逐，全程受并发红线约束。M1 交付网关本体；M2 已交付 backend 集成与
+`computer_*` 模型工具（见 `backend/src/computer/`）。
 
 - 运行形态：systemd 服务 `orbit-gateway.service`，专用非 root 用户
   `orbit-gw`（kvm 组），监听 `0.0.0.0:8871`（LAN 内直连）
@@ -51,7 +52,7 @@ Mac backend (M2) ──HTTP/JSON──▶ 本网关(CT123, systemd) ──进程
 | `POST /fs/stat` `{sessionId, path?}` | `{kind, size, mode, mtimeMs}`，path 缺省为 workspace 根 |
 | `POST /fs/access` `{sessionId, path, mode?}` | mode ∈ exists/read/write/execute，默认 exists |
 | `POST /fs/glob` `{sessionId, patterns, cwd?, dot?, ignore?, limit?}` | 最小 glob：`*`/`?`/`**`/`[a-z]`/`{a,b}`；`ignore` 为最多 16 个 glob 模式，命中任一模式的路径被跳过，命中 ignore 的目录整棵不再下钻（`**/x/**` 形式也会剪掉 `x` 目录）；返回相对 cwd 的路径列表 + `truncated`；上限 5000（默认）/50000 |
-| `POST /fs/search` `{sessionId, pattern, path?, glob?, ignore?, ignoreCase?, literal?, context?, limit?, maxFileBytes?, dot?}` | 服务端文本搜索（宿主侧直读 workspace 文件，替代 pi grep 的宿主 rg 依赖，单次往返）。`literal` 默认 false（`pattern` 按 JS 正则解释，非法 400）；`context` 0–10；`limit` 默认 100、上限 1000；超过 `maxFileBytes`（默认/上限 1MiB/16MiB）或含 NUL 的文件跳过并计入 `skippedFiles`；每行截断到 500 字符（`... [truncated]` 后缀，任一行被截即 `linesTruncated:true`）。返回 `{matches:[{file,line,text,context:[{line,text,match}]}], matchLimitReached, linesTruncated, skippedFiles, truncated}`，`file` 相对搜索根，结果按 (file,line) 排序。隐藏目录默认跳过（`dot` 开启则包含），符号链接文件不读取 |
+| `POST /fs/search` `{sessionId, pattern, path?, glob?, ignore?, ignoreCase?, literal?, context?, limit?, maxFileBytes?, dot?}` | 服务端文本搜索（宿主侧直读 workspace 文件，替代 pi grep 的宿主 rg 依赖，单次往返）。`literal` 默认 false（`pattern` 按 JS 正则解释，非法 400）；`context` 0–10；`limit` 默认 100、上限 1000；超过 `maxFileBytes`（默认/上限 1MiB/16MiB）或含 NUL 的文件跳过并计入 `skippedFiles`；每行截断到 500 字符（`... [truncated]` 后缀，任一行被截即 `linesTruncated:true`）。返回 `{matches:[{file,line,text,context:[{line,text,match}]}], matchLimitReached, linesTruncated, skippedFiles, truncated}`，`file` 相对搜索根，结果按 (file,line) 排序。达到 `limit` 后提前停止遍历（不再 stat/read 后续文件）。隐藏条目默认跳过（`dot` 开启则包含）；符号链接会被跟随并读取目标内容（M1 已知安全边界，LAN 可信、按用户决定暂缓加固），单文件 stat/read 失败（如 broken symlink、读取竞态）跳过并计入 `skippedFiles` |
 | `POST /close` `{sessionId}` | 幂等；checkpoint + close（环境保留、workspace 保留）；等待在跑 exec 完成后再迁移。checkpoint 有 15s 硬超时：超时/失败时硬关闭 VM、保留旧 checkpoint、返回 503 `checkpoint_failed`（可恢复，重试即可） |
 | `GET /status` | 网关与会话概览：`activeVms`、每会话 `state`(new/idle/busy/evicted)、`vmAlive`、`hasCheckpoint`、`ttlMsRemaining`、`queuedExecs` |
 | `POST /purge` `{sessionId}` | 幂等；全删（workspace + checkpoint + 注册项）。purge 一开始就拒绝后续 exec（410 `session_purged`）；purge 后同名会话重新 ensure/exec 会得到全新会话对象 |
@@ -145,3 +146,8 @@ purge 竞态与冻结 runner 两项是时序敏感的手工探针（见审查报
   碑拒绝迟到 exec（410 `session_purged`）；checkpoint 15s / shell probe 10s
   硬超时，超时硬关闭保留旧 checkpoint；shutdown 等全部 checkpoint settle 后
   才退出。smoke 14/14 PASS。
+- 2026-11-30：M2 审查（`docs/research/l5-m2-backend-review.md`）后修复
+  P1×4：`/fs/search` literal+ignoreCase 被搜索行同转小写；达到 limit 后提前
+  停止遍历；单文件 stat/read 错误跳过计入 skippedFiles；本文件 `/fs/search`
+  行的符号链接描述改为与实测一致（跟随读取，安全暂缓按用户决定）。
+  smoke 14/14 PASS。

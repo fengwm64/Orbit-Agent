@@ -98,7 +98,10 @@ export class ComputerDriver {
       return await operation(sessionId);
     } catch (error) {
       if (!(error instanceof SessionRebindRequired)) throw error;
-      this.sessionId = undefined;
+      // 仅当当前绑定仍是失败的那个会话时才清空换绑：两个在飞调用先后收到
+      // 410 时，第一个已换绑到 B；第二个的 410 迟到，若无条件清空会把 B
+      // 变成孤儿再 ensure 出 C（双会话、工作区分裂）。迟到方直接复用 B。
+      if (this.sessionId === sessionId) this.sessionId = undefined;
       const fresh = await this.ensure();
       return await operation(fresh);
     }
@@ -159,7 +162,7 @@ export class ComputerDriver {
 
   /** 服务端内容搜索（/fs/search）：computer_grep 的执行载体。 */
   async search(request: {
-    pattern: string; path: string; glob?: string; ignoreCase?: boolean; literal?: boolean;
+    pattern: string; path: string; glob?: string; ignore?: string[]; ignoreCase?: boolean; literal?: boolean;
     context?: number; limit?: number;
   }, signal?: AbortSignal): Promise<SearchResult> {
     return this.withSession(sessionId => this.client.fsSearch(sessionId, {

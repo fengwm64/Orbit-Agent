@@ -40,6 +40,8 @@ import { isRecoverableDriverError } from './gateway-client.js';
 import type { ToolMetadata } from '../tools/tool-metadata.js';
 
 const DEFAULT_GREP_LIMIT = 100;
+/** grep 默认扫描范围：依赖树与 VCS 元数据不进内容搜索（对齐官方 gondolin 示例与 find 的默认）。 */
+const DEFAULT_GREP_IGNORE = ['**/node_modules/**', '**/.git/**'];
 
 /** workspace 内图片扩展名 → MIME；非图片返回 null（与官方示例一致，不做内容探测）。 */
 const IMAGE_MIME_BY_EXTENSION: Record<string, string> = {
@@ -133,6 +135,7 @@ async function executeComputerGrep(driver: ComputerDriver, params: GrepToolInput
     ...(params.ignoreCase === true ? { ignoreCase: true } : {}),
     ...(params.literal === true ? { literal: true } : {}),
     ...(params.context !== undefined && params.context > 0 ? { context: params.context } : {}),
+    ignore: DEFAULT_GREP_IGNORE,
     limit: effectiveLimit,
   }, signal);
 
@@ -143,7 +146,10 @@ async function executeComputerGrep(driver: ComputerDriver, params: GrepToolInput
   const outputLines: string[] = [];
   for (const match of result.matches) {
     for (const entry of match.context) {
-      outputLines.push(`${match.file}${entry.match ? ':' : '-'}${entry.line}: ${entry.text}`);
+      // 上下文行分隔符对齐官方 gondolin 示例：匹配 file:line: text、上下文 file-line- text。
+      outputLines.push(entry.match
+        ? `${match.file}:${entry.line}: ${entry.text}`
+        : `${match.file}-${entry.line}- ${entry.text}`);
     }
   }
   const truncation = truncateHead(outputLines.join('\n'), { maxLines: Number.MAX_SAFE_INTEGER });

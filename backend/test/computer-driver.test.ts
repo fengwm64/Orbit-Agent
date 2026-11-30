@@ -335,6 +335,47 @@ test('purge 墓碑：410 后换新会话重试一次', async () => {
   await gateway.close();
 });
 
+test('并发换绑：两个在飞调用先后收到 410，只换绑一次（无双开会话）', async () => {
+  let firstSession: string | undefined;
+  let statOnFirst = 0;
+  const successSessions: string[] = [];
+  const { gateway, driver } = await fixture({
+    fs: (route, body, res) => {
+      if (route === '/purge') return json(res, { ok: true });
+      if (route !== '/fs/stat') return false;
+      const sessionId = body.sessionId as string;
+      firstSession ??= sessionId;
+      if (sessionId === firstSession) {
+        // 第二个 410 延迟返回，让第一个调用的换绑（ensure B + 重试）先完成，
+        // 复现审查报告 §6-D 的「迟到 410」时序。
+        statOnFirst += 1;
+        const tombstone = () => {
+          res.writeHead(410, { 'content-type': 'application/json' });
+          res.end(JSON.stringify({ error: { code: 'session_purged', message: 'session was purged' } }));
+        };
+        if (statOnFirst > 1) setTimeout(tombstone, 60);
+        else tombstone();
+        return true;
+      }
+      successSessions.push(sessionId);
+      return json(res, { ok: true, kind: 'directory', size: 0, mode: 16877, mtimeMs: 1 });
+    },
+  });
+  const [r1, r2] = await Promise.all([driver.stat('/workspace/a'), driver.stat('/workspace/b')]);
+  assert.ok(r1.isDirectory() && r2.isDirectory());
+  const ensures = gateway.requests.filter(request => request.url === '/ensure');
+  assert.equal(ensures.length, 2, '只 ensure A、B 两次，无双开');
+  const sessionA = JSON.parse(ensures[0].body.toString()).sessionId as string;
+  const sessionB = JSON.parse(ensures[1].body.toString()).sessionId as string;
+  assert.notEqual(sessionA, sessionB);
+  assert.equal(statOnFirst, 2, '两次 410 都落在旧会话 A');
+  assert.ok(successSessions.length >= 2 && successSessions.every(id => id === sessionB), '两个重试都落在新会话 B');
+  await driver.stat('/workspace/c');
+  assert.equal(gateway.requests.filter(request => request.url === '/ensure').length, 2, '驱动最终绑定 B，不新开会话');
+  await driver.purge();
+  await gateway.close();
+});
+
 test('AbortSignal：exec 期间取消 → 抛出任务取消原因', async () => {
   const { gateway, tools } = await fixture({
     exec: (_body, res) => {
@@ -357,6 +398,7 @@ test('computer_grep：服务端结果格式化为官方形状（file:line: 文�
         if (route === '/fs/search') {
           assert.equal(body.path, 'src');
           assert.equal(body.limit, 100);
+          assert.deepEqual(body.ignore, ['**/node_modules/**', '**/.git/**'], 'grep 默认跳过依赖树与 VCS 元数据');
           return json(res, {
             ok: true,
             matches: [{ file: 'a.ts', line: 2, text: 'const 中文 = 1;', context: [
@@ -371,7 +413,7 @@ test('computer_grep：服务端结果格式化为官方形状（file:line: 文�
       },
     });
     const result = await tools.computer_grep!.execute('c', { pattern: '中文', path: 'src' }, undefined, undefined, ctx);
-    assert.equal((result.content[0] as { text: string }).text, 'a.ts-1: let x;\na.ts:2: const 中文 = 1;');
+    assert.equal((result.content[0] as { text: string }).text, 'a.ts-1- let x;\na.ts:2: const 中文 = 1;');
     assert.equal((result.details as Record<string, unknown> | undefined)?.matchLimitReached, undefined);
     await driver.dispose();
     await gateway.close();

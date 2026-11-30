@@ -7,11 +7,12 @@
  *
  * Traversal rules mirror glob.mjs (hidden entries skipped unless `dot`,
  * symlinked directories not followed, ignore patterns prune the walk). Each
- * candidate file is read whole; files that are too large or contain NUL
- * bytes are skipped and counted. Output is bounded: at most `limit` matches,
- * and every emitted line is truncated to GREP_MAX_LINE_LENGTH with a
- * `[truncated]` marker (mirrors the pi tool's truncateLine), tracked in
- * `linesTruncated`.
+ * candidate file is read whole; files that are too large, contain NUL bytes,
+ * or fail to stat/read (broken symlinks, read races) are skipped and counted
+ * in `skippedFiles`. Output is bounded: once `limit` matches are collected
+ * the walk stops early (no further files are stat'ed or read), and every
+ * emitted line is truncated to GREP_MAX_LINE_LENGTH with a `[truncated]`
+ * marker (mirrors the pi tool's truncateLine), tracked in `linesTruncated`.
  */
 
 import fsp from "node:fs/promises";
@@ -40,7 +41,7 @@ export function validateSearchParams(body) {
   let matcher;
   if (body.literal === true) {
     const needle = ignoreCase ? pattern.toLowerCase() : pattern;
-    matcher = (line) => line.includes(needle);
+    matcher = (line) => (ignoreCase ? line.toLowerCase() : line).includes(needle);
   } else {
     let regex;
     try {
@@ -115,12 +116,30 @@ export async function searchWorkspace(rootAbs, params, { dot = false } = {}) {
   let scanned = 0;
 
   const visitFile = async (absFile, displayPath) => {
-    const stat = await fsp.stat(absFile);
+    // 达到 limit 后不再碰后续文件（stat/readFile 都省掉）；单文件错误（broken
+    // symlink、读取竞态）跳过并计入 skippedFiles，不让整次搜索失败。
+    if (matches.length >= params.limit) {
+      matchLimitReached = true;
+      return;
+    }
+    let stat;
+    try {
+      stat = await fsp.stat(absFile);
+    } catch {
+      skippedFiles += 1;
+      return;
+    }
     if (!stat.isFile() || stat.size > params.maxFileBytes) {
       skippedFiles += 1;
       return;
     }
-    const content = await fsp.readFile(absFile);
+    let content;
+    try {
+      content = await fsp.readFile(absFile);
+    } catch {
+      skippedFiles += 1;
+      return;
+    }
     if (content.includes(0)) {
       skippedFiles += 1;
       return;
@@ -154,6 +173,11 @@ export async function searchWorkspace(rootAbs, params, { dot = false } = {}) {
         throw error;
       }
       for (const entry of entries) {
+        if (matches.length >= params.limit) {
+          matchLimitReached = true;
+          stack.length = 0;
+          break;
+        }
         scanned += 1;
         if (scanned > 200000) {
           truncated = true;

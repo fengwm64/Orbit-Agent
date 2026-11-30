@@ -2,7 +2,7 @@
  * M2 end-to-end verification for the computer_* tool surface against the real
  * Gondolin gateway (CT123). Run from the Mac:
  *
- *   backend/scripts/computer-e2e.mjs            # 默认网关 harness.config.toml 的地址
+ *   backend/scripts/computer-e2e.mjs            # 默认打硬编码的 CT123 网关地址
  *   GW_URL=http://host:port backend/scripts/computer-e2e.mjs
  *
  * 直调 7 个 computer_* 工具的 execute()（真实 SDK 工厂 + ComputerDriver，不经模型），
@@ -33,6 +33,8 @@ function text(result) {
 
 const driver = new ComputerDriver({ gatewayUrl, ttlMs: 120_000 });
 const tools = Object.fromEntries(createComputerTools(driver).map(tool => [tool.name, tool]));
+// close 过的旧会话不归 driver 管了（绑定已清空），finally 里单独 purge 兜底。
+let closedSessionId;
 
 async function status() {
   const response = await fetch(`${gatewayUrl}/status`, { signal: AbortSignal.timeout(10_000) });
@@ -72,6 +74,27 @@ try {
   const grepEmpty = await tools.computer_grep.execute('g2', { pattern: 'nomatch-xyz', path: 'notes' }, undefined, undefined, ctx);
   ok('computer_grep no match', text(grepEmpty).includes('No matches found'), text(grepEmpty));
 
+  // ── grep：literal+ignoreCase 语义（真实网关分支，审查 P1-1）──────────────────
+  await tools.computer_write.execute('w3', { path: 'search/mix.txt', content: 'Alpha beta\ngamma ALPHA\n' }, undefined, undefined, ctx);
+  const grepLiteral = await tools.computer_grep.execute('g4', { pattern: 'alpha', path: 'search', literal: true, ignoreCase: true }, undefined, undefined, ctx);
+  ok('computer_grep literal+ignoreCase', text(grepLiteral).includes('Alpha beta') && text(grepLiteral).includes('gamma ALPHA'), text(grepLiteral));
+
+  // ── grep：达到 limit 后提前停止（审查 P1-3）：limit=1 应明显快于全量 ─────────
+  // 30 × 512KB 文件都含 needle：limit=1 只读第一个命中的文件，全量读 15MB。
+  const bulkLine = 'x'.repeat(512 * 1024);
+  for (let i = 0; i < 30; i += 1) {
+    await tools.computer_write.execute(`wb${i}`, { path: `bulk/f${String(i).padStart(2, '0')}.txt`, content: `${bulkLine}\nneedle-here\n` }, undefined, undefined, ctx);
+  }
+  const timedGrep = async limit => {
+    const start = performance.now();
+    const result = await tools.computer_grep.execute(`gl${limit}`, { pattern: 'needle-here', path: 'bulk', limit }, undefined, undefined, ctx);
+    return { ms: performance.now() - start, result };
+  };
+  const limited = await timedGrep(1);
+  const full = await timedGrep(1000);
+  ok('computer_grep limit=1 early stop', limited.result.details?.matchLimitReached === 1 && limited.ms * 3 < full.ms,
+    `limit=1 ${limited.ms.toFixed(1)}ms vs full ${full.ms.toFixed(1)}ms`);
+
   // ── bash：guest exec（懒建 VM）+ 与 fs 视图互通 ──────────────────────────────
   const bashChunks = [];
   const bashResult = await tools.computer_bash.execute('b1', { command: 'cd /workspace && cat notes/hello.md && echo MARK-$((6*7))' },
@@ -99,6 +122,7 @@ try {
   // /close = checkpoint + close：会话保留为 evicted，workspace 不动；对同一
   // sessionId 直接打 fs 端点仍可读（fs 不依赖 VM，driver.ts 头注释的契约）。
   const sessionId = await driver.ensure();
+  closedSessionId = sessionId;
   await driver.close();
   const afterClose = await status();
   const closedSession = afterClose.sessions.find(s => s.sessionId === sessionId);
@@ -130,6 +154,14 @@ try {
 
   console.log(`\ncomputer-e2e PASS — ${passed} checks`);
 } finally {
-  // 自清理：无论成败都 purge 当前会话（若已绑定），CT 回干净终态。
+  // 自清理：无论成败都 purge 当前会话（若已绑定）与 close 过的旧会话，CT 回干净终态。
   try { await driver.purge(); } catch { /* 已清理或未绑定 */ }
+  if (closedSessionId) {
+    try {
+      await fetch(`${gatewayUrl}/purge`, {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ sessionId: closedSessionId }), signal: AbortSignal.timeout(10_000),
+      });
+    } catch { /* 已清理 */ }
+  }
 }
