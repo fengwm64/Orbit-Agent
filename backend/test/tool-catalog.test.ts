@@ -7,6 +7,8 @@ import { toolCatalog } from '../src/tools/catalog.js';
 import { TaskTracker } from '../src/tools/task-state.js';
 import { ComputerDriver } from '../src/computer/driver.js';
 import { createComputerTools } from '../src/computer/tools.js';
+import { BrowserDriver } from '../src/browser/driver.js';
+import { createBrowserTools } from '../src/browser/tools.js';
 import { stubWeb } from './web-fixtures.js';
 
 /** catalog 是 UI 投影：名称、顺序和四项元数据必须与真实注册的工具一致，避免两处漂移。 */
@@ -16,6 +18,11 @@ test('toolCatalog 与注册工具的名称、顺序和元数据一致', () => {
     ...createDeferredPhoneTools({} as PhoneRuntimeHandle),
     // 计算机沙盒工具与 prepare-agent.ts 同序：SDK 工厂声明 + computer_ 前缀。
     ...createComputerTools(new ComputerDriver({ gatewayUrl: 'http://127.0.0.1:1' })),
+    // 浏览器沙盒工具与 prepare-agent.ts 同序：声明在 backend/src/browser/tools.ts。
+    ...createBrowserTools(new BrowserDriver({
+      baseUrl: 'http://127.0.0.1:1', token: 'test-token',
+      viewport: { width: 1280, height: 720 }, maxCommandsPerBatch: 10,
+    })),
     ...new TaskTracker().tools(),
   ];
   const catalog = toolCatalog();

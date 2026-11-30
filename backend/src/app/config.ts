@@ -27,6 +27,11 @@ export function loadDeepSeekApiKey(): string {
   return required('DEEPSEEK_API_KEY');
 }
 
+/** Steel Browser 沙盒（L5 browser_* 工具）的 bearer token；只从环境变量读取，不进被 git 跟踪的配置文件。须在 loadConfig 之后调用。 */
+export function loadSteelToken(): string {
+  return required('STEEL_API_TOKEN');
+}
+
 function required(name: string): string {
   const value = process.env[name]?.trim();
   if (!value) throw new Error(`缺少环境变量 ${name}，请在 backend/.env 或系统环境变量中配置。`);

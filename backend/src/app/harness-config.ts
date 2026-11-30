@@ -15,6 +15,13 @@ interface RawConfig {
     task?: { maxSearches?: unknown; maxFetches?: unknown };
   };
   computer?: { gatewayUrl?: unknown };
+  browser?: {
+    baseUrl?: unknown;
+    timeoutMs?: unknown;
+    maxCommandsPerBatch?: unknown;
+    viewportWidth?: unknown;
+    viewportHeight?: unknown;
+  };
 }
 
 /** 联网工具的运行时约束：端点、限额、并发与软/硬预算都只在 harness.config.toml 声明。 */
@@ -34,6 +41,12 @@ function positiveInteger(value: unknown, key: string): number {
   if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1)
     throw new Error(`harness.config.toml 的 ${key} 必须是正整数。`);
   return value;
+}
+
+function viewportDimension(value: unknown, key: string): number {
+  const parsed = positiveInteger(value, key);
+  if (parsed < 240 || parsed > 4096) throw new Error(`harness.config.toml 的 ${key} 必须在 240..4096 之间。`);
+  return parsed;
 }
 
 function boundedInteger(value: unknown, key: string, maximum: number): number {
@@ -77,6 +90,15 @@ export const harnessConfig = {
   },
   computer: {
     gatewayUrl: gatewayUrl(raw.computer?.gatewayUrl, 'computer.gatewayUrl'),
+  },
+  browser: {
+    baseUrl: gatewayUrl(raw.browser?.baseUrl, 'browser.baseUrl'),
+    timeoutMs: boundedInteger(raw.browser?.timeoutMs, 'browser.timeoutMs', 180000),
+    maxCommandsPerBatch: boundedInteger(raw.browser?.maxCommandsPerBatch, 'browser.maxCommandsPerBatch', 50),
+    viewport: {
+      width: viewportDimension(raw.browser?.viewportWidth, 'browser.viewportWidth'),
+      height: viewportDimension(raw.browser?.viewportHeight, 'browser.viewportHeight'),
+    },
   },
   web: {
     searchEndpoint: httpsUrl(raw.web?.searchEndpoint, 'web.searchEndpoint'),

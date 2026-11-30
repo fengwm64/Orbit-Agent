@@ -116,6 +116,15 @@ POST /v1/sessions/{id}/commands
 | 导航 + eval 标题 | `Example Domain` |
 | 点击首个链接 | 跳到 `https://www.iana.org/help/example-domains` |
 | 截图 | JPEG 1280×632（视口高 632，窗口 720），150 KB |
+
+> **2026-11-30 PoC 实测补正**（详见 `docs/research/l5-browser-driver-poc.md`）：create
+> 不传 dimensions 时默认视口为 **1920×1080**（本表 1280×720 是 smoke 显式传参的结果）；
+> UA 不稳定（Chrome/142~145 混跳）。Commands 文件端点 nuance：`GET /files/{name}` 的
+> 路径**不带 `/files` 前缀**（列表项 `path` 字段带，直接拼接会 500）；missing 文件返回
+> **500 而非 404**；同名文件二次上传/下载为**覆盖**。`/v1/sessions` 列表是全局记账
+> （含大量 `released` 历史行与至多一个 `idle` 幽灵行——幽灵行对 commands 回 410
+> `session_ended`，**410 才是会话活跃的权威判定**）。smoke 时未复现 scrape 与
+> commands 的 409 互斥，实际以 commands 运行期实测为准。
 | `/files` 上传→列表→下载 | sha256 一致 |
 | release 后 `/files` | `{"data":[]}`，容器内目录已清空 |
 | 直连 `192.168.211.240:3101` | 不可达，只有 8443 对外 |

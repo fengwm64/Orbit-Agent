@@ -36,3 +36,11 @@ maxFetches = 1000
 
 [computer]
 gatewayUrl = "http://192.168.211.232:8871"
+
+# L5 Browser 沙盒（Steel，VM130）；token 在 backend/.env 的 STEEL_API_TOKEN，不写进本文件。
+[browser]
+baseUrl = "http://192.168.211.240:8443"
+timeoutMs = 90000
+maxCommandsPerBatch = 10
+viewportWidth = 1280
+viewportHeight = 720

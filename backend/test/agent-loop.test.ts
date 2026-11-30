@@ -16,6 +16,8 @@ import { createDeferredPhoneTools } from '../src/phone-observation/tools.js';
 import type { PhoneRuntimeHandle } from '../src/agent/phone-runtime-handle.js';
 import { ComputerDriver } from '../src/computer/driver.js';
 import { createComputerTools } from '../src/computer/tools.js';
+import { BrowserDriver } from '../src/browser/driver.js';
+import { createBrowserTools } from '../src/browser/tools.js';
 import { toolCatalog } from '../src/tools/catalog.js';
 import { stubWeb } from './web-fixtures.js';
 import { makeStrictJsonSchema } from '@earendil-works/pi-ai/api/constrained-sampling';
@@ -146,6 +148,11 @@ test('Pi 请求分别发送系统策略和工作台目录中的工具声明', { 
     ...createDeferredPhoneTools({} as PhoneRuntimeHandle),
     // 计算机沙盒工具走 SDK 工厂声明；驱动指向不可达地址，该用例不执行工具。
     ...createComputerTools(new ComputerDriver({ gatewayUrl: 'http://127.0.0.1:1' })),
+    // 浏览器沙盒工具声明在 backend/src/browser/tools.ts；驱动指向不可达地址，该用例不执行工具。
+    ...createBrowserTools(new BrowserDriver({
+      baseUrl: 'http://127.0.0.1:1', token: 'test-token',
+      viewport: { width: 1280, height: 720 }, maxCommandsPerBatch: 10,
+    })),
     ...new TaskTracker().tools(),
   ];
   await withAgent(async (request, response) => {

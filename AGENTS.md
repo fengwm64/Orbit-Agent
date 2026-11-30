@@ -38,8 +38,9 @@ flowchart TB
 
 ## 当前阶段
 
-- 已跑通基于上述链路的 ReAct 闭环：`backend` 注册 21 个工具（等待、求助、任务计划、8 个手机工具、`web_search`/`web_fetch`，以及 7 个 `computer_*` 沙盒工具），`phone_observe` 返回截图与统一观察，动作结果统一附带 `afterObservation`，上下文投影把旧观察替换为占位符。联网工具走 DeepSeek Search/Fetch API，后端持有密钥；同一轮里互相独立的联网调用并行执行。
+- 已跑通基于上述链路的 ReAct 闭环：`backend` 注册 23 个工具（等待、求助、任务计划、8 个手机工具、`web_search`/`web_fetch`、7 个 `computer_*` 沙盒工具，以及 `browser_observe`/`browser_act` 两个浏览器沙盒工具），`phone_observe` 返回截图与统一观察，动作结果统一附带 `afterObservation`，上下文投影把旧观察替换为占位符。联网工具走 DeepSeek Search/Fetch API，后端持有密钥；同一轮里互相独立的联网调用并行执行。
 - `computer_*`（read/write/edit/bash/ls/find/grep）在 CT123 的 Gondolin 沙盒网关（`backend/harness.config.toml` 的 `computer.gatewayUrl`）上执行：文件操作走网关 fs 端点（宿主侧直读直写 workspace，VM 关闭仍可用），bash 走网关 `/exec` NDJSON 流，grep 走网关 `/fs/search`（不依赖宿主 rg）。会话懒登记、VM 懒建、空闲 TTL 驱逐与并发容量（409 `sandbox_capacity`，可恢复错误）由网关管理；闲置会话由网关按上限回收（默认 7 天，见网关 README），fs 读写带内存上限（单次响应 ≤64MiB、写请求 ≤512MiB）。
+- `browser_observe`/`browser_act` 在 VM130 的 Steel 浏览器沙盒（`harness.config.toml` 的 `[browser]` 段，token 走 `backend/.env` 的 `STEEL_API_TOKEN`）上执行：REST 管会话生命周期与文件，页面动作与观察（snapshot 带 ref 句柄 + 截图）全部走 Steel Commands API（薄 fetch，不引入 steel-sdk）。会话懒绑定（Orbit 对话 ↔ Steel 会话）；命令级失败（stale_ref/dialog_pending 等）以 HTTP 200 + 结构化 error 透传给模型，dialog 从不自动应答；会话外部死亡（410）时驱动换新会话重试一次；下载取件（strip `/files` 前缀、sha256 校验）在 release 之前完成，release 清空 `/files`。
 - 当前重点是真机闭环验收、长任务的上下文管理，以及按需启用 SDK 官方扩展层；不是继续扩充手机工具数量。
 
 ## 工具与 SDK 约定
