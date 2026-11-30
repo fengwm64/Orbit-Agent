@@ -14,6 +14,7 @@ interface RawConfig {
     batch?: { warnSearches?: unknown; warnFetches?: unknown };
     task?: { maxSearches?: unknown; maxFetches?: unknown };
   };
+  computer?: { gatewayUrl?: unknown };
 }
 
 /** 联网工具的运行时约束：端点、限额、并发与软/硬预算都只在 harness.config.toml 声明。 */
@@ -51,6 +52,17 @@ function httpsUrl(value: unknown, key: string): string {
   return url.toString();
 }
 
+/** 沙盒网关在可信局域网内以明文 HTTP 提供（用户决定的已记录事实），这里只校验 URL 形状。 */
+function gatewayUrl(value: unknown, key: string): string {
+  if (typeof value !== 'string') throw new Error(`harness.config.toml 的 ${key} 必须是 http(s) 地址。`);
+  let url: URL;
+  try { url = new URL(value); }
+  catch { throw new Error(`harness.config.toml 的 ${key} 不是合法 URL。`); }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error(`harness.config.toml 的 ${key} 必须是 http(s) 地址。`);
+  if (url.username || url.password) throw new Error(`harness.config.toml 的 ${key} 不能携带账号或密码。`);
+  return url.toString().replace(/\/$/, '');
+}
+
 const raw = parseTomlConfig(readFileSync(new URL('../../harness.config.toml', import.meta.url), 'utf8'), 'harness.config.toml') as RawConfig;
 
 /** 运行时约束的单一来源；配置缺失或非法时立即失败，不做兜底。 */
@@ -62,6 +74,9 @@ export const harnessConfig = {
     maxRetries: positiveInteger(raw.retry?.maxRetries, 'retry.maxRetries'),
     baseDelayMs: positiveInteger(raw.retry?.baseDelayMs, 'retry.baseDelayMs'),
     maxAgentDelayMs: positiveInteger(raw.retry?.maxAgentDelayMs, 'retry.maxAgentDelayMs'),
+  },
+  computer: {
+    gatewayUrl: gatewayUrl(raw.computer?.gatewayUrl, 'computer.gatewayUrl'),
   },
   web: {
     searchEndpoint: httpsUrl(raw.web?.searchEndpoint, 'web.searchEndpoint'),

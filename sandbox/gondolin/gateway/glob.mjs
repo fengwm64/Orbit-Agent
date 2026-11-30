@@ -109,12 +109,36 @@ function splitTopLevel(text) {
 }
 
 /**
+ * Ignore semantics (gitignore-style): a path matching any ignore pattern is
+ * skipped, and a directory matching one is not descended into. Patterns of
+ * the form `<dir>/**` (a double-star segment after the directory) also prune
+ * the directory itself via its `<dir>` prefix form, so large ignored trees
+ * never cost readdir round-trips.
+ */
+function ignoreRegexes(ignore) {
+  const full = [];
+  const prune = [];
+  for (const pattern of ignore) {
+    const regex = globToRegExp(pattern);
+    full.push(regex);
+    prune.push(regex);
+    if (/\/\*\*$/.test(pattern)) {
+      const prefix = pattern.replace(/\/\*\*$/, "");
+      if (prefix) prune.push(globToRegExp(prefix));
+    }
+  }
+  return { full, prune };
+}
+
+/**
  * Walk `rootAbs` and return relative paths matching any pattern.
  * Symlinked directories are not followed; hidden entries are skipped
- * unless `dot` is set.
+ * unless `dot` is set; paths matching any `ignore` pattern (and walks into
+ * ignored directories) are skipped.
  */
-export async function walkMatches(rootAbs, patterns, { dot = false, limit = 5000, maxDepth = 32, maxEntries = 200000 } = {}) {
+export async function walkMatches(rootAbs, patterns, { dot = false, limit = 5000, maxDepth = 32, maxEntries = 200000, ignore = [] } = {}) {
   const regexes = patterns.map(globToRegExp);
+  const { full: ignored, prune } = ignoreRegexes(ignore);
   const matches = [];
   let truncated = false;
   let scanned = 0;
@@ -137,8 +161,11 @@ export async function walkMatches(rootAbs, patterns, { dot = false, limit = 5000
       }
       if (!dot && entry.name.startsWith(".")) continue;
       const relPath = rel ? `${rel}/${entry.name}` : entry.name;
+      if (ignored.some((regex) => regex.test(relPath))) continue;
       if (regexes.some((regex) => regex.test(relPath))) matches.push(relPath);
-      if (entry.isDirectory() && depth < maxDepth) stack.push([relPath, path.join(abs, entry.name), depth + 1]);
+      if (entry.isDirectory() && depth < maxDepth && !prune.some((regex) => regex.test(relPath))) {
+        stack.push([relPath, path.join(abs, entry.name), depth + 1]);
+      }
     }
   }
   matches.sort();

@@ -33,3 +33,6 @@ warnFetches = 15
 [web.task]
 maxSearches = 500
 maxFetches = 1000
+
+[computer]
+gatewayUrl = "http://192.168.211.232:8871"

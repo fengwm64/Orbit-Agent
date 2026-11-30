@@ -168,6 +168,10 @@ async function handleFsEndpoint(route, gateway, req, res, cfg, url) {
       sendJson(res, 200, await fsOps.fsGlob(gateway, session, body));
       return;
     }
+    case "/fs/search": {
+      sendJson(res, 200, await fsOps.fsSearch(gateway, session, body));
+      return;
+    }
     default:
       throw httpError(404, "not_found", `no such endpoint: ${route}`);
   }
@@ -263,6 +267,7 @@ async function route(req, res, gateway, cfg) {
     case "/fs/stat":
     case "/fs/access":
     case "/fs/glob":
+    case "/fs/search":
       await handleFsEndpoint(routePath, gateway, req, res, cfg, url);
       return;
 

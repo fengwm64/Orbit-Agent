@@ -5,6 +5,8 @@ import { createDeferredPhoneTools } from '../src/phone-observation/tools.js';
 import { createHarnessTools } from '../src/agent/harness-tools.js';
 import { toolCatalog } from '../src/tools/catalog.js';
 import { TaskTracker } from '../src/tools/task-state.js';
+import { ComputerDriver } from '../src/computer/driver.js';
+import { createComputerTools } from '../src/computer/tools.js';
 import { stubWeb } from './web-fixtures.js';
 
 /** catalog 是 UI 投影：名称、顺序和四项元数据必须与真实注册的工具一致，避免两处漂移。 */
@@ -12,6 +14,8 @@ test('toolCatalog 与注册工具的名称、顺序和元数据一致', () => {
   const registered = [
     ...createHarnessTools({ web: stubWeb(), askHuman: async () => ({ answer: '继续' }) }),
     ...createDeferredPhoneTools({} as PhoneRuntimeHandle),
+    // 计算机沙盒工具与 prepare-agent.ts 同序：SDK 工厂声明 + computer_ 前缀。
+    ...createComputerTools(new ComputerDriver({ gatewayUrl: 'http://127.0.0.1:1' })),
     ...new TaskTracker().tools(),
   ];
   const catalog = toolCatalog();
@@ -28,6 +32,13 @@ test('toolCatalog 每项都有可直接展示的描述与对象参数 schema', (
   for (const tool of toolCatalog()) {
     assert(tool.label.trim(), `${tool.name} 缺少 label`);
     assert(tool.description.trim(), `${tool.name} 缺少 description`);
+    if (tool.name.startsWith('computer_')) {
+      // 唯一例外：computer_* 的 schema 整体来自 SDK 工厂（AGENTS.md 工具声明条款），
+      // 不做 additionalProperties 断言，只验证形状可用。
+      assert.equal((tool.parameters as { type?: string }).type, 'object', `${tool.name} 参数必须是对象`);
+      assert.doesNotThrow(() => JSON.parse(JSON.stringify(tool.parameters)), `${tool.name} 参数必须可序列化`);
+      continue;
+    }
     const parameters = tool.parameters as { type?: string; additionalProperties?: boolean; anyOf?: { type: string; additionalProperties: boolean }[] };
     const variants = parameters.anyOf ?? [parameters as { type?: string; additionalProperties?: boolean }];
     for (const variant of variants) {

@@ -11,10 +11,12 @@ import path from "node:path";
 
 import { httpError } from "./http-util.mjs";
 import { walkMatches } from "./glob.mjs";
+import { searchWorkspace, validateSearchParams } from "./search.mjs";
 
 const MAX_READ_CHUNK = 256 * 1024 * 1024;
 const MAX_GLOB_PATTERNS = 16;
 const MAX_GLOB_PATTERN_LEN = 512;
+const MAX_IGNORE_PATTERNS = 16;
 
 /** Resolve a caller path to an absolute path inside the session workspace. */
 export function resolveWorkspacePath(gateway, session, input, { allowRoot = false } = {}) {
@@ -108,8 +110,9 @@ const ACCESS_MODES = { exists: fsp.constants.F_OK, read: fsp.constants.R_OK, wri
 
 export async function fsAccess(gateway, session, body) {
   const file = resolveWorkspacePath(gateway, session, body.path);
+  // 注意不能用 !mode：fsp.constants.F_OK === 0（合法值），falsy 检查会误杀 exists。
   const mode = ACCESS_MODES[body.mode ?? "exists"];
-  if (!mode) throw httpError(400, "invalid_request", "field 'mode' must be one of exists|read|write|execute");
+  if (mode === undefined) throw httpError(400, "invalid_request", "field 'mode' must be one of exists|read|write|execute");
   await fsp.access(file, mode);
   return { ok: true };
 }
@@ -124,9 +127,10 @@ export async function fsGlob(gateway, session, body) {
       throw httpError(400, "invalid_request", `each pattern must be a non-empty string of at most ${MAX_GLOB_PATTERN_LEN} chars`);
     }
   }
+  const ignore = validateIgnore(body.ignore);
   const root = resolveWorkspacePath(gateway, session, body.cwd ?? "", { allowRoot: true });
   const base = path.relative(gateway.workspaceDir(session.id), root);
-  const result = await walkMatches(root, patterns, { dot: Boolean(body.dot), limit: optInt(body.limit, 5000, 1, 50000) });
+  const result = await walkMatches(root, patterns, { dot: Boolean(body.dot), limit: optInt(body.limit, 5000, 1, 50000), ignore });
   // Report paths relative to the search root so callers can open them via cwd.
   const prefix = base ? `${base}/` : "";
   return {
@@ -134,6 +138,25 @@ export async function fsGlob(gateway, session, body) {
     matches: result.matches.map((match) => prefix + match),
     truncated: result.truncated,
   };
+}
+
+export async function fsSearch(gateway, session, body) {
+  const params = validateSearchParams(body);
+  const root = resolveWorkspacePath(gateway, session, body.path ?? "", { allowRoot: true });
+  return searchWorkspace(root, params, { dot: Boolean(body.dot) });
+}
+
+function validateIgnore(ignore) {
+  if (ignore == null) return [];
+  if (!Array.isArray(ignore) || ignore.length > MAX_IGNORE_PATTERNS) {
+    throw httpError(400, "invalid_request", `field 'ignore' must be an array of at most ${MAX_IGNORE_PATTERNS} strings`);
+  }
+  for (const pattern of ignore) {
+    if (typeof pattern !== "string" || pattern.length === 0 || pattern.length > MAX_GLOB_PATTERN_LEN) {
+      throw httpError(400, "invalid_request", `each ignore entry must be a non-empty string of at most ${MAX_GLOB_PATTERN_LEN} chars`);
+    }
+  }
+  return ignore;
 }
 
 function kindOf(entry) {

@@ -38,13 +38,14 @@ flowchart TB
 
 ## 当前阶段
 
-- 已跑通基于上述链路的 ReAct 闭环：`backend` 注册 14 个工具（等待、求助、任务计划、8 个手机工具与 `web_search`/`web_fetch`），`phone_observe` 返回截图与统一观察，动作结果统一附带 `afterObservation`，上下文投影把旧观察替换为占位符。联网工具走 DeepSeek Search/Fetch API，后端持有密钥；同一轮里互相独立的联网调用并行执行。
+- 已跑通基于上述链路的 ReAct 闭环：`backend` 注册 21 个工具（等待、求助、任务计划、8 个手机工具、`web_search`/`web_fetch`，以及 7 个 `computer_*` 沙盒工具），`phone_observe` 返回截图与统一观察，动作结果统一附带 `afterObservation`，上下文投影把旧观察替换为占位符。联网工具走 DeepSeek Search/Fetch API，后端持有密钥；同一轮里互相独立的联网调用并行执行。
+- `computer_*`（read/write/edit/bash/ls/find/grep）在 CT123 的 Gondolin 沙盒网关（`backend/harness.config.toml` 的 `computer.gatewayUrl`）上执行：文件操作走网关 fs 端点（宿主侧直读直写 workspace，VM 关闭仍可用），bash 走网关 `/exec` NDJSON 流，grep 走网关 `/fs/search`（不依赖宿主 rg）。会话懒登记、VM 懒建、空闲 TTL 驱逐与并发容量（409 `sandbox_capacity`，可恢复错误）由网关管理。
 - 当前重点是真机闭环验收、长任务的上下文管理，以及按需启用 SDK 官方扩展层；不是继续扩充手机工具数量。
 
 ## 工具与 SDK 约定
 
 - 充分利用 PiAgent SDK 原生能力（`createAgentSession`、`Agent` 公开扩展点、`SettingsManager`、`SessionManager`、`DefaultResourceLoader`）；禁止用自研覆盖式实现替代 SDK 已有功能。
-- 模型可调用工具的声明只有一处：`backend/src/tools/` 直接定义最终版名称、描述与 TypeBox schema，不允许在观察层二次改写参数或描述。所有工具 schema 显式拒绝额外参数。
+- 模型可调用工具的声明只有一处：`backend/src/tools/` 直接定义最终版名称、描述与 TypeBox schema，不允许在观察层二次改写参数或描述。所有工具 schema 显式拒绝额外参数。唯一例外是 `computer_*`：声明体在 Pi SDK 工具工厂（`createReadTool` 等），`backend/src/computer/tools.ts` 只做装配、注入网关版 operations 并覆写 `computer_` 前缀，不重写 schema 或描述。
 - 系统提示、工具说明和字段说明各有职责。修改文案时遵循 [Harness 提示词编写准则](backend/docs/prompt-writing.md)。
 - 设备层 RPC 动作（如 `tap`）不是模型工具；新增能力时先确认是否应暴露给模型。
 - 运行时可调参数集中在 `backend/harness.config.toml` 与 `backend/ui.config.toml`，分别由 `backend/src/app/harness-config.ts` 和 `backend/src/app/ui-config.ts` 读取；相关入口保留既有语义校验，不在代码或文档中写死数值。

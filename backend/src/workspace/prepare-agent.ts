@@ -2,6 +2,8 @@ import { createOrbitSession } from '../agent/create-session.js';
 import { createHarnessTools } from '../agent/harness-tools.js';
 import { PhoneRuntimeHandle, type DeviceIdentity } from '../agent/phone-runtime-handle.js';
 import { createDeferredPhoneTools } from '../phone-observation/tools.js';
+import { createComputerTools } from '../computer/tools.js';
+import { ComputerDriver } from '../computer/driver.js';
 import { TaskTracker } from '../tools/task-state.js';
 import { WebBudget } from '../web/budget.js';
 import { harnessConfig } from '../app/harness-config.js';
@@ -11,17 +13,21 @@ import type { EventWriter } from '../agent/events.js';
 import type { AskHumanChannel } from '../tools/ask-human.js';
 import type { SessionManager } from '@earendil-works/pi-coding-agent';
 
-/** 只负责创建 Agent；设备连接由 PhoneRuntimeHandle 在首次 phone 工具执行时按需保障。 */
+/** 只负责创建 Agent；设备连接由 PhoneRuntimeHandle 在首次 phone 工具执行时按需保障，
+ *  Computer 沙盒由 ComputerDriver 在首次 computer 工具执行时按需登记。 */
 export async function prepareWorkspaceAgent(config: AppConfig, options: {
   phoneAddress: string; phoneRequestTimeoutMs: number; askHuman?: AskHumanChannel;
   web: WebGateway;
   /** 当前设备的可变持有者：serial 可切换，generation 随切换递增。 */
   phoneDevice: DeviceIdentity;
   ensureDevice(signal: AbortSignal | undefined, options?: { serial?: string }): Promise<void>;
+  /** 缺省按 harness.config.toml 的 computer.gatewayUrl 构建每会话驱动；测试可注入。 */
+  computer?: ComputerDriver;
 }, signal: AbortSignal, write?: EventWriter, sessionManager?: SessionManager, serviceTier?: () => 'fast' | undefined) {
   signal.throwIfAborted();
   const tracker = new TaskTracker();
   const budget = new WebBudget(harnessConfig.web, write);
+  const computer = options.computer ?? new ComputerDriver({ gatewayUrl: harnessConfig.computer.gatewayUrl });
   const handle = new PhoneRuntimeHandle({
     phoneAddress: options.phoneAddress, phoneRequestTimeoutMs: options.phoneRequestTimeoutMs,
     identity: () => ({ serial: options.phoneDevice.serial, generation: options.phoneDevice.generation }),
@@ -30,6 +36,7 @@ export async function prepareWorkspaceAgent(config: AppConfig, options: {
   const tools = [
     ...createHarnessTools({ observeAfter: handle.observeIfInitialized, askHuman: options.askHuman, web: options.web, budget }),
     ...createDeferredPhoneTools(handle),
+    ...createComputerTools(computer),
     ...tracker.tools(),
   ];
   const agent = await createOrbitSession(config, tools, { onDiagnostic: write, sessionManager, serviceTier });
@@ -38,6 +45,6 @@ export async function prepareWorkspaceAgent(config: AppConfig, options: {
   return Object.assign(agent, {
     /** 用户任务边界：任务状态、联网预算与已初始化的观察帧一起重置；SDK 重试/续跑不经过这里。 */
     beginTask() { tracker.reset(); budget.resetTask(); handle.reset(); },
-    async dispose() { unsubscribe(); await dispose(); },
+    async dispose() { unsubscribe(); await computer.dispose().catch(() => {}); await dispose(); },
   });
 }

@@ -14,8 +14,11 @@ import { systemPrompt } from '../src/agent/system-prompt.js';
 import { createHarnessTools } from '../src/agent/harness-tools.js';
 import { createDeferredPhoneTools } from '../src/phone-observation/tools.js';
 import type { PhoneRuntimeHandle } from '../src/agent/phone-runtime-handle.js';
+import { ComputerDriver } from '../src/computer/driver.js';
+import { createComputerTools } from '../src/computer/tools.js';
 import { toolCatalog } from '../src/tools/catalog.js';
 import { stubWeb } from './web-fixtures.js';
+import { makeStrictJsonSchema } from '@earendil-works/pi-ai/api/constrained-sampling';
 
 // 用本地 Responses SSE 服务测试真实 Pi 循环，不调用外部模型或读取 .env。
 async function withAgent(handler: RequestListener, run: (agent: Awaited<ReturnType<typeof createOrbitSession>>) => Promise<void>, tools: ToolDefinition[] = [echoTool], options: SessionOptions = {}) {
@@ -141,6 +144,8 @@ test('Pi 请求分别发送系统策略和工作台目录中的工具声明', { 
   const registered = [
     ...createHarnessTools({ web: stubWeb(), askHuman: async () => ({ answer: '继续' }) }),
     ...createDeferredPhoneTools({} as PhoneRuntimeHandle),
+    // 计算机沙盒工具走 SDK 工厂声明；驱动指向不可达地址，该用例不执行工具。
+    ...createComputerTools(new ComputerDriver({ gatewayUrl: 'http://127.0.0.1:1' })),
     ...new TaskTracker().tools(),
   ];
   await withAgent(async (request, response) => {
@@ -159,7 +164,15 @@ test('Pi 请求分别发送系统策略和工作台目录中的工具声明', { 
 
     const wireTools = [...(tools ?? []), ...input.filter(item => item.type === 'additional_tools').flatMap(item => item.tools ?? [])];
     const project = ({ name, description, parameters }: WireTool) => ({ name, description, parameters });
-    assert.deepEqual(wireTools.map(project), JSON.parse(JSON.stringify(toolCatalog().map(project))));
+    // SDK 工厂里 read/write/edit/bash 声明 constrainedSampling(json_schema)，线上
+    // schema 会被 pi-ai 严格化改写（additionalProperties:false、可选字段 anyOf null）；
+    // find/grep/ls 无该声明、线上保持原样。catalog 存的是工厂原始声明，比较前对
+    // 前者做同一变换。
+    const STRICT_TOOLS = new Set(['computer_read', 'computer_write', 'computer_edit', 'computer_bash']);
+    const strict = (schema: unknown) => JSON.parse(JSON.stringify(makeStrictJsonSchema(schema as object)));
+    const expected = toolCatalog().map(project).map(tool =>
+      STRICT_TOOLS.has(tool.name) ? { ...tool, parameters: strict(tool.parameters) } : tool);
+    assert.deepEqual(wireTools.map(project), expected);
     for (const tool of wireTools) assert(!policy.includes(tool.description), `${tool.name} 的工具说明不应重复出现在系统提示`);
   }, registered);
 });
