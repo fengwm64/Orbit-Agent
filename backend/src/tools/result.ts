@@ -11,10 +11,25 @@ export function detailsOf(result: object): ResultDetails {
 export function summaryOf(result: object): Record<string, unknown> {
   return detailsOf(result).summary ?? {};
 }
-export function observationOf(result: object): UnifiedObservation | undefined {
+/**
+ * 屏幕观察统一识别：手机观察（kind='phone_observation'，或动作结果的
+ * afterObservation）、浏览器观察（kind='browser_observation'）与 browser_act
+ * 的嵌套观察（summary.observation）都算「被投影裁剪的屏幕观察」。
+ * 上下文投影用它判定当前观察；手机侧专用语义仍走 observationOf。
+ */
+export function screenObservationOf(result: object): Record<string, unknown> | undefined {
   const summary = summaryOf(result);
-  const value = summary.kind === 'phone_observation' ? summary : summary.afterObservation;
-  return value as UnifiedObservation | undefined;
+  if (summary.kind === 'phone_observation' || summary.kind === 'browser_observation') return summary;
+  if (summary.kind === 'browser_act' && summary.observation && typeof summary.observation === 'object')
+    return summary.observation as Record<string, unknown>;
+  const after = summary.afterObservation;
+  return after && typeof after === 'object' ? after as Record<string, unknown> : undefined;
+}
+
+/** 手机侧既有调用方专用：只认手机观察（phone_observe 正文与动作 afterObservation）。 */
+export function observationOf(result: object): UnifiedObservation | undefined {
+  const observation = screenObservationOf(result);
+  return observation?.kind === 'phone_observation' ? observation as unknown as UnifiedObservation : undefined;
 }
 
 /** 模型只读紧凑纯文本；截图与完整设备事实分别由 content image 和 details 承载。 */

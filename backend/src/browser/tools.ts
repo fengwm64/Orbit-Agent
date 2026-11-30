@@ -53,10 +53,15 @@ const commandSchema = Type.Object({
     role: Type.Optional(Type.String()),
     name: Type.Optional(Type.String()),
     text: Type.Optional(Type.String()),
+    label: Type.Optional(Type.String({ description: 'aria-label / 关联 label 文本。' })),
+    placeholder: Type.Optional(Type.String({ description: '输入框 placeholder 文本。' })),
+    alt: Type.Optional(Type.String({ description: '图片 alt 文本。' })),
+    title: Type.Optional(Type.String({ description: '元素 title 属性。' })),
     css: Type.Optional(Type.String()),
     testid: Type.Optional(Type.String()),
+    exact: Type.Optional(Type.Boolean({ description: '文本匹配是否要求全等（默认子串匹配）。' })),
     nth: Type.Optional(Type.Number()),
-  }, { additionalProperties: false, description: 'locator 对象：优先 ref 字符串；role+name/text/css 等作为备选。' })],
+  }, { additionalProperties: true, description: 'locator 对象：优先 ref 字符串；role+name/text/label/placeholder/alt/css 等作为备选。' })],
   { description: '动作目标：快照里的 ref（如 "e12"）或 locator 对象/字符串。' })),
   ref: Type.Optional(Type.String({ description: '部分命令（如 dialog 应答外的显式元素指向）用 ref 直接指向快照元素。' })),
   text: Type.Optional(Type.String({ description: 'type/fill 的输入文本，或 locator 的文本匹配。' })),
@@ -98,8 +103,10 @@ function observationContent(observation: BrowserObservation): ToolResult {
   const image = observation.screenshot ? [{
     type: 'image' as const, mimeType: observation.screenshot.mimeType, data: observation.screenshot.base64,
   }] : [];
+  // summary 只进事件/日志：剥离截图 base64（完整观察 DTO 的截图由 content image 承载），与 act 一致。
+  const summary = { kind: 'browser_observation', ...observation, screenshot: undefined };
   return { content: [{ type: 'text' as const, text: observationText(observation) }, ...image],
-    details: { summary: { kind: 'browser_observation', ...observation } } };
+    details: { summary } };
 }
 
 /** 可恢复的浏览器级失败 → isError + 指引（phone_unavailable 同风格，不终止任务）。 */

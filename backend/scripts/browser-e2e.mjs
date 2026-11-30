@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 /**
- * L5 Browser Driver P0 端到端验证（真实 Steel：VM130 orbit-steel）。
- * 覆盖：懒建会话 → browser_observe（截图 1280×720 + snapshot 带 ref + tabs）→
- * browser_act（导航 → 点击）→ wait download 取件（sha256 + 大小校验）→
- * dispose（release）→ /files 清空与无 live 会话。
- * 可重复运行，结束自清理；token 只从 backend/.env 读取，不进任何被跟踪文件。
+ * Steel 服务契约烟测（真实 Steel：VM130 orbit-steel）——直连 REST/Commands，
+ * 不 import backend/src/browser/*，不覆盖 Driver 代码（Driver 行为由
+ * backend/test/browser-driver.test.ts 单测承担）。
+ * 覆盖：建会话 → navigate + snapshot interactive + screenshot + tab list →
+ * click → /files 上传→列表→下载（sha256 + 大小校验）→ release → /files 清空
+ * 与无 live 会话（idle 行 410 权威判定）。
+ * 共 14 项 check()；可重复运行，结束自清理；token 只从 backend/.env 读取，不进任何被跟踪文件。
  */
 import { readFileSync, statSync, existsSync, rmSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -77,7 +79,7 @@ let act = null;
   check('click 首个链接（跳 iana）', click?.ok === true, `page=${act.page?.url}`);
 }
 
-// 4) wait download + 取件（sha256）
+// 4) /files 上传→列表→下载（sha256 + 大小校验；与 wait download 无关，验证 GET 契约）
 {
   const res = await j(`/v1/sessions/${session.id}/commands`, {
     commands: [
@@ -86,7 +88,7 @@ let act = null;
     ],
   }, { 'Idempotency-Key': `e2e-dl-${Date.now()}` });
   const dl = await res.json();
-  // example.com 无下载 → ok:false 属预期；改用可控小文件下载验证取件闭环：
+  // example.com 无下载 → ok:false 属预期；文件通道契约改用可控 roundtrip 验证：
   // 用 files 上传一个文件再取回，验证 GET 路径（不带 /files 前缀）与 sha256。
   const uploadBody = new FormData();
   uploadBody.append('path', 'e2e-roundtrip.txt');

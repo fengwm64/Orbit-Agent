@@ -11,8 +11,9 @@
  * - 会话在外部死亡（410 session_ended：被新会话顶掉、Steel 重启）时换新
  *   会话重试一次。换绑守卫与 ComputerDriver 的 P1-2 修复同构：仅当当前
  *   绑定仍是失败的那个会话才清空换绑，迟到 410 直接复用已换上的新会话。
- * - dispose 收尾顺序固定：wait download → 逐个取件（strip /files 前缀）→
- *   sha256 校验 → 落本地暂存目录 → release 排最后（release 清空 /files）。
+ * - dispose 收尾顺序固定：act 记录下载文件名 → collectDownloads 取件（strip
+ *   /files 前缀）→ sha256 校验 → 落本地暂存目录 → release 排最后（release
+ *   清空 /files）。取件失败不阻塞 release，但日志醒目。
  *   Artifact Store 对接等 L4；本地暂存目录 gitignored（见 .gitignore）。
  */
 
@@ -118,6 +119,8 @@ export class BrowserDriver {
   private sessionId?: string;
   private creating?: Promise<string>;
   private closed = false;
+  /** act/observe 期间页面产生的下载文件名（wait download 等结果自带 file 字段）；dispose 取件清单。 */
+  private readonly pendingDownloads = new Set<string>();
 
   constructor(options: BrowserDriverOptions) {
     this.client = new SteelClient(options);
@@ -211,6 +214,9 @@ export class BrowserDriver {
         ...(result.file !== undefined ? { file: result.file } : {}),
         ...(result.bytes !== undefined ? { bytes: result.bytes } : {}),
       }));
+      for (const outcome of outcomes) {
+        if (outcome.ok && outcome.file !== undefined) this.pendingDownloads.add(outcome.file);
+      }
       return { outcomes, observation: observationFromResponse(response) };
     });
   }
@@ -219,12 +225,17 @@ export class BrowserDriver {
 
   /**
    * 取件：wait download → 逐个 GET /files/{name}（strip /files 前缀）→
-   * sha256 校验 → 落暂存目录。只取 wait download 之后可见的文件清单；
+   * sha256 校验 → 落暂存目录。只取传入清单中的文件（act 记录的下载名）；
    * release 严格排在取件之后（release 清空 /files）。
    */
   async collectDownloads(downloadNames: string[], signal?: AbortSignal): Promise<BrowserDownload[]> {
     if (downloadNames.length === 0) return [];
     const sessionId = await this.ensure();
+    return this.pickupFiles(sessionId, downloadNames, signal);
+  }
+
+  /** 取件主体：在给定会话上逐个取文件。dispose 收尾复用（closed 后仍可用已绑定会话取件）。 */
+  private async pickupFiles(sessionId: string, downloadNames: string[], signal?: AbortSignal): Promise<BrowserDownload[]> {
     const timeout = AbortSignal.timeout(this.pickupTimeoutMs);
     const deadline = signal ? AbortSignal.any([signal, timeout]) : timeout;
     const staging = this.stagingDir;
@@ -266,16 +277,31 @@ export class BrowserDriver {
   }
 
   /**
-   * 驱动级收尾（prepare-agent 的 dispose 路径）：下载产物须在任务流里先经
-   * collectDownloads 取件（release 清空 /files，之后无从补救）；这里只负责
-   * release。release 失败不阻塞收尾——单实例下旧会话会被下一次 create 顶掉，
-   * /files 随之清空，残留对后续任务不可见。
+   * 驱动级收尾（prepare-agent 的 dispose 路径）：任务期间页面产生的下载先经
+   * collectDownloads 取件落盘（release 清空 /files，之后无从补救），再 release。
+   * 取件失败逐个记录且不阻塞 release——失败文件已随 release 丢失，日志必须醒目。
+   * release 失败同样不阻塞收尾——单实例下旧会话会被下一次 create 顶掉，/files
+   * 随之清空，残留对后续任务不可见。
    */
   async dispose(): Promise<void> {
     this.closed = true;
     try {
       await this.settleEnsure();
-      if (this.sessionId) await this.client.releaseSession(this.sessionId).catch(() => { /* 同上 */ });
+      if (this.sessionId) {
+        const sessionId = this.sessionId;
+        if (this.pendingDownloads.size > 0) {
+          const names = [...this.pendingDownloads];
+          this.pendingDownloads.clear();
+          try {
+            const downloads = await this.pickupFiles(sessionId, names);
+            for (const download of downloads)
+              console.log(`[browser] 下载取件完成：${download.file}（${download.bytes}B，sha256 ${download.sha256.slice(0, 12)}…）→ ${download.savedTo}`);
+          } catch (error) {
+            console.error(`[browser] ${names.length} 个下载取件失败，已随 release 丢失：${names.join(', ')} — ${error instanceof Error ? error.message : String(error)}`);
+          }
+        }
+        await this.client.releaseSession(sessionId).catch(() => { /* 同上 */ });
+      }
     } catch {
       // 收尾失败不阻塞 dispose（网络层失败已被 client 归类为可恢复错误）。
     }
