@@ -85,10 +85,14 @@ Mac backend (M2) ──HTTP/JSON──▶ 本网关(CT123, systemd) ──进程
 
 - 触发时机：网关启动时扫一次 + 每小时周期扫（`GATEWAY_SESSION_GC_INTERVAL_MS`，默认 3600000ms）
 - 回收条件：会话闲置超过 `GATEWAY_SESSION_MAX_AGE_MS`（默认 7 天，`0` 表示关闭）。
-  判定看最近活动时间：exec/fs 活动都会刷新；重启后依据 meta/checkpoint mtime
-  与 workspace 内容 mtime 判定。**有在跑 exec 或 VM 在线的会话绝不回收。**
-- 后果：被回收会话的后续请求按「未知会话」处理（客户端 `session_not_found` →
-  换绑新会话重试）；需要长期保留的产物不要只存在会话 workspace 里。
+  判定看最近活动时间：仅 exec 与 ensure 刷新活动时钟（**fs 端点不刷新**）；重启后
+  依据 meta/checkpoint mtime 与 workspace 内容 mtime 判定。**有在跑 exec 或 VM
+  在线的会话绝不回收。**
+- 后果：被回收会话的后续请求按「未知会话」处理——fs 类请求返回
+  `session_not_found`（客户端换绑新会话重试）；但 `/exec` 会**直接以同名新会话
+  静默重建**（空 workspace、exit 0，无任何报错），调用方无法从 exec 结果区分
+  「环境还在」与「已被回收重建」。需要长期保留的产物不要只存在会话
+  workspace 里。
 - 契约影响：回收是磁盘与注册项层面的清理，不改变 fs/exec 端点行为。
 
 ## 4. 部署
