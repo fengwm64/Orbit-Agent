@@ -8,22 +8,25 @@
  * - 页面动作与观察全部走 Commands API（服务端串行、ref 句柄、结构化错误
  *   现成）；REST 只承担会话生命周期与文件进出。不与 quick action 混用，
  *   避免 409 互斥面（PoC §4-2）。
- * - 幂等（P1）：每个 execution 带随机 Idempotency-Key（网络重发兜底）+
- *   after=上次响应 next 的链路（断线重试只跑一次，PoC §2.3）；after 乱写/
- *   过期（422 invalid_operation_token）降级重发一次不带 after。换绑后 after
- *   链作废（token 属于旧会话）。
+ * - 幂等：after=上次响应 next 的链路（断线重试只跑一次，PoC §2.3）；after
+ *   乱写/过期（422 invalid_operation_token）降级重发一次不带 after。换绑后
+ *   after 链作废（token 属于旧会话）。Idempotency-Key 每次 execution 随机
+ *   生成且从不复用，不构成实际去重（服务端同 key 重放语义未被驱动使用）。
  * - epoch 跟踪：响应 epoch 低于上次（会话重建后纪元重置）时记日志提示页面
  *   状态可能已重置；不自动重建（410 才重建）。
  * - 会话在外部死亡（410 session_ended：被新会话顶掉、Steel 重启）时换新
  *   会话重试一次。换绑守卫与 ComputerDriver 的 P1-2 修复同构：仅当当前
  *   绑定仍是失败的那个会话才清空换绑，迟到 410 直接复用已换上的新会话。
  * - 空闲 TTL：无 browser 工具调用超过 idleTtlMs（默认 60min，0=不释放）时
- *   下一次调用或 status 前主动收尾（取件→release），随后懒重建。方案定为
+ *   下一次调用前主动收尾（取件→release），随后懒重建；收尾与 dispose 共用
+ *   finalize 单飞，且在飞工具操作期间不触发（不被 410 打断）。方案定为
  *   「保到对话结束」的护栏，防止单实例长期被闲置会话占用。
- * - 登录态（P1，默认关）：persistContext 开启时 dispose 前导出 /context 落
- *   暂存目录，下次建会话注入 sessionContext（2026-11-30 实测：GET /context
- *   返回 {cookies, localStorage, sessionStorage, indexedDB}，create 带
- *   sessionContext 注入后 cookie 与 localStorage 往返存活）。
+ * - 登录态（P1，默认关）：persistContext 开启时收尾前导出 /context 落
+ *   暂存目录，下次建会话注入 sessionContext。2026-11-30 VM130 实测：
+ *   cookie 往返存活；localStorage 键需规范化后才存活——Steel 导出的键是
+ *   host-form（如 `www.iana.org`），注入只认 origin-form（如
+ *   `https://www.iana.org`），驱动在注入前统一规范化（见
+ *   normalizeContextStorageKeys）。
  * - dispose 收尾顺序固定：act 记录下载文件名 → pickupFiles 逐文件取件
  *   （strip /files 前缀）→ sha256 校验 → 落本地暂存目录 → release 排最后
  *   （release 清空 /files）。取件逐文件独立成败（N1）：部分失败汇总为
@@ -47,6 +50,20 @@ import {
   type SteelTabInfo,
   type SteelViewport,
 } from './steel-client.js';
+
+/**
+ * 把 Steel 导出的 localStorage 键规范化为 origin-form。
+ * 2026-11-30 VM130 实测：导出键是 host-form（`example.net`、`www.iana.org`）
+ * 或 origin-form（`https://example.com`）混合；注入只认 origin-form，
+ * host-form 条目静默丢失。缺 scheme 的键按 https 补齐；已是 origin 形状
+ * （含 `://`）的原样保留。
+ */
+function normalizeContextStorageKeys(storage?: Record<string, unknown>): Record<string, unknown> | undefined {
+  if (!storage) return undefined;
+  return Object.fromEntries(
+    Object.entries(storage).map(([key, value]) => [key.includes('://') ? key : `https://${key}`, value]),
+  );
+}
 
 /** 下载产物暂存目录（相对 backend/.data/，整体 gitignored）；Artifact Store 对接前先落这里。 */
 export const DOWNLOAD_STAGING_DIR = '.data/browser-downloads';
@@ -158,8 +175,24 @@ export class BrowserDriver {
   private lastEpoch?: number;
   /** 最后一次 browser 工具调用的时刻；空闲 TTL 判定基准。 */
   private lastActivityAt = Date.now();
-  /** 空闲释放的在飞任务；多次调用共享同一次收尾。 */
-  private idleRelease?: Promise<void>;
+  /** finalize 单飞（P1-1）：空闲释放与 dispose 共用同一把互斥，不双 release。 */
+  private finalize?: Promise<void>;
+  /** 在飞工具操作计数（P1-1）：空闲释放被计数门控，dispose 等待清零后收尾。 */
+  private inFlight = 0;
+  /** 在飞清零通知：计数 0→1 时创建、回到 0 时 resolve（dispose 等待用）。 */
+  private inFlightDrained?: Promise<void>;
+  private notifyInFlightDrained?: () => void;
+
+  private enterInFlight(): void {
+    if (this.inFlight === 0)
+      this.inFlightDrained = new Promise<void>(resolve => { this.notifyInFlightDrained = resolve; });
+    this.inFlight += 1;
+  }
+
+  private exitInFlight(): void {
+    this.inFlight -= 1;
+    if (this.inFlight === 0) this.notifyInFlightDrained?.();
+  }
 
   constructor(options: BrowserDriverOptions) {
     this.client = new SteelClient(options);
@@ -182,26 +215,17 @@ export class BrowserDriver {
     return this.idleTtlMs > 0 && Date.now() - this.lastActivityAt >= this.idleTtlMs;
   }
 
-  /** 懒建会话（幂等）：首个工具执行触发；先检查空闲 TTL，过期则先收尾再懒重建。 */
+  /**
+   * 懒建会话（幂等）：首个工具执行触发；先检查空闲 TTL——过期且无在飞操作
+   * 时先收尾再懒重建（P1-1：在飞操作期间不释放，避免正在执行的浏览器动作
+   * 被 release 打成 410）。
+   */
   async ensure(): Promise<string> {
     if (this.closed) throw new SteelDriverError('browser_unavailable', '浏览器驱动已关闭（dispose 后不能再绑定会话）。');
-    if (this.sessionId && this.idleExpired) await this.releaseIdle();
+    if (this.sessionId && this.idleExpired && this.inFlight === 0) await this.finalizeSession();
     if (this.sessionId) return this.sessionId;
     this.creating ??= this.createSession().finally(() => { this.creating = undefined; });
     return this.creating;
-  }
-
-  /**
-   * 空闲释放（保到对话结束的护栏）：dispose 语义的主动收尾（取件→release，
-   * 开启 persistContext 时先导出登录态），之后懒重建。并发的多个调用共享
-   * 同一次收尾。
-   */
-  private releaseIdle(): Promise<void> {
-    this.idleRelease ??= (async () => {
-      console.log(`[browser] 会话空闲超过 ${Math.round(this.idleTtlMs / 1000)}s，主动释放（下次浏览器调用将重建）。`);
-      await this.finalizeSession();
-    })().finally(() => { this.idleRelease = undefined; });
-    return this.idleRelease;
   }
 
   private async createSession(): Promise<string> {
@@ -210,6 +234,13 @@ export class BrowserDriver {
       return undefined;
     }) : undefined;
     const session = await this.client.createSession(this.viewport, { sessionContext: savedContext });
+    // P1-1：建会话期间可能并发 dispose（closed 已置位但 finalize 在等本
+    // creating 结束）。此时立即 release 新会话并抛错，避免 dispose 返回后
+    // 留下孤儿会话。
+    if (this.closed) {
+      await this.client.releaseSession(session.id).catch(() => { /* 孤儿由单实例下一次 create 顶掉 */ });
+      throw new SteelDriverError('browser_unavailable', '浏览器驱动已关闭（dispose 后不能再绑定会话）。');
+    }
     this.sessionId = session.id;
     this.lastAfter = undefined;
     this.lastEpoch = undefined;
@@ -217,12 +248,20 @@ export class BrowserDriver {
     return session.id;
   }
 
-  /** persistContext 开启时读回上次导出的登录态（暂存目录单文件）。 */
+  /**
+   * persistContext 开启时读回上次导出的登录态（暂存目录单文件）。
+   * P1-2：注入前把 localStorage 键规范化为 origin-form（Steel 导出混合
+   * host/origin 形状，注入只认 origin-form，host-form 条目静默丢失）。
+   */
   private async loadSavedContext(): Promise<BrowserContext | undefined> {
     const text = await readFile(join(this.contextDir, 'context.json'), 'utf8');
     const parsed = JSON.parse(text) as { context?: BrowserContext };
     if (!parsed.context || typeof parsed.context !== 'object') return undefined;
-    return parsed.context;
+    const context = parsed.context;
+    return {
+      ...context,
+      ...(normalizeContextStorageKeys(context.localStorage) ? { localStorage: normalizeContextStorageKeys(context.localStorage) } : {}),
+    };
   }
 
   /**
@@ -232,23 +271,30 @@ export class BrowserDriver {
    */
   private async withSession<T>(operation: (sessionId: string) => Promise<T>): Promise<T> {
     const sessionId = await this.ensure();
+    // P1-1：操作期间计入在飞，空闲释放（其他并发 ensure）不得在此期间
+    // release 会话；计数含换绑重试段，避免重试前恰好越过 TTL 边界被释放。
+    this.enterInFlight();
     try {
-      const result = await operation(sessionId);
-      // 活动时钟在操作成功后刷新（而非入口）：入口刷新会让 ensure 的空闲判定
-      // 永远看到「刚刚活跃」，空闲 TTL 形同虚设。
-      this.lastActivityAt = Date.now();
-      return result;
-    } catch (error) {
-      if (!(error instanceof SessionEndedError)) throw error;
-      if (this.sessionId === sessionId) {
-        this.sessionId = undefined;
-        this.lastAfter = undefined; // after token 属于旧会话，换绑后作废
-        this.lastEpoch = undefined;
+      try {
+        const result = await operation(sessionId);
+        // 活动时钟在操作成功后刷新（而非入口）：入口刷新会让 ensure 的空闲判定
+        // 永远看到「刚刚活跃」，空闲 TTL 形同虚设。
+        this.lastActivityAt = Date.now();
+        return result;
+      } catch (error) {
+        if (!(error instanceof SessionEndedError)) throw error;
+        if (this.sessionId === sessionId) {
+          this.sessionId = undefined;
+          this.lastAfter = undefined; // after token 属于旧会话，换绑后作废
+          this.lastEpoch = undefined;
+        }
+        const fresh = await this.ensure();
+        const result = await operation(fresh);
+        this.lastActivityAt = Date.now();
+        return result;
       }
-      const fresh = await this.ensure();
-      const result = await operation(fresh);
-      this.lastActivityAt = Date.now();
-      return result;
+    } finally {
+      this.exitInFlight();
     }
   }
 
@@ -398,50 +444,60 @@ export class BrowserDriver {
 
   // ── 生命周期 ───────────────────────────────────────────────────────────────
 
-  /** 等待在飞 ensure 结束：dispose 看到的 sessionId 才是最终态。 */
+  /** 等待在飞 ensure 结束：finalize 看到的 sessionId 才是最终态。 */
   private async settleEnsure(): Promise<void> {
     if (this.creating) await this.creating.catch(() => { /* create 失败即无会话可收尾 */ });
   }
 
   /**
-   * 会话收尾（dispose 与空闲 TTL 共用）：开启 persistContext 时先导出登录态，
-   * 下载取件逐文件进行（N1：部分失败只记条目，不丢已落盘文件），release 排
-   * 最后。release 失败不阻塞收尾——单实例下旧会话会被下一次 create 顶掉，
-   * /files 随之清空，残留对后续任务不可见。
+   * 会话收尾（dispose 与空闲 TTL 共用，P1-1 单飞互斥）：并发触发的多次
+   * finalize 共享同一次执行，release 只发一次；先等在飞工具操作清零（避免
+   * 把正在执行的浏览器动作打成 410），dispose 路径下清零意味着不会再有新
+   * 操作（closed 已置位）。开启 persistContext 时先导出登录态，下载取件逐
+   * 文件进行（N1：部分失败只记条目，不丢已落盘文件），release 排最后。
+   * release 失败不阻塞收尾——单实例下旧会话会被下一次 create 顶掉，/files
+   * 随之清空，残留对后续任务不可见。
    */
-  private async finalizeSession(): Promise<void> {
-    await this.settleEnsure();
-    if (this.sessionId) {
-      const sessionId = this.sessionId;
-      if (this.persistContext) {
-        try {
-          const context = await this.client.exportContext(sessionId);
-          await mkdir(this.contextDir, { recursive: true });
-          await writeFile(join(this.contextDir, 'context.json'),
-            JSON.stringify({ sessionId, savedAt: new Date().toISOString(), context }, null, 2));
-          console.log(`[browser] 登录态已导出（cookies ${context.cookies?.length ?? 0} 条）→ ${join(this.contextDir, 'context.json')}`);
-        } catch (error) {
-          console.error(`[browser] 登录态导出失败（会话将随 release 丢弃）：${error instanceof Error ? error.message : String(error)}`);
+  private finalizeSession(): Promise<void> {
+    this.finalize ??= (async () => {
+      if (this.inFlightDrained) await this.inFlightDrained;
+      await this.settleEnsure();
+      if (this.sessionId) {
+        const sessionId = this.sessionId;
+        if (this.persistContext) {
+          try {
+            const context = await this.client.exportContext(sessionId);
+            await mkdir(this.contextDir, { recursive: true });
+            await writeFile(join(this.contextDir, 'context.json'),
+              JSON.stringify({ sessionId, savedAt: new Date().toISOString(), context }, null, 2));
+            console.log(`[browser] 登录态已导出（cookies ${context.cookies?.length ?? 0} 条）→ ${join(this.contextDir, 'context.json')}`);
+          } catch (error) {
+            console.error(`[browser] 登录态导出失败（会话将随 release 丢弃）：${error instanceof Error ? error.message : String(error)}`);
+          }
         }
+        if (this.pendingDownloads.size > 0) {
+          const names = [...this.pendingDownloads];
+          this.pendingDownloads.clear();
+          const { failed } = await this.pickupFiles(sessionId, names);
+          if (failed.length > 0)
+            console.error(`[browser] ${failed.length}/${names.length} 个下载取件失败，已随 release 丢失：${failed.map(item => item.file).join(', ')}`);
+        }
+        await this.client.releaseSession(sessionId).catch(() => { /* 同上 */ });
       }
-      if (this.pendingDownloads.size > 0) {
-        const names = [...this.pendingDownloads];
-        this.pendingDownloads.clear();
-        const { failed } = await this.pickupFiles(sessionId, names);
-        if (failed.length > 0)
-          console.error(`[browser] ${failed.length}/${names.length} 个下载取件失败，已随 release 丢失：${failed.map(item => item.file).join(', ')}`);
-      }
-      await this.client.releaseSession(sessionId).catch(() => { /* 同上 */ });
-    }
-    this.sessionId = undefined;
-    this.lastAfter = undefined;
-    this.lastEpoch = undefined;
+      this.sessionId = undefined;
+      this.lastAfter = undefined;
+      this.lastEpoch = undefined;
+    })();
+    return this.finalize.finally(() => { this.finalize = undefined; });
   }
 
   /**
    * 驱动级收尾（prepare-agent 的 dispose 路径）：任务期间页面产生的下载先经
    * collectDownloads 取件落盘（release 清空 /files，之后无从补救），再 release。
    * 取件逐文件独立成败且不阻塞 release；失败文件已随 release 丢失，日志醒目。
+   * P1-1：dispose 与空闲释放共用 finalize 单飞——并发触发只 release 一次；
+   * 收尾前等在飞工具操作清零并等 ensure 落定（settleEnsure / create 后
+   * closed 检查），在飞操作不被 410 打断、不留孤儿会话。
    */
   async dispose(): Promise<void> {
     this.closed = true;

@@ -566,7 +566,10 @@ test('persistContext：dispose 导出 /context，下次建会话 create 请求�
   });
   await driver2.observe();
   const createBody1 = JSON.parse(steel.requests.filter(request => request.path === '/v1/sessions').at(-1)!.body.toString('utf8')) as Record<string, unknown>;
-  assert.deepEqual(createBody1.sessionContext, contextPayload, 'create 请求体携带 sessionContext');
+  assert.deepEqual(createBody1.sessionContext, {
+    ...contextPayload,
+    localStorage: { 'https://example.com': { token: 't1' } },
+  }, 'create 请求体携带 sessionContext（localStorage 键已规范化为 origin-form）');
   await driver2.dispose();
 });
 
@@ -627,4 +630,107 @@ test('空闲 TTL = 0：不自动释放', async t => {
   const releases = steel.requests.filter(request => request.path.endsWith('/release')).length;
   assert.equal(releases, 0, '无空闲释放');
   await driver.dispose();
+});
+
+test('P1-1 竞态：在飞操作 + 空闲到期 + dispose 交错——无 410 打断、单次 release、无孤儿会话', async t => {
+  const sessionIds: string[] = [];
+  const released: string[] = [];
+  let pageBatches = 0;
+  let releaseSlow: (() => void) | undefined;
+  const slowHeld = new Promise<void>(resolve => { releaseSlow = resolve; });
+  // 首个页面批挂起（在飞操作）；其余 commands（tab list、后续页面批）立即应答。
+  const steel = await mockSteel({
+    create: res => { const id = nextSessionId(); sessionIds.push(id); json(res, { id, status: 'idle' }); },
+    commands: (_id, body, res) => {
+      const isTabList = (body.commands as { command: string }[])[0]?.command === 'tab';
+      if (isTabList) return json(res, { id: 'op-t', state: 'completed', results: [{ command: 'tab', ok: true, tabs: [] }] });
+      pageBatches += 1;
+      if (pageBatches === 1) {
+        void slowHeld.then(() => json(res, observeResponse()));
+        return true;
+      }
+      return json(res, observeResponse());
+    },
+    release: (id, res) => { released.push(id); json(res, { id, status: 'released' }); },
+    files: () => false,
+  });
+  t.after(() => steel.close());
+  const driver = new BrowserDriver({ ...driverOptions, baseUrl: steel.baseUrl, stagingDir: staging(t), idleTtlMs: 20 });
+  const slowObserve = driver.observe(); // 建会话 A，页面批挂起（在飞）
+  await new Promise(resolve => setTimeout(resolve, 40)); // 空闲 TTL 过期（在飞期间）
+  // 与在飞操作并发：快 observe（空闲判定被 inFlight 门控，复用会话）+ dispose（等在飞清零后才收尾）。
+  const quickObserve = driver.observe();
+  const disposeDone = driver.dispose();
+  await quickObserve;      // 快 observe 成功复用同一会话，未被释放打断
+  releaseSlow!();          // 放行在飞操作
+  const observation = await slowObserve;
+  assert.ok(observation.url, '在飞操作成功完成（未被打成 410）');
+  await disposeDone;       // dispose 在在飞清零后收尾
+  assert.equal(sessionIds.length, 1, '无换绑、无孤儿会话（在飞期间不释放，dispose 后不再重建）');
+  assert.equal(released.length, 1, `finalize 单飞：release 恰好一次（实际 ${released.length}）`);
+  await steel.close();
+});
+
+test('P1-1 单飞：并发触发空闲释放只 release 一次', async t => {
+  const sessionIds: string[] = [];
+  const released: string[] = [];
+  const steel = await mockSteel({
+    create: res => { const id = nextSessionId(); sessionIds.push(id); json(res, { id, status: 'idle' }); },
+    commands: (_id, _body, res) => json(res, observeResponse()),
+    release: (id, res) => { released.push(id); json(res, { id, status: 'released' }); },
+    files: () => false,
+  });
+  t.after(() => steel.close());
+  const driver = new BrowserDriver({ ...driverOptions, baseUrl: steel.baseUrl, stagingDir: staging(t), idleTtlMs: 20 });
+  await driver.observe();
+  await new Promise(resolve => setTimeout(resolve, 40));
+  // 两个并发调用同时命中空闲判定：共享同一次 finalize，release 只发一次。
+  await Promise.all([driver.observe(), driver.observe()]);
+  assert.equal(released.length, 1, `并发空闲判定只 release 一次（实际 ${released.length}）`);
+  assert.equal(sessionIds.length, 2, '释放后只懒重建一个新会话');
+  await driver.dispose();
+  assert.equal(released.length, 2, 'dispose 收尾新会话（finalize 单飞路径）');
+});
+
+test('P1-2 persistContext：注入前把 localStorage host-form 键规范化为 origin-form（往返 mock）', async t => {
+  // mock Steel 的导出形状照 VM130 实测：host-form 与 origin-form 混合。
+  const exportedContext = {
+    cookies: [{ name: 'sid', value: 'abc' }],
+    localStorage: { 'example.net': { rt: 'LSV-host' }, 'www.iana.org': { k: 'V' }, 'https://example.com': { token: 't1' } },
+    sessionStorage: {},
+    indexedDB: {},
+  };
+  const steel = await mockSteel({
+    create: res => json(res, { id: nextSessionId(), status: 'idle' }),
+    commands: (_id, _body, res) => json(res, observeResponse()),
+    files: (method, _id, rest, res) => {
+      if (method === 'GET' && rest === '/context') return json(res, exportedContext);
+      return false;
+    },
+  });
+  t.after(() => steel.close());
+  const dir = mkdtempSync(join(tmpdir(), 'orbit-browser-ctx-norm-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const driver = new BrowserDriver({
+    ...driverOptions, baseUrl: steel.baseUrl, stagingDir: staging(t),
+    contextDir: dir, persistContext: true,
+  });
+  await driver.observe();          // 会话 1（无注入）
+  await driver.dispose();          // 导出 /context 落盘（原样 host-form 混合）
+  const saved = JSON.parse(readFileSync(join(dir, 'context.json'), 'utf8')) as { context: typeof exportedContext };
+  assert.deepEqual(saved.context, exportedContext, '导出落盘保持 Steel 原样');
+  const driver2 = new BrowserDriver({
+    ...driverOptions, baseUrl: steel.baseUrl, stagingDir: staging(t),
+    contextDir: dir, persistContext: true,
+  });
+  await driver2.observe();         // 会话 2：create 注入规范化后的 context
+  const createBody = JSON.parse(steel.requests.filter(request => request.path === '/v1/sessions').at(-1)!.body.toString('utf8')) as {
+    sessionContext?: { localStorage?: Record<string, unknown> };
+  };
+  assert.deepEqual(createBody.sessionContext?.localStorage, {
+    'https://example.net': { rt: 'LSV-host' },
+    'https://www.iana.org': { k: 'V' },
+    'https://example.com': { token: 't1' },
+  }, '注入时 host-form 键已规范化为 origin-form');
+  await driver2.dispose();
 });

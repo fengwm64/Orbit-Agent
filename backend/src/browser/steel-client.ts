@@ -159,8 +159,9 @@ export class SteelClient {
 
   /**
    * 执行一批命令（顺序执行、遇错即停）。每个 execution 带随机 Idempotency-Key
-   * （PoC §5-②：同 key 重放返回存储结果；本层不做自动重试，key 仅兜底网络重发）；
-   * after 携带上次响应的 next（同 after 重试只跑一次，PoC §2.3）。
+   * （每次随机生成、驱动从不复用，不构成实际去重——部署版对 commands 不做
+   * 同 key 缓存重放，key 仅作为头部约定透传）；after 携带上次响应的 next
+   * （同 after 重试只跑一次，PoC §2.3）。
    */
   async commands(sessionId: string, commands: Record<string, unknown>[], options?: CommandsOptions & { signal?: AbortSignal }): Promise<SteelCommandsResponse> {
     const { after, idempotencyKey, signal } = options ?? {};
@@ -204,7 +205,9 @@ export class SteelClient {
   /**
    * 导出登录态（cookies + localStorage 等）。实测（2026-11-30，VM130）：
    * GET /v1/sessions/{id}/context 返回 200 `{cookies, localStorage, sessionStorage, indexedDB}`；
-   * create 请求体带 sessionContext 字段注入，cookie 与 localStorage 往返存活。
+   * create 请求体带 sessionContext 字段注入。往返存活范围：cookie 成立；
+   * localStorage 导出键为 host-form（注入只认 origin-form），需驱动在注入前
+   * 规范化键（driver.ts normalizeContextStorageKeys）才存活。
    */
   async exportContext(sessionId: string, signal?: AbortSignal): Promise<BrowserContext> {
     return this.getJson(`/v1/sessions/${encodeURIComponent(sessionId)}/context`, signal) as Promise<BrowserContext>;

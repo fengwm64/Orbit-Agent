@@ -12,6 +12,8 @@ export function projectContext(messages: ContextMessages): ContextMessages {
   // 双轨（N2）：文本占位以「最新屏幕观察」为准（无图的动作/观察文本仍是最新信息，
   // 不被立即占位）；截图以「最近一次含图观察」为准——动作只使文本观察失效
   // （需重新观察确认），不顶掉上一张真实截图；新的用户回合才同时清空双轨。
+  // 语义提示：动作后保留的截图对应动作前的画面（可能已过时），坐标动作前
+  // 应重新观察获取最新截图（手机侧另有 observationId 门控兜底）。
   let current = -1, currentWithImage = -1, latestTask = -1;
   for (const [index, message] of messages.entries()) {
     if (message.role === 'user') { current = -1; currentWithImage = -1; latestTask = -1; continue; }
