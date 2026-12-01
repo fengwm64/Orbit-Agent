@@ -15,8 +15,9 @@ flowchart TB
     subgraph Host[电脑 · TypeScript]
         A[Pi Personal Agent<br/>对话、上下文投影]
         T[Workspace<br/>串行任务、停止、执行记录]
+        M[EnvironmentManager<br/>L4 环境注册/句柄]
         C[PhoneClient<br/>统一设备协议]
-        A --> T --> C
+        A --> T --> M --> C
     end
 
     C -->|USB · adb forward| R
@@ -43,6 +44,7 @@ flowchart TB
 - `browser_observe`/`browser_act` 在 VM130 的 Steel 浏览器沙盒（`harness.config.toml` 的 `[browser]` 段，token 走 `backend/.env` 的 `STEEL_API_TOKEN`）上执行：REST 管会话生命周期与文件，页面动作与观察（snapshot 带 ref 句柄 + 截图）全部走 Steel Commands API（薄 fetch，不引入 steel-sdk）。会话懒绑定（Orbit 对话 ↔ Steel 会话）；命令级失败（stale_ref/dialog_pending 等）以 HTTP 200 + 结构化 error 透传给模型，dialog 从不自动应答；会话外部死亡（410）时驱动换新会话重试一次；下载取件（strip `/files` 前缀、sha256 校验、逐文件独立成败）在 release 之前完成，release 清空 `/files`。Commands 全链路带 `after`（上次响应 next，同 after 重试只跑一次；422 token 失效降级重发一次）与随机 Idempotency-Key（每次 execution 随机生成、从不复用——服务端实测有同 key 重放语义但驱动未使用它，实际幂等由 after 链承担）；空闲超过 `browser.idleTtlMs`（默认 60min，0 关闭）时下一次调用先取件并 release 旧会话再懒重建（空闲释放与 dispose 共用 finalize 单飞互斥，在飞工具操作期间不触发释放、收尾前等在飞清零，不双 release、不 410 打断在飞操作、不留孤儿会话）；`persistContext`（默认关）开启时收尾前导出 `/context` 登录态并在下次建会话注入——cookie 往返存活，localStorage 导出键为 host-form（注入只认 origin-form），驱动在注入前规范化键后才存活。上下文投影双轨：文本占位以最新屏幕观察为准，截图保留最近一次含图观察（无图动作/观察不顶掉截图）；动作后保留的截图对应动作前画面、可能过时，需重新观察获取最新状态。
 - Android 侧无空闲释放/TTL 语义：手机是物理资源，`PhoneRuntimeHandle` 每次工具前体检 + 失败恢复即是正确的闲置语义，与 Computer 的 VM TTL、Browser 的会话 idleTtl 本质不同，不是遗漏。
 - `phone_observe` 截图经 `SCREENSHOT_STAGING_DIR`（`.data/phone-screenshots/<会话>/`，gitignored）按会话目录落盘暂存，将来由 L4 Artifact Store 统一收编。
+- EnvironmentManager（`backend/src/environment/`）每会话发放聚合式 EnvironmentHandle：computer/browser/phone 三环境驱动工厂收敛进该目录，装配层一次取齐；三环境行为与 L5 收官时一致。
 - 当前重点是真机闭环验收、长任务的上下文管理，以及按需启用 SDK 官方扩展层；不是继续扩充手机工具数量。
 
 ## 工具与 SDK 约定
