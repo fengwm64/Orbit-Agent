@@ -65,7 +65,8 @@ is_ours() {
 }
 REDROID_LOCAL=15555
 REDROID_REMOTE=192.168.211.230:5555
-REDROID_SSH=pve
+# ssh 别名 lab_pve（~/.ssh/config 的 Match 段自动选路：LAN 直连 → 54 跳板 → CF）。
+REDROID_SSH=lab_pve
 redroid_listening() {
   lsof -nP -iTCP:"$REDROID_LOCAL" -sTCP:LISTEN -t 2>/dev/null | head -n 1 || true
 }
