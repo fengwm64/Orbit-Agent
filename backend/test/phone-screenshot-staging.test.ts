@@ -9,6 +9,7 @@ import { looksLikeConnectionFailure } from '../src/phone-observation/tools.js';
 import { ObservationRuntime } from '../src/phone-observation/runtime.js';
 import { createDeferredPhoneTools } from '../src/phone-observation/tools.js';
 import { PhoneRuntimeHandle } from '../src/agent/phone-runtime-handle.js';
+import { createPhoneRuntime } from '../src/agent/phone-runtime.js';
 import type { PhoneClient, PhoneScreenshot, ScreenCapture, ScreenshotMetadata } from '@orbit/phone-host';
 import type { PhoneActionQueue } from '../src/devices/phone-action-queue.js';
 
@@ -124,33 +125,20 @@ test('ObservationRuntime 有 persister 时 observe 触发一次 persist；无 pe
   assert.equal(bare.count(), 0, '无 persister 不触发 persist');
 });
 
-test('PhoneRuntimeHandle 每次初始化/重建 runtime 都从工厂取 persister', async () => {
-  const device = { serial: 'usb-1', generation: 0 };
-  let created = 0;
-  // 桩 PhoneClient：/health 与 /capabilities 同 epoch 且能力齐备，走生产 createPhoneRuntime 路径。
-  const statusPayload = { health: { sessionEpoch: 'e' }, capabilities: { sessionEpoch: 'e', connected: true, capabilities: ['screen_capture'] } };
+test('createPhoneRuntime 接线：persister 进 ObservationRuntime，observe 触发落盘', async () => {
+  const capture: ScreenCapture = { protocolVersion: 2, sessionEpoch: 'epoch', captureId: 'cap-1', commitEligible: true,
+    stability: 'stable', inputFocusVerified: true, dynamicRegions: [],
+    screenshot: screenshot({ snapshotId: 'snap-7' }), timings: { elapsedMs: 1, attempts: 1 } };
+  const persisted: string[] = [];
   const client = {
-    async status() { return statusPayload; },
-    async fetch(path: string) {
-      return new Response(JSON.stringify(path === '/health' ? statusPayload.health : statusPayload.capabilities),
-        { status: 200, headers: { 'Content-Type': 'application/json' } });
-    },
+    status: async () => ({ health: { sessionEpoch: 'epoch' },
+      capabilities: { sessionEpoch: 'epoch', accessibility: { connected: true }, capabilities: ['screen_capture', 'input_text'] } }),
+    capture: async () => capture, commitCapture: async () => ({ valid: true }),
   } as unknown as PhoneClient;
-  const handle = new PhoneRuntimeHandle({
-    phoneAddress: 'http://127.0.0.1:8765', phoneRequestTimeoutMs: 1000,
-    identity: () => ({ serial: device.serial, generation: device.generation }),
-    ensureDevice: async () => {},
-    createPersister: () => { created++; return { async persist() { return undefined; } }; },
-    createRuntime: (async () => {
-      created++;
-      return {
-        async check() {}, reset() {}, async observe() { return undefined; },
-        tools: [{ name: 'phone_observe', async execute() { return { content: [{ type: 'text' as const, text: 'ok' }] }; } }],
-      };
-    }) as never,
-  });
-  await handle.tool('phone_observe');
-  device.serial = 'usb-2'; device.generation++;
-  await handle.tool('phone_observe');
-  assert.equal(created, 2, '两次初始化各取一次 persister（生产工厂每次返回同一会话目录的 staging）');
+  // 生产接线的目标片段：handle.initialize 无 createRuntime 时以 createPersister() 传给 createPhoneRuntime。
+  const runtime = await createPhoneRuntime(client, { persister: { async persist(s: PhoneScreenshot) {
+    persisted.push(s.metadata.snapshotId); return `staged/${s.metadata.snapshotId}.png`; } } });
+  const { observation } = await runtime.observe();
+  assert.equal(observation.observationId, 'cap-1');
+  assert.deepEqual(persisted, ['snap-7'], '生产路径：观察一次即落盘一次');
 });
