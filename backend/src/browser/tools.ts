@@ -148,7 +148,12 @@ export function createBrowserTools(driver: BrowserDriver): ToolDefinition[] {
           }
           return `${head} ${outcome.error?.code ?? 'unknown'} — ${outcome.error?.message ?? ''}`;
         });
-        const prefix = [`命令结果（顺序执行，遇错即停）：`, ...outcomeLines].join('\n');
+        // 中止位置是纯事实（不含环境知识）：Steel 遇错即停，批内后续命令未执行也不在
+        // outcomes 里——模型看不到「被跳过」。补一行中止位置让它一步推断该重发哪些。
+        const skipped = commands.length - outcomes.length;
+        const aborted = skipped > 0
+          ? [`批次在第 ${outcomes.length} 条命令后中止（遇错即停），后续 ${skipped} 条命令未执行。`] : [];
+        const prefix = ['命令结果（顺序执行，遇错即停）：', ...outcomeLines, ...aborted].join('\n');
         return { ...result,
           content: [{ type: 'text' as const, text: [prefix, observationText(observation)].join('\n\n') },
             ...result.content.filter(part => part.type === 'image')],

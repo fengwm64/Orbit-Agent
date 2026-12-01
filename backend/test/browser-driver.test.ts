@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { BrowserDriver } from '../src/browser/driver.js';
+import { createBrowserTools } from '../src/browser/tools.js';
 import { SteelRequestRejected, type SteelCommandsResponse } from '../src/browser/steel-client.js';
 
 interface RecordedRequest { method: string; path: string; body: Buffer }
@@ -736,4 +737,38 @@ test('P1-2 persistContext：注入前把 localStorage host-form 键规范化为 
     'https://example.com': { token: 't1' },
   }, '注入时 host-form 键已规范化为 origin-form');
   await driver2.dispose();
+});
+
+test('act 遇错中止：结果文本标注中止位置与未执行命令数（纯事实，无环境知识）', async t => {
+  const steel = await mockSteel({
+    create: res => json(res, { id: 's-abort', status: 'idle' }),
+    // 服务端遇错即停：navigate 失败后 wait 不执行，results 只含第一条。
+    commands: (_id, _body, res) => json(res, observeResponse({ ran: 1, results: [
+      { command: 'navigate', ok: false, error: { code: 'navigation_failed', message: 'Navigation to https://x/64 failed: ERR_ABORTED' } },
+    ] })),
+  });
+  t.after(() => steel.close());
+  const driver = new BrowserDriver({ ...driverOptions, baseUrl: steel.baseUrl });
+  const act = createBrowserTools(driver).find(tool => tool.name === 'browser_act')!;
+  const commands = [{ command: 'navigate', url: 'https://x/64' }, { command: 'wait', download: true, timeout: 5000 }];
+  const result = await act.execute('r1', { commands }, undefined, undefined, {} as never);
+  const text = (result.content.find(part => part.type === 'text') as { text: string }).text;
+  assert.match(text, /批次在第 1 条命令后中止（遇错即停），后续 1 条命令未执行。/);
+  assert.match(text, /navigate: 失败 navigation_failed/);
+});
+
+test('act 全部成功：不出现中止标注', async t => {
+  const steel = await mockSteel({
+    create: res => json(res, { id: 's-ok', status: 'idle' }),
+    commands: (_id, _body, res) => json(res, observeResponse({ ran: 1, results: [
+      { command: 'wait', ok: true, waited: 'download', file: '/files/a.bin', bytes: 4 },
+    ] })),
+  });
+  t.after(() => steel.close());
+  const driver = new BrowserDriver({ ...driverOptions, baseUrl: steel.baseUrl, stagingDir: staging(t) });
+  const act = createBrowserTools(driver).find(tool => tool.name === 'browser_act')!;
+  const result = await act.execute('r2', { commands: [{ command: 'wait', download: true }] }, undefined, undefined, {} as never);
+  const text = (result.content.find(part => part.type === 'text') as { text: string }).text;
+  assert.doesNotMatch(text, /中止/);
+  assert.match(text, /wait: ok\. 文件/);
 });
