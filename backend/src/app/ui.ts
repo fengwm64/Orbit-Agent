@@ -7,7 +7,7 @@ import { harnessConfig } from './harness-config.js';
 import { loadUiConfig, uiConfigUrl } from './ui-config.js';
 import { createDeepSeekWeb } from '../web/deepseek-web.js';
 import { SessionRegistry } from '../workspace/session-registry.js';
-import { prepareWorkspaceAgent } from '../workspace/prepare-agent.js';
+import { defaultFactories, prepareWorkspaceAgent } from '../workspace/prepare-agent.js';
 import { createWorkspaceServer } from '../workspace/http-server.js';
 import { loadModelChoices } from '../agent/model-choices.js';
 import { createTitleGenerator } from '../workspace/title-generator.js';
@@ -49,13 +49,19 @@ try {
       signal?.throwIfAborted();
       await ensureAccessibility(localPort, serial);
     };
+    // L4 M3：三环境工厂（含静态 probe 配置）构造一次——既供各会话装配（environments 注入），
+    // 也作为 GET /api/environments 的探测配置传给 http-server（不可变配置对象，跨请求共享安全）。
+    const environments = defaultFactories({
+      phoneAddress: ui.phoneAddress, phoneRequestTimeoutMs: ui.phoneRequestTimeoutMs,
+      phoneDevice, ensureDevice,
+    });
     const registry = new SessionRegistry({ root: fileURLToPath(new URL(ui.dataDir ?? './.data/workbench/', uiConfigUrl)),
       model: config.modelId, eventRetention: ui.eventRetention, observationRetention: ui.observationRetention, secrets: [config.apiKey, deepseekApiKey],
       models, titleGenerator, maxTitleLength: ui.titleGeneration?.maxTitleLength, phoneDevice, ensureDevice,
       prepareAgent: (workspace, signal, modelId, write, sessionManager, serviceTier) => prepareWorkspaceAgent({ ...config, modelId },
-        { ...ui, askHuman: workspace.askHuman, web, phoneDevice, ensureDevice, sessionId: workspace.summary().id },
+        { ...ui, askHuman: workspace.askHuman, web, phoneDevice, ensureDevice, sessionId: workspace.summary().id, environments },
         signal, write, sessionManager, serviceTier) });
-    const app = createWorkspaceServer(registry, ui, { serial: phoneDevice.serial, deepseekApiKey });
+    const app = createWorkspaceServer(registry, ui, { serial: phoneDevice.serial, deepseekApiKey, environments });
     await new Promise<void>((resolve, reject) => {
       app.server.once('error', (error: NodeJS.ErrnoException) => reject(error.code === 'EADDRINUSE'
         ? new Error(`端口 ${ui.port} 已有服务运行。请打开 http://${ui.host}:${ui.port}，不会另起实例或自动换端口。`) : error));

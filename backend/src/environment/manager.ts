@@ -1,8 +1,9 @@
 import type { ComputerDriver } from '../computer/driver.js';
 import type { BrowserDriver } from '../browser/driver.js';
 import type { PhoneRuntimeHandle } from '../agent/phone-runtime-handle.js';
-import type { SessionEnvironment, EnvironmentFactory } from './types.js';
+import type { SessionEnvironment, EnvironmentFactory, HealthReport } from './types.js';
 import type { AggregateEnvironment, EnvironmentHandle } from './handle.js';
+import { probeFactory } from './probe.js';
 
 /**
  * L4 环境管理器：持有三环境工厂，按会话发放聚合式 EnvironmentHandle。
@@ -44,5 +45,14 @@ export class EnvironmentManager {
     };
     this.cache.set(sessionId, aggregate);
     return aggregate.handle;
+  }
+
+  /** 并行探测三环境服务端点：顺序稳定（computer/browser/phone），单环境失败只进该条目的
+   *  unavailable，不连坐、不 reject——探测者是静态能力，不经会话/驱动实例。 */
+  async probeAll(signal?: AbortSignal): Promise<HealthReport[]> {
+    const [computer, browser, phone] = await Promise.all([
+      probeFactory(this.computer, signal), probeFactory(this.browser, signal), probeFactory(this.phone, signal),
+    ]);
+    return [computer, browser, phone];
   }
 }

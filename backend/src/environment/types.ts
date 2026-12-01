@@ -1,6 +1,9 @@
 /** L4 环境种类：三沙盒与手机物理设备。 */
 export type EnvironmentKind = 'computer' | 'browser' | 'phone';
 
+import type { HealthReport } from './probe.js';
+export type { HealthReport };
+
 /** 环境描述符：给工作台与诊断用的最小标识面。 */
 export interface EnvironmentDescriptor {
   kind: EnvironmentKind;
@@ -27,5 +30,9 @@ export interface SessionEnvironment<T = unknown> {
  *  注意：未注入的环境走装配层生产缺省工厂（混合注入允许「桩 computer + 生产 phone」组合）。 */
 export interface EnvironmentFactory<T = unknown> {
   readonly descriptor: EnvironmentDescriptor;
+  /** 服务级探测（静态，不依赖会话/驱动实例）：探「服务端点是否可达」，不经驱动实例、
+   *  不触发懒绑定、不碰会话状态——会话级健康由驱动既有机制管。缺省用 probeEndpoint 对
+   *  endpoint 做 GET（phone 不是 HTTP 服务地址语义，生产工厂自带 status() 探测）。 */
+  readonly probe?: (signal?: AbortSignal) => Promise<HealthReport>;
   create(sessionId: string): SessionEnvironment<T>;
 }

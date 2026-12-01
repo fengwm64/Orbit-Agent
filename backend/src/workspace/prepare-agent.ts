@@ -1,3 +1,4 @@
+import { PhoneClient } from '@orbit/phone-host';
 import { createOrbitSession } from '../agent/create-session.js';
 import { createHarnessTools } from '../agent/harness-tools.js';
 import { PhoneRuntimeHandle, type DeviceIdentity } from '../agent/phone-runtime-handle.js';
@@ -10,6 +11,7 @@ import { createArtifactTools } from '../tools/artifacts.js';
 import { ArtifactStore } from '../artifacts/store.js';
 import { loadSteelToken } from '../app/config.js';
 import { EnvironmentManager } from '../environment/manager.js';
+import { probeEndpoint } from '../environment/probe.js';
 import type { EnvironmentFactory } from '../environment/types.js';
 import { TaskTracker } from '../tools/task-state.js';
 import { WebBudget } from '../web/budget.js';
@@ -20,19 +22,28 @@ import type { EventWriter } from '../agent/events.js';
 import type { AskHumanChannel } from '../tools/ask-human.js';
 import type { SessionManager } from '@earendil-works/pi-coding-agent';
 
-/** 生产缺省工厂：computer/browser 配置来自 harness.config.toml，phone 配置从装配层闭包取。 */
-function defaultFactories(options: {
+/** 生产缺省工厂（静态配置对象：descriptor + probe + create，可跨请求共享）：
+ *  computer/browser 配置来自 harness.config.toml，phone 配置从装配层闭包取。
+ *  probe 是服务级静态探测（不经会话/驱动实例）：computer/browser 走 probeEndpoint，
+ *  phone 走一次性 PhoneClient.status()（手机端不是普通 HTTP 服务地址语义）。 */
+export function defaultFactories(options: {
   phoneAddress: string; phoneRequestTimeoutMs: number;
   phoneDevice: DeviceIdentity;
   ensureDevice(signal: AbortSignal | undefined, options?: { serial?: string }): Promise<void>;
 }): { computer: EnvironmentFactory<ComputerDriver>; browser: EnvironmentFactory<BrowserDriver>; phone: EnvironmentFactory<PhoneRuntimeHandle> } {
+  const gatewayHealth = `${harnessConfig.computer.gatewayUrl}/health`;
+  const computerDescriptor = { kind: 'computer' as const, label: 'Computer 沙盒', endpoint: harnessConfig.computer.gatewayUrl };
+  const browserDescriptor = { kind: 'browser' as const, label: 'Browser 沙盒', endpoint: harnessConfig.browser.baseUrl };
+  const phoneDescriptor = { kind: 'phone' as const, label: '手机设备', endpoint: options.phoneAddress };
   return {
     computer: {
-      descriptor: { kind: 'computer', label: 'Computer 沙盒', endpoint: harnessConfig.computer.gatewayUrl },
+      descriptor: computerDescriptor,
+      // 网关已有 /health：GET 任何应答（含 405）即证明服务活着；不带 token 探测。
+      probe: (signal) => probeEndpoint({ ...computerDescriptor, endpoint: gatewayHealth }, signal),
       create: () => {
         const driver = new ComputerDriver({ gatewayUrl: harnessConfig.computer.gatewayUrl });
         return {
-          kind: 'computer', descriptor: { kind: 'computer', label: 'Computer 沙盒', endpoint: harnessConfig.computer.gatewayUrl },
+          kind: 'computer', descriptor: computerDescriptor,
           driver,
           async dispose() { await driver.dispose(); },
           beginTask() {},
@@ -40,7 +51,9 @@ function defaultFactories(options: {
       },
     },
     browser: {
-      descriptor: { kind: 'browser', label: 'Browser 沙盒', endpoint: harnessConfig.browser.baseUrl },
+      descriptor: browserDescriptor,
+      // Steel 对根路径未带 token 会 401，401 也是应答 = 活着；不带 token 探测。
+      probe: (signal) => probeEndpoint(browserDescriptor, signal),
       create: () => {
         const driver = new BrowserDriver({
           baseUrl: harnessConfig.browser.baseUrl,
@@ -51,7 +64,7 @@ function defaultFactories(options: {
           ...(harnessConfig.browser.idleTtlMs !== undefined ? { idleTtlMs: harnessConfig.browser.idleTtlMs } : {}),
         });
         return {
-          kind: 'browser', descriptor: { kind: 'browser', label: 'Browser 沙盒', endpoint: harnessConfig.browser.baseUrl },
+          kind: 'browser', descriptor: browserDescriptor,
           driver,
           async dispose() { await driver.dispose(); },
           beginTask() {},
@@ -59,7 +72,19 @@ function defaultFactories(options: {
       },
     },
     phone: {
-      descriptor: { kind: 'phone', label: '手机设备', endpoint: options.phoneAddress },
+      descriptor: phoneDescriptor,
+      // 手机端不是普通 HTTP 服务地址语义（含 ADB 转发）：用一次性 PhoneClient.status() 探活，
+      // 不碰会话驱动、不改 PhoneRuntimeHandle。
+      probe: async (signal) => {
+        const probedAt = new Date().toISOString();
+        try {
+          const client = new PhoneClient(options.phoneAddress, options.phoneRequestTimeoutMs);
+          await client.status(signal);
+          return { ...phoneDescriptor, status: 'healthy', probedAt };
+        } catch (error) {
+          return { ...phoneDescriptor, status: 'unavailable', detail: error instanceof Error ? error.message : String(error), probedAt };
+        }
+      },
       create: () => {
         const handle = new PhoneRuntimeHandle({
           phoneAddress: options.phoneAddress, phoneRequestTimeoutMs: options.phoneRequestTimeoutMs,
@@ -67,7 +92,7 @@ function defaultFactories(options: {
           ensureDevice: (deviceSignal, deviceOptions) => options.ensureDevice(deviceSignal, deviceOptions),
         });
         return {
-          kind: 'phone', descriptor: { kind: 'phone', label: '手机设备', endpoint: options.phoneAddress },
+          kind: 'phone', descriptor: phoneDescriptor,
           driver: handle,
           // 手机是物理资源：无收尾语义（PhoneRuntimeHandle 每次工具前体检即闲置语义）。
           async dispose() {},

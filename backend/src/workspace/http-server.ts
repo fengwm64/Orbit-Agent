@@ -10,6 +10,8 @@ import { openVideoStream } from '@orbit/phone-host/video';
 import { toolCatalog } from '../tools/catalog.js';
 import { WebRequestError } from '../web/deepseek-web.js';
 import { createSiteIconFetcher } from '../web/site-icon.js';
+import { probeFactory } from '../environment/probe.js';
+import type { EnvironmentFactory } from '../environment/types.js';
 import type { SessionRegistry } from './session-registry.js';
 import type { TitleGenerationConfig } from './title-generator.js';
 
@@ -25,7 +27,12 @@ const contentTypes: Record<string, string> = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2',
 };
 
-export function createWorkspaceServer(registry: SessionRegistry, config: UiConfig, options: { serial?: string; deepseekApiKey?: string; iconFetchFn?: typeof fetch } = {}) {
+export function createWorkspaceServer(registry: SessionRegistry, config: UiConfig, options: {
+  serial?: string; deepseekApiKey?: string; iconFetchFn?: typeof fetch;
+  /** 三环境静态探测配置（descriptor + probe，不可变配置对象，跨请求共享安全）：
+   *  GET /api/environments 直接并行调用，不引入跨会话可变状态。 */
+  environments?: { computer: EnvironmentFactory; browser: EnvironmentFactory; phone: EnvironmentFactory };
+} = {}) {
   const siteIcons = createSiteIconFetcher({ fetchFn: options.iconFetchFn });
   const videoClients = new Set<AbortController>();
   const eventClients = new Set<ServerResponse>();
@@ -59,6 +66,17 @@ export function createWorkspaceServer(registry: SessionRegistry, config: UiConfi
     if (url.pathname === '/api/events') return events(request, response, url);
     if (url.pathname === '/api/video') return video(request, response);
     if (url.pathname === '/api/bootstrap' && request.method === 'GET') return json(response, 200, { ...registry.bootstrap(), asr: Boolean(config.asr), tools: toolCatalog() });
+    // L4 M3：统一健康探测面——并行探测三环境服务端点（网关/Steel/手机 RPC）。
+    // 静态探测不经会话：单环境失败只进该条目的 unavailable，API 永不 5xx，其余环境照常返回。
+    if (url.pathname === '/api/environments' && request.method === 'GET') {
+      requireSameOrigin(request, origin);
+      const environments = options.environments;
+      if (!environments) throw new HttpError(404, '环境探测未配置。');
+      const [computer, browser, phone] = await Promise.all([
+        probeFactory(environments.computer), probeFactory(environments.browser), probeFactory(environments.phone),
+      ]);
+      return json(response, 200, [computer, browser, phone]);
+    }
     if (url.pathname === '/api/web/icon' && request.method === 'GET') {
       const host = url.searchParams.get('host')?.trim() ?? '';
       const src = url.searchParams.get('src')?.trim() || undefined;

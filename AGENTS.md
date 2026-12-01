@@ -46,6 +46,7 @@ flowchart TB
 - `phone_observe` 观察截图由工作台 ObservationStore 持久化（`.data/workbench/<会话>/observations/`）；独立落盘目录已在 M2 撤销（与 ObservationStore 冗余），观察产物经 `artifact_save(source: phone_observation)` 显式存入 ArtifactStore。
 - `artifact_save`/`artifact_use` 在 L4 ArtifactStore（`backend/src/artifacts/`，`.data/artifacts/<会话>/`，gitignored）上执行：按会话目录隔离、manifest 原子写（损坏即报错）、sha256 登记；`artifact_save` 三来源（browser_download 取自最近取件记录、computer_file 先 stat 超 64MiB 拒绝、phone_observation 必填 observationId 匹配当前观察帧）；`artifact_use` 注入 computer（写 `/workspace/<名>`）或 browser（会话文件上传，`browser_act` 的 files 按名引用）；跨会话访问必须 owner 显式 grant（store 层 API，暂无工具面）；phone 不做注入目标（无文件接收通道）。
 - EnvironmentManager（`backend/src/environment/`）每会话发放聚合式 EnvironmentHandle：环境协议与管理器收敛进该目录，生产缺省工厂在装配层（`prepare-agent.ts`）按 `harness.config.toml` 构建，装配层一次取齐；三环境行为与 L5 收官时一致。
+- `GET /api/environments` 并行探测三环境服务端点（网关/Steel/手机 RPC，静态探测不经会话，单环境失败不连坐）：探测配置挂工厂描述符（`environment/probe.ts`），两态 healthy/unavailable，每环境 3s 预算，按需探测无缓存。
 - 当前重点是真机闭环验收、长任务的上下文管理，以及按需启用 SDK 官方扩展层；不是继续扩充手机工具数量。
 
 ## 工具与 SDK 约定
