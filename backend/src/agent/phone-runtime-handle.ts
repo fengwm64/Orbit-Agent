@@ -20,7 +20,8 @@ export interface PhoneRuntimeHandleOptions {
   ensureDevice(signal: AbortSignal | undefined, options: { serial?: string }): Promise<void>;
   /** 测试注入的 runtime 工厂；生产缺省时走 createPhoneRuntime + ADB launcher。 */
   createRuntime?(client: PhoneClient): Promise<PhoneRuntime>;
-  /** 观察截图落盘工厂（装配层注入）：每次初始化/重建 runtime 时调用，同一会话内换机沿用同一 persister，落盘目录不换。 */
+  /** 观察截图落盘工厂（装配层注入）：每次初始化/重建 runtime 时调用，同一会话内换机沿用同一 persister，落盘目录不换。
+   *  仅生产路径（无 createRuntime 注入）生效——注入 createRuntime 的测试桩接管 runtime 构造，本工厂被忽略。 */
   createPersister?(): { persist(screenshot: import('@orbit/phone-host').PhoneScreenshot): Promise<string | undefined> };
 }
 

@@ -3,7 +3,6 @@ import type { PhoneActionQueue } from '../devices/phone-action-queue.js';
 import { createPhoneActionTools, phoneDragMetadata, phoneInputMetadata, phoneKeyMetadata, phoneScrollMetadata } from '../tools/phone-actions.js';
 import { createPhoneAppTools, phoneAppsMetadata, phoneOpenAppMetadata } from '../tools/phone-apps.js';
 import { createPhoneObserveTools, phoneObserveMetadata, phoneTapMetadata } from '../tools/phone-observe.js';
-import type { PhoneRuntimeHandle } from '../agent/phone-runtime-handle.js';
 import type { ToolMetadata } from '../tools/tool-metadata.js';
 import { ObservationRuntime } from './runtime.js';
 import { withObservationPolicy } from '../tools/observed-tool.js';
@@ -37,11 +36,16 @@ const deferredMetadata: ToolMetadata[] = [
   phoneScrollMetadata, phoneDragMetadata, phoneAppsMetadata, phoneOpenAppMetadata,
 ];
 
+/** 懒加载运行时的最小结构化接口：phone-observation 不依赖 agent/ 的具体实现。 */
+export interface LazyPhoneRuntime {
+  tool(name: string, signal?: AbortSignal): Promise<ToolDefinition>;
+}
+
 /**
  * 懒加载代理：声明与真实工具一致，首次执行才建立设备连接。
  * 真实工具内部仍走 withObservationPolicy，代理不再包装观察，避免双重后观察。
  */
-export function createDeferredPhoneTools(handle: PhoneRuntimeHandle): ToolDefinition[] {
+export function createDeferredPhoneTools(handle: LazyPhoneRuntime): ToolDefinition[] {
   return deferredMetadata.map((metadata): ToolDefinition => ({
     ...metadata,
     executionMode: 'sequential',

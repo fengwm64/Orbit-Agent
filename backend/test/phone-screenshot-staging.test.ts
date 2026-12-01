@@ -9,7 +9,9 @@ import { looksLikeConnectionFailure } from '../src/phone-observation/tools.js';
 import { ObservationRuntime } from '../src/phone-observation/runtime.js';
 import { createDeferredPhoneTools } from '../src/phone-observation/tools.js';
 import { PhoneRuntimeHandle } from '../src/agent/phone-runtime-handle.js';
+import type { DeviceIdentity } from '../src/agent/phone-runtime-handle.js';
 import { createPhoneRuntime } from '../src/agent/phone-runtime.js';
+import { createServer, type ServerResponse } from 'node:http';
 import type { PhoneClient, PhoneScreenshot, ScreenCapture, ScreenshotMetadata } from '@orbit/phone-host';
 import type { PhoneActionQueue } from '../src/devices/phone-action-queue.js';
 
@@ -141,4 +143,57 @@ test('createPhoneRuntime 接线：persister 进 ObservationRuntime，observe 触
   const { observation } = await runtime.observe();
   assert.equal(observation.observationId, 'cap-1');
   assert.deepEqual(persisted, ['snap-7'], '生产路径：观察一次即落盘一次');
+});
+
+test('handle 接缝：无 createRuntime 时 createPersister 真进链路，换机重建再取', async () => {
+  // 本地 HTTP server 桩手机端：/health + /capabilities（status()）与 /capture + /capture/commit（observe()）。
+  const png = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
+  const reply = (response: ServerResponse, body: unknown) =>
+    response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(body));
+  let snapshotCounter = 0;
+  const server = createServer(async (request, response) => {
+    const url = new URL(request.url ?? '/', 'http://localhost');
+    if (url.pathname === '/health') return reply(response, { protocolVersion: 2, sessionEpoch: 'e', status: 'ok' });
+    if (url.pathname === '/capabilities')
+      return reply(response, { protocolVersion: 2, sessionEpoch: 'e', accessibility: { connected: true }, capabilities: ['screen_capture'] });
+    if (url.pathname === '/capture') {
+      snapshotCounter++;
+      const snapshotId = `snap-${snapshotCounter}`;
+      // 二进制协议：4 字节元数据长度 + 元数据 JSON（capture 信封内嵌 screenshot.metadata）+ PNG 数据。
+      const captureEnvelope = { protocolVersion: 2, sessionEpoch: 'e', captureId: snapshotId, commitEligible: true,
+        stability: 'stable', inputFocusVerified: true, dynamicRegions: [],
+        screenshot: { metadata: { ...screenshot().metadata, snapshotId, byteLength: png.length } },
+        timings: { elapsedMs: 1, attempts: 1 } };
+      const meta = Buffer.from(JSON.stringify(captureEnvelope));
+      const head = Buffer.alloc(4); head.writeUInt32BE(meta.length);
+      response.writeHead(200, { 'Content-Type': 'application/octet-stream' }).end(Buffer.concat([head, meta, Buffer.from(png)]));
+      return;
+    }
+    if (url.pathname === '/capture/commit') return reply(response, { protocolVersion: 2, sessionEpoch: 'e', valid: true });
+    response.writeHead(404).end();
+  });
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address(); assert(address && typeof address !== 'string');
+  const device: DeviceIdentity = { serial: 'usb-1', generation: 0 };
+  const persistEvents: string[] = [];
+  let persisterCalls = 0;
+  try {
+    const handle = new PhoneRuntimeHandle({
+      phoneAddress: `http://127.0.0.1:${address.port}`, phoneRequestTimeoutMs: 5000,
+      identity: () => ({ serial: device.serial, generation: device.generation }),
+      ensureDevice: async () => {},
+      // 无 createRuntime：走生产 initialize 分支，createPersister 必须生效。
+      createPersister: () => { persisterCalls++; return { async persist(s: PhoneScreenshot) {
+        persistEvents.push(s.metadata.snapshotId); return `staged/${s.metadata.snapshotId}.png`; } }; },
+    });
+    await (await handle.tool('phone_observe')).execute('r1', {}, undefined, undefined, {} as never);
+    // 换机重建：第二次初始化再取一次 persister，同一工厂闭包目录不变。
+    device.serial = 'usb-2'; device.generation++;
+    await (await handle.tool('phone_observe')).execute('r2', {}, undefined, undefined, {} as never);
+    assert.equal(persisterCalls, 2, '两次初始化各取一次 persister');
+    assert.deepEqual(persistEvents, ['snap-1', 'snap-2'], '两次观察都真实落盘且 snapshotId 各不相同');
+  } finally {
+    server.closeAllConnections();
+    await new Promise<void>(resolve => server.close(() => resolve()));
+  }
 });
