@@ -351,6 +351,16 @@ export class BrowserDriver {
       for (const outcome of outcomes) {
         if (outcome.ok && outcome.file !== undefined) this.pendingDownloads.add(outcome.file);
       }
+      // 下载即时取件（M2 审查 P2-3）：wait download 成功的文件当场取件落暂存并进
+      // lastDownloads（collectDownloads 内置缓存写入）——取件窗口从「仅收尾」提前
+      // 到「下载即取」，release/空闲 TTL 清空 /files 不再丢任务期下载；失败不拦截
+      // act 结果（逐文件独立成败，失败清单只打日志）。
+      if (this.pendingDownloads.size > 0) {
+        const names = [...this.pendingDownloads];
+        this.pendingDownloads.clear();
+        const { failed } = await this.collectDownloads(names, signal);
+        if (failed.length > 0) console.error(`[browser] ${failed.length}/${names.length} 个下载即时取件失败：${failed.map(item => item.file).join(', ')}`);
+      }
       return { outcomes, observation: observationFromResponse(response) };
     });
   }
@@ -411,9 +421,12 @@ export class BrowserDriver {
   /**
    * 最近一次取件成功的下载记录（内存缓存）：artifact_save(source: browser_download)
    * 按文件名匹配后从暂存路径读取。失败文件不在列；驱动重建后为空。
+   * 返回浅拷贝：外部不得突变驱动内部状态。TTL 释放不清空（暂存文件不依赖
+   * Steel 会话存活，取件记录继续可用）；换绑清空（旧记录指向的文件名可能被
+   * 新会话前一次取件覆盖）。
    */
   sessionDownloads(): BrowserDownload[] {
-    return this.lastDownloads;
+    return [...this.lastDownloads];
   }
 
   /**

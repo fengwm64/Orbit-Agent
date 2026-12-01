@@ -148,7 +148,7 @@ test('observe 映射：snapshot interactive + screenshot 进命令，观察带�
   await driver.dispose();
 });
 
-test('act：结果透传 ok:false，下载 file 记录进 pendingDownloads', async t => {
+test('act：结果透传 ok:false，下载即时取件落暂存（M2：不再等 dispose）', async t => {
   let sessionId: string | undefined;
   const payload = Buffer.from('report', 'utf8');
   const steel = await mockSteel({
@@ -173,16 +173,17 @@ test('act：结果透传 ok:false，下载 file 记录进 pendingDownloads', asy
   assert.equal(outcomes[1].ok, false);
   assert.equal(outcomes[1].error?.code, 'stale_ref');
   assert.equal(observation.url, 'https://example.com/x');
-  // 文件名已记录：dispose 时应先取件（列表 + GET）再 release。
-  steel.requests.length = 0;
-  await driver.dispose();
+  // M2 起下载即时取件：act 返回前已完成「列表 + GET」落暂存，取件记录进 sessionDownloads。
   const listGet = steel.requests.find(request => request.method === 'GET' && request.path === `/v1/sessions/${sessionId}/files`);
   const fileGet = steel.requests.find(request => request.method === 'GET' && request.path === `/v1/sessions/${sessionId}/files/report.csv`);
-  const releaseIndex = steel.requests.findIndex(request => request.path.endsWith('/release'));
-  const fileGetIndex = steel.requests.indexOf(fileGet!);
-  assert.ok(listGet && fileGet, 'dispose 触发了取件（列表 + GET）');
-  assert.ok(releaseIndex >= 0);
-  assert.ok(fileGetIndex < releaseIndex, '取件在 release 之前');
+  assert.ok(listGet && fileGet, 'act 内即时取件（列表 + GET）');
+  assert.equal(driver.sessionDownloads().length, 1, '取件记录可供 artifact_save 查询');
+  assert.equal(driver.sessionDownloads()[0].file, 'report.csv');
+  // dispose 不再重复取件（pendingDownloads 已清空）。
+  steel.requests.length = 0;
+  await driver.dispose();
+  const listAgain = steel.requests.find(request => request.method === 'GET' && request.path === `/v1/sessions/${sessionId}/files`);
+  assert.ok(!listAgain, 'dispose 无重复取件');
   await steel.close();
 });
 
@@ -302,7 +303,7 @@ test('collectDownloads：路径注入被文件列表门控拒绝', async t => {
   assert.ok(!existsSync('/tmp/pwned.txt'));
 });
 
-test('dispose 取件失败：不阻塞 release，日志醒目', async t => {
+test('act 即时取件失败：不阻塞 act 返回，日志醒目（M2：取件在 act 内不再等 dispose）', async t => {
   const lines: string[] = [];
   const originalError = console.error;
   console.error = (...args: unknown[]) => lines.push(args.join(' '));
@@ -320,12 +321,11 @@ test('dispose 取件失败：不阻塞 release，日志醒目', async t => {
     });
     t.after(() => steel.close());
     const driver = new BrowserDriver({ ...driverOptions, baseUrl: steel.baseUrl, stagingDir: staging(t) });
-    await driver.act([{ command: 'wait', download: true }]);
+    const { outcomes } = await driver.act([{ command: 'wait', download: true }]);
+    assert.equal(outcomes[0].ok, true, '取件失败不影响 act 结果透传');
+    assert.ok(lines.some(line => line.includes('即时取件失败') && line.includes('lost.bin')), `失败日志醒目：${lines.join('\n')}`);
     await driver.dispose();
-    assert.ok(steel.requests.some(request => request.path.endsWith('/release')), '取件失败仍 release');
-    const lostLine = lines.find(line => line.includes('已随 release 丢失'));
-    assert.ok(lostLine && lostLine.includes('lost.bin'), `丢失清单醒目：${lines.join('\n')}`);
-    assert.ok(lines.some(line => line.includes('下载取件失败：lost.bin')), '失败逐条日志');
+    assert.ok(steel.requests.some(request => request.path.endsWith('/release')), '失败仍正常 release');
   } finally {
     console.error = originalError;
   }
@@ -379,7 +379,7 @@ test('N1 取件部分失败：坏文件不吞批，好文件逐个落盘且失�
   }
 });
 
-test('dispose 取件部分失败：成功文件打完成日志，只列真正失败的文件', async t => {
+test('act 即时取件部分失败：成功文件打完成日志，只列真正失败的文件', async t => {
   const lines: string[] = [];
   const originalLog = console.log, originalError = console.error;
   console.log = (...args: unknown[]) => lines.push(args.join(' '));
@@ -406,8 +406,11 @@ test('dispose 取件部分失败：成功文件打完成日志，只列真正失
     await driver.act([{ command: 'wait', download: true }]);
     await driver.dispose();
     assert.ok(lines.some(line => line.includes('下载取件完成：kept.txt')), '成功文件打完成日志（不被误报丢失）');
-    const lostLine = lines.find(line => line.includes('已随 release 丢失'));
-    assert.ok(lostLine && lostLine.includes('lost.bin') && !lostLine.includes('kept.txt'), `丢失清单只含失败文件：${lostLine ?? '(缺失)'}`);
+    const lostLine = lines.find(line => line.includes('即时取件失败'));
+    assert.ok(lostLine && lostLine.includes('lost.bin') && !lostLine.includes('kept.txt'), `失败清单只含失败文件：${lostLine ?? '(缺失)'}`);
+    // 好文件已即时取件进 sessionDownloads（M2 查询面）。
+    assert.equal(driver.sessionDownloads().length, 1);
+    assert.equal(driver.sessionDownloads()[0].file, 'kept.txt');
   } finally {
     console.log = originalLog;
     console.error = originalError;

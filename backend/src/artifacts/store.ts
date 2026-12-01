@@ -81,7 +81,7 @@ export class ArtifactStore {
 
   /** 本会话的工件清单（供工具回显与工作台后续使用）；grants 原样暴露给 owner。 */
   async list(scope: ArtifactScope): Promise<ArtifactManifestEntry[]> {
-    const manifest = await this.readManifest(scope.sessionId).catch(() => emptyManifest());
+    const manifest = await this.readManifest(scope.sessionId);
     return manifest.artifacts;
   }
 
@@ -108,9 +108,9 @@ export class ArtifactStore {
     }
   }
 
-  /** 原子写更新：先写 .tmp 再 rename；不存在视为空清单。 */
+  /** 原子写更新：先写 .tmp 再 rename；ENOENT 视为空清单（首次写入），JSON 损坏一律抛（不静默重置登记）。 */
   private async updateManifest(sessionId: string, mutate: (manifest: ArtifactManifest) => void): Promise<void> {
-    const manifest = await this.readManifest(sessionId).catch(() => emptyManifest());
+    const manifest = await this.readManifest(sessionId);
     mutate(manifest);
     const path = this.manifestPath(sessionId);
     const tmp = `${path}.${randomUUID()}.tmp`;
@@ -131,6 +131,7 @@ export class ArtifactStore {
     }
     for (const sessionId of sessionIds) {
       if (sessionId === requester) continue;
+      // 他人 manifest 损坏时跳过该会话继续找（读面：损坏会话的 grant 不可见，但不得让 get 无语义崩溃）。
       const manifest = await this.readManifest(sessionId).catch(() => undefined);
       const entry = manifest?.artifacts.find(candidate => candidate.artifactId === artifactId && candidate.grants.includes(requester));
       if (entry) return { sessionId, entry };

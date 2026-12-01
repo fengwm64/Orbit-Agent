@@ -44,10 +44,27 @@ export function bashTimeoutMs(timeoutSeconds: number | undefined): number {
   return Math.min(Math.max(Math.round(timeoutSeconds * 1000), EXEC_TIMEOUT_MS_MIN), EXEC_TIMEOUT_MS_MAX);
 }
 
-/** guest 绝对路径 → 网关 fs 端点的 workspace 相对路径；越界路径显式拒绝。 */
+/** guest 绝对路径 → 网关 fs 端点的 workspace 相对路径；越界路径显式拒绝。
+ *  前缀检查之外还做路径段校验：`/workspace/../x` 这类前缀合法但段逃逸的形状
+ *  在客户端即拒绝（网关 400 invalid_path 是第二道防线，纵深防御）。 */
 export function workspaceRelative(guestPath: string): string {
   if (guestPath === GUEST_WORKSPACE) return '';
-  if (guestPath.startsWith(`${GUEST_WORKSPACE}/`)) return guestPath.slice(GUEST_WORKSPACE.length + 1);
+  if (guestPath.startsWith(`${GUEST_WORKSPACE}/`)) {
+    const relative = guestPath.slice(GUEST_WORKSPACE.length + 1);
+    const resolved = relative.split('/').reduce<string[]>((segments, segment) => {
+      if (segment === '' || segment === '.') return segments;
+      if (segment === '..') { segments.pop(); return segments; }
+      segments.push(segment);
+      return segments;
+    }, []);
+    if (resolved.length === 0 && relative !== '') {
+      throw new Error(`computer_* 文件工具拒绝逃逸工作区的路径（收到 ${guestPath}）；请只引用 ${GUEST_WORKSPACE} 内的路径。`);
+    }
+    if (resolved.join('/') !== relative) {
+      throw new Error(`computer_* 文件工具拒绝含 .. 或冗余段的路径（收到 ${guestPath}）；请给出规范化路径。`);
+    }
+    return relative;
+  }
   throw new Error(
     `computer_* 文件工具只能访问沙盒工作区 ${GUEST_WORKSPACE} 下的路径（收到 ${guestPath}）；`
     + 'VM 内其他路径（/tmp、/root 等）不持久且宿主不可见，请用 computer_bash 访问。',
