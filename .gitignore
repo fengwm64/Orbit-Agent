@@ -9,11 +9,11 @@ dist/
 *.tsbuildinfo
 phone-runtime/host/.cache/
 
-# 运行产物（trace、截图、评测报告原始数据）
+# 运行产物（trace、截图、评测报告原始数据）；artifacts 锚定根目录（backend/src/artifacts/ 是源码）
 traces/
 screenshots/
 eval-results/
-artifacts/
+/artifacts/
 docs/model-probe.raw.json
 benchmark/**/*.png
 benchmark/**/*.jpg

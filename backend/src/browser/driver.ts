@@ -119,7 +119,6 @@ export interface BrowserDriverOptions extends SteelClientOptions {
 
 /** 一条下载取件记录。 */
 export interface BrowserDownload { file: string; bytes: number; sha256: string; savedTo: string }
-
 /** 一条取件失败记录（N1：部分失败不吞批）。 */
 export interface BrowserDownloadFailure { file: string; error: string }
 
@@ -169,6 +168,8 @@ export class BrowserDriver {
   private closed = false;
   /** act/observe 期间页面产生的下载文件名（wait download 等结果自带 file 字段）；dispose 取件清单。 */
   private readonly pendingDownloads = new Set<string>();
+  /** 最近一次成功取件的下载记录（artifact_save 来源 browser_download 的查询面）。 */
+  private lastDownloads: BrowserDownload[] = [];
   /** 上次 Commands 响应的 next token；同 after 重试只跑一次（PoC §2.3）。换绑后作废。 */
   private lastAfter?: string;
   /** 上次响应的 epoch；新响应回跳（会话重建后纪元重置）时记日志。 */
@@ -287,6 +288,7 @@ export class BrowserDriver {
           this.sessionId = undefined;
           this.lastAfter = undefined; // after token 属于旧会话，换绑后作废
           this.lastEpoch = undefined;
+          this.lastDownloads = []; // 取件记录属于旧会话的暂存文件，换绑后不再可引用
         }
         const fresh = await this.ensure();
         const result = await operation(fresh);
@@ -383,6 +385,16 @@ export class BrowserDriver {
   // ── 文件取件（dispose 收尾） ───────────────────────────────────────────────
 
   /**
+   * 上传工件进当前会话（artifact_use target: browser）：复用 SteelClient 的
+   * 文件上传端点（multipart path 指定文件名），上传后模型在 browser_act 的
+   * upload/files 里按名引用。
+   */
+  async uploadFile(name: string, data: Uint8Array, signal?: AbortSignal): Promise<SteelFileInfo> {
+    const sessionId = await this.ensure();
+    return this.client.filesUpload(sessionId, name, data, signal);
+  }
+
+  /**
    * 取件：wait download → 逐个 GET /files/{name}（strip /files 前缀）→
    * sha256 校验 → 落暂存目录。只取传入清单中的文件（act 记录的下载名）；
    * 逐文件独立成败（N1）：单个文件失败不中断整批，失败汇总进 failed。
@@ -391,7 +403,17 @@ export class BrowserDriver {
   async collectDownloads(downloadNames: string[], signal?: AbortSignal): Promise<{ downloads: BrowserDownload[]; failed: BrowserDownloadFailure[] }> {
     if (downloadNames.length === 0) return { downloads: [], failed: [] };
     const sessionId = await this.ensure();
-    return this.pickupFiles(sessionId, downloadNames, signal);
+    const result = await this.pickupFiles(sessionId, downloadNames, signal);
+    if (result.downloads.length > 0) this.lastDownloads = result.downloads;
+    return result;
+  }
+
+  /**
+   * 最近一次取件成功的下载记录（内存缓存）：artifact_save(source: browser_download)
+   * 按文件名匹配后从暂存路径读取。失败文件不在列；驱动重建后为空。
+   */
+  sessionDownloads(): BrowserDownload[] {
+    return this.lastDownloads;
   }
 
   /**

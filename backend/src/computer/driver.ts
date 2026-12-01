@@ -119,6 +119,12 @@ export class ComputerDriver {
       this.client.fsWrite(sessionId, workspaceRelative(guestPath), Buffer.from(content, 'utf8')));
   }
 
+  /** 二进制写入（artifact_use target: computer 的注入通道）：工件字节直写 workspace。 */
+  async writeFileBytes(guestPath: string, data: Uint8Array): Promise<void> {
+    await this.withSession(sessionId =>
+      this.client.fsWrite(sessionId, workspaceRelative(guestPath), data));
+  }
+
   async mkdir(guestPath: string): Promise<void> {
     await this.withSession(async sessionId => {
       await this.client.fsMkdir(sessionId, workspaceRelative(guestPath));

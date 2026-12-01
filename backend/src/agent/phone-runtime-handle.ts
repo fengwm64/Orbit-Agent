@@ -1,5 +1,5 @@
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
-import { PhoneClient } from '@orbit/phone-host';
+import { PhoneClient, type PhoneScreenshot } from '@orbit/phone-host';
 import { createAdbAppLauncher } from '../devices/app-launcher.js';
 import { createPhoneRuntime } from './phone-runtime.js';
 import type { ObserveCapture } from '../tools/observed-tool.js';
@@ -20,9 +20,6 @@ export interface PhoneRuntimeHandleOptions {
   ensureDevice(signal: AbortSignal | undefined, options: { serial?: string }): Promise<void>;
   /** 测试注入的 runtime 工厂；生产缺省时走 createPhoneRuntime + ADB launcher。 */
   createRuntime?(client: PhoneClient): Promise<PhoneRuntime>;
-  /** 观察截图落盘工厂（装配层注入）：每次初始化/重建 runtime 时调用，同一会话内换机沿用同一 persister，落盘目录不换。
-   *  仅生产路径（无 createRuntime 注入）生效——注入 createRuntime 的测试桩接管 runtime 构造，本工厂被忽略。 */
-  createPersister?(): { persist(screenshot: import('@orbit/phone-host').PhoneScreenshot): Promise<string | undefined> };
 }
 
 /**
@@ -48,6 +45,16 @@ export class PhoneRuntimeHandle {
     if (!this.current) return undefined;
     const runtime = await this.ready(signal);
     return runtime.observe(signal);
+  };
+
+  /**
+   * 指定观察的截图（artifact_save source: phone_observation 的取图通道）：
+   * 从未用过手机返回 undefined（不触设备）；observationId 不匹配当前观察帧
+   * （动作已重置帧）也返回 undefined，由工具层报错指引重新观察。
+   */
+  readonly screenshotIfInitialized = async (observationId: string): Promise<PhoneScreenshot | undefined> => {
+    if (!this.current) return undefined;
+    return this.current.screenshot(observationId);
   };
 
   /** 新用户任务：只清理已初始化运行时的观察帧；未初始化则无需处理。 */
@@ -103,12 +110,11 @@ export class PhoneRuntimeHandle {
     await this.options.ensureDevice(signal, { serial: identity.serial });
     signal?.throwIfAborted();
     const client = new PhoneClient(this.options.phoneAddress, this.options.phoneRequestTimeoutMs);
-    // 换机或体检失败都重建 runtime：旧的观察帧与 ADB launcher 绑定一并丢弃；persister 沿用（同一会话落盘目录不变）。
+    // 换机或体检失败都重建 runtime：旧的观察帧与 ADB launcher 绑定一并丢弃。
     const runtime = this.options.createRuntime
       ? await this.options.createRuntime(client)
       : await createPhoneRuntime(client, {
         appLauncher: await createAdbAppLauncher(this.options.phoneAddress, client, this.options.phoneRequestTimeoutMs),
-        ...(this.options.createPersister ? { persister: this.options.createPersister() } : {}),
       });
     signal?.throwIfAborted();
     return runtime;

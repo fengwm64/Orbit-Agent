@@ -9,6 +9,8 @@ import { ComputerDriver } from '../src/computer/driver.js';
 import { createComputerTools } from '../src/computer/tools.js';
 import { BrowserDriver } from '../src/browser/driver.js';
 import { createBrowserTools } from '../src/browser/tools.js';
+import { ArtifactStore } from '../src/artifacts/store.js';
+import { createArtifactTools } from '../src/tools/artifacts.js';
 import { stubWeb } from './web-fixtures.js';
 
 /** catalog 是 UI 投影：名称、顺序和四项元数据必须与真实注册的工具一致，避免两处漂移。 */
@@ -23,6 +25,11 @@ test('toolCatalog 与注册工具的名称、顺序和元数据一致', () => {
       baseUrl: 'http://127.0.0.1:1', token: 'test-token',
       viewport: { width: 1280, height: 720 }, maxCommandsPerBatch: 10,
     })),
+    // 工件工具与 prepare-agent.ts 同序：声明在 backend/src/tools/artifacts.ts。
+    ...createArtifactTools(new ArtifactStore(), {
+      sessionId: 'catalog', browser: {} as BrowserDriver, computer: {} as ComputerDriver,
+      phoneScreenshot: async () => undefined,
+    }),
     ...new TaskTracker().tools(),
   ];
   const catalog = toolCatalog();

@@ -15,16 +15,10 @@ export class ObservationActionError extends Error {
   constructor(readonly code: string, message: string) { super(`${code}: ${message}`); }
 }
 
-/** 观察截图落盘接口（L5 暂存构件实现）；路径不进 UnifiedObservation，模型上下文不受影响。 */
-export interface ScreenshotPersister {
-  persist(screenshot: PhoneScreenshot): Promise<string | undefined>;
-}
-
 /** 最新截图是唯一动作基准；输入焦点只在设备输入链路核验，观察仅暴露 inputFocusVerified 布尔。 */
 export class ObservationRuntime {
   private frame?: { observation: UnifiedObservation; screenshot: PhoneScreenshot };
-  constructor(private client: PhoneClient, private phone: PhoneActionQueue, private deadlineMs: number, private canType = true,
-    private persister?: ScreenshotPersister) {}
+  constructor(private client: PhoneClient, private phone: PhoneActionQueue, private deadlineMs: number, private canType = true) {}
   reset() { this.frame = undefined; }
   async observe(signal?: AbortSignal, options?: CaptureOptions) {
     this.reset();
@@ -34,11 +28,6 @@ export class ObservationRuntime {
     const committed = capture.commitEligible ? await this.client.commitCapture(capture, operation)
       : { valid: false, reason: capture.reason };
     operation.throwIfAborted();
-    // 落盘是 best-effort：无论 commit 与否都暂存，失败吞掉，不影响观察返回模型。
-    if (this.persister) {
-      try { await this.persister.persist(capture.screenshot); }
-      catch (error) { console.warn(`[phone] 截图落盘异常（已忽略）：${error instanceof Error ? error.message : String(error)}`); }
-    }
     const source = capture.screenshot.metadata;
     const observation: UnifiedObservation = {
       kind: 'phone_observation', observationId: capture.captureId, capturedAt: source.capturedAt,
@@ -49,6 +38,10 @@ export class ObservationRuntime {
     };
     this.frame = { observation, screenshot: capture.screenshot };
     return { observation, raw: capture };
+  }
+  /** 指定观察的截图字节（artifact_save source: phone_observation 的取图通道）；观察帧已被动作重置时为 undefined。 */
+  screenshot(observationId: string): PhoneScreenshot | undefined {
+    return this.frame?.observation.observationId === observationId ? this.frame.screenshot : undefined;
   }
   private current(id: string) {
     if (!this.frame || this.frame.observation.observationId !== id)
