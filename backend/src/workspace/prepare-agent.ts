@@ -2,6 +2,7 @@ import { createOrbitSession } from '../agent/create-session.js';
 import { createHarnessTools } from '../agent/harness-tools.js';
 import { PhoneRuntimeHandle, type DeviceIdentity } from '../agent/phone-runtime-handle.js';
 import { createDeferredPhoneTools } from '../phone-observation/tools.js';
+import { PhoneScreenshotStaging, SCREENSHOT_STAGING_DIR } from '../phone-observation/screenshot-staging.js';
 import { createComputerTools } from '../computer/tools.js';
 import { ComputerDriver } from '../computer/driver.js';
 import { createBrowserTools } from '../browser/tools.js';
@@ -25,6 +26,8 @@ export async function prepareWorkspaceAgent(config: AppConfig, options: {
   /** 当前设备的可变持有者：serial 可切换，generation 随切换递增。 */
   phoneDevice: DeviceIdentity;
   ensureDevice(signal: AbortSignal | undefined, options?: { serial?: string }): Promise<void>;
+  /** 观察截图落盘的会话目录名（conversation id）；缺省不落盘。 */
+  sessionId?: string;
   /** 缺省按 harness.config.toml 的 computer.gatewayUrl 构建每会话驱动；测试可注入。 */
   computer?: ComputerDriver;
   /** 缺省按 harness.config.toml 的 browser 段构建每会话驱动；测试可注入。 */
@@ -46,6 +49,8 @@ export async function prepareWorkspaceAgent(config: AppConfig, options: {
     phoneAddress: options.phoneAddress, phoneRequestTimeoutMs: options.phoneRequestTimeoutMs,
     identity: () => ({ serial: options.phoneDevice.serial, generation: options.phoneDevice.generation }),
     ensureDevice: (deviceSignal, deviceOptions) => options.ensureDevice(deviceSignal, deviceOptions),
+    // 会话级截图暂存：每次 runtime 初始化/重建都取同一 persister，同一会话内换机落盘目录不换。
+    ...(options.sessionId ? { createPersister: () => new PhoneScreenshotStaging(options.sessionId!, SCREENSHOT_STAGING_DIR) } : {}),
   });
   const tools = [
     ...createHarnessTools({ observeAfter: handle.observeIfInitialized, askHuman: options.askHuman, web: options.web, budget }),

@@ -53,7 +53,8 @@ try {
       model: config.modelId, eventRetention: ui.eventRetention, observationRetention: ui.observationRetention, secrets: [config.apiKey, deepseekApiKey],
       models, titleGenerator, maxTitleLength: ui.titleGeneration?.maxTitleLength, phoneDevice, ensureDevice,
       prepareAgent: (workspace, signal, modelId, write, sessionManager, serviceTier) => prepareWorkspaceAgent({ ...config, modelId },
-        { ...ui, askHuman: workspace.askHuman, web, phoneDevice, ensureDevice }, signal, write, sessionManager, serviceTier) });
+        { ...ui, askHuman: workspace.askHuman, web, phoneDevice, ensureDevice, sessionId: workspace.summary().id },
+        signal, write, sessionManager, serviceTier) });
     const app = createWorkspaceServer(registry, ui, { serial: phoneDevice.serial, deepseekApiKey });
     await new Promise<void>((resolve, reject) => {
       app.server.once('error', (error: NodeJS.ErrnoException) => reject(error.code === 'EADDRINUSE'

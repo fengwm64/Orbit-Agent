@@ -20,6 +20,8 @@ export interface PhoneRuntimeHandleOptions {
   ensureDevice(signal: AbortSignal | undefined, options: { serial?: string }): Promise<void>;
   /** 测试注入的 runtime 工厂；生产缺省时走 createPhoneRuntime + ADB launcher。 */
   createRuntime?(client: PhoneClient): Promise<PhoneRuntime>;
+  /** 观察截图落盘工厂（装配层注入）：每次初始化/重建 runtime 时调用，同一会话内换机沿用同一 persister，落盘目录不换。 */
+  createPersister?(): { persist(screenshot: import('@orbit/phone-host').PhoneScreenshot): Promise<string | undefined> };
 }
 
 /**
@@ -100,11 +102,12 @@ export class PhoneRuntimeHandle {
     await this.options.ensureDevice(signal, { serial: identity.serial });
     signal?.throwIfAborted();
     const client = new PhoneClient(this.options.phoneAddress, this.options.phoneRequestTimeoutMs);
-    // 换机或体检失败都重建 runtime：旧的观察帧与 ADB launcher 绑定一并丢弃。
+    // 换机或体检失败都重建 runtime：旧的观察帧与 ADB launcher 绑定一并丢弃；persister 沿用（同一会话落盘目录不变）。
     const runtime = this.options.createRuntime
       ? await this.options.createRuntime(client)
       : await createPhoneRuntime(client, {
         appLauncher: await createAdbAppLauncher(this.options.phoneAddress, client, this.options.phoneRequestTimeoutMs),
+        ...(this.options.createPersister ? { persister: this.options.createPersister() } : {}),
       });
     signal?.throwIfAborted();
     return runtime;

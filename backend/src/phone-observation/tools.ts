@@ -9,6 +9,19 @@ import { ObservationRuntime } from './runtime.js';
 import { withObservationPolicy } from '../tools/observed-tool.js';
 import type { ObservedToolMetadata } from '../tools/tool-metadata.js';
 
+/** 连接/网络特征的消息：补充 redroid 场景的重建指引（与 browser 恢复指引同风格）。 */
+export function looksLikeConnectionFailure(message: string): boolean {
+  return /fetch failed|econnrefused|etimedout|econnreset|ehostunreach|enetunreach|timeout|timed out|socket|forward|tunnel|超时|连接/i.test(message);
+}
+
+/** phone_unavailable 的指引文本：连接类失败追加 redroid 重建线索，非连接失败保持原文。 */
+function phoneUnavailableText(message: string): string {
+  const base = `手机不可用：${message}。可先用联网工具完成能完成的部分，或请用户处理手机连接。`;
+  return looksLikeConnectionFailure(message)
+    ? `${base}redroid 场景：工作台设备保障会自动重建隧道与 ADB 转发；若持续失败，请用户在工作台切换/重选设备触发恢复，或检查 SSH 隧道（127.0.0.1:15555）与无障碍绑定。`
+    : base;
+}
+
 /** 纯装配：观察策略由各 tools/*.ts 的 observation 声明，横切逻辑只在 withObservationPolicy。 */
 export function createUnifiedPhoneTools(phone: PhoneActionQueue, observations: ObservationRuntime): ToolDefinition[] {
   const tools = [...createPhoneObserveTools(observations), ...createPhoneActionTools(phone, observations), ...createPhoneAppTools(phone)];
@@ -42,7 +55,7 @@ export function createDeferredPhoneTools(handle: PhoneRuntimeHandle): ToolDefini
         const failure = { code: 'phone_unavailable', message: error instanceof Error ? error.message : String(error) };
         return {
           isError: true,
-          content: [{ type: 'text' as const, text: `手机不可用：${failure.message}。可先用联网工具完成能完成的部分，或请用户处理手机连接。` }],
+          content: [{ type: 'text' as const, text: phoneUnavailableText(failure.message) }],
           details: { summary: { status: 'rejected', dispatchAttempted: false, error: failure },
             status: 'rejected', dispatchAttempted: false, error: failure },
         };

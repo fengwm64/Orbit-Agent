@@ -1,12 +1,12 @@
 import type { PhoneClient } from '@orbit/phone-host';
 import { PhoneActionQueue } from '../devices/phone-action-queue.js';
 import type { AppLauncher } from '../devices/app-launcher.js';
-import { ObservationRuntime } from '../phone-observation/runtime.js';
+import { ObservationRuntime, type ScreenshotPersister } from '../phone-observation/runtime.js';
 import { createUnifiedPhoneTools } from '../phone-observation/tools.js';
 import { harnessConfig } from '../app/harness-config.js';
 
 /** 已连接设备上的动作队列与观察快照；任务状态（TaskTracker）不依赖设备，由装配层单独持有。 */
-export async function createPhoneRuntime(client: PhoneClient, options: { appLauncher?: AppLauncher } = {}) {
+export async function createPhoneRuntime(client: PhoneClient, options: { appLauncher?: AppLauncher; persister?: ScreenshotPersister } = {}) {
   const verify = async (signal?: AbortSignal) => {
     const status = await client.status(signal);
     if (!status.capabilities.accessibility.connected) throw new Error('请先在手机上启用 Orbit Phone 无障碍服务。');
@@ -15,7 +15,8 @@ export async function createPhoneRuntime(client: PhoneClient, options: { appLaun
   };
   const status = await verify();
   const phone = new PhoneActionQueue(client, options.appLauncher);
-  const observations = new ObservationRuntime(client, phone, harnessConfig.observation.timeoutMs, status.capabilities.capabilities.includes('input_text'));
+  const observations = new ObservationRuntime(client, phone, harnessConfig.observation.timeoutMs,
+    status.capabilities.capabilities.includes('input_text'), options.persister);
   return {
     /** 快速体检：health、capabilities 与无障碍仍可用；用于每次 phone 工具前的快速路径。 */
     check: async (signal?: AbortSignal) => { await verify(signal); },
