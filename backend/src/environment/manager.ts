@@ -8,14 +8,15 @@ import type { AggregateEnvironment, EnvironmentHandle } from './handle.js';
  * L4 环境管理器：持有三环境工厂，按会话发放聚合式 EnvironmentHandle。
  * 每个会话 new 一个（prepareWorkspaceAgent 内构造），M1 不引入跨会话状态；
  * 同一 sessionId 的 handle() 幂等——工厂只 create 一次，返回同一份句柄。
+ * 工厂按驱动类型参数化：忘放 driver 在编译期即报错，不存在接口外约定。
  */
 export class EnvironmentManager {
   private readonly cache = new Map<string, AggregateEnvironment>();
 
   constructor(
-    private readonly computer: EnvironmentFactory,
-    private readonly browser: EnvironmentFactory,
-    private readonly phone: EnvironmentFactory,
+    private readonly computer: EnvironmentFactory<ComputerDriver>,
+    private readonly browser: EnvironmentFactory<BrowserDriver>,
+    private readonly phone: EnvironmentFactory<PhoneRuntimeHandle>,
   ) {}
 
   /** 每会话幂等：同 sessionId 返回同一 handle，驱动实例不重复构造。 */
@@ -28,9 +29,9 @@ export class EnvironmentManager {
     const aggregate: AggregateEnvironment = {
       environments: [computer, browser, phone],
       handle: {
-        computer: driverOf<ComputerDriver>(computer),
-        browser: driverOf<BrowserDriver>(browser),
-        phone: driverOf<PhoneRuntimeHandle>(phone),
+        computer: computer.driver,
+        browser: browser.driver,
+        phone: phone.driver,
         beginTask() { for (const environment of aggregate.environments) environment.beginTask(); },
         async dispose() {
           // phone 是 no-op（物理资源）；computer/browser 各自吞错，收尾互不阻塞。
@@ -44,9 +45,4 @@ export class EnvironmentManager {
     this.cache.set(sessionId, aggregate);
     return aggregate.handle;
   }
-}
-
-/** SessionEnvironment 持有的驱动实例：handle 直接暴露给工具装配层。 */
-function driverOf<T>(environment: SessionEnvironment): T {
-  return (environment as unknown as { readonly driver: T }).driver;
 }

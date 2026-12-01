@@ -3,36 +3,47 @@ import test from 'node:test';
 import { EnvironmentManager } from '../src/environment/manager.js';
 import type { AggregateEnvironment } from '../src/environment/handle.js';
 import type { EnvironmentDescriptor, EnvironmentFactory, SessionEnvironment } from '../src/environment/types.js';
+import type { ComputerDriver } from '../src/computer/driver.js';
+import type { BrowserDriver } from '../src/browser/driver.js';
+import type { PhoneRuntimeHandle } from '../src/agent/phone-runtime-handle.js';
 
-/** 记录 create/dispose/beginTask 调用的桩环境工厂。 */
-function stubFactory(kind: SessionEnvironment['kind'], label: string): EnvironmentFactory & { created: SessionEnvironment[] } {
+/** 桩驱动：记录 sessionId 与 beginTask/dispose 计数，充当驱动实例。 */
+interface StubDriver { kind: string; sessionId: string; calls: { dispose: number; beginTask: number } }
+type StubEnvironment = SessionEnvironment<StubDriver>;
+
+/** 记录 create/dispose/beginTask 调用的桩环境工厂；driver 经显式 cast 冒充目标驱动类型（桩本质是替身）。 */
+function stubFactory<T>(kind: StubEnvironment['kind'], label: string): EnvironmentFactory<T> & { created: SessionEnvironment<T>[] } {
   const descriptor: EnvironmentDescriptor = { kind, label, endpoint: `stub://${kind}` };
-  const created: SessionEnvironment[] = [];
+  const created: SessionEnvironment<T>[] = [];
   return {
     descriptor,
     created,
     create(sessionId) {
       const calls = { dispose: 0, beginTask: 0 };
-      const environment: SessionEnvironment & { driver: unknown } = {
+      const environment = {
         kind, descriptor,
         driver: { kind, sessionId, calls },
         async dispose() { calls.dispose++; },
         beginTask() { calls.beginTask++; },
-      } as SessionEnvironment & { driver: unknown };
+      } as SessionEnvironment<T>;
       created.push(environment);
       return environment;
     },
   };
 }
 
-const driverOf = (environment: SessionEnvironment) =>
-  (environment as unknown as { driver: { kind: string; sessionId: string; calls: { dispose: number; beginTask: number } } }).driver;
+const driverOf = <T>(environment: SessionEnvironment<T>) => environment.driver;
 
 function managerFor(sessionId: string) {
-  const computer = stubFactory('computer', 'Computer 沙盒');
-  const browser = stubFactory('browser', 'Browser 沙盒');
-  const phone = stubFactory('phone', '手机设备');
-  const manager = new EnvironmentManager(computer, browser, phone);
+  const computer = stubFactory<StubDriver>('computer', 'Computer 沙盒');
+  const browser = stubFactory<StubDriver>('browser', 'Browser 沙盒');
+  const phone = stubFactory<StubDriver>('phone', '手机设备');
+  // 桩冒充具体驱动类型（转型集中在此，manager/handle 全程类型安全）。
+  const manager = new EnvironmentManager(
+    computer as unknown as EnvironmentFactory<ComputerDriver>,
+    browser as unknown as EnvironmentFactory<BrowserDriver>,
+    phone as unknown as EnvironmentFactory<PhoneRuntimeHandle>,
+  );
   return { manager, computer, browser, phone, handle: manager.handle(sessionId) };
 }
 
@@ -62,7 +73,7 @@ test('handle 聚合三环境驱动实例：computer/browser/phone 属性即工�
   assert.equal(handle.phone, driverOf(phone.created[0]));
 });
 
-test('beginTask 扇出三环境：phone.beginTask 内部调驱动 reset，computer/browser 不炸', () => {
+test('beginTask 扇出三环境：三环境 beginTask 各调一次（phone→驱动 reset 的接线在生产工厂，此处桩只验证扇出）', () => {
   const { handle, computer, browser, phone } = managerFor('c1');
   handle.beginTask();
   assert.deepEqual(
@@ -94,42 +105,46 @@ test('descriptor 形状：kind/label/endpoint 齐备', () => {
 });
 
 test('AggregateEnvironment 暴露 environments 数组供 beginTask/dispose 扇出', () => {
-  const computer = stubFactory('computer', 'Computer 沙盒');
-  const browser = stubFactory('browser', 'Browser 沙盒');
-  const phone = stubFactory('phone', '手机设备');
-  const manager = new EnvironmentManager(computer, browser, phone);
+  // 白箱观察 manager 内部形状；桩冒充具体驱动类型（转型集中在此）。
+  const manager = new EnvironmentManager(
+    stubFactory<StubDriver>('computer', 'Computer 沙盒') as unknown as EnvironmentFactory<ComputerDriver>,
+    stubFactory<StubDriver>('browser', 'Browser 沙盒') as unknown as EnvironmentFactory<BrowserDriver>,
+    stubFactory<StubDriver>('phone', '手机设备') as unknown as EnvironmentFactory<PhoneRuntimeHandle>,
+  );
   manager.handle('c1');
   const aggregate = (manager as unknown as { cache: Map<string, AggregateEnvironment> }).cache.get('c1');
   assert.equal(aggregate?.environments.length, 3);
 });
 
-test('装配层注入缝：prepareWorkspaceAgent 经 environments.phone 把桩驱动传到工具层', async () => {
+test('装配层注入缝：桩 computer/browser 注入、phone 走生产工厂（beginTask 真接线 handle.reset）', async () => {
   const { prepareWorkspaceAgent } = await import('../src/workspace/prepare-agent.js');
-  const computer = stubFactory('computer', 'Computer 沙盒');
-  const browser = stubFactory('browser', 'Browser 沙盒');
-  const phone = stubFactory('phone', '手机设备');
+  const computer = stubFactory<StubDriver>('computer', 'Computer 沙盒');
+  const browser = stubFactory<StubDriver>('browser', 'Browser 沙盒');
+  // phone 不注入桩：走生产缺省工厂，beginTask() → handle.reset() 是真实接线
+  //（懒初始化下 reset 空安全，装配与任务边界全程不触设备）。
   const agent = await prepareWorkspaceAgent(
     { apiKey: 'test', baseUrl: 'http://127.0.0.1:1', modelId: 'gpt-6-luna' },
     {
       phoneAddress: 'http://127.0.0.1:8765', phoneRequestTimeoutMs: 1000,
       phoneDevice: { serial: 'usb-1', generation: 0 }, ensureDevice: async () => {},
       web: { search: async () => { throw new Error('unused'); }, fetch: async () => { throw new Error('unused'); } } as never,
-      environments: { computer, browser, phone },
+      // 桩驱动冒充真实驱动类型注入装配层（替身集中转型一次）。
+      environments: {
+        computer: computer as unknown as EnvironmentFactory<ComputerDriver>,
+        browser: browser as unknown as EnvironmentFactory<BrowserDriver>,
+      },
     },
     new AbortController().signal,
   );
   try {
-    // 手机工具走懒代理：声明来自 metadata，但 execute 时取的是桩驱动的工具表。
-    // 这里只验证装配成功且 beginTask 扇出到达桩驱动。
+    // 生产 phone 接线真实行使：beginTask 扇出，phone 分支调 handle.reset() 不抛（未初始化空安全）。
     agent.beginTask();
-    assert.equal(driverOf(phone.created[0]).calls.beginTask, 1, 'phone 桩驱动收到任务边界');
     assert.equal(driverOf(computer.created[0]).calls.beginTask, 1, 'computer 桩驱动收到任务边界');
     assert.equal(driverOf(browser.created[0]).calls.beginTask, 1, 'browser 桩驱动收到任务边界');
-    assert.equal(phone.created.length, 1, '注入的桩工厂只 create 一次');
+    assert.equal(computer.created.length, 1, '注入的桩工厂只 create 一次');
   } finally {
     await agent.dispose();
   }
   assert.equal(driverOf(computer.created[0]).calls.dispose, 1, 'dispose 收尾 computer');
   assert.equal(driverOf(browser.created[0]).calls.dispose, 1, 'dispose 收尾 browser');
-  assert.equal(driverOf(phone.created[0]).calls.dispose, 0, 'phone dispose 是 no-op');
 });

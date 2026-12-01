@@ -24,7 +24,7 @@ function defaultFactories(options: {
   phoneAddress: string; phoneRequestTimeoutMs: number;
   phoneDevice: DeviceIdentity;
   ensureDevice(signal: AbortSignal | undefined, options?: { serial?: string }): Promise<void>;
-}): { computer: EnvironmentFactory; browser: EnvironmentFactory; phone: EnvironmentFactory } {
+}): { computer: EnvironmentFactory<ComputerDriver>; browser: EnvironmentFactory<BrowserDriver>; phone: EnvironmentFactory<PhoneRuntimeHandle> } {
   return {
     computer: {
       descriptor: { kind: 'computer', label: 'Computer 沙盒', endpoint: harnessConfig.computer.gatewayUrl },
@@ -91,8 +91,9 @@ export async function prepareWorkspaceAgent(config: AppConfig, options: {
   ensureDevice(signal: AbortSignal | undefined, options?: { serial?: string }): Promise<void>;
   /** 观察截图落盘的会话目录名（conversation id）；缺省不落盘。 */
   sessionId?: string;
-  /** 三环境工厂注入缝：缺省按 harness.config.toml 构建生产工厂；测试可整体或按环境注入。 */
-  environments?: { computer?: EnvironmentFactory; browser?: EnvironmentFactory; phone?: EnvironmentFactory };
+  /** 三环境工厂注入缝：缺省按 harness.config.toml 构建生产工厂；测试可整体或按环境注入，
+   *  未注入的环境走生产缺省工厂（如「桩 computer + 生产 phone」组合，懒初始化下装配不触设备）。 */
+  environments?: { computer?: EnvironmentFactory<ComputerDriver>; browser?: EnvironmentFactory<BrowserDriver>; phone?: EnvironmentFactory<PhoneRuntimeHandle> };
 }, signal: AbortSignal, write?: EventWriter, sessionManager?: SessionManager, serviceTier?: () => 'fast' | undefined) {
   signal.throwIfAborted();
   const tracker = new TaskTracker();
