@@ -1,7 +1,18 @@
 import { useSyncExternalStore } from 'react';
 import { stripTraceUrl } from '../chat/traceUrl';
 import { api, post } from './api';
-import type { ActiveTask, Bootstrap, ConversationData, ConversationSnapshot, ConversationSummary, GlobalWorkspaceEvent, ToolMetadata, WorkspaceEvent } from './types';
+import type {
+  ActiveTask,
+  Bootstrap,
+  ControllableEnvironment,
+  ConversationData,
+  ConversationSnapshot,
+  ConversationSummary,
+  EnvironmentControlSnapshot,
+  GlobalWorkspaceEvent,
+  ToolMetadata,
+  WorkspaceEvent,
+} from './types';
 
 interface StoreState {
   ready: boolean;
@@ -25,9 +36,25 @@ export function applyEvent(data: ConversationData, event: WorkspaceEvent): Conve
   }
   events.push(event);
   const summary = (event as GlobalWorkspaceEvent).summary;
-  const snapshot = event.event === 'workspace_state'
-    ? { ...data.snapshot, ...event, events } as ConversationSnapshot
-    : { ...data.snapshot, status: summary?.status ?? data.snapshot.status, busy: summary?.busy ?? data.snapshot.busy, events };
+  let snapshot: ConversationSnapshot;
+  if (event.event === 'workspace_state') {
+    snapshot = {
+      ...data.snapshot,
+      ...event,
+      environmentControl: (event.environmentControl as EnvironmentControlSnapshot | undefined) ?? data.snapshot.environmentControl,
+      events,
+    } as ConversationSnapshot;
+  } else if (event.event === 'environment_control_changed') {
+    snapshot = {
+      ...data.snapshot,
+      status: summary?.status ?? data.snapshot.status,
+      busy: summary?.busy ?? data.snapshot.busy,
+      environmentControl: (event.environmentControl as EnvironmentControlSnapshot | undefined) ?? data.snapshot.environmentControl,
+      events,
+    };
+  } else {
+    snapshot = { ...data.snapshot, status: summary?.status ?? data.snapshot.status, busy: summary?.busy ?? data.snapshot.busy, events };
+  }
   return { snapshot, events, latest: event.sequence };
 }
 export function initialData(snapshot: ConversationSnapshot): ConversationData {
@@ -73,6 +100,7 @@ export class WorkspaceStore {
       this.cursor = bootstrap.cursor;
       this.syncUrl(selectedId, false);
       window.addEventListener('popstate', this.onPopState);
+      window.addEventListener('pagehide', this.onPageHide);
       if (selectedId) this.loading.add(selectedId);
       this.connect(bootstrap);
       if (selectedId) await this.load(selectedId);
@@ -176,10 +204,54 @@ export class WorkspaceStore {
   };
   private applySelection(id: string, push: boolean) {
     if (!this.state.conversations[id]) return;
+    const previousId = this.state.selectedId;
+    if (previousId && previousId !== id) {
+      this.releaseAllUserControls(previousId);
+    }
     localStorage.setItem('orbit.selected-conversation', id);
     this.patch({ selectedId: id, error: undefined });
     void this.load(id);
     this.syncUrl(id, push);
+  }
+
+  private releaseAllUserControls(conversationId: string) {
+    const control = this.state.data[conversationId]?.snapshot.environmentControl;
+    if (!control) return;
+    for (const kind of ['browser', 'phone'] as const) {
+      if (control[kind]?.owner === 'user') {
+        void api.releaseEnvironmentControl(conversationId, kind).catch(error => {
+          this.patch({ error: `自动释放${kind === 'browser' ? '浏览器' : '手机'}控制权失败：${error instanceof Error ? error.message : String(error)}` });
+        });
+      }
+    }
+  }
+
+  private patchEnvironmentControl(conversationId: string, control: EnvironmentControlSnapshot) {
+    const data = this.state.data[conversationId];
+    if (!data) return;
+    this.state = {
+      ...this.state,
+      data: {
+        ...this.state.data,
+        [conversationId]: {
+          ...data,
+          snapshot: { ...data.snapshot, environmentControl: control },
+        },
+      },
+    };
+    this.emit();
+  }
+
+  async acquireEnvironmentControl(conversationId: string, kind: ControllableEnvironment) {
+    const control = await api.acquireEnvironmentControl(conversationId, kind);
+    this.patchEnvironmentControl(conversationId, control);
+    return control;
+  }
+
+  async releaseEnvironmentControl(conversationId: string, kind: ControllableEnvironment) {
+    const control = await api.releaseEnvironmentControl(conversationId, kind);
+    this.patchEnvironmentControl(conversationId, control);
+    return control;
   }
 
   select(id: string) { this.applySelection(id, true); }
@@ -232,10 +304,26 @@ export class WorkspaceStore {
     } catch (error) { this.patch({ error: message(error) }); }
   }
   clearError() { this.patch({ error: undefined }); }
+  private onPageHide = () => {
+    for (const [conversationId, entry] of Object.entries(this.state.data)) {
+      const control = entry.snapshot.environmentControl;
+      if (!control) continue;
+      for (const kind of ['browser', 'phone'] as const) {
+        if (control[kind]?.owner === 'user') {
+          void fetch(`/api/conversations/${encodeURIComponent(conversationId)}/environments/${kind}/control/release`, {
+            method: 'POST',
+            keepalive: true,
+          }).catch(() => {});
+        }
+      }
+    }
+  };
+
   dispose() {
     this.events?.close();
     if (this.frame !== undefined) cancelAnimationFrame(this.frame);
     window.removeEventListener('popstate', this.onPopState);
+    window.removeEventListener('pagehide', this.onPageHide);
     this.listeners.clear();
   }
 }

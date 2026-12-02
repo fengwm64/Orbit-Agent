@@ -1,11 +1,38 @@
 import { useEffect, useState } from 'react';
-import { ArrowUpRight, Clock3, Globe, ListChecks, MousePointer2, ScanEye, Search, Wrench } from 'lucide-react';
-import { toolLabels, formatElapsed, type ToolCall } from './projection';
+import {
+  ArrowUpRight,
+  Clock3,
+  CornerDownLeft,
+  Download,
+  Globe,
+  HelpCircle,
+  Keyboard,
+  ListChecks,
+  MousePointer2,
+  MousePointerClick,
+  MoveVertical,
+  ScanEye,
+  Search,
+  Smartphone,
+  Upload,
+  Wrench,
+} from 'lucide-react';
+import { formatElapsed, isComputerTool, toolLabels, type ToolCall } from './projection';
+import { ComputerToolRow } from './ComputerToolRow';
 
 function ToolIcon({ tool }: { tool: string }) {
   if (tool === 'phone_observe') return <ScanEye size={13} />;
   if (tool === 'phone_tap') return <MousePointer2 size={13} />;
+  if (tool === 'phone_open_app' || tool === 'phone_list_apps') return <Smartphone size={13} />;
+  if (tool === 'phone_input_text') return <Keyboard size={13} />;
+  if (tool === 'phone_key') return <CornerDownLeft size={13} />;
+  if (tool === 'phone_scroll' || tool === 'phone_drag') return <MoveVertical size={13} />;
+  if (tool === 'browser_observe') return <Globe size={13} />;
+  if (tool === 'browser_act') return <MousePointerClick size={13} />;
+  if (tool === 'artifact_save') return <Download size={13} />;
+  if (tool === 'artifact_use') return <Upload size={13} />;
   if (tool === 'agent_wait') return <Clock3 size={13} />;
+  if (tool === 'ask_human') return <HelpCircle size={13} />;
   if (tool === 'web_search') return <Search size={13} />;
   if (tool === 'web_fetch') return <Globe size={13} />;
   if (tool === 'task_plan' || tool === 'task_progress') return <ListChecks size={13} />;
@@ -14,6 +41,15 @@ function ToolIcon({ tool }: { tool: string }) {
 const outcome = { running: '', waiting: '等待中', done: '', error: '需恢复', interrupted: '已中断' };
 
 export function ToolRowView({ card, onOpen }: {
+  card: ToolCall; onOpen(card: ToolCall): void;
+}) {
+  if (isComputerTool(card.tool)) {
+    return <ComputerToolRow card={card} onOpen={onOpen} />;
+  }
+  return <StandardToolRow card={card} onOpen={onOpen} />;
+}
+
+function StandardToolRow({ card, onOpen }: {
   card: ToolCall; onOpen(card: ToolCall): void;
 }) {
   const [now, setNow] = useState(() => Date.now());

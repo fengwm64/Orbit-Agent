@@ -1,14 +1,23 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowUpRight, Check, ChevronDown, ChevronRight, Copy, MessageSquareText, Pencil, Sparkles } from 'lucide-react';
-import type { ReplyMessage, ToolCall } from './projection';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { ArrowDown, ArrowUpRight, Check, ChevronDown, ChevronRight, Copy, Pencil, Sparkles } from 'lucide-react';
+import {
+  buildReplyBlocks,
+  duration,
+  formatCost,
+  formatElapsed,
+  type Projection,
+  type ReplyBlock,
+  type TaskReply,
+  type ToolCall,
+} from './projection';
 import type { WebSourceLookup } from './citations';
 import { Markdown } from './Markdown.tsx';
-import { duration, formatCost, formatElapsed, type Projection, type TaskReply } from './projection';
 import { ToolRowView } from './ToolRow';
 import { OrbitMark } from '../components/Brand';
 import { IconButton } from '../components/Button';
+import { EnvironmentBubble } from '../environment/EnvironmentBubble';
+import type { ControllableEnvironment, EnvironmentControlSnapshot } from '../environment/types';
 import { useScrollFollow } from './useScrollFollow';
-import { useMedia } from '../layout/WorkspaceLayout';
 
 const time = (timestamp: string) => new Date(timestamp).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false });
 
@@ -40,6 +49,7 @@ function ReplyMetrics({ reply }: { reply: TaskReply }) {
     {samples > 0 && <><span>Input {(usage.input + usage.cacheRead + usage.cacheWrite).toLocaleString()}</span><span>Cache {usage.cacheRead.toLocaleString()}</span><span>Output {usage.output.toLocaleString()}</span><span title={costSamples ? 'SDK 估算花费，fast 请求按 2x 校正，以账单为准' : '旧会话未记录花费'}>{formatCost(costSamples ? usage.cost : undefined)}</span></>}
   </span>;
 }
+
 function UserMessage({ text: value, timestamp, editingEnabled, onEdit }: {
   text: string; timestamp: string; editingEnabled: boolean; onEdit(): void;
 }) {
@@ -58,107 +68,193 @@ function UserMessage({ text: value, timestamp, editingEnabled, onEdit }: {
     </div>
   </article>;
 }
-/** 执行流中的历史模型输出：工具调用间隙的思考与文字，按事件顺序插在工具行之间。 */
-function ProcessMessage({ message, sources }: { message: ReplyMessage; sources?: WebSourceLookup }) {
+
+/** 执行过程块内的模型思考摘要：默认折叠，点击展开原文。 */
+function ProcessThought({ text }: { text: string }) {
   return <div className="process-message">
-    {message.thinking && <details className="process-thought">
+    <details className="process-thought">
       <summary>
         <OrbitMark size={11} />
         <span className="thought-label">思考</span>
         <span className="thought-sep">·</span>
-        <span className="thought-preview">{message.thinking}</span>
+        <span className="thought-preview">{text}</span>
         <ChevronDown size={12} className="thought-toggle" aria-hidden="true" />
       </summary>
-      <blockquote className="process-text process-raw thought-body">{message.thinking}</blockquote>
-    </details>}
-    {message.text && <div className="process-body">
-      <MessageSquareText size={13} className="process-body-icon" aria-hidden="true" />
-      <div className="process-text process-answer"><Markdown source={message.text} sources={sources} /></div>
-    </div>}
+      <blockquote className="process-text process-raw thought-body">{text}</blockquote>
+    </details>
   </div>;
 }
-function TaskProcess({ reply, sources, onOpenCall }: {
-  reply: TaskReply; sources?: WebSourceLookup; onOpenCall(card: ToolCall): void;
+
+type ProcessBlock = Extract<ReplyBlock, { kind: 'process' }>;
+
+function TaskProcessBlock({
+  block,
+  replyState,
+  isLatestProcess,
+  isLastBlock,
+  onOpenCall,
+}: {
+  block: ProcessBlock;
+  replyState: TaskReply['state'];
+  isLatestProcess: boolean;
+  isLastBlock: boolean;
+  onOpenCall(card: ToolCall): void;
 }) {
-  const mobile = useMedia('(max-width: 759px)');
-  // 默认展开：completed 不展开；移动端已取消的任务折叠（小屏执行行占满首屏），桌面保持展开。
-  const [open, setOpen] = useState(reply.state !== 'completed' && !(mobile && reply.state === 'cancelled'));
+  const [manualOpen, setManualOpen] = useState<boolean | null>(null);
+  const open = manualOpen ?? isLatestProcess;
   const [stepsMax, setStepsMax] = useState<number>();
   const [stepsOverflow, setStepsOverflow] = useState(false);
   const [resizeTick, setResizeTick] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
-  const steps = reply.segments.filter(segment => segment.type === 'tool');
-  useEffect(() => setOpen(reply.state !== 'completed' && !(mobile && reply.state === 'cancelled')), [reply.state, mobile]);
+
   useEffect(() => {
     const onResize = () => setResizeTick(value => value + 1);
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);
-  // 步骤窗上界（仅任务进行中）：按步骤区在内容流中的位置量到会话视口底部，即任务列表底部到输入框
-  // 之间的真实空间；与滚动位置无关（两矩形随滚动同移），测量稳定。120px 留给底部回答区。
-  // 任务结束后不限高、不拉伸，步骤自然展开、回答紧随其后，避免步骤窗下方出现大片空白。
+
+  // 活跃执行过程块自然向下生长；仅在触达会话底部（输入框上方）时封顶并转为内部滚动。
   useLayoutEffect(() => {
     const node = listRef.current;
-    if (!node || !open || reply.state !== 'running') { setStepsMax(undefined); return; }
-    const content = node.closest('.conversation-content');
+    if (!node || !open || !isLatestProcess) { setStepsMax(undefined); return; }
     const viewport = node.closest('.conversation');
-    if (!content || !viewport) return;
-    const top = node.getBoundingClientRect().top - content.getBoundingClientRect().top;
-    setStepsMax(Math.max(Math.round(viewport.clientHeight - top - 120), 140));
-  }, [open, reply.state, steps.length, resizeTick]);
-  // 仅当步骤区真的溢出时隔离滚动链接：内容未溢出时若带 contain，滚轮无法冒泡到外层会话。
+    if (!viewport) return;
+    const viewportRect = viewport.getBoundingClientRect();
+    const nodeRect = node.getBoundingClientRect();
+    const availableToBottom = Math.round(viewportRect.bottom - nodeRect.top - 24);
+    setStepsMax(Math.max(180, Math.min(440, availableToBottom)));
+  }, [open, isLatestProcess, block.items.length, resizeTick]);
+
+  // 仅当步骤区真的溢出时隔离滚动链接：内容未溢出时滚轮正常冒泡到外层会话。
   useLayoutEffect(() => {
     const node = listRef.current;
-    if (!node) { setStepsOverflow(false); return; }
+    if (!node || !open) { setStepsOverflow(false); return; }
     const measure = () => setStepsOverflow(node.scrollHeight > node.clientHeight + 1);
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(node);
-    // 限高容器自身盒尺寸不变，内容增减（如思考行展开/折叠）不会触发它的 RO；须同时观察内容层。
     if (node.firstElementChild) observer.observe(node.firstElementChild);
     return () => observer.disconnect();
-  }, [open, stepsMax, steps.length, resizeTick]);
-  // 任务进行中把步骤区固定在底部；步骤区有界自滚，不推挤整个会话。
+  }, [open, stepsMax, block.items.length, resizeTick]);
+
   useEffect(() => {
-    if (reply.state !== 'running' || !open || !stick.current) return;
+    if (!isLatestProcess || !open || !stick.current) return;
     const node = listRef.current;
     if (node) node.scrollTop = node.scrollHeight;
   });
-  if (!steps.length) return null;
-  const tools = steps.filter(segment => segment.type === 'tool').length;
-  // 按事件顺序渲染工具与历史模型输出：stopReason=toolUse 的消息已归档，插入调用间隙；
-  // 未归档消息（正在流式或最终回答）留在下方回答区，不在执行流重复。
-  const render = reply.segments.map(segment => segment.type === 'tool'
-    ? <ToolRowView key={segment.tool.key} card={segment.tool} onOpen={onOpenCall} />
-    : segment.message.archived && (segment.message.text || segment.message.thinking)
-      ? <ProcessMessage key={segment.message.key} message={segment.message} sources={sources} />
-      : null);
-  return <details className="execution-process" open={open} onToggle={event => setOpen(event.currentTarget.open)}>
-    <summary><ChevronRight size={15} /><strong>执行过程</strong><span>{tools ? `${tools} 次工具调用` : `${steps.length} 个步骤`}{reply.toolErrors ? ` · ${reply.toolErrors} 次错误` : ''}</span>
-      <span className={`process-status ${reply.state}`}>{reply.state === 'running' ? '执行中' : reply.state === 'completed' ? '已结束' : reply.state === 'cancelled' ? '已停止' : reply.state === 'interrupted' ? '已中断' : '未完成'}</span>
+
+  const toolItems = block.items.filter(item => item.kind === 'tool');
+  const errorCount = toolItems.filter(item => item.card.status === 'error').length;
+  const summaryCount = toolItems.length > 0
+    ? `${toolItems.length} 次工具调用${errorCount ? ` · ${errorCount} 次错误` : ''}`
+    : `${block.items.length} 段思考`;
+
+  const statusKey = isLatestProcess
+    ? 'running'
+    : !isLastBlock || replyState === 'completed'
+      ? 'completed'
+      : replyState;
+  const statusLabel = statusKey === 'running' ? '执行中'
+    : statusKey === 'completed' ? '已结束'
+    : statusKey === 'cancelled' ? '已停止'
+    : statusKey === 'interrupted' ? '已中断'
+    : '未完成';
+
+  return <details className="execution-process" open={open}>
+    <summary onClick={event => { event.preventDefault(); setManualOpen(!open); }}>
+      <ChevronRight size={15} />
+      <strong>执行过程</strong>
+      <span>{summaryCount}</span>
+      <span className={`process-status ${statusKey}`}>{statusLabel}</span>
     </summary>
-    <div className={`execution-steps${stepsOverflow ? ' is-capped' : ''}`} ref={listRef} style={stepsMax === undefined ? undefined : { maxHeight: stepsMax }} onScroll={event => {
-      const node = event.currentTarget;
-      stick.current = node.scrollHeight - node.scrollTop - node.clientHeight < 24;
-    }}><div className="execution-steps-inner">{render}</div></div>
+    <div
+      className={`execution-steps${stepsOverflow ? ' is-capped' : ''}`}
+      ref={listRef}
+      style={stepsMax === undefined ? undefined : { maxHeight: stepsMax }}
+      onScroll={event => {
+        const node = event.currentTarget;
+        stick.current = node.scrollHeight - node.scrollTop - node.clientHeight < 24;
+      }}
+    >
+      <div className="execution-steps-inner">
+        {block.items.map(item => item.kind === 'tool'
+          ? <ToolRowView key={item.id} card={item.card} onOpen={onOpenCall} />
+          : <ProcessThought key={item.id} text={item.text} />)}
+      </div>
+    </div>
   </details>;
 }
-function AssistantReply({ reply, sources, onOpenCall }: {
-  reply: TaskReply; sources?: WebSourceLookup; onOpenCall(card: ToolCall): void;
+
+function AssistantReply({
+  conversationId,
+  reply,
+  sources,
+  environmentControl,
+  previewingEnv,
+  onOpenCall,
+  onOpenEnvironment,
+}: {
+  conversationId: string;
+  reply: TaskReply;
+  sources?: WebSourceLookup;
+  environmentControl?: EnvironmentControlSnapshot;
+  previewingEnv?: ControllableEnvironment;
+  onOpenCall(card: ToolCall): void;
+  onOpenEnvironment?: (env: ControllableEnvironment) => void;
 }) {
-  const answers = reply.segments.filter(segment => segment.type === 'message' && !segment.message.archived);
+  const blocks = buildReplyBlocks(reply);
+  const lastBlock = blocks[blocks.length - 1];
+  const hasStreamingText = blocks.some(block => block.kind === 'text' && block.message.streaming);
+  const hasRunningTool = blocks.some(
+    block => block.kind === 'process' && block.items.some(
+      item => item.kind === 'tool' && (item.card.status === 'running' || item.card.status === 'waiting'),
+    ),
+  );
+
   return <article className={`chat-message assistant-reply ${reply.state}`}>
     <div className="message-heading"><OrbitMark size={22} thinking={reply.state === 'running'} /><strong>Orbit</strong><span className="agent-badge">AGENT</span><time>{time(reply.timestamp)}</time><ReplyMetrics reply={reply} /></div>
     <div className="assistant-content">
-      <TaskProcess reply={reply} sources={sources} onOpenCall={onOpenCall} />
-      <div className="reply-answer">{answers.map(segment => segment.type === 'message' &&
-        <div className={segment.message.streaming ? 'assistant-message streaming' : 'assistant-message'} key={segment.message.key}><Markdown source={segment.message.text} sources={sources} /></div>)}</div>
-      {reply.state === 'running' && !answers.length && <div className="thinking-row"><span /><span /><span />正在规划下一步</div>}
+      {blocks.map(block => {
+        if (block.kind === 'text') {
+          return <div className="reply-answer" key={block.id}>
+            <div className={block.message.streaming ? 'assistant-message streaming' : 'assistant-message'}>
+              <Markdown source={block.message.text} sources={sources} />
+            </div>
+          </div>;
+        }
+        const isLastBlock = block === lastBlock;
+        const isLatestProcess = reply.state === 'running' && isLastBlock;
+        return <Fragment key={block.id}>
+          <TaskProcessBlock
+            block={block}
+            replyState={reply.state}
+            isLatestProcess={isLatestProcess}
+            isLastBlock={isLastBlock}
+            onOpenCall={onOpenCall}
+          />
+          {block.environments.length > 0 && (
+            <div className="env-bubble-row">
+              {block.environments.map(summary => (
+                <EnvironmentBubble
+                  key={summary.environment}
+                  conversationId={conversationId}
+                  summary={summary}
+                  isControlling={environmentControl?.[summary.environment]?.owner === 'user'}
+                  isPreviewing={previewingEnv === summary.environment}
+                  onOpen={env => onOpenEnvironment?.(env)}
+                />
+              ))}
+            </div>
+          )}
+        </Fragment>;
+      })}
+      {reply.state === 'running' && !hasStreamingText && !hasRunningTool && <div className="thinking-row"><span /><span /><span />正在规划下一步</div>}
       {reply.note && <div className={`run-note ${reply.state}`}>{reply.note}</div>}
     </div>
   </article>;
 }
+
 function Welcome({ onPrompt }: { onPrompt(prompt: string): void }) {
   const suggestions = [
     ['看看手机现在在哪里', '观察手机当前界面，告诉我现在在哪个 App，以及有哪些可用的操作。'],
@@ -174,10 +270,26 @@ function Welcome({ onPrompt }: { onPrompt(prompt: string): void }) {
   </div>;
 }
 
-export function ConversationView({ conversationId, projection, editingEnabled, onPrompt, onEdit, onOpenCall }: {
-  conversationId: string; projection: Projection; editingEnabled: boolean; onPrompt(prompt: string): void;
+export function ConversationView({
+  conversationId,
+  projection,
+  editingEnabled,
+  environmentControl,
+  previewingEnv,
+  onPrompt,
+  onEdit,
+  onOpenCall,
+  onOpenEnvironment,
+}: {
+  conversationId: string;
+  projection: Projection;
+  editingEnabled: boolean;
+  environmentControl?: EnvironmentControlSnapshot;
+  previewingEnv?: ControllableEnvironment;
+  onPrompt(prompt: string): void;
   onEdit(message: { text: string; taskId: string }): void;
   onOpenCall(card: ToolCall): void;
+  onOpenEnvironment?: (env: ControllableEnvironment) => void;
 }) {
   const scroll = useScrollFollow(conversationId);
   return <div className="conversation-area">
@@ -186,7 +298,16 @@ export function ConversationView({ conversationId, projection, editingEnabled, o
         {!projection.items.length ? <Welcome onPrompt={onPrompt} /> : projection.items.map(item => item.type === 'user'
           ? <UserMessage key={item.key} text={item.text} timestamp={item.timestamp} editingEnabled={editingEnabled}
             onEdit={() => onEdit({ text: item.text, taskId: item.taskId })} />
-          : <AssistantReply key={item.reply.taskId} reply={item.reply} sources={projection.webSources} onOpenCall={onOpenCall} />)}
+          : <AssistantReply
+            key={item.reply.taskId}
+            conversationId={conversationId}
+            reply={item.reply}
+            sources={projection.webSources}
+            environmentControl={environmentControl}
+            previewingEnv={previewingEnv}
+            onOpenCall={onOpenCall}
+            onOpenEnvironment={onOpenEnvironment}
+          />)}
       </div>
     </div>
     <button ref={scroll.jump} className="jump-latest" hidden onClick={scroll.reset}><ArrowDown size={14} />回到最新消息</button>

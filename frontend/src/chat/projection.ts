@@ -1,4 +1,5 @@
 import type { ObservationReference, TapRecord, WorkspaceEvent } from '../app/types';
+import { extractHostname } from '../environment/types';
 import {
   buildWebSourceIndex,
   cleanWebExcerpt,
@@ -9,11 +10,37 @@ import {
 } from './citations';
 
 export const toolLabels: Record<string, string> = {
-  agent_wait: '等待与恢复', ask_human: '请求你的确认', web_search: '搜索网页', web_fetch: '读取网页',
-  phone_observe: '观察手机界面', phone_tap: '点击屏幕',
-  phone_key: '执行按键', phone_open_app: '打开应用', phone_input_text: '输入文字', phone_scroll: '滚动屏幕',
-  phone_drag: '拖拽屏幕', task_plan: '创建任务计划', task_progress: '更新任务进度', phone_list_apps: '查看可用应用',
+  agent_wait: '等待与恢复',
+  ask_human: '请求你的确认',
+  web_search: '搜索网页',
+  web_fetch: '读取网页',
+  phone_observe: '观察手机界面',
+  phone_tap: '点击屏幕',
+  phone_key: '执行按键',
+  phone_open_app: '打开应用',
+  phone_input_text: '输入文字',
+  phone_scroll: '滚动屏幕',
+  phone_drag: '拖拽屏幕',
+  phone_list_apps: '查看可用应用',
+  task_plan: '创建任务计划',
+  task_progress: '更新任务进度',
+  browser_observe: '观察网页',
+  browser_act: '操作网页',
+  computer_bash: '运行命令',
+  computer_read: '读取文件',
+  computer_write: '写入文件',
+  computer_edit: '编辑文件',
+  computer_ls: '查看目录',
+  computer_find: '查找文件',
+  computer_grep: '搜索代码',
+  artifact_save: '保存工件',
+  artifact_use: '载入工件',
 };
+
+export const isComputerTool = (tool: string) => tool.startsWith('computer_');
+export const isBrowserTool = (tool: string) => tool.startsWith('browser_');
+export const isPhoneTool = (tool: string) => tool.startsWith('phone_');
+
 export const duration = (ms?: number) => ms === undefined ? '—' : ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`;
 /** 进行中任务的实时计时；满一分钟改用 m+s 组合，长任务更易读。 */
 export const formatElapsed = (ms: number) => ms < 60_000 ? `${Math.floor(ms / 1000)}s` : `${Math.floor(ms / 60_000)}m${String(Math.floor((ms % 60_000) / 1000)).padStart(2, '0')}s`;
@@ -26,6 +53,44 @@ export const formatCost = (value: number | undefined | null): string => {
 };
 const record = (value: unknown) => (value && typeof value === 'object' ? value as Record<string, any> : {});
 const text = (value: unknown, fallback = '') => typeof value === 'string' ? value : fallback;
+
+function describeBrowserAction(args: Record<string, any>): string {
+  if (Array.isArray(args.commands) && args.commands.length > 0) {
+    const first = record(args.commands[0]);
+    const label = describeBrowserAction(first);
+    return args.commands.length > 1 ? `${label} 等 ${args.commands.length} 步` : label;
+  }
+  const command = text(args.command);
+  const action = command || text(args.action);
+  const sub = command ? text(args.action) : '';
+  const targetRef = text(args.ref) || (typeof args.target === 'string' ? args.target : text(record(args.target).ref));
+  if (action === 'navigate' && args.url) return `访问 ${extractHostname(text(args.url)) || text(args.url)}`;
+  if (action === 'click') return targetRef ? `点击元素 ${targetRef}` : '点击页面';
+  if (action === 'mouse') {
+    if (sub === 'wheel') return '滚动页面';
+    if (sub === 'click') return '点击页面';
+    return sub ? `鼠标 ${sub}` : '鼠标操作';
+  }
+  if (action === 'type' || action === 'fill') return args.text ? `输入「${text(args.text).slice(0, 32)}」` : '输入内容';
+  if (action === 'press') return `按键 ${text(args.key)}`;
+  if (action === 'scroll') return '滚动页面';
+  if (action === 'back') return '后退一页';
+  if (action === 'forward') return '前进一页';
+  if (action === 'reload') return '刷新页面';
+  if (action === 'wait') return args.download ? '等待文件下载' : '等待页面就绪';
+  if (action === 'tab') {
+    if (sub === 'new') return args.url ? `新标签页打开 ${extractHostname(text(args.url))}` : '新建标签页';
+    if (sub === 'close') return '关闭标签页';
+    if (sub === 'switch' || sub === 'select') return `切换标签页 ${text(args.tab)}`;
+    return '管理标签页';
+  }
+  if (action === 'tab_new') return args.url ? `新标签页打开 ${extractHostname(text(args.url))}` : '新建标签页';
+  if (action === 'tab_switch') return `切换标签页 ${text(args.tab)}`;
+  if (action === 'tab_close') return '关闭标签页';
+  if (action === 'dialog') return (args.decision === 'dismiss' || sub === 'dismiss') ? '取消弹窗' : '确认弹窗';
+  if (args.url) return `访问 ${extractHostname(text(args.url)) || text(args.url)}`;
+  return action ? `执行 ${action}` : '执行网页操作';
+}
 
 export function describeArgs(tool: string, value: unknown) {
   const args = record(value);
@@ -41,6 +106,33 @@ export function describeArgs(tool: string, value: unknown) {
   if (tool === 'phone_input_text') return `输入「${text(args.text)}」`;
   if (tool === 'phone_scroll') return `${({ up: '向上', down: '向下', left: '向左', right: '向右' } as Record<string, string>)[text(args.direction)] || ''}滚动 ${args.distance ?? '—'} 屏`;
   if (tool === 'phone_drag') return `按住 ${args.holdMs ?? '—'} ms，拖动 ${args.durationMs ?? '—'} ms`;
+  if (tool === 'browser_observe') return args.url ? `观察 ${extractHostname(text(args.url))}` : '获取当前网页画面与结构';
+  if (tool === 'browser_act') return describeBrowserAction(args);
+  if (tool === 'computer_bash') {
+    const cmd = text(args.command).replace(/\s+/g, ' ').trim();
+    return cmd ? (cmd.length > 80 ? `${cmd.slice(0, 80)}…` : cmd) : '运行命令';
+  }
+  if (tool === 'computer_read') {
+    const path = text(args.path);
+    const range = args.offset !== undefined || args.limit !== undefined
+      ? ` (${args.offset ?? 1}${args.limit ? `+${args.limit}` : ''})` : '';
+    return path ? `${path}${range}` : '读取文件';
+  }
+  if (tool === 'computer_write') {
+    const path = text(args.path);
+    const content = text(args.content);
+    const lines = content ? content.split('\n').length : 0;
+    return path ? `${path}${lines ? ` · ${lines} 行` : ''}` : '写入文件';
+  }
+  if (tool === 'computer_edit') return text(args.path) || '编辑文件';
+  if (tool === 'computer_ls') return text(args.path) || '.';
+  if (tool === 'computer_find') return [text(args.pattern), text(args.path)].filter(Boolean).join(' · ') || '查找文件';
+  if (tool === 'computer_grep') return [text(args.pattern), text(args.path)].filter(Boolean).join(' · ') || '搜索代码';
+  if (tool === 'artifact_save') return text(args.name) || text(args.path) || text(args.source) || '保存工件';
+  if (tool === 'artifact_use') {
+    const target = args.target === 'browser' ? '浏览器' : args.target === 'computer' ? '工作区' : text(args.target);
+    return [text(args.name) || text(args.artifactId), target ? `→ ${target}` : ''].filter(Boolean).join(' ') || '载入工件';
+  }
   if (args.packageName) return text(args.appName, text(args.packageName));
   if (args.reason) return text(args.reason);
   if (tool === 'phone_observe') return '读取当前界面截图与观察结果';
@@ -58,6 +150,21 @@ export function describeResult(event: WorkspaceEvent) {
     return `${text(result.title) || '（无标题）'} · ${size} 字符${result.truncated ? '（仅开头）' : ''}`;
   }
   if (event.tool === 'phone_list_apps' && Array.isArray(result.apps)) return `${result.apps.length} 个应用`;
+  if (isBrowserTool(text(event.tool)) && !event.isError) {
+    const obs = record(event.observation);
+    const title = text(obs.title) || text(result.title);
+    const host = extractHostname(text(obs.url) || text(result.url));
+    if (title && host) return `${title} · ${host}`;
+    if (title || host) return title || host;
+  }
+  if (event.tool === 'artifact_save' && !event.isError) {
+    const name = text(result.name) || text(record(result.artifact).name);
+    if (name) return `已保存 ${name}`;
+  }
+  if (event.tool === 'artifact_use' && !event.isError) {
+    const path = text(result.path) || text(result.name);
+    if (path) return `已载入 ${path}`;
+  }
   if (result.kind === 'phone_observation') {
     const size = result.image ? `${record(result.image).width} × ${record(result.image).height}` : '截图不可用';
     const state = result.actionable === false ? '只读观察' : result.stability === 'partially_stable' ? '局部动态 · 静止区域可操作' : '可操作';
@@ -82,15 +189,148 @@ export interface ToolCall {
 }
 export type ReplySegment = { type: 'message'; message: ReplyMessage } | { type: 'tool'; tool: ToolCall };
 export interface TaskStep { id: string; title: string; status: 'pending' | 'in_progress' | 'done' | 'blocked'; evidence?: string }
+export interface EnvironmentSessionSummary {
+  environment: 'browser' | 'phone';
+  status: 'working' | 'done' | 'error';
+  toolCalls: number;
+  latestObservation?: ObservationReference;
+  url?: string;
+  title?: string;
+  lastAction?: string;
+}
 export interface TaskReply {
   taskId: string; timestamp: string; state: 'running' | 'completed' | 'failed' | 'cancelled' | 'interrupted';
   segments: ReplySegment[]; activeMessageKey?: string; toolCalls: number; toolErrors: number;
-  taskState?: { objective: string; steps: TaskStep[] }; note?: string; durationMs?: number;
+  taskState?: { objective: string; steps: TaskStep[] };
+  environments?: EnvironmentSessionSummary[];
+  note?: string; durationMs?: number;
 }
 export type ConversationItem = { type: 'user'; key: string; taskId: string; text: string; timestamp: string } | { type: 'reply'; reply: TaskReply };
 export interface Projection {
   items: ConversationItem[]; observations: Record<string, ObservationReference>; screens: Record<string, { width: number; height: number }>;
-  taps: Record<string, TapRecord[]>; webSources: WebSourceLookup; turns: number; calls: number; cache: number; input: number;
+  taps: Record<string, TapRecord[]>; webSources: WebSourceLookup;
+  latestBrowserObservation?: ObservationReference;
+  latestPhoneObservation?: ObservationReference;
+  turns: number; calls: number; cache: number; input: number;
+}
+
+export type ProcessStepItem =
+  | { kind: 'thinking'; id: string; text: string; streaming?: boolean }
+  | { kind: 'tool'; id: string; card: ToolCall };
+
+export type ReplyBlock =
+  | { kind: 'process'; id: string; items: ProcessStepItem[]; environments: EnvironmentSessionSummary[] }
+  | { kind: 'text'; id: string; message: ReplyMessage };
+
+function summarizeToolEnvironments(cards: ToolCall[]): EnvironmentSessionSummary[] {
+  const order: ('browser' | 'phone')[] = [];
+  const map = new Map<'browser' | 'phone', ToolCall[]>();
+  for (const card of cards) {
+    const env = isBrowserTool(card.tool) ? 'browser' : isPhoneTool(card.tool) ? 'phone' : undefined;
+    if (!env) continue;
+    let bucket = map.get(env);
+    if (!bucket) {
+      bucket = [];
+      map.set(env, bucket);
+      order.push(env);
+    }
+    bucket.push(card);
+  }
+  if (!order.length) return [];
+  return order.map(environment => {
+    const envCards = map.get(environment)!;
+    let latestObservation: ObservationReference | undefined;
+    let url: string | undefined;
+    let title: string | undefined;
+    for (const card of envCards) {
+      const obs = card.afterObservation ?? card.observation;
+      if (obs && (environment === 'browser' ? obs.kind === 'browser' || isBrowserTool(card.tool) : obs.kind !== 'browser')) {
+        latestObservation = obs;
+        if (obs.url) url = obs.url;
+        if (obs.title) title = obs.title;
+      }
+      const res = record(card.result);
+      if (typeof res.url === 'string' && res.url) url = res.url;
+      if (typeof res.title === 'string' && res.title) title = res.title;
+      if (environment === 'browser') {
+        const args = record(card.args);
+        if (typeof args.url === 'string' && args.url && !url) url = args.url;
+      }
+    }
+    const last = envCards[envCards.length - 1];
+    const hasRunning = envCards.some(card => card.status === 'running' || card.status === 'waiting');
+    const status: EnvironmentSessionSummary['status'] =
+      hasRunning ? 'working'
+      : last?.status === 'error' ? 'error'
+      : 'done';
+    return {
+      environment,
+      status,
+      toolCalls: envCards.length,
+      latestObservation,
+      url,
+      title,
+      lastAction: last ? (last.summary || last.initialSummary) : undefined,
+    };
+  });
+}
+
+function summarizeReplyEnvironments(reply: TaskReply): EnvironmentSessionSummary[] | undefined {
+  const cards = reply.segments.flatMap(segment => segment.type === 'tool' ? [segment.tool] : []);
+  const summaries = summarizeToolEnvironments(cards);
+  return summaries.length > 0 ? summaries : undefined;
+}
+
+/** 按时间顺序将单轮回复切分为交错的执行过程块与正文文本块。 */
+export function buildReplyBlocks(reply: TaskReply): ReplyBlock[] {
+  const blocks: ReplyBlock[] = [];
+  let currentProcess: { id: string; items: ProcessStepItem[]; toolCards: ToolCall[] } | null = null;
+
+  const ensureProcess = (seedId: string) => {
+    if (!currentProcess) {
+      currentProcess = { id: seedId, items: [], toolCards: [] };
+    }
+    return currentProcess;
+  };
+
+  const flushProcess = () => {
+    if (!currentProcess) return;
+    if (currentProcess.items.length > 0) {
+      blocks.push({
+        kind: 'process',
+        id: currentProcess.id,
+        items: currentProcess.items,
+        environments: summarizeToolEnvironments(currentProcess.toolCards),
+      });
+    }
+    currentProcess = null;
+  };
+
+  for (const segment of reply.segments) {
+    if (segment.type === 'message') {
+      const msg = segment.message;
+      if (msg.thinking?.trim()) {
+        ensureProcess(`${msg.key}:process`).items.push({
+          kind: 'thinking',
+          id: `${msg.key}:thinking`,
+          text: msg.thinking,
+          streaming: msg.streaming,
+        });
+      }
+      if (msg.text) {
+        flushProcess();
+        blocks.push({ kind: 'text', id: msg.key, message: msg });
+      }
+    } else {
+      const card = segment.tool;
+      const proc = ensureProcess(`${card.key}:process`);
+      proc.items.push({ kind: 'tool', id: card.key, card });
+      proc.toolCards.push(card);
+    }
+  }
+
+  flushProcess();
+  return blocks;
 }
 
 /** 将活动事件分支投影成 React 数据；不操作 DOM，也不读取手机。 */
@@ -105,6 +345,8 @@ export function projectEvents(events: WorkspaceEvent[]): Projection {
   const tapsByCall = new Map<string, string>();
   const collectedSources: WebSource[] = [];
   let currentTaskId = '';
+  let latestBrowserObservation: ObservationReference | undefined;
+  let latestPhoneObservation: ObservationReference | undefined;
   let turns = 0, calls = 0, cache = 0, input = 0;
 
   const reply = (taskId: string, timestamp: string) => {
@@ -260,6 +502,8 @@ export function projectEvents(events: WorkspaceEvent[]): Projection {
       if (reference?.observationId) {
         observations[reference.observationId] = reference;
         if (reference.image) screens[reference.observationId] = reference.image;
+        if (reference.kind === 'browser' || isBrowserTool(text(event.tool))) latestBrowserObservation = reference;
+        else latestPhoneObservation = reference;
         card.afterObservation = reference;
         const tapBase = event.tool === 'phone_tap' ? tapsByCall.get(card.callId) : undefined;
         card.observation = tapBase ? observations[tapBase] ?? reference : reference;
@@ -268,5 +512,11 @@ export function projectEvents(events: WorkspaceEvent[]): Projection {
     }
     if (['task_completed', 'task_failed', 'task_cancelled', 'task_interrupted'].includes(event.event)) finish(event, reply(taskId, event.timestamp));
   }
-  return { items, observations, screens, taps, webSources: buildWebSourceIndex(collectedSources), turns, calls, cache, input };
+  for (const value of replies.values()) {
+    value.environments = summarizeReplyEnvironments(value);
+  }
+  return {
+    items, observations, screens, taps, webSources: buildWebSourceIndex(collectedSources),
+    latestBrowserObservation, latestPhoneObservation, turns, calls, cache, input,
+  };
 }

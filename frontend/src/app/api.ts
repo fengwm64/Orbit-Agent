@@ -1,4 +1,20 @@
-import type { Bootstrap, ConversationSnapshot, ConversationSummary, ModelRequest, ModelRequestMetadata, Observation } from './types';
+import type {
+  Bootstrap,
+  ConversationSnapshot,
+  ConversationSummary,
+  ModelRequest,
+  ModelRequestMetadata,
+  Observation,
+} from './types';
+import type {
+  BrowserControlRequest,
+  BrowserControlResult,
+  BrowserLiveFrame,
+  BrowserLiveState,
+  ControllableEnvironment,
+  EnvironmentControlSnapshot,
+  PhoneControlAction,
+} from '../environment/types';
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, init);
@@ -8,6 +24,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 export function post<T>(path: string, body: unknown = {}) {
   return request<T>(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+}
+export function observationImageUrl(conversationId: string, observationId: string) {
+  return `/api/conversations/${encodeURIComponent(conversationId)}/observations/${encodeURIComponent(observationId)}/image`;
 }
 export const api = {
   bootstrap: () => request<Bootstrap>('/api/bootstrap'),
@@ -23,11 +42,28 @@ export const api = {
   answer: (id: string, toolCallId: string, answer: string) =>
     post(`/api/conversations/${encodeURIComponent(id)}/questions/${encodeURIComponent(toolCallId)}/answer`, { answer }),
   asr: (audio: Blob) => request<{ text: string }>('/api/asr', { method: 'POST', headers: { 'Content-Type': 'audio/wav' }, body: audio }),
-  phoneControl: (action: { action: 'tap'; x: number; y: number }
-    | { action: 'swipe'; startX: number; startY: number; endX: number; endY: number; durationMs: number }
-    | { action: 'key'; key: string }
-    | { action: 'text'; text: string; mode?: 'insert' | 'replace' }) =>
-    post<{ status: string; error?: { code: string; message: string } }>('/api/phone/control', action),
+  observationImageUrl,
+  getEnvironmentControl: (conversationId: string) =>
+    request<EnvironmentControlSnapshot>(`/api/conversations/${encodeURIComponent(conversationId)}/environments/control`),
+  acquireEnvironmentControl: (conversationId: string, kind: ControllableEnvironment) =>
+    post<EnvironmentControlSnapshot>(`/api/conversations/${encodeURIComponent(conversationId)}/environments/${encodeURIComponent(kind)}/control/acquire`),
+  releaseEnvironmentControl: (conversationId: string, kind: ControllableEnvironment) =>
+    post<EnvironmentControlSnapshot>(`/api/conversations/${encodeURIComponent(conversationId)}/environments/${encodeURIComponent(kind)}/control/release`),
+  getBrowserState: (conversationId: string, signal?: AbortSignal) =>
+    request<BrowserLiveState>(`/api/conversations/${encodeURIComponent(conversationId)}/browser/state`, { signal }),
+  getBrowserFrame: (conversationId: string, signal?: AbortSignal) =>
+    request<BrowserLiveFrame>(`/api/conversations/${encodeURIComponent(conversationId)}/browser/frame`, { signal }),
+  resizeBrowserViewport: (conversationId: string, viewport: { width: number; height: number }, signal?: AbortSignal) =>
+    request<BrowserLiveFrame>(`/api/conversations/${encodeURIComponent(conversationId)}/browser/viewport`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(viewport),
+      signal,
+    }),
+  controlBrowser: (conversationId: string, action: BrowserControlRequest) =>
+    post<BrowserControlResult>(`/api/conversations/${encodeURIComponent(conversationId)}/browser/control`, action),
+  phoneControl: (conversationId: string, action: PhoneControlAction) =>
+    post<{ status: string; error?: { code: string; message: string } }>('/api/phone/control', { conversationId, ...action }),
   phoneDevices: () => request<{ devices: { serial: string; model?: string; orbit: boolean; active: boolean }[]; active?: string }>('/api/phone/devices'),
   setPhoneDevice: (serial: string) => post<{ ok: boolean }>('/api/phone/device', { serial }),
   observation: (id: string, observationId: string, signal?: AbortSignal) =>

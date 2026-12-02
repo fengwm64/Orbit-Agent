@@ -80,7 +80,7 @@ export function TraceDock({ conversationId, model, reply, open, fullscreen, deta
   detail?: TraceEntry; height: number; labelWidth: number; tools?: ToolMetadata[];
   onToggle(): void; onToggleFullscreen(): void; onOpenEntry(entry: TraceEntry): void;
   onCloseDetail(): void; onHeight(height: number): void; onLabelWidth(width: number): void;
-  onObservation(reference: ObservationReference, taps: TapRecord[]): void;
+  onObservation?(reference: ObservationReference, taps: TapRecord[]): void;
 }) {
   const [now, setNow] = useState(() => Date.now());
   const [resizing, setResizing] = useState(false);

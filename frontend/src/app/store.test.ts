@@ -26,6 +26,21 @@ describe('快照与全局 SSE 合并', () => {
     expect(data.events.filter(event => event.event === 'user_message').map(event => event.text)).toEqual(['新消息']);
     expect(data.latest).toBe(4);
   });
+  it('environment_control_changed 即时更新 snapshot.environmentControl', () => {
+    const control = {
+      browser: { environment: 'browser' as const, owner: 'user' as const, acquiredAt: 'now', pausedAgent: true },
+      phone: { environment: 'phone' as const, owner: 'agent' as const, pausedAgent: false },
+    };
+    const next = applyEvent(initialData(snapshot), live(2, 'environment_control_changed', {
+      environment: 'browser',
+      owner: 'user',
+      acquiredAt: 'now',
+      pausedAgent: true,
+      environmentControl: control,
+    }));
+    expect(next.snapshot.environmentControl).toEqual(control);
+    expect(next.latest).toBe(2);
+  });
 });
 
 describe('会话删除与标题更新', () => {

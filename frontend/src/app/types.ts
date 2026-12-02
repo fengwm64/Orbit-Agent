@@ -1,3 +1,19 @@
+import type {
+  BrowserDialogInfo,
+  BrowserTabInfo,
+  ControllableEnvironment,
+  EnvironmentControlSnapshot,
+} from '../environment/types';
+
+export type {
+  BrowserDialogInfo,
+  BrowserTabInfo,
+  ControllableEnvironment,
+  EnvironmentControlEntry,
+  EnvironmentControlSnapshot,
+  EnvironmentOwner,
+} from '../environment/types';
+
 export interface ModelChoice {
   id: string; name: string; input?: string[];
   /** 该模型实际支持的思考强度；缺省时按全部六档处理（兼容旧快照/无配置回退）。 */
@@ -40,7 +56,16 @@ export interface WorkspaceState {
   workspaceId: string; conversationId: string; serverId: string;
   status: string; busy: boolean; model: string; models: ModelChoice[];
   thinkingLevel: ThinkingLevel; fast?: boolean; sessionId?: string; taskId?: string; startedAt?: string;
-  sequence: number; waiting?: { wakeAt?: string; reason: string; question?: { text: string; options?: string[] } };
+  sequence: number;
+  waiting?: {
+    toolCallId?: string;
+    wakeAt?: string;
+    reason: string;
+    kind?: 'wait' | 'ask_human' | 'takeover';
+    environment?: ControllableEnvironment;
+    question?: { text: string; options?: string[] };
+  };
+  environmentControl?: EnvironmentControlSnapshot;
   capabilities: { observations: boolean; modelSelection: boolean; messageEditing: boolean };
   activeTask?: ActiveTask;
 }
@@ -67,8 +92,15 @@ export interface ConversationData {
 }
 export interface ObservationReference {
   id: string; observationId: string; capturedAt: string;
+  kind?: 'phone' | 'browser';
   image?: { width: number; height: number };
   screen?: { width: number; height: number; rotation?: number };
+  url?: string;
+  title?: string;
+  tab?: string;
+  tabs?: BrowserTabInfo[];
+  dialog?: BrowserDialogInfo;
+  epoch?: number;
 }
 export interface Observation extends ObservationReference {
   screenshot?: { mimeType: string; data: string };

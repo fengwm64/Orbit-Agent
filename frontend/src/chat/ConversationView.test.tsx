@@ -1,15 +1,16 @@
 import { describe, expect, it, vi, afterEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { ConversationView } from './ConversationView';
 import type { Projection, ReplyMessage, TaskReply, ToolCall } from './projection';
 
-const toolCall = (): ToolCall => ({
+const toolCall = (overrides: Partial<ToolCall> = {}): ToolCall => ({
   key: 't1:c1', callId: 'c1', tool: 'phone_tap', args: {}, result: undefined,
   summary: '点击截图 (10, 10)', initialSummary: '点击截图 (10, 10)', startedAt: '2026-11-18T00:00:00Z',
   status: 'done', taps: [],
+  ...overrides,
 });
-const message = (key: string, text: string, archived: boolean, thinking?: string): ReplyMessage =>
-  ({ key, text, thinking, timestamp: '2026-11-18T00:00:00Z', streaming: false, archived });
+const message = (key: string, text: string, archived: boolean, thinking?: string, streaming = false): ReplyMessage =>
+  ({ key, text, thinking, timestamp: '2026-11-18T00:00:00Z', streaming, archived });
 const reply = (state: TaskReply['state'], segments?: TaskReply['segments']): TaskReply => ({
   taskId: 't1', timestamp: '2026-11-18T00:00:00Z', state, toolCalls: 1, toolErrors: 0,
   segments: segments ?? [{ type: 'tool', tool: toolCall() }],
@@ -19,97 +20,169 @@ const projection = (state: TaskReply['state'], segments?: TaskReply['segments'])
   observations: {}, screens: {}, taps: {}, webSources: new Map(), turns: 1, calls: 1, cache: 0, input: 0,
 });
 const noop = vi.fn();
-const stubMatchMedia = (mobile: boolean) => vi.stubGlobal('matchMedia', (query: string) => ({
-  matches: mobile && query.includes('max-width: 759px'), media: query,
-  addEventListener() {}, removeEventListener() {}, onchange: null, dispatchEvent: () => false,
-}));
 
 afterEach(() => vi.unstubAllGlobals());
 
-describe('执行过程默认展开/折叠', () => {
-  it('桌面：已取消任务默认展开', () => {
-    stubMatchMedia(false);
-    render(<ConversationView conversationId="c" projection={projection('cancelled')} editingEnabled={false} onPrompt={noop} onEdit={noop} onOpenCall={noop} />);
+describe('执行过程自动展开与折叠', () => {
+  it('运行中且为最新执行过程块时默认展开，任务结束后自动折叠', () => {
+    const { rerender } = render(
+      <ConversationView
+        conversationId="c"
+        projection={projection('running', [{ type: 'tool', tool: toolCall({ status: 'running' }) }])}
+        editingEnabled={false}
+        onPrompt={noop}
+        onEdit={noop}
+        onOpenCall={noop}
+      />,
+    );
     expect(document.querySelector('.execution-process')).toHaveAttribute('open');
-  });
 
-  it('移动端：已取消任务默认折叠', () => {
-    stubMatchMedia(true);
-    render(<ConversationView conversationId="c" projection={projection('cancelled')} editingEnabled={false} onPrompt={noop} onEdit={noop} onOpenCall={noop} />);
+    rerender(
+      <ConversationView
+        conversationId="c"
+        projection={projection('completed', [{ type: 'tool', tool: toolCall({ status: 'done' }) }])}
+        editingEnabled={false}
+        onPrompt={noop}
+        onEdit={noop}
+        onOpenCall={noop}
+      />,
+    );
     expect(document.querySelector('.execution-process')).not.toHaveAttribute('open');
   });
 
-  it('移动端：运行中任务仍默认展开', () => {
-    stubMatchMedia(true);
-    render(<ConversationView conversationId="c" projection={projection('running')} editingEnabled={false} onPrompt={noop} onEdit={noop} onOpenCall={noop} />);
-    expect(document.querySelector('.execution-process')).toHaveAttribute('open');
+  it('已取消任务默认折叠，用户手动点击后保持展开', () => {
+    render(
+      <ConversationView
+        conversationId="c"
+        projection={projection('cancelled')}
+        editingEnabled={false}
+        onPrompt={noop}
+        onEdit={noop}
+        onOpenCall={noop}
+      />,
+    );
+    const details = document.querySelector('.execution-process')!;
+    expect(details).not.toHaveAttribute('open');
+
+    fireEvent.click(details.querySelector('summary')!);
+    expect(details).toHaveAttribute('open');
+  });
+
+  it('出现后续正文和新一轮执行过程块时，前一个执行过程块自动折叠，最新过程块保持展开', () => {
+    const step1: TaskReply['segments'] = [
+      { type: 'tool', tool: toolCall({ key: 't1:c1', callId: 'c1', status: 'running' }) },
+    ];
+    const { rerender } = render(
+      <ConversationView
+        conversationId="c"
+        projection={projection('running', step1)}
+        editingEnabled={false}
+        onPrompt={noop}
+        onEdit={noop}
+        onOpenCall={noop}
+      />,
+    );
+    expect(document.querySelectorAll('.execution-process')).toHaveLength(1);
+    expect(document.querySelectorAll('.execution-process')[0]).toHaveAttribute('open');
+
+    const step2: TaskReply['segments'] = [
+      { type: 'tool', tool: toolCall({ key: 't1:c1', callId: 'c1', status: 'done' }) },
+      { type: 'message', message: message('m1', '第一步已完成，继续操作。', true) },
+      { type: 'tool', tool: toolCall({ key: 't1:c2', callId: 'c2', tool: 'browser_observe', summary: '观察网页', status: 'running' }) },
+    ];
+    rerender(
+      <ConversationView
+        conversationId="c"
+        projection={projection('running', step2)}
+        editingEnabled={false}
+        onPrompt={noop}
+        onEdit={noop}
+        onOpenCall={noop}
+      />,
+    );
+
+    const processes = document.querySelectorAll('.execution-process');
+    expect(processes).toHaveLength(2);
+    expect(processes[0]).not.toHaveAttribute('open');
+    expect(processes[1]).toHaveAttribute('open');
   });
 });
 
-describe('执行流与回答区的消息分工', () => {
+describe('按时间顺序交错渲染执行过程块与正文', () => {
   const segments: TaskReply['segments'] = [
     { type: 'message', message: message('m1', '先观察界面', true, '需要先看屏幕') },
     { type: 'tool', tool: toolCall() },
     { type: 'message', message: message('m2', '最终回答', false) },
   ];
 
-  it('已归档消息按事件顺序渲染进执行流，含思考折叠块', () => {
-    stubMatchMedia(false);
-    render(<ConversationView conversationId="c" projection={projection('completed', segments)} editingEnabled={false} onPrompt={noop} onEdit={noop} onOpenCall={noop} />);
-    const steps = document.querySelector('.execution-steps-inner')!;
-    const row = document.querySelector('.tool-row')!;
-    const process = document.querySelector('.process-message')!;
-    // 顺序：归档消息在工具行之前
-    expect(steps.compareDocumentPosition(process) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(steps.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(process.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.getByText('先观察界面')).toBeInTheDocument();
-    expect(screen.getByText('思考')).toBeInTheDocument();
-    // 思考默认折叠：预览与全文同时在 DOM，预览在 summary 行内、全文在展开区。
-    const thought = document.querySelector('.process-thought')!;
+  it('思考保留在执行过程块内，所有正文直接渲染在 execution-steps 外部且保持时间顺序', () => {
+    render(
+      <ConversationView
+        conversationId="c"
+        projection={projection('completed', segments)}
+        editingEnabled={false}
+        onPrompt={noop}
+        onEdit={noop}
+        onOpenCall={noop}
+      />,
+    );
+
+    const answers = document.querySelectorAll('.reply-answer .assistant-message');
+    expect(answers).toHaveLength(2);
+    expect(answers[0]).toHaveTextContent('先观察界面');
+    expect(answers[1]).toHaveTextContent('最终回答');
+    // 正文绝不出现在 execution-steps 内部
+    for (const answer of answers) {
+      expect(answer.closest('.execution-steps')).toBeNull();
+    }
+
+    const processes = document.querySelectorAll('.execution-process');
+    expect(processes).toHaveLength(2);
+    // 顺序：thinking 过程块 → 正文 1 → tool 过程块 → 正文 2
+    expect(processes[0].compareDocumentPosition(answers[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(answers[0].compareDocumentPosition(processes[1]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(processes[1].compareDocumentPosition(answers[1]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    const thought = processes[0].querySelector('.process-thought')!;
     expect(thought).not.toHaveAttribute('open');
     expect(thought.querySelector('.thought-preview')).toHaveTextContent('需要先看屏幕');
     expect(thought.querySelector('.orbit-mark')).not.toBeNull();
     expect(screen.getAllByText('需要先看屏幕')).toHaveLength(2);
   });
 
-  it('未归档的最终回答只出现在回答区，不在执行流重复', () => {
-    stubMatchMedia(false);
-    render(<ConversationView conversationId="c" projection={projection('completed', segments)} editingEnabled={false} onPrompt={noop} onEdit={noop} onOpenCall={noop} />);
-    const answers = document.querySelectorAll('.reply-answer .assistant-message');
-    expect(answers).toHaveLength(1);
-    expect(answers[0]).toHaveTextContent('最终回答');
-    expect(document.querySelectorAll('.process-message')).toHaveLength(1);
-  });
-
-  it('无思考内容的归档消息只渲染正文，不出现思考块', () => {
-    stubMatchMedia(false);
-    render(<ConversationView conversationId="c" projection={projection('completed', [
-      { type: 'message', message: message('m1', '纯文字', true) },
-      { type: 'tool', tool: toolCall() },
-    ])} editingEnabled={false} onPrompt={noop} onEdit={noop} onOpenCall={noop} />);
+  it('无思考内容的消息直接渲染为正文，不生成多余的思考块', () => {
+    render(
+      <ConversationView
+        conversationId="c"
+        projection={projection('completed', [
+          { type: 'message', message: message('m1', '纯文字', true) },
+          { type: 'tool', tool: toolCall() },
+        ])}
+        editingEnabled={false}
+        onPrompt={noop}
+        onEdit={noop}
+        onOpenCall={noop}
+      />,
+    );
     expect(screen.getByText('纯文字')).toBeInTheDocument();
     expect(screen.queryByText('思考')).toBeNull();
-    // 回答正文只带图标（无「回答」文案），图标左缘与思考行对齐。
-    const body = document.querySelector('.process-body')!;
-    expect(body.querySelector('.process-body-icon')).not.toBeNull();
-    expect(body.querySelector('.process-body-label')).toBeNull();
-    expect(body.querySelector('.thought-sep')).toBeNull();
-    expect(body.querySelector('.process-answer')).toHaveTextContent('纯文字');
+    expect(document.querySelectorAll('.execution-process')).toHaveLength(1);
+    const answer = document.querySelector('.reply-answer')!;
+    const proc = document.querySelector('.execution-process')!;
+    expect(answer.compareDocumentPosition(proc) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });
 
 describe('回复指标：Output 与实时花费', () => {
   it('message-heading 显示 Input/Cache/Output 和花费，cost 按消息累加', () => {
-    stubMatchMedia(false);
-    const withUsage = (cost: number): ReplyMessage => ({
-      key: 'm-cost', text: '回复', timestamp: '2026-11-18T00:00:00Z', streaming: false, archived: false,
+    const withUsage = (key: string, cost: number): ReplyMessage => ({
+      key, text: '回复', timestamp: '2026-11-18T00:00:00Z', streaming: false, archived: false,
       usage: { input: 100, cacheRead: 50, cacheWrite: 20, output: 30,
         cost: { input: 0.00001, output: 0.00002, cacheRead: 0.000005, cacheWrite: 0.000001, total: cost } },
     });
     render(<ConversationView conversationId="c" projection={projection('completed', [
-      { type: 'message', message: withUsage(0.000035) },
-      { type: 'message', message: withUsage(0.000015) },
+      { type: 'message', message: withUsage('m-cost-1', 0.000035) },
+      { type: 'message', message: withUsage('m-cost-2', 0.000015) },
     ])} editingEnabled={false} onPrompt={noop} onEdit={noop} onOpenCall={noop} />);
     const metrics = document.querySelector('.reply-metrics')!;
     expect(metrics).toHaveTextContent('Input 340'); // 每条 100+50+20=170，两条合计

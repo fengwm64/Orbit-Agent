@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describeArgs, projectEvents } from './projection';
+import { buildReplyBlocks, describeArgs, projectEvents, toolLabels } from './projection';
 import type { WorkspaceEvent } from '../app/types';
 
 const event = (sequence: number, name: string, fields: Record<string, unknown> = {}): WorkspaceEvent => ({
@@ -155,5 +155,104 @@ describe('conversation projection', () => {
       title: '抓取页',
       summary: '这是抓取到的正文内容。',
     });
+  });
+
+  it('投影 browser 与 phone 会话卡片及最新环境观察', () => {
+    const browserObs = {
+      id: 'b-1', observationId: 'obs-b1', capturedAt: new Date(3000).toISOString(),
+      kind: 'browser' as const, url: 'https://www.baidu.com', title: '百度一下，你就知道',
+      image: { width: 1280, height: 720 },
+    };
+    const phoneObs = {
+      id: 'p-1', observationId: 'obs-p1', capturedAt: new Date(5000).toISOString(),
+      kind: 'phone' as const, image: { width: 540, height: 1200 },
+    };
+    const result = projectEvents([
+      event(1, 'user_message', { text: '查网页并看手机' }),
+      event(2, 'tool_execution_start', { tool: 'browser_observe', toolCallId: 'b-1', args: { url: 'https://www.baidu.com' } }),
+      event(3, 'tool_execution_end', { tool: 'browser_observe', toolCallId: 'b-1', result: { kind: 'browser_observation' }, observation: browserObs }),
+      event(4, 'tool_execution_start', { tool: 'phone_observe', toolCallId: 'p-1', args: {} }),
+      event(5, 'tool_execution_end', { tool: 'phone_observe', toolCallId: 'p-1', result: { kind: 'phone_observation' }, observation: phoneObs }),
+      event(6, 'task_completed', { turns: 1, toolCalls: 2, toolErrors: 0, durationMs: 800 }),
+    ]);
+    const reply = result.items[1].type === 'reply' ? result.items[1].reply : undefined;
+    expect(reply?.environments).toHaveLength(2);
+    expect(reply?.environments?.[0]).toMatchObject({
+      environment: 'browser',
+      status: 'done',
+      toolCalls: 1,
+      url: 'https://www.baidu.com',
+      title: '百度一下，你就知道',
+    });
+    expect(reply?.environments?.[1]).toMatchObject({
+      environment: 'phone',
+      status: 'done',
+      toolCalls: 1,
+    });
+    expect(result.latestBrowserObservation?.observationId).toBe('obs-b1');
+    expect(result.latestPhoneObservation?.observationId).toBe('obs-p1');
+  });
+
+  it('为所有 computer、browser 和 artifact 工具提供中文标签与参数摘要', () => {
+    const tools = [
+      'browser_observe', 'browser_act',
+      'computer_bash', 'computer_read', 'computer_write', 'computer_edit', 'computer_ls', 'computer_find', 'computer_grep',
+      'artifact_save', 'artifact_use',
+    ];
+    for (const name of tools) {
+      expect(toolLabels[name]).toBeTruthy();
+      expect(toolLabels[name]).not.toBe(name);
+    }
+    expect(describeArgs('computer_bash', { command: 'python3 report.py' })).toBe('python3 report.py');
+    expect(describeArgs('computer_write', { path: 'report.md', content: 'a\nb\nc' })).toBe('report.md · 3 行');
+    expect(describeArgs('computer_edit', { path: 'app.ts' })).toBe('app.ts');
+    expect(describeArgs('browser_act', { action: 'navigate', url: 'https://example.com' })).toBe('访问 example.com');
+  });
+
+  it('buildReplyBlocks 按时间顺序切分交错的 thinking/tool → text → tool → final text 与块级环境气泡', () => {
+    const browserObs = {
+      id: 'b-1', observationId: 'obs-b1', capturedAt: new Date(5000).toISOString(),
+      kind: 'browser' as const, url: 'https://example.com', title: 'Example',
+      image: { width: 1280, height: 632 },
+    };
+    const phoneObs = {
+      id: 'p-1', observationId: 'obs-p1', capturedAt: new Date(9000).toISOString(),
+      kind: 'phone' as const, image: { width: 540, height: 1200 },
+    };
+    const result = projectEvents([
+      event(1, 'user_message', { text: '查网页再操作手机' }),
+      event(2, 'task_started'),
+      event(3, 'assistant_message', { messageId: 'm1', thinking: '先打开网页', text: '我先查看网页内容。', stopReason: 'toolUse' }),
+      event(4, 'tool_execution_start', { tool: 'browser_observe', toolCallId: 'b-1', args: { url: 'https://example.com' } }),
+      event(5, 'tool_execution_end', { tool: 'browser_observe', toolCallId: 'b-1', result: { kind: 'browser_observation' }, observation: browserObs }),
+      event(6, 'assistant_message', { messageId: 'm2', thinking: '网页已看，切到手机', text: '网页信息已确认，接下来看手机。', stopReason: 'toolUse' }),
+      event(7, 'tool_execution_start', { tool: 'phone_observe', toolCallId: 'p-1', args: {} }),
+      event(8, 'tool_execution_end', { tool: 'phone_observe', toolCallId: 'p-1', result: { kind: 'phone_observation' }, observation: phoneObs }),
+      event(9, 'assistant_message', { messageId: 'm3', text: '全部完成了。', stopReason: 'stop' }),
+      event(10, 'task_completed', { turns: 3, toolCalls: 2, toolErrors: 0, durationMs: 2000 }),
+    ]);
+
+    const reply = result.items[1].type === 'reply' ? result.items[1].reply : undefined;
+    expect(reply).toBeDefined();
+    const blocks = buildReplyBlocks(reply!);
+
+    expect(blocks.map(b => b.kind)).toEqual(['process', 'text', 'process', 'text', 'process', 'text']);
+    expect(blocks[0]).toMatchObject({ kind: 'process', environments: [], items: [{ kind: 'thinking', text: '先打开网页' }] });
+    expect(blocks[1]).toMatchObject({ kind: 'text', message: { text: '我先查看网页内容。' } });
+    expect(blocks[2]).toMatchObject({
+      kind: 'process',
+      items: [
+        { kind: 'tool', card: { tool: 'browser_observe' } },
+        { kind: 'thinking', text: '网页已看，切到手机' },
+      ],
+      environments: [{ environment: 'browser', toolCalls: 1, url: 'https://example.com', title: 'Example' }],
+    });
+    expect(blocks[3]).toMatchObject({ kind: 'text', message: { text: '网页信息已确认，接下来看手机。' } });
+    expect(blocks[4]).toMatchObject({
+      kind: 'process',
+      items: [{ kind: 'tool', card: { tool: 'phone_observe' } }],
+      environments: [{ environment: 'phone', toolCalls: 1 }],
+    });
+    expect(blocks[5]).toMatchObject({ kind: 'text', message: { text: '全部完成了。' } });
   });
 });
