@@ -14,10 +14,11 @@
 
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { Type } from 'typebox';
-import { BrowserDriver, type BrowserObservation } from './driver.js';
+import { BrowserDriver, ViewportChangedError, type BrowserObservation } from './driver.js';
 import { isRecoverableBrowserError } from './steel-client.js';
 import type { ToolMetadata } from '../tools/tool-metadata.js';
 import type { ToolResult } from '../tools/result.js';
+import type { EnvironmentControlGate } from '../environment/control-gate.js';
 
 const OBSERVE_NOTE = '动作前先观察获取 ref 句柄；对话框会出现在观察里，由你显式应答。';
 const ACT_NOTE = '目标优先用最新观察快照里的 ref；坐标动作按最新截图尺寸给像素；遇到待处理对话框先用 dialog 命令显式应答（action: accept 或 dismiss）。';
@@ -104,9 +105,13 @@ function observationContent(observation: BrowserObservation): ToolResult {
     type: 'image' as const, mimeType: observation.screenshot.mimeType, data: observation.screenshot.base64,
   }] : [];
   // summary 只进事件/日志：剥离截图 base64（完整观察 DTO 的截图由 content image 承载），与 act 一致。
-  const summary = { kind: 'browser_observation', ...observation, screenshot: undefined };
+  const summary = { kind: 'browser_observation', ...observationDetails(observation) };
   return { content: [{ type: 'text' as const, text: observationText(observation) }, ...image],
     details: { summary } };
+}
+
+function observationDetails({ screenshot, ...observation }: BrowserObservation) {
+  return { ...observation, image: screenshot && { width: screenshot.width, height: screenshot.height } };
 }
 
 /** 可恢复的浏览器级失败 → isError + 指引（phone_unavailable 同风格，不终止任务）。 */
@@ -117,16 +122,24 @@ function recoverableFailure(error: unknown): ToolResult {
     details: { summary: { kind: 'browser_tool_error', error: message } } };
 }
 
-export function createBrowserTools(driver: BrowserDriver): ToolDefinition[] {
+export function createBrowserTools(driver: BrowserDriver, controlGate?: EnvironmentControlGate): ToolDefinition[] {
   const actPolicy = { maxCommands: driver.batchLimit };
 
   const observe: ToolDefinition<ReturnType<typeof browserObserveMetadata>['parameters']> = {
     ...browserObserveMetadata(), executionMode: 'sequential',
     async execute(_id, _params, signal) {
       try {
-        return observationContent(await driver.observe(signal));
+        const observe = () => driver.observe(signal);
+        return observationContent(await (controlGate ? controlGate.runForAgent('browser', signal, observe) : observe()));
       } catch (error) {
         signal?.throwIfAborted();
+        if (error instanceof ViewportChangedError) {
+          return {
+            isError: true,
+            content: [{ type: 'text', text: error.message }],
+            details: { summary: { kind: 'browser_tool_error', error: 'viewport_changed' } },
+          };
+        }
         if (!isRecoverableBrowserError(error)) throw error;
         return recoverableFailure(error);
       }
@@ -137,13 +150,21 @@ export function createBrowserTools(driver: BrowserDriver): ToolDefinition[] {
     ...browserActMetadata(actPolicy), executionMode: 'sequential',
     async execute(_id, { commands }, signal) {
       try {
-        const { outcomes, observation } = await driver.act(commands, signal);
+        const execute = (tookOver = false) => tookOver ? undefined : driver.act(commands, signal);
+        const resultAfterControl = await (controlGate ? controlGate.runForAgent('browser', signal, execute) : execute());
+        if (!resultAfterControl) {
+          return { isError: true,
+            content: [{ type: 'text', text: '用户在执行前接管并操作了浏览器，页面状态可能已变化。请先调用 browser_observe 观察最新页面，再决定下一步操作。' }],
+            details: { summary: { kind: 'browser_tool_error', error: 'user_took_over' } } };
+        }
+        const { outcomes, observation } = resultAfterControl;
         const result = observationContent(observation) as ToolResult;
         const outcomeLines = outcomes.map(outcome => {
           const head = `${outcome.command}: ${outcome.ok ? 'ok' : '失败'}`;
           if (outcome.ok) {
             const extra = outcome.file !== undefined ? ` 文件 ${outcome.file}（${outcome.bytes ?? '?'}B）`
-              : outcome.value !== undefined ? ` 值：${JSON.stringify(outcome.value).slice(0, 200)}` : '';
+              : outcome.value !== undefined ? ` 值：${JSON.stringify(outcome.value).slice(0, 200)}`
+                : outcome.opened?.length ? ` 新标签页 ${outcome.opened.join('、')}` : '';
             return `${head}.${extra}`;
           }
           return `${head} ${outcome.error?.code ?? 'unknown'} — ${outcome.error?.message ?? ''}`;
@@ -158,10 +179,17 @@ export function createBrowserTools(driver: BrowserDriver): ToolDefinition[] {
           content: [{ type: 'text' as const, text: [prefix, observationText(observation)].join('\n\n') },
             ...result.content.filter(part => part.type === 'image')],
           isError: outcomes.some(outcome => !outcome.ok) || undefined,
-          details: { summary: { kind: 'browser_act', outcomes, observation: { ...observation, screenshot: undefined } } },
+          details: { summary: { kind: 'browser_act', outcomes, observation: observationDetails(observation) } },
         };
       } catch (error) {
         signal?.throwIfAborted();
+        if (error instanceof ViewportChangedError) {
+          return {
+            isError: true,
+            content: [{ type: 'text', text: error.message }],
+            details: { summary: { kind: 'browser_tool_error', error: 'viewport_changed' } },
+          };
+        }
         if (!isRecoverableBrowserError(error)) throw error;
         return recoverableFailure(error);
       }

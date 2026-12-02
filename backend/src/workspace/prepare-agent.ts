@@ -12,6 +12,7 @@ import { ArtifactStore } from '../artifacts/store.js';
 import { loadSteelToken } from '../app/config.js';
 import { EnvironmentManager } from '../environment/manager.js';
 import { probeEndpoint } from '../environment/probe.js';
+import type { EnvironmentControlGate } from '../environment/control-gate.js';
 import type { EnvironmentFactory } from '../environment/types.js';
 import { TaskTracker } from '../tools/task-state.js';
 import { WebBudget } from '../web/budget.js';
@@ -109,6 +110,7 @@ export function defaultFactories(options: {
 export async function prepareWorkspaceAgent(config: AppConfig, options: {
   phoneAddress: string; phoneRequestTimeoutMs: number; askHuman?: AskHumanChannel;
   web: WebGateway;
+  controlGate?: EnvironmentControlGate;
   /** 当前设备的可变持有者：serial 可切换，generation 随切换递增。 */
   phoneDevice: DeviceIdentity;
   ensureDevice(signal: AbortSignal | undefined, options?: { serial?: string }): Promise<void>;
@@ -129,10 +131,13 @@ export async function prepareWorkspaceAgent(config: AppConfig, options: {
     options.environments?.phone ?? defaults.phone,
   ).handle(options.sessionId ?? '');
   const tools = [
-    ...createHarnessTools({ observeAfter: env.phone.observeIfInitialized, askHuman: options.askHuman, web: options.web, budget }),
-    ...createDeferredPhoneTools(env.phone),
+    ...createHarnessTools({
+      observeAfter: signal => options.controlGate?.isUserControlling('phone') ? Promise.resolve(undefined) : env.phone.observeIfInitialized(signal),
+      askHuman: options.askHuman, web: options.web, budget,
+    }),
+    ...createDeferredPhoneTools(env.phone, options.controlGate),
     ...createComputerTools(env.computer),
-    ...createBrowserTools(env.browser),
+    ...createBrowserTools(env.browser, options.controlGate),
     // L4 M2：ArtifactStore 由装配层直接构造（与驱动工厂同位置）；会话即信任边界，
     // 工具闭包引用装配层 sessionId，不挂进 EnvironmentHandle（M3+ 整合）。
     ...createArtifactTools(new ArtifactStore(), {
@@ -147,6 +152,7 @@ export async function prepareWorkspaceAgent(config: AppConfig, options: {
   const unsubscribe = agent.session.subscribe(event => budget.onEvent(event));
   const dispose = agent.dispose.bind(agent);
   return Object.assign(agent, {
+    environments: env,
     /** 用户任务边界：任务状态、联网预算与三环境的任务边界（含 phone 观察帧重置）一起重置；SDK 重试/续跑不经过这里。 */
     beginTask() { tracker.reset(); budget.resetTask(); env.beginTask(); },
     async dispose() {

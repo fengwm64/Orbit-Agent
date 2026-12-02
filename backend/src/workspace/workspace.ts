@@ -5,14 +5,20 @@ import type { AgentSession, SessionManager } from '@earendil-works/pi-coding-age
 import type { ConversationStore } from './conversation-store.js';
 import type { EventWriter } from '../agent/events.js';
 import { runTask } from '../tasks/run-task.js';
-import { ObservationStore } from './observations.js';
+import { ObservationStore, type ObservationReference } from './observations.js';
 import type { VisibleObservation } from '../diagnostics/tool-observation.js';
 import type { ModelChoice } from '../agent/model-choices.js';
 import { providerForModel } from '../app/model-config.js';
 import type { AskHumanChannel } from '../tools/ask-human.js';
+import { EnvironmentControlGate, type ControllableEnvironment } from '../environment/control-gate.js';
+import type { EnvironmentHandle } from '../environment/handle.js';
+import type { BrowserObservation } from '../browser/driver.js';
+import { clampBrowserViewport, type BrowserControlRequest } from '../browser/control.js';
+import type { BrowserControlResult, BrowserLiveFrame, BrowserLiveState } from './browser-live.js';
 
 export interface WorkspaceAgent {
   session: AgentSession;
+  environments?: EnvironmentHandle;
   /** 用户任务边界：重置任务状态、联网预算与已初始化的观察帧；SDK 重试/续跑不经过这里。 */
   beginTask?(): void;
   dispose(): Promise<void>;
@@ -26,9 +32,19 @@ export interface WorkspaceEvent {
 }
 export type TaskStatus = 'idle' | 'preparing' | 'running' | 'waiting' | 'cancelling' | 'completed' | 'failed' | 'cancelled' | 'interrupted';
 
+type ToolWaiting = { kind?: undefined; toolCallId: string; wakeAt?: string; reason: string; question?: { text: string; options?: string[] } };
+type TakeoverWaiting = { kind: 'takeover'; environment: ControllableEnvironment; reason: string };
+
+export class EnvironmentControlConflict extends Error {}
+
+const browserUnavailable = '当前会话没有运行中的浏览器会话。';
+const phoneLeaseRequired = '请先点击「控制手机」获取控制权。';
+
 /** 一个工作台对应一个 Pi 会话；任务串行，断开浏览器不打断任务。 */
 export class Workspace {
+  readonly controlGate = new EnvironmentControlGate();
   private readonly workspaceId = randomUUID();
+  private preferredBrowserViewport?: { width: number; height: number };
   private agent?: WorkspaceAgent;
   private controller?: AbortController;
   private job?: Promise<void>;
@@ -47,7 +63,10 @@ export class Workspace {
   private thinkingLevel: ThinkingLevel = 'medium';
   private fast = false;
   private modelId: string;
-  private waiting?: { toolCallId: string; wakeAt?: string; reason: string; question?: { text: string; options?: string[] } };
+  private waiting?: ToolWaiting | TakeoverWaiting;
+  private cachedLatestBrowserObservation?: ObservationReference;
+  private phoneControl?: Promise<unknown>;
+  private phoneRelease?: Promise<ReturnType<EnvironmentControlGate['snapshot']>>;
   private pendingQuestion?: { toolCallId: string; resolve: (answer: string) => void; reject: (error: Error) => void };
 
   constructor(private readonly options: {
@@ -56,7 +75,7 @@ export class Workspace {
     eventRetention: number;
     observationRetention: number;
     secrets?: string[];
-    prepareAgent(signal: AbortSignal, modelId: string, write: EventWriter, sessionManager?: SessionManager, serviceTier?: () => 'fast' | undefined): Promise<WorkspaceAgent>;
+    prepareAgent(signal: AbortSignal, modelId: string, write: EventWriter, controlGate: EnvironmentControlGate, sessionManager?: SessionManager, serviceTier?: () => 'fast' | undefined): Promise<WorkspaceAgent>;
     store?: ConversationStore;
   }) {
     const snapshot = options.store?.snapshot();
@@ -77,13 +96,19 @@ export class Workspace {
     })));
     if (options.store?.metadata.piFile) this.restoreCheckpoints(options.store.piSessionManager());
     if (options.store) this.recoverInterrupted();
+    this.cachedLatestBrowserObservation = this.findLatestBrowserObservation();
+    this.controlGate.subscribe(({ entry, snapshot }) => {
+      this.updateTakeoverWaiting();
+      this.publish('environment_control_changed', { ...entry, environmentControl: snapshot });
+      this.publish('workspace_state', this.state());
+    });
   }
 
   get busy() { return !!this.job || this.resetting; }
   state() {
     return { workspaceId: this.workspaceId, conversationId: this.options.store?.id, capabilities: { observations: true, modelSelection: !!this.options.models, messageEditing: true }, status: this.status, busy: this.busy, model: this.modelId,
       models: this.models(), thinkingLevel: this.thinkingLevel, fast: this.fast,
-      sessionId: this.agent?.session.sessionId, taskId: this.taskId, startedAt: this.startedAt, sequence: this.sequence, waiting: this.waiting };
+      sessionId: this.agent?.session.sessionId, taskId: this.taskId, startedAt: this.startedAt, sequence: this.sequence, waiting: this.waiting, environmentControl: this.controlGate.snapshot() };
   }
   eventsAfter(sequence: number) { return this.journal.filter(event => event.sequence > sequence); }
   historyMissingAfter(sequence: number) { return sequence < this.evictedThrough; }
@@ -91,6 +116,135 @@ export class Workspace {
     if (this.options.store && !this.journal.some(event => (event.observation as { id?: string } | undefined)?.id === id)) return undefined;
     return this.observations.get(id);
   }
+  async acquireEnvironmentControl(environment: ControllableEnvironment) {
+    if (environment === 'phone') {
+      if (this.phoneRelease) await this.phoneRelease;
+      return this.controlGate.acquire(environment, { waitInFlight: async () => {
+        await this.agent?.environments?.phone.waitForInFlight();
+      } });
+    }
+    const browser = this.agent?.environments?.browser;
+    if (!browser?.hasActiveSession()) throw new EnvironmentControlConflict(browserUnavailable);
+    return this.controlGate.acquire(environment, { waitInFlight: async () => {
+      await browser.waitForInFlight();
+      if (!browser.hasActiveSession()) throw new EnvironmentControlConflict(browserUnavailable);
+    } });
+  }
+
+  async releaseEnvironmentControl(environment: ControllableEnvironment) {
+    if (environment === 'browser') {
+      await this.agent?.environments?.browser.releaseHeldInput().catch(() => {});
+      return this.controlGate.release(environment);
+    }
+    if (!this.phoneControl) return this.releasePhoneControl();
+    this.phoneRelease ??= this.phoneControl.then(() => {}, () => {}).then(() => this.releasePhoneControl())
+      .finally(() => { this.phoneRelease = undefined; });
+    return this.phoneRelease;
+  }
+
+  private releasePhoneControl() {
+    return this.controlGate.release('phone', { onRelease: () => this.agent?.environments?.phone.reset() });
+  }
+
+  async controlPhone<T>(operation: () => Promise<T>): Promise<T> {
+    if (this.closed || this.resetting || this.phoneRelease) {
+      throw new EnvironmentControlConflict(phoneLeaseRequired);
+    }
+    const phoneState = this.controlGate.snapshot().phone;
+    if (phoneState.owner !== 'user') throw new EnvironmentControlConflict(phoneLeaseRequired);
+    if (!phoneState.acquiredAt) throw new EnvironmentControlConflict('正在等待上一条手机操作结束，请稍候。');
+    const pending = (this.phoneControl?.then(() => {}, () => {}) ?? Promise.resolve()).then(operation);
+    this.phoneControl = pending;
+    try { return await pending; }
+    finally { if (this.phoneControl === pending) this.phoneControl = undefined; }
+  }
+
+  browserLiveState(): BrowserLiveState {
+    return this.browserState();
+  }
+
+  async browserLiveFrame(signal?: AbortSignal): Promise<BrowserLiveFrame> {
+    const observation = await this.agent?.environments?.browser.captureLiveFrame(signal);
+    return this.browserFrame(observation);
+  }
+
+  async resizeBrowserViewport(viewport: { width: number; height: number }, signal?: AbortSignal): Promise<BrowserLiveFrame> {
+    signal?.throwIfAborted();
+    this.preferredBrowserViewport = clampBrowserViewport(viewport.width, viewport.height);
+    const observation = await this.agent?.environments?.browser.resizeViewport(viewport.width, viewport.height, signal);
+    return this.browserFrame(observation);
+  }
+
+  async controlBrowser(request: BrowserControlRequest, signal?: AbortSignal): Promise<BrowserControlResult> {
+    if (this.closed || this.resetting) throw new EnvironmentControlConflict('请先点击「控制浏览器」获取控制权。');
+    const browserState = this.controlGate.snapshot().browser;
+    if (browserState.owner !== 'user') throw new EnvironmentControlConflict('请先点击「控制浏览器」获取控制权。');
+    if (!browserState.acquiredAt) throw new EnvironmentControlConflict('正在等待上一条浏览器操作结束，请稍候。');
+    const browser = this.agent?.environments?.browser;
+    if (!browser?.hasActiveSession()) throw new EnvironmentControlConflict(browserUnavailable);
+    try {
+      const { ok, error, observation } = await browser.executeUserControl(request, signal);
+      return { ok, ...(error !== undefined ? { error: this.redact(error) } : {}), frame: this.browserFrame(observation) };
+    } catch (error) {
+      if (!browser.hasActiveSession()) throw new EnvironmentControlConflict(browserUnavailable);
+      throw error;
+    }
+  }
+
+  private findLatestBrowserObservation(): ObservationReference | undefined {
+    for (let index = this.journal.length - 1; index >= 0; index--) {
+      const reference = this.journal[index].observation as ObservationReference | undefined;
+      if (reference?.kind === 'browser') return reference;
+    }
+    return undefined;
+  }
+
+  private redactOptional(value?: string) {
+    return value === undefined ? undefined : this.redact(value);
+  }
+
+  private browserFrame(observation?: BrowserObservation): BrowserLiveFrame {
+    const state = this.browserState(observation);
+    const image = observation?.screenshot;
+    return image ? { ...state, image: { width: image.width, height: image.height },
+      screenshot: { mimeType: image.mimeType, data: image.base64 } } : state;
+  }
+
+  private browserState(observation?: BrowserObservation): BrowserLiveState {
+    const browser = this.agent?.environments?.browser;
+    const active = browser?.hasActiveSession() ?? false;
+    const latest = this.cachedLatestBrowserObservation;
+    const metadata = active ? observation ?? browser?.lastObserved() : latest;
+    const tabs = (metadata?.tabs ?? []).map(tab => ({
+      ...tab,
+      ...(tab.url !== undefined ? { url: this.redact(tab.url) } : {}),
+      ...(tab.title !== undefined ? { title: this.redact(tab.title) } : {}),
+    }));
+    const dialog = metadata?.dialog ? {
+      ...metadata.dialog,
+      ...(metadata.dialog.message !== undefined ? { message: this.redact(metadata.dialog.message) } : {}),
+    } : undefined;
+    return { active, viewport: browser?.viewportSize ?? this.preferredBrowserViewport,
+      ...(active && browser ? { viewportRevision: browser.currentViewportRevision } : {}),
+      latestObservationId: latest?.id,
+      url: this.redactOptional(metadata?.url), title: this.redactOptional(metadata?.title),
+      tab: metadata?.tab, tabs, dialog, epoch: metadata?.epoch };
+  }
+
+  private updateTakeoverWaiting() {
+    if (this.status !== 'running' && this.waiting?.kind !== 'takeover') return;
+    const { browser, phone } = this.controlGate.snapshot();
+    const paused = [browser, phone].find(entry => entry.pausedAgent);
+    if (paused && (this.status === 'running' || this.status === 'waiting')) {
+      this.waiting = { kind: 'takeover', environment: paused.environment,
+        reason: paused.environment === 'browser' ? '用户正在控制浏览器' : '用户正在控制手机' };
+      this.status = 'waiting';
+    } else if (!paused && this.waiting?.kind === 'takeover') {
+      this.waiting = undefined;
+      if (this.busy && !this.controller?.signal.aborted) this.status = 'running';
+    }
+  }
+
   summary() {
     const metadata = this.options.store?.metadata;
     return { id: this.options.store?.id ?? this.workspaceId, title: metadata?.title ?? '新会话',
@@ -157,9 +311,10 @@ export class Workspace {
         }
       }
     }
-    if (event === 'tool_execution_end' && this.waiting?.toolCallId === fields.toolCallId) {
+    if (event === 'tool_execution_end' && this.waiting && !this.waiting.kind && this.waiting.toolCallId === fields.toolCallId) {
       this.waiting = undefined;
       if (this.status === 'waiting') this.status = 'running';
+      this.updateTakeoverWaiting();
       stateChanged = true;
     }
     if (fields.observation) fields = { ...fields, observation: this.observations.add(String(fields.toolCallId), fields.observation as VisibleObservation) };
@@ -168,10 +323,15 @@ export class Workspace {
     const entry: WorkspaceEvent = JSON.parse(serialized);
     this.options.store?.append(entry);
     this.journal.push(entry);
+    const obsRef = entry.observation as ObservationReference | undefined;
+    if (obsRef?.kind === 'browser') this.cachedLatestBrowserObservation = obsRef;
     if (!this.options.store && this.journal.length > this.options.eventRetention) {
       const removed = this.journal.shift()!;
       this.evictedThrough = removed.sequence;
       if (removed.event === 'user_message' && removed.taskId) this.checkpoints.delete(removed.taskId);
+      if ((removed.observation as ObservationReference | undefined)?.id === this.cachedLatestBrowserObservation?.id) {
+        this.cachedLatestBrowserObservation = this.findLatestBrowserObservation();
+      }
     }
     if (this.options.store && ['workspace_state', 'user_message', 'session_ready', 'model_changed', 'history_rewound',
       'task_completed', 'task_failed', 'task_cancelled', 'task_interrupted'].includes(event)) {
@@ -230,8 +390,12 @@ export class Workspace {
         // 设备保障由 PhoneRuntimeHandle 在 phone 工具执行前按需进行，纯联网任务不触碰手机。
         const prepare = async () => {
           if (this.agent) return;
-          this.agent = await this.options.prepareAgent(controller.signal, modelId, this.publish,
+          this.agent = await this.options.prepareAgent(controller.signal, modelId, this.publish, this.controlGate,
             this.options.store?.piSessionManager(), () => this.fast ? 'fast' : undefined);
+          if (this.preferredBrowserViewport) {
+            const { width, height } = this.preferredBrowserViewport;
+            await this.agent.environments?.browser.resizeViewport(width, height, controller.signal);
+          }
           if (this.options.store) {
             this.options.store.savePiSession(this.agent.session.sessionManager);
             this.restoreCheckpoints();
@@ -264,6 +428,7 @@ export class Workspace {
             const reference = event.observation as { id: string } | undefined;
             return reference ? [reference.id] : [];
           })));
+          this.cachedLatestBrowserObservation = this.findLatestBrowserObservation();
           this.publish('history_rewound', { beforeSequence: original.sequence, replacedTaskId: original.taskId });
           this.publish('user_message', { text: prompt.trim(), model: modelId, thinkingLevel });
         }
@@ -352,12 +517,15 @@ export class Workspace {
     if (this.busy) throw new Error('任务运行中，请先停止再新建会话。');
     this.resetting = true;
     try {
+      await this.releaseEnvironmentControl('phone');
+      await this.releaseEnvironmentControl('browser');
       await this.agent?.dispose();
       this.agent = undefined;
       this.status = 'idle';
       this.taskId = undefined;
       this.startedAt = undefined;
       this.journal = [];
+      this.cachedLatestBrowserObservation = undefined;
       this.evictedThrough = 0;
       this.checkpoints.clear();
       this.observations.clear();
@@ -372,7 +540,9 @@ export class Workspace {
   async close() {
     this.closed = true;
     this.cancel();
+    this.controlGate.dispose();
     await this.job;
+    await this.phoneControl?.catch(() => {});
     await this.agent?.dispose();
     this.observations.clear();
     this.listeners.clear();

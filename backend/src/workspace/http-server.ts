@@ -13,6 +13,8 @@ import { createSiteIconFetcher } from '../web/site-icon.js';
 import { probeFactory } from '../environment/probe.js';
 import type { EnvironmentFactory } from '../environment/types.js';
 import type { SessionRegistry } from './session-registry.js';
+import { EnvironmentControlConflict } from './workspace.js';
+import { isBrowserControlRequest, isBrowserViewportRequest } from '../browser/control.js';
 import type { TitleGenerationConfig } from './title-generator.js';
 
 export interface UiConfig {
@@ -36,6 +38,7 @@ export function createWorkspaceServer(registry: SessionRegistry, config: UiConfi
   const siteIcons = createSiteIconFetcher({ fetchFn: options.iconFetchFn });
   const videoClients = new Set<AbortController>();
   const eventClients = new Set<ServerResponse>();
+  let disconnectReleaseTimer: ReturnType<typeof setTimeout> | undefined;
   // 设备探测口固定偏移可能被无关进程占用（如编辑器插件监听本地端口）；本机已监听的口一律跳过。
   const portOccupied = (port: number) => new Promise<boolean>(resolve => {
     const socket = createConnection(port, '127.0.0.1');
@@ -54,9 +57,98 @@ export function createWorkspaceServer(registry: SessionRegistry, config: UiConfi
     void route(request, response).catch(error => {
       if (response.destroyed) return;
       if (response.headersSent) response.destroy();
-      else json(response, error instanceof HttpError ? error.status : 500, { message: error instanceof Error ? error.message : String(error) });
+      else json(response, error instanceof HttpError ? error.status : error instanceof EnvironmentControlConflict ? 409 : 500, { message: error instanceof Error ? error.message : String(error) });
     });
   });
+
+  async function controlPhone(body: Record<string, unknown>, response: ServerResponse) {
+    const keys = ['BACK', 'HOME', 'RECENTS', 'ENTER', 'SEARCH', 'SEND', 'DONE'];
+    const inUnit = (value: unknown) => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1;
+    if (body.action === 'tap' && (!inUnit(body.x) || !inUnit(body.y))) throw new HttpError(400, '点击需要 0 到 1 之间的有效坐标。');
+    if (body.action === 'swipe') {
+      if (!inUnit(body.startX) || !inUnit(body.startY) || !inUnit(body.endX) || !inUnit(body.endY)) {
+        throw new HttpError(400, '滑动需要 0 到 1 之间的有效起止坐标。');
+      }
+      if (body.durationMs !== undefined && (typeof body.durationMs !== 'number' || !Number.isFinite(body.durationMs) || body.durationMs <= 0)) {
+        throw new HttpError(400, '滑动时长必须为正数。');
+      }
+    }
+    if (body.action === 'key' && !keys.includes(String(body.key))) throw new HttpError(400, '不支持的按键。');
+    // 选设备：显式选定 → 为本次控制建立独立转发（强制指向所选设备，绝不复用共享端口）；
+    // 未选定 → 健康直连 / 单设备直连 / 多设备逐台探测。
+    const healthy = async (base: string) => {
+      try { return (await fetch(`${base}/health`, { signal: AbortSignal.timeout(1500) })).ok; } catch { return false; }
+    };
+    const selected = registry.phoneSerial;
+    const { listDevices, forwardPhone, removeForward, ensureAccessibility } = await import('@orbit/phone-host/transport');
+    let base = config.phoneAddress;
+    let resolvedSerial: string | undefined;
+    let scratchPort: number | undefined;
+    try {
+      const devices = await listDevices();
+      if (selected && devices.includes(selected)) {
+        const scratch = await freeProbePort(devices.indexOf(selected));
+        try {
+          await forwardPhone(scratch, config.phoneDevicePort, selected, { force: true, requireHealthy: true, timeoutMs: 2000 });
+        } catch {
+          throw new HttpError(409, `所选设备 ${selected} 的 Orbit Phone 不可达，请先在手机上启动 Orbit Phone。`);
+        }
+        scratchPort = scratch;
+        base = `http://127.0.0.1:${scratch}`;
+        resolvedSerial = selected;
+      } else if (!(await healthy(config.phoneAddress))) {
+        let ensured = false;
+        try { await registry.ensurePhoneDevice(AbortSignal.timeout(15000)); ensured = true; } catch { /* 多设备等场景转逐台探测 */ }
+        if (!ensured || !(await healthy(base))) {
+          for (const [index, serial] of devices.entries()) {
+            const scratch = await freeProbePort(index);
+            try {
+              await forwardPhone(scratch, config.phoneDevicePort, serial, { force: true, timeoutMs: 1200, requireHealthy: true });
+              scratchPort = scratch;
+              resolvedSerial = serial;
+              break;
+            } catch { /* 该设备没有运行 Orbit Phone，尝试下一台 */ }
+            finally { if (scratchPort !== scratch) await removeForward(scratch, serial); }
+          }
+          if (!resolvedSerial) throw new HttpError(502, '未找到运行 Orbit Phone 的设备：请确认手机端已点击「启动电脑连接」。');
+          base = `http://127.0.0.1:${scratchPort}`;
+        } else {
+          resolvedSerial = devices.length === 1 ? devices[0] : selected;
+        }
+      }
+      // 直发动作：不截图、不校验画面稳定性，坐标为归一化 0..1（相对屏幕），由手机端实时派发。
+      await ensureAccessibility(Number(new URL(base).port), resolvedSerial);
+      const client = new PhoneClient(base, config.phoneRequestTimeoutMs);
+      const signal = AbortSignal.timeout(30000);
+      try {
+        const requestId = randomUUID();
+        let result: { status: string; error?: { code: string; message: string } };
+        if (body.action === 'tap') {
+          result = await client.tap({ requestId, x: Number(body.x), y: Number(body.y), kind: 'tap', direct: true }, signal);
+        } else if (body.action === 'swipe') {
+          result = await client.swipe({ requestId,
+            startX: Number(body.startX), startY: Number(body.startY), endX: Number(body.endX), endY: Number(body.endY),
+            durationMs: Math.min(1500, Math.max(100, Math.round(Number(body.durationMs) || 400))), direct: true }, signal);
+        } else if (body.action === 'key') {
+          result = await client.key({ requestId, key: String(body.key) as never, direct: true }, signal);
+        } else if (body.action === 'text') {
+          const text = typeof body.text === 'string' ? body.text : '';
+          if (!text.trim() || text.length > 500) throw new HttpError(400, '输入文本需为 1-500 个字符。');
+          const mode = body.mode === 'replace' ? 'replace' : 'insert';
+          result = await client.inputText({ requestId, text, mode, direct: true }, signal);
+        } else throw new HttpError(400, '不支持的控制动作。');
+        return json(response, 200, { status: result.status, error: result.error });
+      } catch (error) {
+        if (error instanceof HttpError) throw error;
+        const message = error instanceof PhoneRequestError ? error.message
+          : error instanceof Error ? error.message : String(error);
+        const friendly = (error as Error).name === 'PhoneUnreachableError' ? '手机不可达，请确认 Orbit Phone 已启动且 USB 连接正常。' : message;
+        throw new HttpError(502, `手机控制失败：${friendly}`);
+      }
+    } finally {
+      if (scratchPort !== undefined) await removeForward(scratchPort, resolvedSerial);
+    }
+  }
 
   async function route(request: IncomingMessage, response: ServerResponse) {
     const address = server.address();
@@ -151,83 +243,9 @@ export function createWorkspaceServer(registry: SessionRegistry, config: UiConfi
     if (url.pathname === '/api/phone/control' && request.method === 'POST') {
       requireSameOrigin(request, origin);
       const body = await readJson(request, config.maxRequestBytes);
-      const keys = ['BACK', 'HOME', 'RECENTS', 'ENTER', 'SEARCH', 'SEND', 'DONE'];
-      if (body.action === 'tap' && (!Number.isFinite(Number(body.x)) || !Number.isFinite(Number(body.y)))) throw new HttpError(400, '点击需要有效的坐标。');
-      if (body.action === 'key' && !keys.includes(String(body.key))) throw new HttpError(400, '不支持的按键。');
-      // 选设备：显式选定 → 为本次控制建立独立转发（强制指向所选设备，绝不复用共享端口）；
-      // 未选定 → 健康直连 / 单设备直连 / 多设备逐台探测。
-      const healthy = async (base: string) => {
-        try { return (await fetch(`${base}/health`, { signal: AbortSignal.timeout(1500) })).ok; } catch { return false; }
-      };
-      const selected = registry.phoneSerial;
-      const { listDevices, forwardPhone, removeForward, ensureAccessibility } = await import('@orbit/phone-host/transport');
-      let base = config.phoneAddress;
-      let resolvedSerial: string | undefined;
-      let scratchPort: number | undefined;
-      try {
-        const devices = await listDevices();
-        if (selected && devices.includes(selected)) {
-          const scratch = await freeProbePort(devices.indexOf(selected));
-          try {
-            await forwardPhone(scratch, config.phoneDevicePort, selected, { force: true, requireHealthy: true, timeoutMs: 2000 });
-          } catch {
-            throw new HttpError(409, `所选设备 ${selected} 的 Orbit Phone 不可达，请先在手机上启动 Orbit Phone。`);
-          }
-          scratchPort = scratch;
-          base = `http://127.0.0.1:${scratch}`;
-          resolvedSerial = selected;
-        } else if (!(await healthy(config.phoneAddress))) {
-          let ensured = false;
-          try { await registry.ensurePhoneDevice(AbortSignal.timeout(15000)); ensured = true; } catch { /* 多设备等场景转逐台探测 */ }
-          if (!ensured || !(await healthy(base))) {
-            for (const [index, serial] of devices.entries()) {
-              const scratch = await freeProbePort(index);
-              try {
-                await forwardPhone(scratch, config.phoneDevicePort, serial, { force: true, timeoutMs: 1200, requireHealthy: true });
-                scratchPort = scratch;
-                resolvedSerial = serial;
-                break;
-              } catch { /* 该设备没有运行 Orbit Phone，尝试下一台 */ }
-              finally { if (scratchPort !== scratch) await removeForward(scratch, serial); }
-            }
-            if (!resolvedSerial) throw new HttpError(502, '未找到运行 Orbit Phone 的设备：请确认手机端已点击「启动电脑连接」。');
-            base = `http://127.0.0.1:${scratchPort}`;
-          } else {
-            resolvedSerial = devices.length === 1 ? devices[0] : selected;
-          }
-        }
-        // 直发动作：不截图、不校验画面稳定性，坐标为归一化 0..1（相对屏幕），由手机端实时派发。
-        await ensureAccessibility(Number(new URL(base).port), resolvedSerial);
-        const client = new PhoneClient(base, config.phoneRequestTimeoutMs);
-        const signal = AbortSignal.timeout(30000);
-        try {
-          const requestId = randomUUID();
-          let result: { status: string; error?: { code: string; message: string } };
-          if (body.action === 'tap') {
-            result = await client.tap({ requestId, x: Number(body.x), y: Number(body.y), kind: 'tap', direct: true }, signal);
-          } else if (body.action === 'swipe') {
-            result = await client.swipe({ requestId,
-              startX: Number(body.startX), startY: Number(body.startY), endX: Number(body.endX), endY: Number(body.endY),
-              durationMs: Math.min(1500, Math.max(100, Math.round(Number(body.durationMs) || 400))), direct: true }, signal);
-          } else if (body.action === 'key') {
-            result = await client.key({ requestId, key: String(body.key) as never, direct: true }, signal);
-          } else if (body.action === 'text') {
-            const text = typeof body.text === 'string' ? body.text : '';
-            if (!text.trim() || text.length > 500) throw new HttpError(400, '输入文本需为 1-500 个字符。');
-            const mode = body.mode === 'replace' ? 'replace' : 'insert';
-            result = await client.inputText({ requestId, text, mode, direct: true }, signal);
-          } else throw new HttpError(400, '不支持的控制动作。');
-          return json(response, 200, { status: result.status, error: result.error });
-        } catch (error) {
-          if (error instanceof HttpError) throw error;
-          const message = error instanceof PhoneRequestError ? error.message
-            : error instanceof Error ? error.message : String(error);
-          const friendly = (error as Error).name === 'PhoneUnreachableError' ? '手机不可达，请确认 Orbit Phone 已启动且 USB 连接正常。' : message;
-          throw new HttpError(502, `手机控制失败：${friendly}`);
-        }
-      } finally {
-        if (scratchPort !== undefined) await removeForward(scratchPort, resolvedSerial);
-      }
+      const workspace = typeof body.conversationId === 'string' ? registry.get(body.conversationId) : undefined;
+      if (!workspace?.controlGate.isUserControlling('phone')) throw new HttpError(409, '请先点击「控制手机」获取控制权。');
+      return registry.controlPhone(workspace, () => controlPhone(body, response));
     }
     if (url.pathname === '/api/asr' && request.method === 'POST') {
       requireSameOrigin(request, origin);
@@ -290,6 +308,42 @@ export function createWorkspaceServer(registry: SessionRegistry, config: UiConfi
       }
       const workspace = registry.get(id);
       if (!workspace) throw new HttpError(404, '会话不存在。');
+      const environmentControl = /^environments\/(browser|phone)\/control\/(acquire|release)$/.exec(path);
+      if (environmentControl && request.method === 'POST') {
+        requireSameOrigin(request, origin);
+        const kind = environmentControl[1] === 'browser' ? 'browser' : 'phone';
+        const snapshot = environmentControl[2] === 'acquire' ? await registry.acquireEnvironmentControl(id, kind)
+          : await workspace.releaseEnvironmentControl(kind);
+        return json(response, 200, snapshot);
+      }
+      if (path === 'browser/viewport' && request.method === 'POST') {
+        requireSameOrigin(request, origin);
+        const body = await readJson(request, config.maxRequestBytes);
+        if (!isBrowserViewportRequest(body)) throw new HttpError(400, '浏览器视口尺寸无效。');
+        return json(response, 200, await workspace.resizeBrowserViewport(body, responseSignal(response)));
+      }
+      if (path === 'browser/control' && request.method === 'POST') {
+        requireSameOrigin(request, origin);
+        const body = await readJson(request, config.maxRequestBytes);
+        if (!isBrowserControlRequest(body)) throw new HttpError(400, '浏览器控制动作或参数无效。');
+        return json(response, 200, await workspace.controlBrowser(body, responseSignal(response)));
+      }
+      if (request.method === 'GET') {
+        if (path === 'environments/control' || path === 'browser/state' || path === 'browser/frame') {
+          requireSameOrigin(request, origin);
+          if (path === 'environments/control') return json(response, 200, workspace.controlGate.snapshot());
+          if (path === 'browser/state') return json(response, 200, workspace.browserLiveState());
+          return json(response, 200, await workspace.browserLiveFrame(responseSignal(response)));
+        }
+        const image = /^observations\/([^/]+)\/image$/.exec(path);
+        if (image) {
+          requireSameOrigin(request, origin);
+          const screenshot = workspace.observation(decodeURIComponent(image[1]))?.screenshot;
+          if (!screenshot?.data || screenshot.mimeType !== 'image/png') throw new HttpError(404, '这次观察没有可用截图。');
+          response.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'private, max-age=3600' });
+          return response.end(Buffer.from(screenshot.data, 'base64'));
+        }
+      }
       if (request.method === 'POST') {
         requireSameOrigin(request, origin);
         const regenerate = /^messages\/([^/]+)\/regenerate$/.exec(path);
@@ -379,9 +433,19 @@ export function createWorkspaceServer(registry: SessionRegistry, config: UiConfi
     if (registry.historyMissingAfter(cursor)) response.write('event: history_gap\ndata: {}\n\n');
     const unsubscribe = registry.subscribe(send);
     response.on('drain', drain); flush();
+    if (disconnectReleaseTimer) { clearTimeout(disconnectReleaseTimer); disconnectReleaseTimer = undefined; }
     eventClients.add(response);
     const heartbeat = setInterval(() => { if (!paused) paused = !response.write(': heartbeat\n\n'); }, config.heartbeatMs);
-    response.once('close', () => { pending = []; clearInterval(heartbeat); response.off('drain', drain); unsubscribe(); eventClients.delete(response); });
+    response.once('close', () => {
+      pending = []; clearInterval(heartbeat); response.off('drain', drain); unsubscribe(); eventClients.delete(response);
+      if (eventClients.size === 0 && !disconnectReleaseTimer) {
+        disconnectReleaseTimer = setTimeout(() => {
+          disconnectReleaseTimer = undefined;
+          if (eventClients.size === 0) void registry.releaseAllEnvironmentControls();
+        }, 5000);
+        disconnectReleaseTimer.unref?.();
+      }
+    });
   }
 
   async function video(_request: IncomingMessage, response: ServerResponse) {
@@ -406,6 +470,7 @@ export function createWorkspaceServer(registry: SessionRegistry, config: UiConfi
   return {
     server,
     async close() {
+      if (disconnectReleaseTimer) { clearTimeout(disconnectReleaseTimer); disconnectReleaseTimer = undefined; }
       for (const controller of videoClients) controller.abort();
       for (const response of eventClients) response.end();
       await registry.close();
@@ -415,8 +480,16 @@ export function createWorkspaceServer(registry: SessionRegistry, config: UiConfi
   };
 }
 
+function responseSignal(response: ServerResponse): AbortSignal {
+  const controller = new AbortController();
+  if (response.destroyed) controller.abort();
+  else response.once('close', () => { if (!response.writableFinished) controller.abort(); });
+  return controller.signal;
+}
+
 function requireSameOrigin(request: IncomingMessage, origin: string) {
-  if ((request.headers.origin && request.headers.origin !== origin) || request.headers['sec-fetch-site'] === 'cross-site') {
+  const fetchSite = request.headers['sec-fetch-site'];
+  if ((request.headers.origin && request.headers.origin !== origin) || fetchSite === 'cross-site' || fetchSite === 'same-site') {
     throw new HttpError(403, '只接受工作台页面发起的操作。');
   }
 }

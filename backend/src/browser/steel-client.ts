@@ -51,6 +51,7 @@ export function isRecoverableBrowserError(error: unknown): error is SteelDriverE
 export interface SteelViewport { width: number; height: number }
 
 export interface SteelSession {
+  websocketUrl?: string;
   id: string;
   status?: string;
   dimensions?: SteelViewport;
@@ -82,7 +83,9 @@ export interface SteelCommandResult {
   snapshot?: string;
   data?: string;
   format?: string;
+  tab?: string;
   tabs?: SteelTabInfo[];
+  opened?: string[];
   file?: string;
   bytes?: number;
   waited?: string;

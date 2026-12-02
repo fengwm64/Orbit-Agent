@@ -3,6 +3,12 @@ import { test, type TestContext } from 'node:test';
 import { createServer, type Server, type IncomingMessage, type ServerResponse } from 'node:http';
 import { once } from 'node:events';
 import { createHash } from 'node:crypto';
+import { createOrbitSession } from '../src/agent/create-session.js';
+import { PhoneRuntimeHandle } from '../src/agent/phone-runtime-handle.js';
+import { ComputerDriver } from '../src/computer/driver.js';
+import { createWorkspaceServer } from '../src/workspace/http-server.js';
+import { SessionRegistry } from '../src/workspace/session-registry.js';
+import type { WorkspaceEvent } from '../src/workspace/workspace.js';
 import { mkdtempSync, rmSync, existsSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -15,6 +21,7 @@ interface RecordedRequest { method: string; path: string; body: Buffer }
 
 /** Steel 服务契约的最小 mock：记录请求，脚本化会话生命周期、commands 与 /files 应答。 */
 async function mockSteel(handlers: {
+  sessions?: () => unknown[];
   create?: (res: ServerResponse) => void;
   commands?: (sessionId: string, body: Record<string, unknown>, res: ServerResponse) => void;
   release?: (sessionId: string, res: ServerResponse) => void;
@@ -30,6 +37,10 @@ async function mockSteel(handlers: {
       requests.push({ method: req.method ?? 'GET', path, body });
       let parsed: Record<string, unknown> = {};
       try { parsed = body.length ? JSON.parse(body.toString('utf8')) as Record<string, unknown> : {}; } catch { /* 非请求体 */ }
+      if (req.method === 'GET' && path === '/v1/sessions') {
+        json(res, { sessions: handlers.sessions ? handlers.sessions() : [] });
+        return;
+      }
       if (req.method === 'POST' && path === '/v1/sessions') {
         if (handlers.create) { handlers.create(res); return; }
         json(res, { id: nextSessionId(), status: 'idle', websocketUrl: 'ws://steel.test/' });
@@ -87,6 +98,18 @@ function notFound(res: ServerResponse): boolean {
 
 /** 默认 commands 应答：snapshot + screenshot（1×1 PNG）+ tabs，形状照 PoC §2.2。 */
 const PNG_1PX = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+// 带 APP 段和 SOF 段的 JPEG 测试头，尺寸为 1280×632。
+function jpegFrame(sof = 0xc0): string {
+  const header = Buffer.from('ffd8ffe000044a46ffc0000b080278050001011100ffd9', 'hex');
+  header[9] = sof;
+  return header.toString('base64');
+}
+
+function screenshotResult(format: unknown, jpeg = jpegFrame()) {
+  return { command: 'screenshot', ok: true, format: format === 'jpeg' ? 'jpeg' : 'png',
+    data: format === 'jpeg' ? jpeg : PNG_1PX };
+}
+
 function observeResponse(overrides: Partial<SteelCommandsResponse> = {}): SteelCommandsResponse {
   return {
     id: 'op-1', state: 'completed', ran: 3, replayed: false, epoch: 1,
@@ -109,6 +132,12 @@ function staging(t: TestContext): string {
 
 const driverOptions = { baseUrl: 'http://steel.test', token: 'test-token-not-secret', viewport: { width: 1280, height: 720 }, maxCommandsPerBatch: 10 };
 
+function latch() {
+  let resolve!: () => void;
+  const promise = new Promise<void>(done => { resolve = done; });
+  return { promise, resolve };
+}
+
 test('懒绑定：创建后零请求，observe 触发建会话且复用', async t => {
   let creates = 0;
   const steel = await mockSteel({
@@ -120,7 +149,7 @@ test('懒绑定：创建后零请求，observe 触发建会话且复用', async 
   assert.equal(steel.requests.length, 0, '创建不碰 Steel');
   await driver.observe();
   await driver.observe();
-  const creates2 = steel.requests.filter(request => request.path === '/v1/sessions').length;
+  const creates2 = steel.requests.filter(request => request.method === 'POST' && request.path === '/v1/sessions').length;
   assert.equal(creates, 1);
   assert.equal(creates2, 1, '会话只建一次');
   const commandCalls = steel.requests.filter(request => request.path.endsWith('/commands'));
@@ -135,6 +164,7 @@ test('observe 映射：snapshot interactive + screenshot 进命令，观察带�
       if (commands[0]?.command === 'tab') return json(res, { id: 'op-2', state: 'completed', results: [{ command: 'tab', ok: true, tabs: [{ tab: 't9' }] }] });
       assert.deepEqual(commands.map(command => command.command), ['snapshot', 'screenshot']);
       assert.equal((commands[0] as { interactive?: boolean }).interactive, true);
+      assert.deepEqual(commands[1], { command: 'screenshot', format: 'png' });
       return json(res, observeResponse());
     },
   });
@@ -557,7 +587,7 @@ test('persistContext：dispose 导出 /context，下次建会话 create 请求�
     contextDir: dir, persistContext: true,
   });
   await driver.observe();
-  const createBody0 = JSON.parse(steel.requests.find(request => request.path === '/v1/sessions')!.body.toString('utf8')) as Record<string, unknown>;
+  const createBody0 = JSON.parse(steel.requests.find(request => request.method === 'POST' && request.path === '/v1/sessions')!.body.toString('utf8')) as Record<string, unknown>;
   assert.equal(createBody0.sessionContext, undefined, '首次建会话无已保存登录态');
   await driver.dispose();
   assert.equal(contextGets, 1, 'dispose 导出一次 /context');
@@ -569,7 +599,7 @@ test('persistContext：dispose 导出 /context，下次建会话 create 请求�
     contextDir: dir, persistContext: true,
   });
   await driver2.observe();
-  const createBody1 = JSON.parse(steel.requests.filter(request => request.path === '/v1/sessions').at(-1)!.body.toString('utf8')) as Record<string, unknown>;
+  const createBody1 = JSON.parse(steel.requests.filter(request => request.method === 'POST' && request.path === '/v1/sessions').at(-1)!.body.toString('utf8')) as Record<string, unknown>;
   assert.deepEqual(createBody1.sessionContext, {
     ...contextPayload,
     localStorage: { 'https://example.com': { token: 't1' } },
@@ -593,7 +623,7 @@ test('persistContext 关闭（默认）：不导出、不注入', async t => {
   await driver.observe();
   await driver.dispose();
   assert.ok(!existsSync(join(dir, 'context.json')), '关闭时不落登录态文件');
-  const createBody = JSON.parse(steel.requests.find(request => request.path === '/v1/sessions')!.body.toString('utf8')) as Record<string, unknown>;
+  const createBody = JSON.parse(steel.requests.find(request => request.method === 'POST' && request.path === '/v1/sessions')!.body.toString('utf8')) as Record<string, unknown>;
   assert.equal(createBody.sessionContext, undefined);
 });
 
@@ -728,7 +758,7 @@ test('P1-2 persistContext：注入前把 localStorage host-form 键规范化为 
     contextDir: dir, persistContext: true,
   });
   await driver2.observe();         // 会话 2：create 注入规范化后的 context
-  const createBody = JSON.parse(steel.requests.filter(request => request.path === '/v1/sessions').at(-1)!.body.toString('utf8')) as {
+  const createBody = JSON.parse(steel.requests.filter(request => request.method === 'POST' && request.path === '/v1/sessions').at(-1)!.body.toString('utf8')) as {
     sessionContext?: { localStorage?: Record<string, unknown> };
   };
   assert.deepEqual(createBody.sessionContext?.localStorage, {
@@ -771,4 +801,731 @@ test('act 全部成功：不出现中止标注', async t => {
   const text = (result.content.find(part => part.type === 'text') as { text: string }).text;
   assert.doesNotMatch(text, /中止/);
   assert.match(text, /wait: ok\. 文件/);
+});
+
+test('实时画面不建会话，不与在飞命令竞争，旧会话 410 后停用', { timeout: 5000 }, async t => {
+  const started = latch();
+  const unblock = latch();
+  let block = false;
+  let expired = false;
+  const steel = await mockSteel({
+    commands: (_id, body, res) => {
+      if (expired) return json(res, { error: { code: 'session_ended', message: 'ended' } }, 410);
+      if (block) {
+        started.resolve();
+        void unblock.promise.then(() => json(res, observeResponse()));
+        return true;
+      }
+      const [command] = body.commands as Record<string, unknown>[];
+      return json(res, command.command === 'screenshot'
+        ? observeResponse({ results: [screenshotResult(command.format)] })
+        : observeResponse());
+    },
+  });
+  t.after(() => steel.close());
+  const driver = new BrowserDriver({ ...driverOptions, baseUrl: steel.baseUrl });
+  assert.equal(driver.hasActiveSession(), false);
+  assert.equal(await driver.captureLiveFrame(), undefined);
+  await assert.rejects(driver.executeUserControl({ action: 'back' }), /没有运行中的浏览器会话/);
+  assert.equal(steel.requests.length, 0);
+  const first = await driver.observe();
+  assert.equal(driver.hasActiveSession(), true);
+  assert.equal(driver.lastObserved(), first);
+  assert.deepEqual(driver.viewportSize, driverOptions.viewport);
+
+  block = true;
+  const act = driver.act([{ command: 'back' }]);
+  await started.promise;
+  let drained = false;
+  const drain = driver.waitForInFlight().then(() => { drained = true; });
+  const before = steel.requests.length;
+  assert.equal(await driver.captureLiveFrame(), first);
+  assert.deepEqual(await driver.executeUserControl({ action: 'move', x: 0.5, y: 0.5 }),
+    { ok: true, observation: first });
+  assert.equal(steel.requests.length, before);
+  assert.equal(drained, false);
+  unblock.resolve();
+  const after = await act;
+  assert.equal(driver.lastObserved(), after.observation);
+  await drain;
+  assert.equal(drained, true);
+  block = false;
+  const frame = await driver.captureLiveFrame();
+  assert.deepEqual(frame?.screenshot, { base64: jpegFrame(), mimeType: 'image/jpeg', width: 1280, height: 632 });
+  assert.equal(driver.lastObserved(), frame);
+  expired = true;
+  assert.equal(await driver.captureLiveFrame(), undefined);
+  assert.equal(driver.hasActiveSession(), false);
+  assert.equal(steel.requests.filter(request => request.method === 'POST' && request.path === '/v1/sessions').length, 1);
+  await driver.dispose();
+});
+
+test('实时控制单批执行并以实际截图尺寸映射坐标，标签页操作立即刷新', async t => {
+  type Command = Record<string, unknown>;
+  const batches: { after?: string; commands: Command[] }[] = [];
+  let tabs = [{ tab: 't1' }, { tab: 't2' }];
+  const steel = await mockSteel({
+    commands: (_id, body, res) => {
+      const commands = body.commands as Command[];
+      batches.push(body as typeof batches[number]);
+      let tab = 't1';
+      const results: NonNullable<SteelCommandsResponse['results']> = [];
+      for (const command of commands) {
+        if (typeof command.tab === 'string') tab = command.tab;
+        if (command.command === 'press') {
+          results.push({ command: 'press', ok: false, error: { code: 'invalid_key', message: '不支持的键' } });
+          break;
+        }
+        if (command.command === 'screenshot') {
+          results.push(screenshotResult(command.format));
+        } else if (command.action === 'list') {
+          results.push({ command: 'tab', ok: true, tabs });
+        } else if (command.action === 'new') {
+          tabs = [...tabs, { tab: 't3' }];
+          results.push({ command: 'tab', ok: true, tab: 't3' });
+        } else {
+          if (command.action === 'close') tabs = tabs.filter(entry => entry.tab !== command.tab);
+          results.push({ command: String(command.command), ok: true });
+        }
+      }
+      return json(res, observeResponse({
+        next: `next-${batches.length}`, page: { tab }, results,
+        state: results.every(result => result.ok) ? 'completed' : 'failed',
+      }));
+    },
+  });
+  t.after(() => steel.close());
+  const driver = new BrowserDriver({ ...driverOptions, baseUrl: steel.baseUrl });
+  assert.equal((await driver.observe()).screenshot?.mimeType, 'image/png');
+  const modelAct = await driver.act([{ command: 'screenshot', format: 'jpeg', quality: 72 }]);
+  assert.deepEqual(batches.at(-1)?.commands, [{ command: 'screenshot', format: 'png' }]);
+  assert.equal(modelAct.observation.screenshot?.mimeType, 'image/png');
+  const shot = { command: 'screenshot', format: 'jpeg', quality: 72 };
+  const frame = await driver.captureLiveFrame();
+  assert.deepEqual(batches.at(-1)?.commands, [{ ...shot, tab: 't1' }]);
+  assert.deepEqual(frame?.screenshot, { mimeType: 'image/jpeg', base64: jpegFrame(), width: 1280, height: 632 });
+
+  const before = batches.length;
+  const [click, scroll, skippedMove] = await Promise.all([
+    driver.executeUserControl({ action: 'click', x: 1, y: 0.5, button: 'right', clickCount: 2 }),
+    driver.executeUserControl({ action: 'scroll', x: 0, y: 1, deltaX: -3, deltaY: 40 }),
+    driver.executeUserControl({ action: 'move', x: 0, y: 0 }),
+  ]);
+  assert.equal(click.ok, true);
+  assert.deepEqual(click.observation?.screenshot, frame?.screenshot);
+  assert.equal(scroll.ok, true);
+  assert.deepEqual(skippedMove, { ok: true, observation: frame });
+  assert.deepEqual(batches.slice(before).map(batch => batch.commands), [
+    [
+      { command: 'mouse', action: 'move', x: 1279, y: 316, tab: 't1' },
+      { command: 'mouse', action: 'click', x: 1279, y: 316, button: 'right', clicks: 2, tab: 't1' },
+      { ...shot, tab: 't1' },
+    ],
+    [
+      { command: 'mouse', action: 'wheel', x: 0, y: 631, deltaX: -3, deltaY: 40, tab: 't1' },
+      { ...shot, tab: 't1' },
+    ],
+  ]);
+
+  assert.equal((await driver.executeUserControl({ action: 'tab_switch', tab: 't2' })).observation?.tab, 't2');
+  assert.deepEqual(batches.at(-2)?.commands, [{ ...shot, tab: 't2' }]);
+  const beforeMove = batches.length;
+  assert.deepEqual(await driver.executeUserControl({ action: 'move', x: 0.5, y: 0.5 }),
+    { ok: true, observation: driver.lastObserved() });
+  assert.deepEqual(batches.slice(beforeMove).map(batch => batch.commands), [
+    [{ command: 'mouse', action: 'move', x: 640, y: 316, tab: 't2' }],
+  ]);
+  assert.equal((await driver.executeUserControl({ action: 'type', text: '测试' })).ok, true);
+  assert.deepEqual(batches.at(-1)?.commands, [
+    { command: 'type', target: { css: ':focus' }, text: '测试', tab: 't2' }, { ...shot, tab: 't2' },
+  ]);
+  await driver.executeUserControl({ action: 'dialog', dialog: 'd-1', decision: 'accept', text: '' });
+  assert.deepEqual(batches.at(-1)?.commands, [
+    { command: 'dialog', dialog: 'd-1', action: 'accept', text: '' }, { ...shot, tab: 't2' },
+  ]);
+  const failed = await driver.executeUserControl({ action: 'press', key: 'Test' });
+  assert.equal(failed.ok, false);
+  assert.equal(failed.error, '不支持的键');
+  assert.equal(driver.lastObserved(), failed.observation);
+  const movedAfterFailure = await driver.executeUserControl({ action: 'move', x: 0.5, y: 1 });
+  assert.equal(movedAfterFailure.ok, true);
+  assert.deepEqual(batches.at(-1)?.commands, [{ command: 'mouse', action: 'move', x: 640, y: 631, tab: 't2' }]);
+
+  const opened = await driver.executeUserControl({ action: 'tab_new', url: 'https://example.com/' });
+  assert.equal(opened.observation?.tab, 't3');
+  assert.deepEqual(batches.at(-2)?.commands, [{ command: 'tab', action: 'new', url: 'https://example.com/' }]);
+  assert.deepEqual(batches.at(-1)?.commands, [{ command: 'tab', action: 'list' }, { ...shot, tab: 't3' }]);
+  const closed = await driver.executeUserControl({ action: 'tab_close', tab: 't3' });
+  assert.equal(closed.observation?.tab, 't1');
+  assert.deepEqual(closed.observation?.tabs, [{ tab: 't1' }, { tab: 't2' }]);
+  assert.deepEqual(batches.at(-2)?.commands, [
+    { command: 'tab', action: 'close', tab: 't3' }, { ...shot, tab: 't1' },
+  ]);
+  batches.slice(1).forEach((batch, index) => assert.equal(batch.after, `next-${index + 1}`));
+  await driver.dispose();
+});
+
+test('实时轮询每五秒刷新标签页，并能读取三种 JPEG SOF 尺寸', async t => {
+  let now = Date.now();
+  t.mock.method(Date, 'now', () => now);
+  let tabLists = 0;
+  let captures = 0;
+  const steel = await mockSteel({
+    commands: (_id, body, res) => {
+      const [command] = body.commands as Record<string, unknown>[];
+      if (command.action === 'list') {
+        tabLists++;
+        return json(res, observeResponse());
+      }
+      assert.equal(command.format, 'jpeg');
+      assert.equal(command.quality, 72);
+      return json(res, observeResponse({ results: [screenshotResult('jpeg', jpegFrame(0xc0 + captures++))] }));
+    },
+  });
+  t.after(() => steel.close());
+  const driver = new BrowserDriver({ ...driverOptions, baseUrl: steel.baseUrl });
+  await driver.ensure();
+  for (const [elapsed, expectedLists] of [[0, 1], [4999, 1], [1, 2]] as const) {
+    now += elapsed;
+    const frame = await driver.captureLiveFrame();
+    assert.equal(tabLists, expectedLists);
+    assert.equal(frame?.screenshot?.width, 1280);
+    assert.equal(frame?.screenshot?.height, 632);
+  }
+  assert.equal(captures, 3);
+  await driver.dispose();
+});
+
+test('轮询在用户操作等待前序轮询时立即返回缓存，鼠标移动也不排队', { timeout: 5000 }, async t => {
+  const pollStarted = latch();
+  const finishPoll = latch();
+  const actions: string[] = [];
+  const steel = await mockSteel({
+    commands: (_id, body, res) => {
+      const [command] = body.commands as Record<string, unknown>[];
+      actions.push(String(command.command));
+      if (command.command === 'screenshot') {
+        pollStarted.resolve();
+        void finishPoll.promise.then(() => json(res, observeResponse({ results: [screenshotResult('jpeg')] })));
+        return true;
+      }
+      if (command.command === 'press') {
+        return json(res, observeResponse({ results: [{ command: 'press', ok: true }, screenshotResult('jpeg')] }));
+      }
+      return json(res, observeResponse());
+    },
+  });
+  t.after(() => steel.close());
+  const driver = new BrowserDriver({ ...driverOptions, baseUrl: steel.baseUrl });
+  const first = await driver.observe();
+  const poll = driver.captureLiveFrame();
+  await pollStarted.promise;
+  const control = driver.executeUserControl({ action: 'press', key: 'Enter' });
+  try {
+    assert.equal(await driver.captureLiveFrame(), first);
+    assert.deepEqual(await driver.executeUserControl({ action: 'move', x: 0, y: 0 }), { ok: true, observation: first });
+    assert.deepEqual(actions, ['snapshot', 'tab', 'screenshot']);
+  } finally {
+    finishPoll.resolve();
+  }
+  await poll;
+  assert.equal((await control).ok, true);
+  assert.deepEqual(actions, ['snapshot', 'tab', 'screenshot', 'press']);
+  await driver.dispose();
+});
+
+test('工作台 HTTP 租约、实时画面、历史 PNG 与接管等待状态端到端', { timeout: 10000 }, async t => {
+  let sessionEnded = false;
+  let title = 'Orbit Browser';
+  const steel = await mockSteel({
+    commands: (_id, body, res) => {
+      if (sessionEnded) return json(res, { error: { code: 'session_ended', message: 'ended' } }, 410);
+      const [command] = body.commands as Record<string, unknown>[];
+      if (command.command === 'back') title = '用户接管后的页面';
+      const response = observeResponse({ page: { tab: 't1', title, url: 'https://example.com/' } });
+      if (command.command === 'back') {
+        response.results = [{ command: 'back', ok: true }, screenshotResult('jpeg')];
+      }
+      if (command.command === 'screenshot') response.results = [screenshotResult(command.format)];
+      return json(res, response);
+    },
+  });
+  const driver = new BrowserDriver({ ...driverOptions, baseUrl: steel.baseUrl });
+  let turn = 0;
+  const model = createServer((request, response) => {
+    request.resume();
+    request.on('end', () => {
+      turn++;
+      const item = turn % 2 ? { type: 'function_call', id: `fc_${turn}`, call_id: `call_${turn}`,
+        name: turn === 1 ? 'browser_observe' : 'browser_act', arguments: turn === 1 ? '{}' : '{"commands":[{"command":"back"}]}',
+        status: 'completed' } : { type: 'message', id: `msg_${turn}`, role: 'assistant', status: 'completed',
+        content: [{ type: 'output_text', text: '结束', annotations: [] }] };
+      response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      response.end([
+        { type: 'response.output_item.done', output_index: 0, item },
+        { type: 'response.completed', response: { id: `resp_${turn}`, status: 'completed', output: [item] } },
+      ].map(value => `data: ${JSON.stringify(value)}\n\n`).join(''));
+    });
+  });
+  model.listen(0, '127.0.0.1');
+  await once(model, 'listening');
+  const modelAddress = model.address();
+  assert(modelAddress && typeof modelAddress !== 'string');
+  const root = mkdtempSync(join(tmpdir(), 'orbit-control-http-'));
+  const registry = new SessionRegistry({ root, model: 'gpt-6-luna', eventRetention: 100, observationRetention: 2,
+    async prepareAgent(workspace, _signal, modelId, write, sessionManager, _serviceTier, gate) {
+      assert.equal(gate, workspace.controlGate);
+      const agent = await createOrbitSession({ apiKey: 'test', baseUrl: `http://127.0.0.1:${modelAddress.port}/v1`, modelId },
+        createBrowserTools(driver, gate), { sessionManager, onDiagnostic: write });
+      const phone = new PhoneRuntimeHandle({ phoneAddress: 'http://127.0.0.1:8765', phoneRequestTimeoutMs: 5000,
+        identity: () => ({ generation: 0 }), ensureDevice: async () => { throw new Error('测试不连接手机'); } });
+      const computer = new ComputerDriver({ gatewayUrl: 'http://127.0.0.1:8871' });
+      return { session: agent.session, environments: { browser: driver, phone, computer,
+        beginTask() {}, dispose: () => driver.dispose() },
+      async dispose() { await driver.dispose(); await agent.dispose(); } };
+    },
+  });
+  const id = registry.list()[0].id;
+  const workspace = registry.get(id)!;
+  const app = createWorkspaceServer(registry, { host: '127.0.0.1', port: 0, browserApplication: 'Chrome',
+    phoneAddress: 'http://127.0.0.1:8765', phoneDevicePort: 8765, phoneRequestTimeoutMs: 5000,
+    eventRetention: 100, observationRetention: 2, heartbeatMs: 1000, maxRequestBytes: 1000 });
+  t.after(async () => {
+    await app.close();
+    await steel.close();
+    model.closeAllConnections();
+    await new Promise<void>(resolve => model.close(() => resolve()));
+    rmSync(root, { recursive: true, force: true });
+  });
+  app.server.listen(0, '127.0.0.1');
+  await once(app.server, 'listening');
+  const address = app.server.address();
+  assert(address && typeof address !== 'string');
+  const base = `http://127.0.0.1:${address.port}`;
+  const conversation = `/api/conversations/${id}`;
+  const get = (path: string, headers?: Record<string, string>) => fetch(base + conversation + path, { headers });
+  const post = (path: string, body = {}, origin = base) => fetch(base + path, { method: 'POST', body: JSON.stringify(body),
+    headers: { 'Content-Type': 'application/json', Origin: origin } });
+  const contact = (env: 'browser' | 'phone', action: 'acquire' | 'release') =>
+    post(`${conversation}/environments/${env}/control/${action}`);
+  const when = (predicate: (event: WorkspaceEvent) => boolean) => new Promise<void>(resolve => {
+    const unsubscribe = workspace.subscribe(event => {
+      if (predicate(event)) { unsubscribe(); resolve(); }
+    });
+  });
+
+  assert.equal((await get('/environments/control')).status, 200);
+  assert.equal((await get('/browser/frame', { Origin: 'https://other.example' })).status, 403);
+  assert.equal((await get('/browser/state', { 'Sec-Fetch-Site': 'same-site' })).status, 403);
+  assert.deepEqual(await (await get('/browser/frame')).json(), { active: false, tabs: [] });
+  const viewportPath = conversation + '/browser/viewport';
+  const viewport = { width: 520, height: 800 };
+  assert.equal((await post(viewportPath, viewport, 'https://other.example')).status, 403);
+  assert.equal((await post(viewportPath, { ...viewport, extra: 1 })).status, 400);
+  assert.deepEqual(await (await post(viewportPath, viewport)).json(), { active: false, tabs: [], viewport });
+  assert.equal(steel.requests.length, 0);
+  assert.equal((await contact('browser', 'acquire')).status, 409);
+  assert.equal((await post(conversation + '/browser/control', { action: 'back' })).status, 409);
+  assert.equal((await post('/api/phone/control', { action: 'key', key: 'BACK' })).status, 409);
+  const phoneRequest = { conversationId: id, action: 'tap' };
+  const rejectedPhone = await post('/api/phone/control', phoneRequest);
+  assert.equal(rejectedPhone.status, 409);
+  assert.deepEqual(await rejectedPhone.json(), { message: '请先点击「控制手机」获取控制权。' });
+  assert.equal((await (await contact('phone', 'acquire')).json()).phone.owner, 'user');
+  assert.equal((await post('/api/phone/control', { ...phoneRequest, conversationId: 'other' })).status, 409);
+  assert.equal((await post('/api/phone/control', phoneRequest)).status, 400, '通过租约后验证动作');
+  assert.equal((await (await contact('phone', 'release')).json()).phone.owner, 'agent');
+  assert.equal((await post('/api/phone/control', phoneRequest)).status, 409);
+
+  let done = when(event => event.event === 'workspace_state' && event.busy === false);
+  assert.equal((await post(conversation + '/messages', { prompt: '观察' })).status, 202);
+  await done;
+  const stored = workspace.eventsAfter(0).find(event => event.event === 'tool_execution_end');
+  assert.equal(stored?.tool, 'browser_observe');
+  const observation = stored.observation as { id: string; kind: string };
+  assert.equal(observation.kind, 'browser');
+  const state = await (await get('/browser/state')).json();
+  assert.equal(state.active, true);
+  assert.equal(state.latestObservationId, observation.id);
+  assert.equal(state.title, 'Orbit Browser');
+  const frame = await (await get('/browser/frame')).json();
+  assert.deepEqual(frame.image, { width: 1280, height: 632 });
+  assert.deepEqual(frame.screenshot, { data: jpegFrame(), mimeType: 'image/jpeg' });
+  const resized = await post(viewportPath, { width: 1280, height: 632 });
+  assert.equal(resized.status, 200);
+  assert.deepEqual((await resized.json()).image, frame.image);
+  assert.deepEqual(JSON.parse(steel.requests.find(r => r.method === 'POST' && r.path === '/v1/sessions')!.body.toString()).dimensions,
+    { width: 520, height: 888 });
+  const imagePath = `/observations/${encodeURIComponent(observation.id)}/image`;
+  const screenshot = await get(imagePath);
+  assert.equal(screenshot.status, 200);
+  assert.equal(screenshot.headers.get('Content-Type'), 'image/png');
+  assert.equal(screenshot.headers.get('Cache-Control'), 'private, max-age=3600');
+  assert.deepEqual(Buffer.from(await screenshot.arrayBuffer()), Buffer.from(PNG_1PX, 'base64'));
+  assert.equal((await get('/observations/missing/image')).status, 404);
+
+  const other = registry.create().workspace;
+  const otherId = other.summary().id;
+  const acquireOtherPhone = await post(`/api/conversations/${encodeURIComponent(otherId)}/environments/phone/control/acquire`);
+  assert.equal(acquireOtherPhone.status, 200);
+  // 物理手机跨会话独占：另一会话持有控制租约时，当前会话无法抢占控制权或启动任务。
+  assert.equal((await contact('phone', 'acquire')).status, 409);
+  assert.throws(() => registry.submit(workspace.summary().id, '跨会话冲突'), /手机正在由另一个会话使用/);
+  assert.equal((await post(`/api/conversations/${encodeURIComponent(otherId)}/environments/phone/control/release`)).status, 200);
+  assert.equal((await contact('phone', 'acquire')).status, 200);
+  const runningPhone = latch();
+  const finishPhone = latch();
+  const manual = registry.controlPhone(workspace, async () => { runningPhone.resolve(); await finishPhone.promise; });
+  await runningPhone.promise;
+  try {
+    assert.throws(() => registry.submit(otherId, '并发任务'), /手机正在由另一个会话使用/);
+    await assert.rejects(registry.controlPhone(other, async () => {}), /手机正在由另一个会话使用/);
+    const releasing = workspace.releaseEnvironmentControl('phone');
+    assert.equal(workspace.controlGate.owner('phone'), 'user');
+    await assert.rejects(registry.controlPhone(workspace, async () => {}), /获取控制权/);
+    finishPhone.resolve();
+    assert.equal((await releasing).phone.owner, 'agent');
+  } finally {
+    finishPhone.resolve();
+    await manual;
+  }
+
+  assert.equal((await post(conversation + '/browser/control', { action: 'back' })).status, 409);
+  const acquired = await contact('browser', 'acquire');
+  assert.equal(acquired.status, 200);
+  assert((await acquired.json()).browser.acquiredAt);
+  assert.equal((await post(conversation + '/browser/control', { action: 'scroll', x: 2, y: 0, deltaY: 1 })).status, 400);
+  assert.equal((await post(conversation + '/browser/control', { action: 'move', x: 0.5, y: -1 })).status, 400);
+  assert.equal((await (await post(conversation + '/browser/control', { action: 'move', x: 0.5, y: 1 })).json()).ok, true);
+  const waiting = when(event => event.event === 'workspace_state' && event.status === 'waiting');
+  done = when(event => event.event === 'workspace_state' && event.busy === false);
+  assert.equal((await post(conversation + '/messages', { prompt: '后退' })).status, 202);
+  await waiting;
+  assert.deepEqual(workspace.state().waiting, { kind: 'takeover', environment: 'browser', reason: '用户正在控制浏览器' });
+  assert.equal((await (await get('/environments/control')).json()).browser.pausedAgent, true);
+  const controlled = await (await post(conversation + '/browser/control', { action: 'back' })).json();
+  assert.equal(controlled.ok, true);
+  assert.equal(controlled.frame.title, '用户接管后的页面');
+  assert.equal((await (await contact('browser', 'release')).json()).browser.owner, 'agent');
+  await done;
+  const stale = workspace.eventsAfter(0).find(event => event.event === 'tool_execution_end' && event.tool === 'browser_act');
+  assert.deepEqual(stale?.result, { kind: 'browser_tool_error', error: 'user_took_over' });
+  assert.equal(workspace.state().status, 'completed');
+  assert(workspace.eventsAfter(0).some(event => event.event === 'environment_control_changed' && event.pausedAgent));
+
+  sessionEnded = true;
+  const inactive = await (await get('/browser/frame')).json();
+  assert.equal(inactive.active, false);
+  assert.equal(inactive.latestObservationId, observation.id);
+  assert.equal(inactive.title, 'Orbit Browser');
+  assert.equal(steel.requests.filter(request => request.method === 'POST' && request.path === '/v1/sessions').length, 1);
+});
+
+test('建会话前自动释放残留 live 会话，并忽略 pastSessions 历史幽灵行', async t => {
+  const sequence: string[] = [];
+  let activeSessions = [
+    { id: 'stale-live-1', status: 'live' },
+    { id: 'ghost-live-old', status: 'live' },
+  ];
+  const steel = await mockSteel({
+    sessions: () => activeSessions,
+    release: (id, res) => {
+      sequence.push(`release:${id}`);
+      if (id === 'stale-live-1') activeSessions = [{ id: 'idle-clean', status: 'idle' }, { id: 'ghost-live-old', status: 'live' }];
+      return json(res, { id, status: 'released' });
+    },
+    create: res => {
+      sequence.push('create');
+      return json(res, { id: 'fresh-session', status: 'live' });
+    },
+    commands: (_id, _body, res) => json(res, observeResponse()),
+  });
+  t.after(() => steel.close());
+
+  const driver = new BrowserDriver({ ...driverOptions, baseUrl: steel.baseUrl });
+  await driver.ensure();
+  assert.deepEqual(sequence, ['release:stale-live-1', 'create'], '只释放 sessions[0] 的 live 会话后再创建');
+  await driver.dispose();
+
+  sequence.length = 0;
+  const driver2 = new BrowserDriver({ ...driverOptions, baseUrl: steel.baseUrl });
+  await driver2.ensure();
+  assert.deepEqual(sequence, ['create'], 'sessions[0] 为 idle 时不再额外 release，忽略 pastSessions 的旧 live 行');
+  await driver2.dispose();
+});
+
+test('多标签页：点击打开新页签立即自动切换激活，异步弹窗在轮询刷新时自动切入，observe 遇 tab_required 自动兜底', async t => {
+  type Command = Record<string, unknown>;
+  const batches: Command[][] = [];
+  let tabs = [{ tab: 't1', url: 'https://baidu.com/', title: '百度' }];
+  const steel = await mockSteel({
+    commands: (_id, body, res) => {
+      const commands = body.commands as Command[];
+      batches.push(commands);
+      const results: NonNullable<SteelCommandsResponse['results']> = [];
+      let pageTab: string | undefined;
+      for (const command of commands) {
+        if (typeof command.tab === 'string') pageTab = command.tab;
+        if (command.command === 'snapshot') {
+          if (!command.tab && tabs.length > 1) {
+            results.push({ command: 'snapshot', ok: false, error: { code: 'tab_required', message: '2 tabs are open.' } });
+            break;
+          }
+          results.push({ command: 'snapshot', ok: true, snapshot: `- link "热搜" [ref=e1]` });
+        } else if (command.command === 'screenshot') {
+          results.push(screenshotResult(command.format));
+        } else if (command.command === 'tab' && command.action === 'list') {
+          results.push({ command: 'tab', ok: true, tabs });
+        } else if (command.command === 'mouse' && command.action === 'click') {
+          tabs = [...tabs, { tab: 't2', url: 'https://captcha.example/', title: '百度安全验证' }];
+          results.push({ command: 'mouse', ok: true, opened: ['t2'] });
+        } else {
+          results.push({ command: String(command.command), ok: true });
+        }
+      }
+      const meta = tabs.find(entry => entry.tab === pageTab);
+      return json(res, observeResponse({
+        results,
+        page: pageTab ? { tab: pageTab, url: meta?.url, title: meta?.title } : null,
+      }));
+    },
+  });
+  t.after(() => steel.close());
+
+  const driver = new BrowserDriver({ ...driverOptions, baseUrl: steel.baseUrl });
+  await driver.observe();
+  await driver.captureLiveFrame();
+
+  // 1. 点击链接打开 t2：立即自动切换到 t2 并返回 t2 的截图和完整 tabs
+  const clicked = await driver.executeUserControl({ action: 'click', x: 0.4, y: 0.3, button: 'left', clickCount: 1 });
+  assert.equal(clicked.ok, true);
+  assert.equal(clicked.observation?.tab, 't2');
+  assert.equal(clicked.observation?.title, '百度安全验证');
+  assert.deepEqual(clicked.observation?.tabs.map(entry => entry.tab), ['t1', 't2']);
+  assert.deepEqual(batches.at(-1), [
+    { command: 'tab', action: 'list' },
+    { command: 'screenshot', format: 'jpeg', quality: 72, tab: 't2' },
+  ]);
+
+  // 2. 异步弹窗 t3 出现在 5 秒后的 tab list 刷新中：自动激活 t3
+  let now = Date.now() + 6000;
+  t.mock.method(Date, 'now', () => now);
+  tabs = [...tabs, { tab: 't3', url: 'https://popup.example/', title: '新窗口' }];
+  const polled = await driver.captureLiveFrame();
+  assert.equal(polled?.tab, 't3');
+  assert.equal(polled?.title, '新窗口');
+
+  // 3. 当 selectedUserTab 尚未确定且多标签页触发 tab_required 时，observe 自动选中最新标签页重试
+  (driver as unknown as { selectedUserTab?: string }).selectedUserTab = undefined;
+  const observed = await driver.observe();
+  assert.equal(observed.tab, 't3');
+  assert.equal(observed.screenshot?.mimeType, 'image/png');
+  assert.equal(observed.snapshotText, '- link "热搜" [ref=e1]');
+  await driver.dispose();
+});
+
+test('实时拖动：drag_start（含平滑插值）/ drag_move / drag_end 完整下发，且异常中断后 releaseHeldInput 释放按住状态', async t => {
+  type Command = Record<string, unknown>;
+  const batches: Command[][] = [];
+  const steel = await mockSteel({
+    commands: (_id, body, res) => {
+      const commands = body.commands as Command[];
+      batches.push(commands);
+      const results: NonNullable<SteelCommandsResponse['results']> = commands.map(command => {
+        if (command.command === 'screenshot') return screenshotResult(command.format);
+        if (command.command === 'tab' && command.action === 'list') return { command: 'tab', ok: true, tabs: [{ tab: 't1' }] };
+        return { command: String(command.command), ok: true };
+      });
+      return json(res, observeResponse({ results, page: { tab: 't1', url: 'https://captcha.example/' } }));
+    },
+  });
+  t.after(() => steel.close());
+
+  const driver = new BrowserDriver({ ...driverOptions, baseUrl: steel.baseUrl });
+  await driver.observe();
+  await driver.captureLiveFrame();
+  batches.length = 0;
+
+  const shot = { command: 'screenshot', format: 'jpeg', quality: 72, tab: 't1' };
+  const started = await driver.executeUserControl({ action: 'drag_start', x: 0.1, y: 0.5, toX: 0.3, toY: 0.5, button: 'left' });
+  assert.equal(started.ok, true);
+  assert.deepEqual(batches.at(-1), [
+    { command: 'mouse', action: 'move', x: 128, y: 316, tab: 't1' },
+    { command: 'mouse', action: 'down', x: 128, y: 316, button: 'left', tab: 't1' },
+    { command: 'mouse', action: 'move', x: 213, y: 316, tab: 't1' },
+    { command: 'mouse', action: 'move', x: 299, y: 316, tab: 't1' },
+    { command: 'mouse', action: 'move', x: 384, y: 316, tab: 't1' },
+    shot,
+  ]);
+
+  const moved = await driver.executeUserControl({ action: 'drag_move', x: 0.5, y: 0.5 });
+  assert.equal(moved.ok, true);
+  assert.deepEqual(batches.at(-1), [
+    { command: 'mouse', action: 'move', x: 640, y: 316, tab: 't1' },
+    shot,
+  ]);
+
+  const ended = await driver.executeUserControl({ action: 'drag_end', x: 0.6, y: 0.5, button: 'left' });
+  assert.equal(ended.ok, true);
+  assert.deepEqual(batches.at(-1), [
+    { command: 'mouse', action: 'move', x: 768, y: 316, tab: 't1' },
+    { command: 'mouse', action: 'up', x: 768, y: 316, button: 'left', tab: 't1' },
+    shot,
+  ]);
+
+  // 正常 drag_end 后 releaseHeldInput 为零开销 no-op
+  const countBefore = batches.length;
+  await driver.releaseHeldInput();
+  assert.equal(batches.length, countBefore);
+
+  // 拖动中途未收到 drag_end：releaseHeldInput 主动发送 release 防止鼠标卡死
+  await driver.executeUserControl({ action: 'drag_start', x: 0.2, y: 0.5, toX: 0.21, toY: 0.5, button: 'left' });
+  await driver.releaseHeldInput();
+  assert.deepEqual(batches.at(-1), [{ command: 'release', tab: 't1' }]);
+  await driver.dispose();
+});
+
+test('resize remembers lazy dimensions, calibrates chrome from JPEG, skips near match and clears ended session', async t => {
+  let ended = false;
+  const steel = await mockSteel({ commands: (_id, body, res) => {
+    if (ended) return json(res, { error: { code: 'session_ended', message: 'ended' } }, 410);
+    const [command] = body.commands as Record<string, unknown>[];
+    assert.equal(command.format, 'jpeg');
+    return json(res, observeResponse({ results: [screenshotResult('jpeg')] }));
+  } });
+  t.after(steel.close);
+  const bounds: { width: number; height: number }[] = [];
+  const driver = new BrowserDriver({ ...driverOptions, baseUrl: steel.baseUrl,
+    async resizeWindow(url, token, size) {
+      assert.equal(url, 'ws://steel.test/');
+      assert.equal(token, driverOptions.token);
+      bounds.push(size);
+    } });
+  assert.equal(await driver.resizeViewport(390, 844), undefined);
+  assert.equal(steel.requests.length, 0);
+  await driver.ensure();
+  assert.deepEqual(JSON.parse(steel.requests.at(-1)!.body.toString()).dimensions, { width: 390, height: 932 });
+  const frame = await driver.resizeViewport(1280, 640);
+  assert.equal(frame?.screenshot?.mimeType, 'image/jpeg');
+  assert.deepEqual(bounds, [{ width: 1280, height: 728 }]);
+  const count = steel.requests.length;
+  assert.equal(await driver.resizeViewport(1276, 636), frame);
+  assert.equal(steel.requests.length, count);
+  ended = true;
+  assert.equal(await driver.resizeViewport(520, 800), undefined);
+  assert.deepEqual(bounds[1], { width: 520, height: 896 });
+  assert.equal(driver.hasActiveSession(), false);
+  await driver.ensure();
+  assert.deepEqual(JSON.parse(steel.requests.at(-1)!.body.toString()).dimensions, bounds[1]);
+  await driver.dispose();
+});
+
+test('drawer changes during Steel session creation apply before the first operation', async t => {
+  let accept!: (response: ServerResponse) => void;
+  const received = new Promise<ServerResponse>(resolve => { accept = resolve; });
+  const steel = await mockSteel({ create: accept });
+  t.after(steel.close);
+  const bounds: { width: number; height: number }[] = [];
+  const driver = new BrowserDriver({ ...driverOptions, baseUrl: steel.baseUrl,
+    async resizeWindow(url, _token, size) {
+      assert.equal(url, steel.baseUrl.replace('http:', 'ws:'));
+      bounds.push(size);
+    } });
+  const pending = driver.ensure();
+  const response = await received;
+  assert.equal(await driver.resizeViewport(410, 720), undefined);
+  json(response, { id: 'creating' });
+  await pending;
+  assert.deepEqual(bounds, [{ width: 410, height: 808 }]);
+  await driver.dispose();
+});
+
+test('P1-1 隔离：被新会话顶掉的旧驱动不能通过共享 CDP 调整新会话的浏览器窗口', async t => {
+  let activeId = '';
+  const resizedBy: string[] = [];
+  const steel = await mockSteel({
+    sessions: () => (activeId ? [{ id: activeId, status: 'live' }] : []),
+    create: res => {
+      activeId = nextSessionId();
+      return json(res, { id: activeId, status: 'live', websocketUrl: 'ws://steel.test/' });
+    },
+    release: (id, res) => {
+      if (activeId === id) activeId = '';
+      return json(res, { id, status: 'released' });
+    },
+    commands: (id, _body, res) => {
+      if (id !== activeId) return json(res, { error: { code: 'session_ended', message: 'ended' } }, 410);
+      return json(res, observeResponse({ results: [screenshotResult('jpeg')] }));
+    },
+  });
+  t.after(steel.close);
+
+  const driverA = new BrowserDriver({
+    ...driverOptions, baseUrl: steel.baseUrl,
+    async resizeWindow(_url, _token, size) { resizedBy.push('A'); return size; },
+  });
+  const driverB = new BrowserDriver({
+    ...driverOptions, baseUrl: steel.baseUrl,
+    async resizeWindow(_url, _token, size) { resizedBy.push('B'); return size; },
+  });
+
+  await driverA.ensure();
+  await driverB.ensure();
+  // A 已被 B 顶掉：A 发起 resize 时应立即清理旧绑定且不触碰 B 的窗口
+  assert.equal(await driverA.resizeViewport(390, 700), undefined);
+  assert.equal(driverA.hasActiveSession(), false);
+  assert.deepEqual(resizedBy, []);
+  await driverB.dispose();
+});
+
+test('P1-2 & P1-3 视口版本守卫：尺寸变更后拒绝过期像素坐标（Agent 与用户），ref 动作不受阻', async t => {
+  const executed: Record<string, unknown>[][] = [];
+  const steel = await mockSteel({
+    commands: (_id, body, res) => {
+      const commands = body.commands as Record<string, unknown>[];
+      executed.push(commands);
+      const results = commands.map(command => {
+        if (command.command === 'screenshot') return screenshotResult(command.format);
+        if (command.command === 'tab' && command.action === 'list') return { command: 'tab', ok: true, tabs: [{ tab: 't1' }] };
+        if (command.command === 'snapshot') return { command: 'snapshot', ok: true, snapshot: '- button "Go" [ref=e1]' };
+        return { command: String(command.command), ok: true };
+      });
+      return json(res, observeResponse({ results, page: { tab: 't1', url: 'https://example.com/' } }));
+    },
+  });
+  t.after(steel.close);
+
+  const driver = new BrowserDriver({
+    ...driverOptions, baseUrl: steel.baseUrl,
+    async resizeWindow(_url, _token, size) { return size; },
+  });
+  const actTool = createBrowserTools(driver).find(tool => tool.name === 'browser_act')!;
+  await driver.observe();
+  const revBefore = driver.currentViewportRevision;
+
+  // 观察模式下用户拖动抽屉改变了视口尺寸
+  await driver.resizeViewport(390, 700);
+  const revAfter = driver.currentViewportRevision;
+  assert.ok(revAfter > revBefore);
+
+  // 1. Agent 使用旧截图的像素坐标发 mouse click -> 被拦并返回 viewport_changed
+  const countBefore = executed.length;
+  const staleAct = await actTool.execute('c1', { commands: [{ command: 'mouse', action: 'click', x: 600, y: 400 }] }, undefined, undefined, {} as never);
+  assert.equal(staleAct.isError, true);
+  assert.deepEqual((staleAct.details as { summary: unknown }).summary, { kind: 'browser_tool_error', error: 'viewport_changed' });
+  assert.equal(executed.length, countBefore, '过期坐标命令不得发往 Steel');
+
+  // 2. Agent 使用 ref 动作不受视口变更阻挡
+  const refAct = await actTool.execute('c2', { commands: [{ command: 'click', target: 'e1' }] }, undefined, undefined, {} as never);
+  assert.notEqual(refAct.isError, true);
+
+  // 3. 用户提交带有过期 viewportRevision 的点击 -> 被拦并返回最新观察
+  const staleUser = await driver.executeUserControl({ action: 'click', x: 0.5, y: 0.5, viewportRevision: revBefore });
+  assert.equal(staleUser.ok, false);
+  assert.match(staleUser.error ?? '', /页面尺寸已更新/);
+
+  // 4. 用户提交匹配最新 viewportRevision 的点击 -> 正常执行
+  const freshUser = await driver.executeUserControl({ action: 'click', x: 0.5, y: 0.5, viewportRevision: revAfter });
+  assert.equal(freshUser.ok, true);
+  await driver.dispose();
 });

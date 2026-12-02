@@ -1,3 +1,4 @@
+import type { ControllableEnvironment, EnvironmentControlGate } from '../environment/control-gate.js';
 import { randomUUID } from 'node:crypto';
 import type { SessionManager } from '@earendil-works/pi-coding-agent';
 import type { EventWriter } from '../agent/events.js';
@@ -5,7 +6,7 @@ import type { ModelChoice } from '../agent/model-choices.js';
 import { defaultThinkingLevel, thinkingLevels, type ThinkingLevel } from '../agent/thinking.js';
 import { ConversationStore } from './conversation-store.js';
 import type { TitleGenerator } from './title-generator.js';
-import { Workspace, type WorkspaceAgent, type WorkspaceEvent } from './workspace.js';
+import { EnvironmentControlConflict, Workspace, type WorkspaceAgent, type WorkspaceEvent } from './workspace.js';
 
 export interface ConversationSummary {
   id: string; title: string; createdAt: string; updatedAt: string;
@@ -31,7 +32,7 @@ interface RegistryOptions {
   ensureDevice?(signal: AbortSignal | undefined, options?: { serial?: string }): Promise<void>;
   /** 当前使用的手机设备（可变持有者），工作台里可切换；generation 随切换递增，供运行时识别旧绑定。 */
   phoneDevice?: { serial?: string; generation: number };
-  prepareAgent(workspace: Workspace, signal: AbortSignal, modelId: string, write: EventWriter, sessionManager?: SessionManager, serviceTier?: () => 'fast' | undefined): Promise<WorkspaceAgent>;
+  prepareAgent(workspace: Workspace, signal: AbortSignal, modelId: string, write: EventWriter, sessionManager: SessionManager | undefined, serviceTier: (() => 'fast' | undefined) | undefined, controlGate: EnvironmentControlGate): Promise<WorkspaceAgent>;
 }
 
 /** 会话注册、持久化加载、标题任务与全局唯一任务执行槽。 */
@@ -45,6 +46,7 @@ export class SessionRegistry {
   private journal: GlobalWorkspaceEvent[] = [];
   private cursor = 0;
   private evictedThrough = 0;
+  private phoneControl?: { conversationId: string; count: number };
   private activeTask?: { conversationId: string; taskId: string };
   private readonly phoneDevice?: { serial?: string; generation: number };
   private closing = false;
@@ -66,6 +68,7 @@ export class SessionRegistry {
    *  任务运行中拒绝切换：检查与代次/serial 变更在同一个同步调用里完成，杜绝探测期间的 TOCTOU。 */
   setPhoneDevice(serial?: string) {
     if (this.activeTask) throw new Error('任务运行中，请先停止再切换设备。');
+    if (this.phoneControl) throw new Error('手机控制进行中，请稍后再切换设备。');
     if (this.phoneDevice) {
       this.phoneDevice.serial = serial;
       this.phoneDevice.generation++;
@@ -100,7 +103,8 @@ export class SessionRegistry {
       model: store.metadata.model, models: this.options.models,
       eventRetention: this.options.eventRetention, observationRetention: this.options.observationRetention,
       secrets: this.options.secrets, store,
-      prepareAgent: (signal, modelId, write, sessionManager, serviceTier) => this.options.prepareAgent(workspace, signal, modelId, write, sessionManager, serviceTier),
+      prepareAgent: (signal, modelId, write, controlGate, sessionManager, serviceTier) =>
+        this.options.prepareAgent(workspace, signal, modelId, write, sessionManager, serviceTier, controlGate),
     });
     this.workspaces.set(id, workspace);
     workspace.subscribe(event => {
@@ -145,6 +149,55 @@ export class SessionRegistry {
   /** 手动控制手机前的设备保障：与任务共用 ensureDevice（ADB 转发 + 健康检查）。 */
   async ensurePhoneDevice(signal: AbortSignal) {
     await this.options.ensureDevice?.(signal);
+  }
+
+  private otherLeaseHolder(id: string, kind: ControllableEnvironment) {
+    for (const [otherId, workspace] of this.workspaces) {
+      if (otherId !== id && workspace.controlGate.owner(kind) === 'user') return otherId;
+    }
+    return undefined;
+  }
+
+  async acquireEnvironmentControl(id: string, kind: ControllableEnvironment) {
+    const workspace = this.get(id);
+    if (!workspace) return undefined;
+    if (kind === 'phone') {
+      if ((this.activeTask && this.activeTask.conversationId !== id) ||
+          (this.phoneControl && this.phoneControl.conversationId !== id) ||
+          this.otherLeaseHolder(id, 'phone')) {
+        throw new EnvironmentControlConflict('手机正在由另一个会话使用。');
+      }
+    } else if ((this.activeTask && this.activeTask.conversationId !== id) || this.otherLeaseHolder(id, 'browser')) {
+      throw new EnvironmentControlConflict('浏览器正在由另一个会话使用。');
+    }
+    return workspace.acquireEnvironmentControl(kind);
+  }
+
+  async releaseAllEnvironmentControls() {
+    const releases: Promise<unknown>[] = [];
+    for (const workspace of this.workspaces.values()) {
+      for (const kind of ['browser', 'phone'] as const) {
+        if (workspace.controlGate.owner(kind) === 'user') {
+          releases.push(workspace.releaseEnvironmentControl(kind).catch(() => {}));
+        }
+      }
+    }
+    await Promise.all(releases);
+  }
+
+  async controlPhone<T>(workspace: Workspace, operation: () => Promise<T>): Promise<T> {
+    const id = workspace.summary().id;
+    if ((this.activeTask && this.activeTask.conversationId !== id) ||
+        (this.phoneControl && this.phoneControl.conversationId !== id)) {
+      throw new EnvironmentControlConflict('手机正在由另一个会话使用。');
+    }
+    // 手机是全局物理设备。跨会话拒绝并发，同会话由工作台串行派发。
+    const control = this.phoneControl ??= { conversationId: id, count: 0 };
+    control.count++;
+    try { return await workspace.controlPhone(operation); }
+    finally {
+      if (--control.count === 0) this.phoneControl = undefined;
+    }
   }
 
   async delete(id: string) {
@@ -192,6 +245,12 @@ export class SessionRegistry {
   private start(id: string, start: (workspace: Workspace) => string) {
     if (this.closing) throw new Error('工作台正在关闭。');
     if (this.activeTask) throw new Error(`会话 ${this.activeTask.conversationId} 的任务尚未结束。`);
+    if ((this.phoneControl && this.phoneControl.conversationId !== id) || this.otherLeaseHolder(id, 'phone')) {
+      throw new EnvironmentControlConflict('手机正在由另一个会话使用。');
+    }
+    if (this.otherLeaseHolder(id, 'browser')) {
+      throw new EnvironmentControlConflict('浏览器正在由另一个会话使用。');
+    }
     const workspace = this.get(id);
     if (!workspace) return undefined;
     const taskId = start(workspace);

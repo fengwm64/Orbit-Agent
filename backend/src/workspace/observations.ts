@@ -2,6 +2,9 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { VisibleObservation } from '../diagnostics/tool-observation.js';
 
+export type ObservationReference = Pick<VisibleObservation,
+  'kind' | 'observationId' | 'capturedAt' | 'screen' | 'image' | 'url' | 'title' | 'tab' | 'tabs' | 'dialog' | 'epoch'> & { id: string };
+
 /** 内存缓存有界；工作台传入目录后，完整观察在磁盘保留并按需读取。 */
 export class ObservationStore {
   private readonly snapshots = new Map<string, VisibleObservation>();
@@ -9,15 +12,16 @@ export class ObservationStore {
     if (directory) mkdirSync(directory, { recursive: true });
   }
 
-  add(id: string, observation: VisibleObservation) {
+  add(id: string, observation: VisibleObservation): ObservationReference {
     let serialized = JSON.stringify({ ...observation, id });
     for (const secret of this.secrets) if (secret) serialized = serialized.split(secret).join('[REDACTED]');
     const snapshot: VisibleObservation = JSON.parse(serialized);
     if (this.directory) writeFileSync(this.path(id), `${JSON.stringify(snapshot)}\n`, { mode: 0o600 });
     this.snapshots.set(id, snapshot);
     if (this.snapshots.size > this.capacity) this.snapshots.delete(this.snapshots.keys().next().value!);
-    return { id, observationId: snapshot.observationId, capturedAt: snapshot.capturedAt,
-      screen: snapshot.screen, image: snapshot.image };
+    const { kind, observationId, capturedAt, screen, image, url, title, tab, tabs, dialog, epoch } = snapshot;
+    return { id, kind, observationId, capturedAt, screen, image,
+      ...(kind === 'browser' ? { url, title, tab, tabs, dialog, epoch } : {}) };
   }
   get(id: string): VisibleObservation | undefined {
     const cached = this.snapshots.get(id);

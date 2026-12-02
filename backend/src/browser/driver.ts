@@ -37,6 +37,8 @@
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { resizeWindow, type ResizeWindowOptions } from './cdp-window.js';
+import { browserControlCommands, clampBrowserViewport, liveScreenshot, type BrowserControlRequest } from './control.js';
 import {
   SteelClient,
   SteelDriverError,
@@ -77,7 +79,7 @@ export interface BrowserObservation {
   /** 当前活跃 tab 的 Steel 句柄（全局递增，不可假设 t1）。 */
   tab?: string;
   tabs: SteelTabInfo[];
-  screenshot?: { mimeType: 'image/png'; base64: string; width: number; height: number };
+  screenshot?: { mimeType: 'image/png' | 'image/jpeg'; base64: string; width: number; height: number };
   /** 带 ref 的可访问性树文本（snapshot interactive）。 */
   snapshotText?: string;
   dialog?: SteelDialog;
@@ -91,6 +93,7 @@ export interface BrowserCommandOutcome {
   effect?: string;
   error?: { code: string; message: string; reason?: string };
   value?: unknown;
+  opened?: string[];
   file?: string;
   bytes?: number;
 }
@@ -100,9 +103,48 @@ export interface BrowserActResult {
   observation: BrowserObservation;
 }
 
+export class ViewportChangedError extends Error {
+  constructor() {
+    super('浏览器窗口尺寸已随界面变化，上一次截图的像素坐标已失效。请先调用 browser_observe 获取最新截图尺寸，再执行坐标动作。');
+    this.name = 'ViewportChangedError';
+  }
+}
+
+/** 单实例 Steel 跨驱动生命周期互斥与最新活跃会话追踪（按 origin 隔离）：
+ *  Steel 根路径 CDP WebSocket 跨会话复用同一地址，必须持锁校验当前会话归属再发窗口调整，
+ *  防止已被新会话 B 顶掉的旧驱动 A 修改 B 的浏览器窗口尺寸。 */
+const steelInstanceLocks = new Map<string, Promise<void>>();
+const activeSteelSessionByOrigin = new Map<string, string>();
+
+async function withSteelLock<T>(baseUrl: string, fn: () => Promise<T>): Promise<T> {
+  const key = new URL(baseUrl).origin;
+  const previous = steelInstanceLocks.get(key) ?? Promise.resolve();
+  let release!: () => void;
+  const current = new Promise<void>(resolve => { release = resolve; });
+  const tail = previous.then(() => current);
+  steelInstanceLocks.set(key, tail);
+  await previous;
+  try {
+    return await fn();
+  } finally {
+    release();
+    if (steelInstanceLocks.get(key) === tail) steelInstanceLocks.delete(key);
+  }
+}
+
+function hasCoordinateCommand(commands: Record<string, unknown>[]): boolean {
+  return commands.some(command => typeof command.x === 'number' || typeof command.y === 'number');
+}
+
 /** Driver 注入的运行参数（来自 harnessConfig.browser）。 */
 export interface BrowserDriverOptions extends SteelClientOptions {
   viewport: SteelViewport;
+  resizeWindow?: (
+    address: string,
+    token: string,
+    bounds: SteelViewport,
+    signalOrOptions?: AbortSignal | ResizeWindowOptions,
+  ) => Promise<SteelViewport | void>;
   /** Commands 单批命令条数上限；模型侧 schema 同步钳到该值。 */
   maxCommandsPerBatch: number;
   /** dispose 取件时的超时（毫秒）。 */
@@ -127,31 +169,59 @@ const PICKUP_TIMEOUT_MS = 30_000;
 const PICKUP_RETRY_DELAY_MS = 200;
 /** 空闲释放默认 60 分钟；0 = 不自动释放。 */
 const DEFAULT_IDLE_TTL_MS = 60 * 60 * 1000;
+const LIVE_TABS_REFRESH_MS = 5000;
+const TAB_REFRESH_ACTIONS = new Set<BrowserControlRequest['action']>([
+  'navigate', 'back', 'forward', 'reload', 'tab_switch', 'tab_new', 'tab_close',
+]);
 
 /** 从 Commands 响应提取统一观察 DTO；取数口径见 PoC §5-②。 */
-function observationFromResponse(response: SteelCommandsResponse): BrowserObservation {
+function observationFromResponse(response: SteelCommandsResponse, format: 'png' | 'jpeg' = 'png'): BrowserObservation {
   const snapshotResult = response.results?.find(result => result.command === 'snapshot' && result.snapshot !== undefined);
   const screenshotResult = response.results?.find(result => result.command === 'screenshot' && result.data !== undefined);
-  const screenshot = screenshotResult ? (() => {
-    const { width, height } = pngDimensions(Buffer.from(screenshotResult.data!, 'base64'));
-    return { mimeType: 'image/png' as const, base64: screenshotResult.data!, width, height };
-  })() : undefined;
+  const base64 = screenshotResult?.data;
+  const dimensions = base64 ? (format === 'png' ? pngDimensions : jpegDimensions)(Buffer.from(base64, 'base64')) : undefined;
   return {
     url: response.page?.url,
     title: response.page?.title,
     tab: response.page?.tab,
-    tabs: [],
-    ...(screenshot ? { screenshot } : {}),
+    tabs: response.results?.find(result => result.command === 'tab' && result.tabs)?.tabs ?? [],
+    ...(base64 && dimensions && dimensions.width > 0 && dimensions.height > 0
+      ? { screenshot: { mimeType: format === 'png' ? 'image/png' : 'image/jpeg', base64, ...dimensions } }
+      : {}),
     ...(snapshotResult ? { snapshotText: snapshotResult.snapshot } : {}),
     ...(response.dialog ? { dialog: response.dialog } : {}),
     ...(response.epoch !== undefined ? { epoch: response.epoch } : {}),
   };
 }
 
+function openedTabsFromResponse(response: SteelCommandsResponse): string[] {
+  return (response.results ?? []).flatMap(result => (result.ok && Array.isArray(result.opened) ? result.opened : []));
+}
+
 /** 读 PNG IHDR 的宽高（base64 解码后 16..24 字节，大端）。 */
 function pngDimensions(png: Buffer): { width: number; height: number } {
   if (png.length < 24 || png.readUInt32BE(0) !== 0x89504e47) return { width: 0, height: 0 };
   return { width: png.readUInt32BE(16), height: png.readUInt32BE(20) };
+}
+
+/** JPEG 的 SOF0/SOF1/SOF2 段记录原始尺寸，跳过 APP、量化表等前置段。 */
+function jpegDimensions(jpeg: Buffer): SteelViewport | undefined {
+  if (jpeg.length < 4 || jpeg.readUInt16BE(0) !== 0xffd8) return undefined;
+  let offset = 2;
+  while (offset < jpeg.length && jpeg[offset++] === 0xff) {
+    while (jpeg[offset] === 0xff) offset++;
+    const marker = jpeg[offset++];
+    if (marker === 0xda || marker === 0xd9) break;
+    if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) continue;
+    if (offset + 2 > jpeg.length) break;
+    const length = jpeg.readUInt16BE(offset);
+    if (length < 2 || offset + length > jpeg.length) break;
+    if (marker >= 0xc0 && marker <= 0xc2 && length >= 8) {
+      return { width: jpeg.readUInt16BE(offset + 5), height: jpeg.readUInt16BE(offset + 3) };
+    }
+    offset += length;
+  }
+  return undefined;
 }
 
 export class BrowserDriver {
@@ -163,6 +233,12 @@ export class BrowserDriver {
   private readonly contextDir: string;
   private readonly persistContext: boolean;
   private readonly idleTtlMs: number;
+  private preferredViewport?: SteelViewport;
+  private websocketUrl?: string;
+  private initialBounds?: SteelViewport;
+  private chromeHeight = 88;
+  private viewportRevision = 0;
+  private lastAgentScreenshotRevision?: number;
   private sessionId?: string;
   private creating?: Promise<string>;
   private closed = false;
@@ -180,6 +256,15 @@ export class BrowserDriver {
   private finalize?: Promise<void>;
   /** 在飞工具操作计数（P1-1）：空闲释放被计数门控，dispose 等待清零后收尾。 */
   private inFlight = 0;
+  private readonly agentOperations = new Set<Promise<unknown>>();
+  private liveOperation?: Promise<void>;
+  private pendingUserControl = 0;
+  private lastObservation?: BrowserObservation;
+  private lastFrameSize?: SteelViewport;
+  private cachedTabs: SteelTabInfo[] = [];
+  private tabsUpdatedAt = 0;
+  private selectedUserTab?: string;
+  private mouseHeldTab?: string;
   /** 在飞清零通知：计数 0→1 时创建、回到 0 时 resolve（dispose 等待用）。 */
   private inFlightDrained?: Promise<void>;
   private notifyInFlightDrained?: () => void;
@@ -195,7 +280,7 @@ export class BrowserDriver {
     if (this.inFlight === 0) this.notifyInFlightDrained?.();
   }
 
-  constructor(options: BrowserDriverOptions) {
+  constructor(private readonly options: BrowserDriverOptions) {
     this.client = new SteelClient(options);
     this.viewport = options.viewport;
     this.maxCommands = options.maxCommandsPerBatch;
@@ -204,6 +289,18 @@ export class BrowserDriver {
     this.contextDir = options.contextDir ?? CONTEXT_STAGING_DIR;
     this.persistContext = options.persistContext ?? false;
     this.idleTtlMs = options.idleTtlMs ?? DEFAULT_IDLE_TTL_MS;
+  }
+
+  hasActiveSession(): boolean { return Boolean(this.sessionId && !this.closed); }
+
+  get viewportSize(): SteelViewport { return { ...(this.preferredViewport ?? this.viewport) }; }
+
+  get currentViewportRevision(): number { return this.viewportRevision; }
+
+  lastObserved(): BrowserObservation | undefined { return this.lastObservation; }
+
+  async waitForInFlight(): Promise<void> {
+    await Promise.allSettled([...this.agentOperations, this.liveOperation]);
   }
 
   /** 单批命令上限：browser_act 的 schema 与执行共用同一来源。 */
@@ -223,10 +320,25 @@ export class BrowserDriver {
    */
   async ensure(): Promise<string> {
     if (this.closed) throw new SteelDriverError('browser_unavailable', '浏览器驱动已关闭（dispose 后不能再绑定会话）。');
-    if (this.sessionId && this.idleExpired && this.inFlight === 0) await this.finalizeSession();
+    if (this.sessionId && this.idleExpired && this.inFlight === 0 && !this.liveOperation) await this.finalizeSession();
     if (this.sessionId) return this.sessionId;
     this.creating ??= this.createSession().finally(() => { this.creating = undefined; });
     return this.creating;
+  }
+
+  /**
+   * 建新会话前先清理 Steel 上残留的 live 会话：自托管 Steel 在同尺寸重建且旧会话未 release 时
+   * 会复用同一个 Chromium 进程（Reusing existing browser instance），只替换 primaryPage，
+   * 导致旧会话额外打开的标签页、cookie/storage 与 /files 全部残留进新会话。
+   * 仅检查 sessions[0]（activeSession），忽略 pastSessions 里的历史幽灵行。
+   */
+  private async releaseStaleActiveSession(): Promise<void> {
+    const [active] = await this.client.listSessions();
+    if (!active || active.status !== 'live' || !active.id) return;
+    console.log(`[browser] 建会话前释放残留活跃会话 ${active.id}，确保干净浏览器实例。`);
+    await this.client.releaseSession(active.id).catch(error => {
+      console.warn(`[browser] 释放残留会话 ${active.id} 失败（将继续建新会话）：${error instanceof Error ? error.message : String(error)}`);
+    });
   }
 
   private async createSession(): Promise<string> {
@@ -234,19 +346,38 @@ export class BrowserDriver {
       console.error(`[browser] 读取已保存登录态失败，本次会话不注入：${error instanceof Error ? error.message : String(error)}`);
       return undefined;
     }) : undefined;
-    const session = await this.client.createSession(this.viewport, { sessionContext: savedContext });
-    // P1-1：建会话期间可能并发 dispose（closed 已置位但 finalize 在等本
-    // creating 结束）。此时立即 release 新会话并抛错，避免 dispose 返回后
-    // 留下孤儿会话。
-    if (this.closed) {
-      await this.client.releaseSession(session.id).catch(() => { /* 孤儿由单实例下一次 create 顶掉 */ });
-      throw new SteelDriverError('browser_unavailable', '浏览器驱动已关闭（dispose 后不能再绑定会话）。');
-    }
-    this.sessionId = session.id;
-    this.lastAfter = undefined;
-    this.lastEpoch = undefined;
-    this.lastActivityAt = Date.now();
-    return session.id;
+    const origin = new URL(this.options.baseUrl).origin;
+    return withSteelLock(this.options.baseUrl, async () => {
+      await this.releaseStaleActiveSession();
+      if (this.closed) {
+        throw new SteelDriverError('browser_unavailable', '浏览器驱动已关闭（dispose 后不能再绑定会话）。');
+      }
+      let target = this.preferredViewport;
+      let bounds = target ? { width: target.width, height: target.height + this.chromeHeight } : this.viewport;
+      const session = await this.client.createSession(bounds, { sessionContext: savedContext });
+      const address = session.websocketUrl ?? this.options.baseUrl.replace(/^http/, 'ws');
+      try {
+        // A drawer resize can arrive while the create request is in flight and still sees no binding.
+        while (!this.closed && this.preferredViewport && this.preferredViewport !== target) {
+          target = this.preferredViewport;
+          bounds = { width: target.width, height: target.height + this.chromeHeight };
+          const applied = await (this.options.resizeWindow ?? resizeWindow)(address, this.options.token, bounds);
+          if (applied) bounds = applied;
+        }
+        if (this.closed) throw new SteelDriverError('browser_unavailable', '浏览器驱动已关闭（dispose 后不能再绑定会话）。');
+      } catch (error) {
+        await this.client.releaseSession(session.id).catch(() => { /* 单实例的下一次 create 会清理旧会话。 */ });
+        throw error;
+      }
+      this.websocketUrl = address;
+      this.initialBounds = { ...bounds };
+      this.sessionId = session.id;
+      this.viewportRevision += 1;
+      this.lastAgentScreenshotRevision = undefined;
+      activeSteelSessionByOrigin.set(origin, session.id);
+      this.lastActivityAt = Date.now();
+      return session.id;
+    });
   }
 
   /**
@@ -270,7 +401,14 @@ export class BrowserDriver {
    * ComputerDriver 同构：两个在飞调用先后收到 410 时，第一个已换绑到 B，
    * 第二个的迟到 410 无条件清空会把 B 变成孤儿——仅当绑定仍是失败会话才换绑。
    */
-  private async withSession<T>(operation: (sessionId: string) => Promise<T>): Promise<T> {
+  private withSession<T>(operation: (sessionId: string) => Promise<T>): Promise<T> {
+    const live = this.liveOperation;
+    const pending = live ? live.then(() => this.runAgentOperation(operation)) : this.runAgentOperation(operation);
+    this.agentOperations.add(pending);
+    return pending.finally(() => this.agentOperations.delete(pending));
+  }
+
+  private async runAgentOperation<T>(operation: (sessionId: string) => Promise<T>): Promise<T> {
     const sessionId = await this.ensure();
     // P1-1：操作期间计入在飞，空闲释放（其他并发 ensure）不得在此期间
     // release 会话；计数含换绑重试段，避免重试前恰好越过 TTL 边界被释放。
@@ -285,10 +423,7 @@ export class BrowserDriver {
       } catch (error) {
         if (!(error instanceof SessionEndedError)) throw error;
         if (this.sessionId === sessionId) {
-          this.sessionId = undefined;
-          this.lastAfter = undefined; // after token 属于旧会话，换绑后作废
-          this.lastEpoch = undefined;
-          this.lastDownloads = []; // 取件记录属于旧会话的暂存文件，换绑后不再可引用
+          this.clearBinding();
         }
         const fresh = await this.ensure();
         const result = await operation(fresh);
@@ -305,22 +440,39 @@ export class BrowserDriver {
   /** snapshot interactive + screenshot PNG base64，全程走 Commands（不碰 quick action）。 */
   async observe(signal?: AbortSignal): Promise<BrowserObservation> {
     return this.withSession(async sessionId => {
-      const response = await this.runCommands(sessionId, [
-        { command: 'snapshot', interactive: true },
-        { command: 'screenshot', format: 'png' },
+      const target = this.selectedUserTab ? { tab: this.selectedUserTab } : {};
+      let response = await this.runCommands(sessionId, [
+        { command: 'snapshot', interactive: true, ...target },
+        { command: 'screenshot', format: 'png', ...target },
       ], signal);
-      const observation = observationFromResponse(response);
       // tab list 一次带上：模型切标签页/关弹窗前需要知道全局递增的真实 id。
       const tabs = await this.listTabs(sessionId, signal);
-      return { ...observation, tabs };
+      if (!this.selectedUserTab && tabs.length > 0 && response.results?.some(result => !result.ok && result.error?.code === 'tab_required')) {
+        const fallbackTab = tabs.at(-1)!.tab;
+        this.selectedUserTab = fallbackTab;
+        response = await this.runCommands(sessionId, [
+          { command: 'snapshot', interactive: true, tab: fallbackTab },
+          { command: 'screenshot', format: 'png', tab: fallbackTab },
+        ], signal);
+      }
+      const observation = observationFromResponse(response);
+      if (observation.screenshot) this.lastAgentScreenshotRevision = this.viewportRevision;
+      return this.remember({ ...observation, tabs });
     });
   }
 
   /** tab id 全局递增（跨会话连续），必须动态读取，不可假设当前 tab 是 t1。 */
   private async listTabs(sessionId: string, signal?: AbortSignal): Promise<SteelTabInfo[]> {
     const response = await this.runCommands(sessionId, [{ command: 'tab', action: 'list' }], signal);
-    const tabResult = response.results?.find(result => result.command === 'tab');
-    return tabResult?.tabs ?? [];
+    this.cacheTabs(response);
+    return this.cachedTabs;
+  }
+
+  private cacheTabs(response: SteelCommandsResponse): void {
+    const tabs = response.results?.find(result => result.command === 'tab' && result.ok)?.tabs;
+    if (!tabs) return;
+    this.cachedTabs = tabs;
+    this.tabsUpdatedAt = Date.now();
   }
 
   // ── 动作（browser_act） ────────────────────────────────────────────────────
@@ -338,13 +490,23 @@ export class BrowserDriver {
       throw new SteelDriverError('browser_unavailable', `单批命令不能超过 ${this.maxCommands} 条（收到 ${commands.length} 条）。`);
     }
     return this.withSession(async sessionId => {
-      const response = await this.runCommands(sessionId, commands, signal);
+      if (this.lastAgentScreenshotRevision !== undefined
+          && this.lastAgentScreenshotRevision !== this.viewportRevision
+          && hasCoordinateCommand(commands)) {
+        throw new ViewportChangedError();
+      }
+      const response = await this.runCommands(sessionId, commands.map(command => {
+        if (command.command !== 'screenshot') return command;
+        const { quality: _quality, ...screenshot } = command;
+        return { ...screenshot, format: 'png' };
+      }), signal);
       const outcomes: BrowserCommandOutcome[] = (response.results ?? []).map(result => ({
         command: result.command,
         ok: result.ok,
         ...(result.effect !== undefined ? { effect: result.effect } : {}),
         ...(result.error ? { error: result.error } : {}),
         ...(result.value !== undefined ? { value: result.value } : {}),
+        ...(result.opened?.length ? { opened: result.opened } : {}),
         ...(result.file !== undefined ? { file: result.file } : {}),
         ...(result.bytes !== undefined ? { bytes: result.bytes } : {}),
       }));
@@ -361,8 +523,319 @@ export class BrowserDriver {
         const { failed } = await this.collectDownloads(names, signal);
         if (failed.length > 0) console.error(`[browser] ${failed.length}/${names.length} 个下载即时取件失败：${failed.map(item => item.file).join(', ')}`);
       }
-      return { outcomes, observation: observationFromResponse(response) };
+      const observation = observationFromResponse(response);
+      this.cacheTabs(response);
+      const opened = openedTabsFromResponse(response);
+      if (opened.length > 0) {
+        this.selectedUserTab = opened.at(-1);
+        this.tabsUpdatedAt = 0;
+      } else if (this.selectedUserTab) {
+        this.selectedUserTab = observation.tab ?? this.selectedUserTab;
+        if (commands.some(({ command, action, tab }, index) =>
+          command === 'tab' && action === 'close' && tab === this.selectedUserTab && outcomes[index]?.ok)) {
+          this.selectedUserTab = undefined;
+        }
+      }
+      if (observation.screenshot) this.lastAgentScreenshotRevision = this.viewportRevision;
+      return { outcomes, observation: this.remember(observation) };
     });
+  }
+
+  async resizeViewport(width: number, height: number, signal?: AbortSignal): Promise<BrowserObservation | undefined> {
+    signal?.throwIfAborted();
+    const target = clampBrowserViewport(width, height);
+    this.preferredViewport = target;
+    if (!this.hasActiveSession()) return undefined;
+    const origin = new URL(this.options.baseUrl).origin;
+    return this.runLiveOperation(async () => {
+      signal?.throwIfAborted();
+      const sessionId = this.sessionId;
+      const address = this.websocketUrl;
+      if (!sessionId || !address || this.closed) return undefined;
+      const size = this.lastFrameSize;
+      if (size && this.lastObservation?.screenshot &&
+          Math.abs(size.width - target.width) <= 4 && Math.abs(size.height - target.height) <= 4) {
+        return this.lastObservation;
+      }
+      try {
+        return await withSteelLock(this.options.baseUrl, async () => {
+          signal?.throwIfAborted();
+          if (this.sessionId !== sessionId || this.closed) return undefined;
+          const tracked = activeSteelSessionByOrigin.get(origin);
+          if (tracked && tracked !== sessionId) {
+            this.clearBinding();
+            return undefined;
+          }
+          const [active] = await this.client.listSessions(signal);
+          if (active && active.status === 'live' && active.id && active.id !== sessionId) {
+            this.clearBinding();
+            return undefined;
+          }
+          const requestedBounds = { width: target.width, height: target.height + this.chromeHeight };
+          const tab = this.liveTab;
+          const preferredUrl = this.lastObservation?.url
+            ?? this.cachedTabs.find(entry => entry.tab === tab)?.url;
+          const applied = await (this.options.resizeWindow ?? resizeWindow)(
+            address,
+            this.options.token,
+            requestedBounds,
+            { signal, preferredUrl },
+          );
+          const actualBounds = applied ?? requestedBounds;
+          this.viewportRevision += 1;
+          this.initialBounds = undefined;
+          const response = await this.runCommands(sessionId, [{ ...liveScreenshot, ...(tab && { tab }) }], signal);
+          this.lastActivityAt = Date.now();
+          const observation = this.rememberFrame(response, tab);
+          if (observation.screenshot
+              && Math.abs(observation.screenshot.width - actualBounds.width) <= 4
+              && actualBounds.height >= observation.screenshot.height) {
+            this.chromeHeight = Math.max(0, Math.min(200, actualBounds.height - observation.screenshot.height));
+          }
+          return observation;
+        });
+      } catch (error) {
+        if (!(error instanceof SessionEndedError)) throw error;
+        this.clearBinding();
+        return undefined;
+      }
+    });
+  }
+
+  async captureLiveFrame(signal?: AbortSignal): Promise<BrowserObservation | undefined> {
+    signal?.throwIfAborted();
+    if (!this.hasActiveSession()) return undefined;
+    if (this.browserBusy) return this.lastObservation;
+    return this.runLiveOperation(async () => {
+      const sessionId = this.sessionId;
+      if (!sessionId || this.closed) return undefined;
+      try {
+        let tab = this.liveTab;
+        if (!this.cachedTabs.length || Date.now() - this.tabsUpdatedAt >= LIVE_TABS_REFRESH_MS) {
+          const previousTabIds = new Set(this.cachedTabs.map(entry => entry.tab));
+          const tabs = await this.listTabs(sessionId, signal);
+          const addedTab = previousTabIds.size > 0
+            ? tabs.filter(entry => !previousTabIds.has(entry.tab)).at(-1)?.tab
+            : undefined;
+          if (addedTab) {
+            tab = addedTab;
+            this.selectedUserTab = addedTab;
+          } else if (!tabs.some(entry => entry.tab === tab)) {
+            this.selectedUserTab = undefined;
+            tab = tabs[0]?.tab;
+          }
+        }
+        const response = await this.runCommands(sessionId, [{ ...liveScreenshot, ...(tab && { tab }) }], signal);
+        return this.rememberFrame(response, tab);
+      } catch (error) {
+        if (!(error instanceof SessionEndedError)) throw error;
+        this.clearBinding();
+        return undefined;
+      }
+    });
+  }
+
+  async executeUserControl(request: BrowserControlRequest, signal?: AbortSignal): Promise<{
+    ok: boolean; error?: string; observation?: BrowserObservation;
+  }> {
+    const move = request.action === 'move';
+    if (move && this.browserBusy) return { ok: true, observation: this.lastObservation };
+    if (!this.hasActiveSession()) throw this.unavailable();
+    if (!move) this.pendingUserControl++;
+    try {
+      return await this.runLiveOperation(async () => {
+        signal?.throwIfAborted();
+        const sessionId = this.sessionId;
+        if (!sessionId || this.closed) throw this.unavailable();
+        try {
+          return await this.runUserCommands(sessionId, request, signal);
+        } catch (error) {
+          if (!(error instanceof SessionEndedError)) throw error;
+          this.clearBinding();
+          throw this.unavailable();
+        }
+      });
+    } finally {
+      if (!move) this.pendingUserControl--;
+    }
+  }
+
+  /** 释放异常中断拖动后可能残留的鼠标按住状态，未按住时零网络开销。 */
+  async releaseHeldInput(signal?: AbortSignal): Promise<void> {
+    const tab = this.mouseHeldTab;
+    if (!tab || !this.hasActiveSession()) {
+      this.mouseHeldTab = undefined;
+      return;
+    }
+    this.mouseHeldTab = undefined;
+    await this.runLiveOperation(async () => {
+      const sessionId = this.sessionId;
+      if (!sessionId || this.closed) return;
+      await this.runCommands(sessionId, [{ command: 'release', tab }], signal).catch(() => {});
+    });
+  }
+
+  private get browserBusy(): boolean {
+    return Boolean(this.inFlight || this.pendingUserControl || this.agentOperations.size || this.liveOperation || this.finalize);
+  }
+
+  private async runUserCommands(sessionId: string, request: BrowserControlRequest, signal?: AbortSignal): Promise<{
+    ok: boolean; error?: string; observation?: BrowserObservation;
+  }> {
+    const { action } = request;
+    if ('viewportRevision' in request && request.viewportRevision !== undefined
+        && request.viewportRevision !== this.viewportRevision) {
+      if (action === 'move') return { ok: true, observation: this.lastObservation };
+      if (action === 'drag_end' && this.mouseHeldTab) {
+        const heldTab = this.mouseHeldTab;
+        this.mouseHeldTab = undefined;
+        await this.runCommands(sessionId, [{ command: 'release', tab: heldTab }], signal).catch(() => {});
+        return { ok: true, observation: this.lastObservation };
+      }
+      return { ok: false, error: '页面尺寸已更新，请在新画面上重试操作。', observation: this.lastObservation };
+    }
+    const frame = this.lastObservation?.screenshot ?? this.lastFrameSize;
+    const viewport = frame ?? this.viewportSize;
+    if (action === 'move') {
+      const tab = this.liveTab;
+      const commands = browserControlCommands(request, viewport, tab);
+      await this.runCommands(sessionId, commands, signal);
+      this.lastActivityAt = Date.now();
+      return { ok: true, observation: this.lastObservation };
+    }
+
+    const refreshTabs = TAB_REFRESH_ACTIONS.has(action);
+    const dialog = this.lastObservation?.dialog;
+    if (!this.cachedTabs.length && (action === 'tab_close' ||
+        (!this.liveTab && action !== 'tab_switch' && action !== 'tab_new'))) {
+      await this.listTabs(sessionId, signal);
+    }
+    let tab = this.liveTab;
+    if (action === 'tab_switch') tab = request.tab;
+    if (action === 'dialog' && dialog?.id === request.dialog) tab = dialog.tab ?? tab;
+    if (action === 'tab_close' && tab === request.tab) tab = this.cachedTabs.find(entry => entry.tab !== tab)?.tab;
+
+    const actionCommands = browserControlCommands(request, viewport, tab);
+    const commands: Record<string, unknown>[] = [];
+    let prefixCount = 0;
+    if (this.mouseHeldTab && action !== 'drag_move' && action !== 'drag_end') {
+      commands.push({ command: 'release', tab: this.mouseHeldTab });
+      this.mouseHeldTab = undefined;
+      prefixCount = 1;
+    }
+    commands.push(...actionCommands);
+    if (action !== 'tab_switch' && action !== 'tab_new') {
+      commands.push({ ...liveScreenshot, ...(tab && { tab }) });
+    }
+
+    const response = await this.runCommands(sessionId, commands, signal);
+    this.lastActivityAt = Date.now();
+    const actionResults = (response.results ?? []).slice(prefixCount, prefixCount + actionCommands.length);
+    const failedOutcome = actionResults.find(result => !result.ok);
+    const lastActionOutcome = actionResults.at(-1);
+    const ok = (actionResults.length === actionCommands.length && !failedOutcome)
+      || (action === 'tab_switch' && response.dialog?.tab === request.tab);
+
+    if (action === 'drag_start' && ok) {
+      this.mouseHeldTab = response.page?.tab ?? tab;
+    } else if (action === 'drag_end') {
+      this.mouseHeldTab = undefined;
+    }
+
+    const openedTab = openedTabsFromResponse(response).at(-1);
+    let frameResponse = response;
+    if (action === 'tab_new' && lastActionOutcome?.ok && lastActionOutcome.tab) {
+      // Steel 在 new 返回后才分配页签 ID。多标签页时截图必须指定目标。
+      tab = lastActionOutcome.tab;
+      frameResponse = await this.runCommands(sessionId, [
+        { command: 'tab', action: 'list' },
+        { ...liveScreenshot, tab },
+      ], signal);
+      this.cacheTabs(frameResponse);
+    } else if (ok && openedTab) {
+      // 点击/按键/拖动释放等操作在当前页打开了新标签页：自动激活并切换到新标签页。
+      tab = openedTab;
+      frameResponse = await this.runCommands(sessionId, [
+        { command: 'tab', action: 'list' },
+        { ...liveScreenshot, tab },
+      ], signal);
+      this.cacheTabs(frameResponse);
+      if (frameResponse.results?.[1]?.ok === false && this.cachedTabs.length > 0) {
+        tab = this.cachedTabs.at(-1)!.tab;
+        frameResponse = await this.runCommands(sessionId, [{ ...liveScreenshot, tab }], signal);
+      }
+    } else if (refreshTabs || !this.cachedTabs.length) {
+      await this.listTabs(sessionId, signal);
+    }
+
+    if (ok) this.selectedUserTab = frameResponse.page?.tab ?? tab;
+    const observation = this.rememberFrame(frameResponse, ok ? tab : this.liveTab);
+    return ok ? { ok, observation }
+      : { ok, error: failedOutcome?.error?.message ?? '浏览器未确认命令执行成功。', observation };
+  }
+
+  private runLiveOperation<T>(operation: () => Promise<T>): Promise<T> {
+    const pending = Promise.allSettled([...this.agentOperations, this.liveOperation, this.finalize]).then(async () => {
+      this.enterInFlight();
+      try { return await operation(); }
+      finally { this.exitInFlight(); }
+    });
+    const settled = pending.then(() => {}, () => {}).finally(() => {
+      if (this.liveOperation === settled) this.liveOperation = undefined;
+    });
+    this.liveOperation = settled;
+    return pending;
+  }
+
+  private get liveTab(): string | undefined {
+    return this.selectedUserTab ?? this.lastObservation?.tab ?? this.cachedTabs[0]?.tab;
+  }
+
+  private rememberFrame(response: SteelCommandsResponse, tab?: string): BrowserObservation {
+    const observation = observationFromResponse(response, 'jpeg');
+    const metadata = tab && !observation.tab ? this.cachedTabs.find(entry => entry.tab === tab) : undefined;
+    return this.remember({ ...observation, ...metadata, tabs: this.cachedTabs });
+  }
+
+  private remember(observation: BrowserObservation): BrowserObservation {
+    this.lastObservation = observation;
+    if (observation.screenshot) {
+      const { width, height } = observation.screenshot;
+      this.lastFrameSize = { width, height };
+      // 仅在会话首次拿到与建会话窗口宽度一致的截图时校准一次 chromeHeight；
+      // 后续动态调整后的校准在 resizeViewport 读回实际窗口 bounds 后完成。
+      if (this.initialBounds) {
+        if (Math.abs(width - this.initialBounds.width) <= 4 && this.initialBounds.height >= height) {
+          this.chromeHeight = Math.max(0, Math.min(200, this.initialBounds.height - height));
+        }
+        this.initialBounds = undefined;
+      }
+    }
+    return observation;
+  }
+
+  private clearBinding(): void {
+    this.resetBinding();
+    this.lastDownloads = [];
+  }
+
+  private resetBinding(): void {
+    this.websocketUrl = undefined;
+    this.initialBounds = undefined;
+    this.sessionId = undefined;
+    this.lastAgentScreenshotRevision = undefined;
+    this.lastAfter = undefined;
+    this.lastEpoch = undefined;
+    this.lastObservation = undefined;
+    this.lastFrameSize = undefined;
+    this.selectedUserTab = undefined;
+    this.mouseHeldTab = undefined;
+    this.cachedTabs = [];
+    this.tabsUpdatedAt = 0;
+  }
+
+  private unavailable(): SteelDriverError {
+    return new SteelDriverError('browser_unavailable', '当前会话没有运行中的浏览器会话。');
   }
 
   // ── 幂等与 epoch（Commands 公共链路） ──────────────────────────────────────
@@ -518,10 +991,10 @@ export class BrowserDriver {
             console.error(`[browser] ${failed.length}/${names.length} 个下载取件失败，已随 release 丢失：${failed.map(item => item.file).join(', ')}`);
         }
         await this.client.releaseSession(sessionId).catch(() => { /* 同上 */ });
+        const origin = new URL(this.options.baseUrl).origin;
+        if (activeSteelSessionByOrigin.get(origin) === sessionId) activeSteelSessionByOrigin.delete(origin);
       }
-      this.sessionId = undefined;
-      this.lastAfter = undefined;
-      this.lastEpoch = undefined;
+      this.resetBinding();
     })();
     return this.finalize.finally(() => { this.finalize = undefined; });
   }
@@ -536,6 +1009,7 @@ export class BrowserDriver {
    */
   async dispose(): Promise<void> {
     this.closed = true;
+    await this.liveOperation;
     try {
       await this.finalizeSession();
     } catch {

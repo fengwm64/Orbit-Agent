@@ -134,3 +134,26 @@ test('真实 Pi 观察变为懒加载引用；内存淘汰后仍可从持久化 
     await app.close(); upstream.closeAllConnections(); await new Promise<void>(resolve => upstream.close(() => resolve()));
   }
 });
+
+test('浏览器观察与动作引用携带页面元数据，PNG 独立存储', () => {
+  const page = { title: 'Orbit', url: 'https://example.com/', tab: 't2', tabs: [{ tab: 't2' }],
+    dialog: { id: 'd-1', type: 'alert' }, epoch: 7, image: { width: 111, height: 222 } };
+  const store = new ObservationStore(1, []);
+  for (const summary of [{ kind: 'browser_observation', ...page }, { kind: 'browser_act', observation: page }]) {
+    const browser = visibleObservation(result(summary, { image: true }))!;
+    assert.match(browser.observationId, /^browser-7-[a-f0-9]{8}$/);
+    assert.equal(browser.kind, 'browser');
+    assert.equal(browser.summary, 'Orbit · https://example.com/');
+    assert.deepEqual(browser.image, page.image);
+    const reference = store.add('browser-call', browser);
+    assert.equal(reference.kind, 'browser');
+    assert.deepEqual(reference.dialog, page.dialog);
+    assert.deepEqual(reference.tabs, page.tabs);
+    assert.equal(reference.url, page.url);
+    assert(!('screenshot' in reference));
+    assert.deepEqual(store.get(reference.id)?.screenshot, { mimeType: 'image/png', data: imagePart.data });
+  }
+  const noImage = visibleObservation(result({ kind: 'browser_act', observation: { tabs: [] } }))!;
+  assert.deepEqual(noImage.image, { width: 1280, height: 720 });
+  assert.equal(noImage.screenshotAvailable, false);
+});

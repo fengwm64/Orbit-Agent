@@ -1,3 +1,4 @@
+import type { EnvironmentControlGate } from '../environment/control-gate.js';
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 import type { PhoneActionQueue } from '../devices/phone-action-queue.js';
 import { createPhoneActionTools, phoneDragMetadata, phoneInputMetadata, phoneKeyMetadata, phoneScrollMetadata } from '../tools/phone-actions.js';
@@ -38,6 +39,7 @@ const deferredMetadata: ToolMetadata[] = [
 
 /** 懒加载运行时的最小结构化接口：phone-observation 不依赖 agent/ 的具体实现。 */
 export interface LazyPhoneRuntime {
+  runInFlight<T>(operation: () => Promise<T>): Promise<T>;
   tool(name: string, signal?: AbortSignal): Promise<ToolDefinition>;
 }
 
@@ -45,26 +47,36 @@ export interface LazyPhoneRuntime {
  * 懒加载代理：声明与真实工具一致，首次执行才建立设备连接。
  * 真实工具内部仍走 withObservationPolicy，代理不再包装观察，避免双重后观察。
  */
-export function createDeferredPhoneTools(handle: LazyPhoneRuntime): ToolDefinition[] {
+export function createDeferredPhoneTools(handle: LazyPhoneRuntime, controlGate?: EnvironmentControlGate): ToolDefinition[] {
   return deferredMetadata.map((metadata): ToolDefinition => ({
     ...metadata,
     executionMode: 'sequential',
     async execute(requestId, params, signal, update, context) {
-      let tool: ToolDefinition;
-      try {
-        tool = await handle.tool(metadata.name, signal);
-      } catch (error) {
-        signal?.throwIfAborted();
-        // 初始化失败是可恢复的 rejected：不终止任务，模型可继续联网或求助。
-        const failure = { code: 'phone_unavailable', message: error instanceof Error ? error.message : String(error) };
-        return {
-          isError: true,
-          content: [{ type: 'text' as const, text: phoneUnavailableText(failure.message) }],
-          details: { summary: { status: 'rejected', dispatchAttempted: false, error: failure },
-            status: 'rejected', dispatchAttempted: false, error: failure },
-        };
-      }
-      return tool.execute(requestId, params, signal, update, context);
+      const run = (tookOver = false) => {
+        if (tookOver && metadata.name !== 'phone_observe' && metadata.name !== 'phone_list_apps') {
+          const message = '用户在执行前接管并操作了手机，屏幕状态可能已变化。请先调用 phone_observe 观察最新画面，再决定下一步操作。';
+          return { isError: true, content: [{ type: 'text' as const, text: message }],
+            details: { summary: { status: 'rejected', dispatchAttempted: false, error: { code: 'user_took_over', message } } } };
+        }
+        return handle.runInFlight(async () => {
+          let tool: ToolDefinition;
+          try {
+            tool = await handle.tool(metadata.name, signal);
+          } catch (error) {
+            signal?.throwIfAborted();
+            // 初始化失败是可恢复的 rejected：不终止任务，模型可继续联网或求助。
+            const failure = { code: 'phone_unavailable', message: error instanceof Error ? error.message : String(error) };
+            return {
+              isError: true,
+              content: [{ type: 'text' as const, text: phoneUnavailableText(failure.message) }],
+              details: { summary: { status: 'rejected', dispatchAttempted: false, error: failure },
+                status: 'rejected', dispatchAttempted: false, error: failure },
+            };
+          }
+          return tool.execute(requestId, params, signal, update, context);
+        });
+      };
+      return controlGate ? controlGate.runForAgent('phone', signal, run) : run();
     },
   }));
 }

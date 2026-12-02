@@ -30,6 +30,7 @@ export class PhoneRuntimeHandle {
   private pending?: { identity: DeviceIdentity; promise: Promise<PhoneRuntime> };
   private current?: PhoneRuntime;
   private identityUsed?: DeviceIdentity;
+  private readonly operations = new Set<Promise<unknown>>();
 
   constructor(private readonly options: PhoneRuntimeHandleOptions) {}
 
@@ -43,8 +44,10 @@ export class PhoneRuntimeHandle {
   /** 等待/提问的后观察：从未用过手机就不观察，也不为了一次后观察拉起设备连接。 */
   readonly observeIfInitialized = async (signal?: AbortSignal): Promise<ObserveCapture | undefined> => {
     if (!this.current) return undefined;
-    const runtime = await this.ready(signal);
-    return runtime.observe(signal);
+    return this.runInFlight(async () => {
+      const runtime = await this.ready(signal);
+      return runtime.observe(signal);
+    });
   };
 
   /**
@@ -57,7 +60,18 @@ export class PhoneRuntimeHandle {
     return this.current.screenshot(observationId);
   };
 
-  /** 新用户任务：只清理已初始化运行时的观察帧；未初始化则无需处理。 */
+  async runInFlight<T>(operation: () => Promise<T>): Promise<T> {
+    const pending = operation();
+    this.operations.add(pending);
+    try { return await pending; }
+    finally { this.operations.delete(pending); }
+  }
+
+  async waitForInFlight(): Promise<void> {
+    await Promise.allSettled(this.operations);
+  }
+
+  /** 只清理已初始化运行时的观察帧，不改设备绑定。 */
   reset() { this.current?.reset(); }
 
   private async ready(signal?: AbortSignal): Promise<PhoneRuntime> {

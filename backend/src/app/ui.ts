@@ -58,8 +58,8 @@ try {
     const registry = new SessionRegistry({ root: fileURLToPath(new URL(ui.dataDir ?? './.data/workbench/', uiConfigUrl)),
       model: config.modelId, eventRetention: ui.eventRetention, observationRetention: ui.observationRetention, secrets: [config.apiKey, deepseekApiKey],
       models, titleGenerator, maxTitleLength: ui.titleGeneration?.maxTitleLength, phoneDevice, ensureDevice,
-      prepareAgent: (workspace, signal, modelId, write, sessionManager, serviceTier) => prepareWorkspaceAgent({ ...config, modelId },
-        { ...ui, askHuman: workspace.askHuman, web, phoneDevice, ensureDevice, sessionId: workspace.summary().id, environments },
+      prepareAgent: (workspace, signal, modelId, write, sessionManager, serviceTier, controlGate) => prepareWorkspaceAgent({ ...config, modelId },
+        { ...ui, askHuman: workspace.askHuman, web, phoneDevice, ensureDevice, sessionId: workspace.summary().id, environments, controlGate },
         signal, write, sessionManager, serviceTier) });
     const app = createWorkspaceServer(registry, ui, { serial: phoneDevice.serial, deepseekApiKey, environments });
     await new Promise<void>((resolve, reject) => {
