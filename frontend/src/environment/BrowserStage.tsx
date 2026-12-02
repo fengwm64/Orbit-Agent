@@ -71,7 +71,7 @@ const VIEWPORT_MIN_EDGE = 320;
 const VIEWPORT_MAX_EDGE = 1280;
 const VIEWPORT_MAX_PIXELS = 921_600;
 const VIEWPORT_TOLERANCE_PX = 10;
-const VIEWPORT_DEBOUNCE_MS = 250;
+const VIEWPORT_DEBOUNCE_MS = 320;
 const VIEWPORT_RETRY_DELAY_MS = 800;
 const VIEWPORT_MAX_RETRIES = 2;
 const SPECIAL_KEYS = new Set([
@@ -97,6 +97,12 @@ export function computeTargetViewport(availW: number, availH: number): { width: 
     else height = Math.max(VIEWPORT_MIN_EDGE, Math.floor(VIEWPORT_MAX_PIXELS / width));
   }
   return { width, height };
+}
+
+export function estimateBrowserViewport(windowWidth: number, windowHeight: number) {
+  if (windowWidth < 760) return computeTargetViewport(Math.round(windowWidth), Math.round(windowHeight - 170));
+  const drawerWidth = windowWidth < 1200 ? 340 : Math.round(windowWidth * 0.65);
+  return computeTargetViewport(drawerWidth - 14, Math.round(windowHeight - 134));
 }
 
 function normalizeUrl(raw: string): string {

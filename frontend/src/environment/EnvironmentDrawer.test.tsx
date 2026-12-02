@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { api } from '../app/api';
-import { BrowserStage, computeTargetViewport } from './BrowserStage';
+import { BrowserStage, computeTargetViewport, estimateBrowserViewport } from './BrowserStage';
 import { EnvironmentDrawer } from './EnvironmentDrawer';
 import { TakeoverBanner } from './TakeoverBanner';
 import type { EnvironmentControlSnapshot } from './types';
@@ -265,6 +265,16 @@ describe('TakeoverBanner', () => {
     fireEvent.click(screen.getByRole('button', { name: '完成交还' }));
     expect(onRelease).toHaveBeenCalledWith('browser');
   });
+});
+
+it.each([
+  [759, 800, 759, 630],
+  [760, 800, 326, 666],
+  [1199, 800, 326, 666],
+  [1200, 800, 766, 666],
+  [3840, 2160, 2482, 2026],
+])('prepares the open browser viewport for %i × %i', (w, h, contentW, contentH) => {
+  expect(estimateBrowserViewport(w, h)).toEqual(computeTargetViewport(contentW, contentH));
 });
 
 describe('computeTargetViewport', () => {

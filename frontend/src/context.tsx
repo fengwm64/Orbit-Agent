@@ -6,6 +6,9 @@ import type { ModelRequest, ModelRequestMetadata } from './app/types';
 import { Brand } from './components/Brand';
 import { Button } from './components/Button';
 import '../styles.css';
+import { initializeTheme } from './app/theme';
+
+initializeTheme();
 
 function readable(value: unknown): string {
   if (typeof value === 'string') {

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, PanelLeftOpen, PanelRightOpen, X } from 'lucide-react';
+import { api } from './api';
+import { estimateBrowserViewport } from '../environment/BrowserStage';
 import { useWorkspace, workspaceStore } from './store';
 import { WorkspaceLayout, type CenterControls, type RightPanelRequest } from '../layout/WorkspaceLayout';
 import { ConversationList } from '../chat/ConversationList';
@@ -26,7 +28,7 @@ export default function App() {
   const [editRequest, setEditRequest] = useState<ComposerRequest>();
   const [activeEnv, setActiveEnv] = useState<ControllableEnvironment>('phone');
   const [rightCollapsed, setRightCollapsed] = useState(true);
-  const [rightRequest, setRightRequest] = useState<RightPanelRequest>();
+  const [rightRequest, setRightRequest] = useState<RightPanelRequest & { conversationId?: string }>();
   const [liveGesture, setLiveGesture] = useState<LiveGesture>();
   const [trace, setTrace] = useState<{ open: boolean; detail?: TraceEntry; selectedId?: string; fullscreen: boolean; height: number; labelWidth: number }>(() => {
     // 从地址栏还原时间线视图状态；selectedId 是 URL 的真源，detail 在 traceModel 就绪后解析。
@@ -54,6 +56,8 @@ export default function App() {
   }, [create]);
   // 切换会话时重置时间线；首次选中会话保留从地址栏还原的状态（仅后续切换才重置）。
   useEffect(() => {
+    setEditRequest(undefined);
+    setPromptRequest(undefined);
     setLiveGesture(undefined);
     const previous = lastSelectedRef.current;
     lastSelectedRef.current = selectedId;
@@ -93,6 +97,7 @@ export default function App() {
 
   const conversations = useMemo(() => Object.values(workspace.conversations).sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)), [workspace.conversations]);
   const state = data?.snapshot;
+  const lastPreparedViewport = useRef<string>(undefined);
   const pendingAsk = useMemo(() => findPendingAsk(projection), [projection]);
   // 任务进度坞绑定最后一条回复：有 taskState 才显示；新任务未发布计划前自动隐藏，避免旧计划残留。
   const taskReply = useMemo(() => {
@@ -138,19 +143,47 @@ export default function App() {
   const hasAnyEnvironment = availableEnvs.length > 0;
   const rightEnabled = hasAnyEnvironment || trace.fullscreen;
 
+  // 仅在浏览器尚未激活前预设默认视口，避免折叠态后台改写已在其他标签页或会话中打开的浏览器尺寸。
   useEffect(() => {
-    if (trace.fullscreen) {
-      setRightRequest({ id: ++rightReqId.current, open: true, preferredWidth: 380 });
-      return;
+    if (!rightCollapsed) lastPreparedViewport.current = undefined;
+    if (!selectedId || !rightCollapsed || state?.busy !== false || usedEnvironments.browser) return;
+    const controller = new AbortController();
+    let pending: string | undefined;
+    let timer: ReturnType<typeof setTimeout>;
+    const sync = () => {
+      const target = estimateBrowserViewport(window.innerWidth, window.innerHeight);
+      if (!target) return;
+      const size = `${selectedId}/${target.width}x${target.height}`;
+      if (size === lastPreparedViewport.current) return;
+      lastPreparedViewport.current = pending = size;
+      void api.resizeBrowserViewport(selectedId, target, controller.signal).then(() => {
+        if (pending === size) pending = undefined;
+      }, () => {
+        if (!controller.signal.aborted && lastPreparedViewport.current === size) lastPreparedViewport.current = undefined;
+      });
+    };
+    sync();
+    const onResize = () => { clearTimeout(timer); timer = setTimeout(sync, 320); };
+    window.addEventListener('resize', onResize);
+    return () => {
+      window.removeEventListener('resize', onResize);
+      clearTimeout(timer);
+      controller.abort();
+      if (pending && lastPreparedViewport.current === pending) lastPreparedViewport.current = undefined;
+    };
+  }, [selectedId, rightCollapsed, state?.busy, usedEnvironments.browser]);
+
+  useEffect(() => {
+    if (trace.fullscreen && selectedId) {
+      setRightRequest({ id: ++rightReqId.current, conversationId: selectedId, open: true, preferredWidth: 380, collapseHistory: false });
     }
-    if (!hasAnyEnvironment) {
-      setRightRequest({ id: ++rightReqId.current, open: false });
-      return;
-    }
+  }, [trace.fullscreen, selectedId]);
+
+  useEffect(() => {
     if (availableEnvs.length > 0 && !availableEnvs.includes(activeEnv)) {
       setActiveEnv(availableEnvs[0]);
     }
-  }, [hasAnyEnvironment, trace.fullscreen, availableEnvs, activeEnv]);
+  }, [availableEnvs, activeEnv]);
 
   // 地址栏还原的 selectedId 在 traceModel 就绪后解析为可展示的 detail。
   useEffect(() => {
@@ -169,10 +202,11 @@ export default function App() {
     setActiveEnv(env);
     setRightRequest({
       id: ++rightReqId.current,
+      conversationId: selectedId,
       open: true,
-      preferredWidth: env === 'browser' ? 560 : 350,
+      preferredWidth: env === 'browser' ? '65%' : 350,
     });
-  }, [usedEnvironments]);
+  }, [usedEnvironments, selectedId]);
 
   if (!workspace.ready) return <div className="app-loading"><Brand /><span className="loading-spinner" /><p>正在连接你的个人工作台…</p></div>;
   return <div className="app-shell">
@@ -180,8 +214,9 @@ export default function App() {
       <IconButton label="关闭错误提示" onClick={() => { setActionError(''); workspaceStore.clearError(); }}><X size={15} /></IconButton></div>}
     <WorkspaceLayout
       rightEnabled={rightEnabled}
-      defaultRightWidth={trace.fullscreen ? 380 : activeEnv === 'browser' ? 560 : 350}
-      rightRequest={rightRequest}
+      defaultRightWidth={trace.fullscreen ? 380 : activeEnv === 'browser' ? '65%' : 350}
+      conversationId={selectedId}
+      rightRequest={rightRequest?.conversationId === selectedId && (rightRequest?.collapseHistory !== false || trace.fullscreen) ? rightRequest : undefined}
       onRightCollapsedChange={setRightCollapsed}
       sidebar={onToggle => <ConversationList conversations={conversations} selectedId={selectedId}
         maxTitleLength={workspace.titleMaxLength}
@@ -229,8 +264,8 @@ export default function App() {
             editingEnabled={state.capabilities.messageEditing}
             environmentControl={state.environmentControl}
             previewingEnv={rightCollapsed || trace.fullscreen ? undefined : activeEnv}
-            onPrompt={text => setPromptRequest({ id: ++requestId.current, text })}
-            onEdit={({ text, taskId }) => setEditRequest({ id: ++requestId.current, text, taskId })}
+            onPrompt={text => setPromptRequest({ id: ++requestId.current, conversationId: selectedId, text })}
+            onEdit={({ text, taskId }) => setEditRequest({ id: ++requestId.current, conversationId: selectedId, text, taskId })}
             onOpenCall={(card: ToolCall) => setTrace(value => ({ ...value, open: true, detail: { id: card.key, kind: 'tool', card }, selectedId: card.key }))}
             onOpenEnvironment={openEnvironment}
           />
@@ -250,6 +285,7 @@ export default function App() {
             {pendingAsk && <AskPanelView card={pendingAsk} onAnswer={(callId, answer) => workspaceStore.answer(callId, answer)} />}
             <Composer conversationId={selectedId} state={state} activeTask={workspace.activeTask}
               voiceEnabled={workspace.asrEnabled}
+              onPromptRequestConsumed={() => setPromptRequest(undefined)} onEditRequestConsumed={() => setEditRequest(undefined)}
               promptRequest={promptRequest} editRequest={editRequest} />
           </div>
           {traceReply && traceModel && <TraceDock conversationId={selectedId} model={traceModel} reply={traceReply}

@@ -5,7 +5,7 @@ import { workspaceStore } from '../app/store';
 import { IconButton } from '../components/Button';
 import { useVoiceInput } from './useVoiceInput';
 
-export interface ComposerRequest { id: number; text: string; taskId?: string }
+export interface ComposerRequest { conversationId: string; id: number; text: string; taskId?: string }
 
 /** 档位英文文案：弹层大字用全称，pill 小字用缩写以免撑破紧凑胶囊。 */
 const THINKING_NAMES: Record<ThinkingLevel, string> = { off: 'None', minimal: 'Minimal', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Max' };
@@ -136,11 +136,15 @@ function VoiceWaveform({ source, active }: { source: RefObject<AnalyserNode | nu
     <span key={index} ref={node => { bars.current[index] = node; }} />)}</div>;
 }
 
-export function Composer({ conversationId, state, activeTask, voiceEnabled, promptRequest, editRequest }: {
+const savedDrafts = new Map<string, string>();
+export function resetComposerDrafts() { savedDrafts.clear(); }
+
+export function Composer({ conversationId, state, activeTask, voiceEnabled, promptRequest, editRequest, onPromptRequestConsumed, onEditRequestConsumed }: {
   conversationId: string; state: WorkspaceState; activeTask?: ActiveTask; voiceEnabled?: boolean;
+  onPromptRequestConsumed(): void; onEditRequestConsumed(): void;
   promptRequest?: ComposerRequest; editRequest?: ComposerRequest;
 }) {
-  const [draft, setDraft] = useState('');
+  const [, setDraftVersion] = useState(0);
   const [model, setModel] = useState(state.model);
   const [thinking, setThinking] = useState<ThinkingLevel>(state.thinkingLevel ?? 'medium');
   const [fast, setFast] = useState<boolean>(state.fast ?? false);
@@ -149,14 +153,27 @@ export function Composer({ conversationId, state, activeTask, voiceEnabled, prom
   const [fastDirty, setFastDirty] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerView, setPickerView] = useState<'thinking' | 'models'>('thinking');
-  const [editing, setEditing] = useState<{ taskId: string; previousDraft: string }>();
+  const [editing, setEditing] = useState<{ id: number; taskId: string; text: string }>();
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const textarea = useRef<HTMLTextAreaElement>(null);
   const pickerRef = useRef<HTMLDivElement>(null);
-  const drafts = useRef<Record<string, string>>({});
-  const revision = useRef(0);
-  const editingRevision = useRef(0);
+  const updateSavedDraft = (id: string, next: string | ((current: string) => string)) => {
+    const current = savedDrafts.get(id) ?? '';
+    const value = typeof next === 'function' ? next(current) : next;
+    if (value === current) return;
+    if (value) savedDrafts.set(id, value);
+    else savedDrafts.delete(id);
+    setDraftVersion(version => version + 1);
+  };
+  const draft = editing?.text ?? savedDrafts.get(conversationId) ?? '';
+  const lastEdit = useRef<number>(undefined);
+  const lastPrompt = useRef<number>(undefined);
+  const previousConversation = useRef(conversationId);
+  const setDraft = (text: string) => {
+    if (editing) setEditing({ ...editing, text });
+    else updateSavedDraft(conversationId, text);
+  };
   const otherActive = activeTask && activeTask.conversationId !== conversationId;
   const busy = state.busy;
   const models: ModelChoice[] = state.models.length ? state.models : [{ id: state.model, name: state.model }];
@@ -173,22 +190,26 @@ export function Composer({ conversationId, state, activeTask, voiceEnabled, prom
   useEffect(() => {
     // 切会话必须清空本地草稿状态与 dirty 标志：否则 A 会话未提交的 model/thinking/fast
     // 会残留并被误提交到 B 会话；清空后上面的同步 effect 会把新会话的值灌入。
-    setEditing(undefined); setError(''); setDraft(drafts.current[conversationId] ?? '');
+    if (previousConversation.current === conversationId) return;
+    previousConversation.current = conversationId;
+    setEditing(undefined); setError('');
     setModelDirty(false); setThinkingDirty(false); setFastDirty(false);
-    revision.current++; editingRevision.current++;
   }, [conversationId]);
-  useEffect(() => { drafts.current[conversationId] = draft; revision.current++; }, [conversationId, draft]);
   useEffect(() => {
-    if (!promptRequest) return;
-    setDraft(promptRequest.text); setEditing(undefined); textarea.current?.focus();
-  }, [promptRequest]);
+    if (!promptRequest || promptRequest.conversationId !== conversationId || promptRequest.id === lastPrompt.current) return;
+    lastPrompt.current = promptRequest.id;
+    updateSavedDraft(conversationId, promptRequest.text);
+    setEditing(undefined);
+    textarea.current?.focus();
+    onPromptRequestConsumed();
+  }, [conversationId, promptRequest, onPromptRequestConsumed]);
   useEffect(() => {
-    if (!editRequest?.taskId) return;
-    setEditing({ taskId: editRequest.taskId, previousDraft: draft });
-    setDraft(editRequest.text);
-    editingRevision.current++;
+    if (!editRequest?.taskId || editRequest.conversationId !== conversationId || editRequest.id === lastEdit.current) return;
+    lastEdit.current = editRequest.id;
+    setEditing({ id: editRequest.id, taskId: editRequest.taskId, text: editRequest.text });
     requestAnimationFrame(() => { textarea.current?.focus(); textarea.current?.setSelectionRange(editRequest.text.length, editRequest.text.length); });
-  }, [editRequest]);
+    onEditRequestConsumed();
+  }, [conversationId, editRequest, onEditRequestConsumed]);
   useEffect(() => {
     if (!textarea.current) return;
     textarea.current.style.height = 'auto';
@@ -208,25 +229,26 @@ export function Composer({ conversationId, state, activeTask, voiceEnabled, prom
     event?.preventDefault();
     const value = draft.trim();
     if (!value || submitting || busy || otherActive) return;
-    const submittedRevision = revision.current;
-    const submittedEditRevision = editingRevision.current;
-    const submittedEdit = editing;
     setSubmitting(true); setError('');
     try {
       await workspaceStore.send(value, model, thinking, fast && supportsFast, editing?.taskId);
       setModelDirty(false); setThinkingDirty(false); setFastDirty(false);
-      if (revision.current === submittedRevision) setDraft(submittedEdit?.previousDraft ?? '');
-      if (submittedEdit && editingRevision.current === submittedEditRevision) setEditing(undefined);
+      if (editing) setEditing(current => current?.id === editing.id ? undefined : current);
+      else updateSavedDraft(conversationId, current => current === draft ? '' : current);
     } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); }
     finally { setSubmitting(false); textarea.current?.focus(); }
   };
   const cancelEdit = () => {
-    if (editing) setDraft(editing.previousDraft);
-    setEditing(undefined); editingRevision.current++; textarea.current?.focus();
+    setEditing(undefined); textarea.current?.focus();
   };
   // 转写文本追加进输入框并聚焦，供用户修改后再发送；函数式更新避免闭包里的旧草稿。
   const appendTranscript = (text: string) => {
-    setDraft(value => value && !/\s$/.test(value) ? `${value} ${text}` : `${value ?? ''}${text}`);
+    const append = (value: string) => value && !/\s$/.test(value) ? `${value} ${text}` : value + text;
+    if (editing) {
+      setEditing(current => current?.id === editing.id ? { ...current, text: append(current.text) } : current);
+    } else {
+      updateSavedDraft(conversationId, append);
+    }
     textarea.current?.focus();
   };
   const voice = useVoiceInput({ enabled: !!voiceEnabled, onText: appendTranscript, onError: setError });
@@ -256,7 +278,7 @@ export function Composer({ conversationId, state, activeTask, voiceEnabled, prom
           </button>
         </> : <>
           <label className="sr-only" htmlFor="prompt">向 Orbit 发送任务</label>
-          <textarea id="prompt" ref={textarea} rows={1} value={draft} maxLength={16000}
+          <textarea id="prompt" ref={textarea} rows={1} readOnly={submitting && !!editing} value={draft} maxLength={16000}
             placeholder={otherActive ? '可以起草，等待另一个会话完成后发送…' : '让 Orbit 帮你操作手机…'}
             onChange={event => setDraft(event.target.value)} onKeyDown={event => {
               if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void submit(); }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Group, Panel, Separator, type PanelImperativeHandle } from 'react-resizable-panels';
 import * as Dialog from '@radix-ui/react-dialog';
 import { MessageSquare, Smartphone, X } from 'lucide-react';
@@ -11,18 +11,28 @@ export interface CenterControls {
 export interface RightPanelRequest {
   id: number;
   open: boolean;
-  preferredWidth?: number;
+  collapseHistory?: boolean;
+  preferredWidth?: number | string;
 }
 export function useMedia(query: string) {
-  const [matches, setMatches] = useState(() => matchMedia(query).matches);
+  const [matches, setMatches] = useState(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function' ? window.matchMedia(query).matches : false);
   useEffect(() => {
-    const media = matchMedia(query); const update = () => setMatches(media.matches);
-    media.addEventListener('change', update); return () => media.removeEventListener('change', update);
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const media = window.matchMedia(query); const update = () => setMatches(media.matches);
+    update();
+    if (typeof media.addEventListener === 'function') {
+      media.addEventListener('change', update);
+      return () => media.removeEventListener('change', update);
+    }
+    media.addListener?.(update);
+    return () => media.removeListener?.(update);
   }, [query]);
   return matches;
 }
 
 export function WorkspaceLayout({
+  conversationId,
   sidebar,
   device,
   center,
@@ -31,11 +41,12 @@ export function WorkspaceLayout({
   rightRequest,
   onRightCollapsedChange,
 }: {
+  conversationId?: string;
   sidebar(onToggle: () => void): ReactNode;
   device(onToggle: () => void): ReactNode;
   center(controls: CenterControls): ReactNode;
   rightEnabled?: boolean;
-  defaultRightWidth?: number;
+  defaultRightWidth?: number | string;
   rightRequest?: RightPanelRequest;
   onRightCollapsedChange?: (collapsed: boolean) => void;
 }) {
@@ -43,9 +54,18 @@ export function WorkspaceLayout({
   const mobile = useMedia('(max-width: 759px)');
   const left = useRef<PanelImperativeHandle>(null);
   const right = useRef<PanelImperativeHandle>(null);
-  const manuallyResizedRef = useRef(false);
   const lastRightReqId = useRef<number | null>(null);
   const [leftCollapsed, setLeftCollapsed] = useState(false);
+  // Only a user interaction with history changes the preference used on remount.
+  const historyPreference = useRef(false);
+  const autoCollapsed = useRef(false);
+  const previousConversation = useRef(conversationId);
+  const toggleHistory = (collapse: boolean) => {
+    historyPreference.current = collapse;
+    autoCollapsed.current = false;
+    if (collapse) left.current?.collapse();
+    else left.current?.expand();
+  };
   const [rightCollapsed, setRightCollapsed] = useState(true);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [deviceVisible, setDeviceVisible] = useState(false);
@@ -67,26 +87,38 @@ export function WorkspaceLayout({
     }
   }, [rightEnabled, mobileView]);
 
+  const setDrawerOpen = useCallback((open: boolean, width: number | string, collapseHistory = true) => {
+    if (mobile) {
+      setMobileView(open ? 'phone' : 'chat');
+      return;
+    }
+    if (!desktop) setDeviceVisible(open);
+    else if (open) {
+      if (collapseHistory && right.current?.isCollapsed() && !historyPreference.current) {
+        autoCollapsed.current = true;
+        left.current?.collapse();
+      }
+      right.current?.resize(width);
+    } else {
+      right.current?.collapse();
+      if (autoCollapsed.current) left.current?.expand();
+      autoCollapsed.current = false;
+    }
+  }, [desktop, mobile]);
+
+  useLayoutEffect(() => {
+    if (previousConversation.current !== conversationId || !rightEnabled) {
+      previousConversation.current = conversationId;
+      setDrawerOpen(false, defaultRightWidth);
+    }
+  }, [conversationId, rightEnabled, defaultRightWidth, setDrawerOpen]);
+
   useEffect(() => {
     if (!rightRequest || rightRequest.id === lastRightReqId.current) return;
     if (rightRequest.open && !rightEnabled) return;
     lastRightReqId.current = rightRequest.id;
-    if (desktop) {
-      if (rightRequest.open) {
-        left.current?.collapse();
-        right.current?.expand();
-        if (rightRequest.preferredWidth && !manuallyResizedRef.current) {
-          right.current?.resize(rightRequest.preferredWidth);
-        }
-      } else {
-        right.current?.collapse();
-      }
-    } else if (mobile) {
-      setMobileView(rightRequest.open ? 'phone' : 'chat');
-    } else {
-      setDeviceVisible(rightRequest.open);
-    }
-  }, [rightRequest, rightEnabled, desktop, mobile]);
+    if (rightEnabled) setDrawerOpen(rightRequest.open, rightRequest.preferredWidth ?? defaultRightWidth, rightRequest.collapseHistory);
+  }, [rightRequest, rightEnabled, defaultRightWidth, setDrawerOpen]);
 
   const historyDrawer = <Dialog.Root open={historyOpen} onOpenChange={setHistoryOpen}>
     <Dialog.Portal><Dialog.Overlay className="drawer-overlay" /><Dialog.Content className="drawer-content" aria-describedby={undefined}>
@@ -97,7 +129,7 @@ export function WorkspaceLayout({
   </Dialog.Root>;
 
   if (!desktop) {
-    const showCompactDevice = rightEnabled && deviceVisible;
+    const showCompactDevice = rightEnabled && (mobile ? mobileView === 'phone' : deviceVisible);
     return <div className="compact-shell">
       {historyDrawer}
       {mobile && rightEnabled && <div className="mobile-view-tabs"><button className={mobileView === 'chat' ? 'active' : ''} onClick={() => setMobileView('chat')}><MessageSquare size={15} />对话</button>
@@ -107,13 +139,9 @@ export function WorkspaceLayout({
           leftCollapsed: false,
           rightCollapsed: !showCompactDevice,
           onToggleLeft: () => setHistoryOpen(true),
-          onToggleRight: () => {
-            if (!rightEnabled) return;
-            if (mobile) setMobileView(mobileView === 'chat' ? 'phone' : 'chat');
-            else setDeviceVisible(!deviceVisible);
-          },
+          onToggleRight: () => setDrawerOpen(!showCompactDevice, defaultRightWidth),
         })}</section>
-        {showCompactDevice && <section className={`compact-device ${mobile && mobileView === 'chat' ? 'mobile-hidden' : ''}`}>{device(() => mobile ? setMobileView('chat') : setDeviceVisible(false))}</section>}
+        {rightEnabled && (!mobile || showCompactDevice) && <section className="compact-device" inert={!showCompactDevice}>{device(() => setDrawerOpen(false, defaultRightWidth))}</section>}
       </main>
     </div>;
   }
@@ -123,36 +151,40 @@ export function WorkspaceLayout({
       key={rightEnabled ? 'with-right' : 'no-right'}
       orientation="horizontal"
       className="workspace-group"
+      onLayoutChange={layout => {
+        setLeftCollapsed(layout.history === 0);
+        setRightCollapsed(!layout.device);
+      }}
+      onLayoutChanged={(layout, { isUserInteraction }) => {
+        if (!isUserInteraction) return;
+        const collapsed = layout.history === 0;
+        if (!layout.device && autoCollapsed.current) {
+          autoCollapsed.current = false;
+          if (!historyPreference.current) left.current?.expand();
+          return;
+        }
+        if (collapsed && autoCollapsed.current) return;
+        historyPreference.current = collapsed;
+        autoCollapsed.current = false;
+      }}
     >
-      <Panel id="history" panelRef={left} collapsible collapsedSize={0} defaultSize={leftCollapsed ? 0 : 248} minSize={200} maxSize={340}
-        onResize={size => setLeftCollapsed(size.asPercentage === 0)} className="panel-history">{sidebar(() => left.current?.collapse())}</Panel>
+      <Panel id="history" panelRef={left} collapsible collapsedSize={0} defaultSize={historyPreference.current ? 0 : 248} minSize={200} maxSize={340}
+        className="panel-history">{sidebar(() => toggleHistory(true))}</Panel>
       <Separator id="history-resizer" className="resize-handle" aria-label="调整会话栏宽度" />
       <Panel id="conversation" minSize={420} className="panel-conversation">{center({
         leftCollapsed,
         rightCollapsed: rightEnabled ? rightCollapsed : true,
-        onToggleLeft: () => leftCollapsed ? left.current?.expand() : left.current?.collapse(),
-        onToggleRight: () => {
-          if (!rightEnabled) return;
-          if (rightCollapsed) {
-            left.current?.collapse();
-            right.current?.expand();
-            if (!manuallyResizedRef.current) {
-              right.current?.resize(defaultRightWidth);
-            }
-          } else {
-            right.current?.collapse();
-          }
-        },
+        onToggleLeft: () => toggleHistory(!leftCollapsed),
+        onToggleRight: () => setDrawerOpen(rightCollapsed, defaultRightWidth),
       })}</Panel>
       {rightEnabled && <>
         <Separator
           id="device-resizer"
           className="resize-handle"
           aria-label="调整环境面板宽度"
-          onPointerDown={() => { manuallyResizedRef.current = true; }}
         />
         <Panel id="device" panelRef={right} collapsible collapsedSize={0} defaultSize={0} minSize={280} maxSize="65%"
-          onResize={size => setRightCollapsed(size.asPercentage === 0)} className="panel-device">{device(() => right.current?.collapse())}</Panel>
+          className="panel-device">{device(() => setDrawerOpen(false, defaultRightWidth))}</Panel>
       </>}
     </Group>
   </main>;
