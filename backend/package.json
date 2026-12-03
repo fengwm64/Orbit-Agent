@@ -22,6 +22,7 @@
     "@earendil-works/pi-ai": "1.4.0",
     "@earendil-works/pi-coding-agent": "1.4.0",
     "@orbit/phone-host": "file:../phone-runtime/host",
+    "acorn": "8.15.0",
     "smol-toml": "1.9.1",
     "typebox": "1.3.27"
   }

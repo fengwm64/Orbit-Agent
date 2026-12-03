@@ -2,9 +2,7 @@
  * browser_observe / browser_act：L5 Browser 沙盒的模型工具面（2 个粗粒度，
  * 见 docs/research/l5-browser-driver.md §4.4）。
  *
- * 声明在本文件（backend/src/browser/tools.ts）：名称、描述与 TypeBox schema
- * 显式拒绝额外参数（AGENTS.md 工具声明条款；browser 不是 computer_* 的 SDK
- * 工厂例外）。命令为结构化对象（非字符串拼 JSON），由 schema 约束形状。
+ * 工具参数外层拒绝额外键，命令字段由 codec 校验并诊断。
  *
  * 错误风格与 phone_unavailable 同族：可恢复的 SteelDriverError（沙盒不可达、
  * 容量占用）返回 isError + 指引文本，不终止任务；命令级失败（stale_ref、
@@ -13,77 +11,90 @@
  */
 
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
-import { Type } from 'typebox';
+import { Type, type TSchema } from 'typebox';
 import { BrowserDriver, ViewportChangedError, type BrowserObservation } from './driver.js';
 import { isRecoverableBrowserError, SteelRequestRejected } from './steel-client.js';
 import type { ToolMetadata } from '../tools/tool-metadata.js';
 import type { ToolResult } from '../tools/result.js';
 import type { EnvironmentControlGate } from '../environment/control-gate.js';
-
-const OBSERVE_NOTE = '动作前先观察获取 ref 句柄；对话框会出现在观察里，由你显式应答。';
-const ACT_NOTE = '目标优先用最新观察快照里的 ref；多标签页时所有命令（含 tab close/navigate/snapshot/wait）统一用 tab 字段指定标签页 id；坐标动作按最新截图尺寸给像素；遇到待处理对话框先用 dialog 命令显式应答（action: accept 或 dismiss）。';
+import {
+  browserCommandFields as fields, browserCommandNames, formatCommandDiagnostic, formatOutcomeErrorHint,
+  formatSteelRejection, translateCommandsForSteel, validateAndDiagnoseCommands,
+} from './command-codec.js';
 
 /** browser_observe / browser_act 共用的声明元数据投影（工作台 Schema 标签页用）。 */
-export function browserObserveMetadata(_policy?: { note: string }): ToolMetadata {
+export function browserObserveMetadata(): ToolMetadata {
   return {
     name: 'browser_observe', label: '观察浏览器',
-    description: `读取浏览器沙盒当前页面的截图、可交互元素快照（带 ref 句柄）、标签页列表与对话框。${OBSERVE_NOTE}`,
+    description: '读取浏览器沙盒当前页面的截图、可交互元素快照（带 ref 句柄）、所有标签页列表与待处理对话框。首次操作页面、页面视口变化或用户接管结束后先调用本工具获取最新 ref 与标签页 ID。',
     parameters: Type.Object({}, { additionalProperties: false }),
   };
 }
 
-export function browserActMetadata(policy: { maxCommands: number; note?: string }): ToolMetadata {
+export function browserActMetadata(policy: { maxCommands: number }): ToolMetadata {
   return {
     name: 'browser_act', label: '操作浏览器',
-    description: `在浏览器沙盒中顺序执行一批页面命令（导航、按 ref 点击、输入、坐标动作等），遇错即停；响应附带每条命令的执行结果与新观察。${ACT_NOTE}`,
+    description: [
+      `在浏览器沙盒中顺序执行 1–${policy.maxCommands} 条命令，遇错即停，返回每条执行回执和最新观察。参数校验失败时页面不受影响，上一帧观察仍有效。`,
+      '元素通过 target 传入最新快照的 ref 或 locator，mouse 坐标按最新截图的像素尺寸填写。标签页采用无状态寻址，没有切换命令。多标签页时，页面命令和 tab close 通过 tab 指定标签页 ID。',
+      '导航：navigate(url)、back、forward、reload。观察与读取：snapshot、screenshot、get(what)、is(what, target)、find(target)、pdf、eval(script)。',
+      '交互：click、hover、focus、type(text)、fill(value)、press(key)、keyboard(action, key)、release（释放按住的输入）、mouse(action)、select(values)、check、uncheck、upload(files)、drag(source, target)、scroll。',
+      'wait 六选一：target、text、url、load、seconds、download。固定等待用 seconds，条件等待可用 timeoutSeconds，两者互斥。',
+      '标签页用 tab(action: list/new/close)。对话框用 dialog(dialog, action: accept/dismiss) 按对话框 ID 应答，不带 tab。',
+      '将触发下载的动作与 wait(download: true, timeoutSeconds) 放在同一批。优先在页面触发下载，直接 navigate 到附件直链可能返回 ERR_ABORTED。',
+    ].join('\n'),
     parameters: Type.Object({
       commands: Type.Array(commandSchema, { minItems: 1, maxItems: policy.maxCommands,
-        description: `按顺序执行的命令对象，一次最多 ${policy.maxCommands} 条；目标优先用 browser_observe 快照里的 ref，坐标动作（mouse）按最新截图的像素尺寸给 x/y。` }),
+        description: '按顺序执行的命令对象。' }),
     }, { additionalProperties: false }),
   };
 }
 
-/** 命令形状：钢铁侧 29 种命令共享 {command, ...参数} 外形；细节约束（ref 格式、
- * 枚举值）由执行层报结构化错误，schema 只锁外壳与高频字段，避免任何 Steel
- * 响应/文档漂移让工具不可用。 */
+const optional = <T extends TSchema>(schema: T, description: string) =>
+  Type.Optional({ ...schema, description });
+
+// 命令对象保留额外键，让执行入口能按具体命令诊断。Codec 严格校验后才发送。
 const commandSchema = Type.Object({
-  command: Type.String({ minLength: 1,
-    description: '命令名：navigate/back/forward/reload/snapshot/screenshot/click/hover/focus/type/fill/press/keyboard/mouse/select/check/uncheck/upload/drag/get/is/wait/eval/tab/dialog 等。' }),
-  tab: Type.Optional(Type.String({ description: '目标标签页 id（如 "t285"）。多标签页时，navigate/snapshot/click/get/eval/wait/tab close 等均用 tab 指定目标标签页。' })),
-  url: Type.Optional(Type.String({ description: 'navigate 或 tab new 的目标网址。' })),
-  target: Type.Optional(Type.Union([Type.String(), Type.Object({
-    role: Type.Optional(Type.String()),
-    name: Type.Optional(Type.String()),
-    text: Type.Optional(Type.String()),
-    label: Type.Optional(Type.String({ description: 'aria-label / 关联 label 文本。' })),
-    placeholder: Type.Optional(Type.String({ description: '输入框 placeholder 文本。' })),
-    alt: Type.Optional(Type.String({ description: '图片 alt 文本。' })),
-    title: Type.Optional(Type.String({ description: '元素 title 属性。' })),
-    css: Type.Optional(Type.String()),
-    testid: Type.Optional(Type.String()),
-    exact: Type.Optional(Type.Boolean({ description: '文本匹配是否要求全等（默认子串匹配）。' })),
-    nth: Type.Optional(Type.Number()),
-  }, { additionalProperties: true, description: 'locator 对象：优先 ref 字符串；role+name/text/label/placeholder/alt/css 等作为备选。' })],
-  { description: '动作目标：快照里的 ref（如 "e12"）或 locator 对象/字符串。' })),
-  ref: Type.Optional(Type.String({ description: '部分命令的显式元素指向（不要用于 tab close；tab close 用 tab 字段）。' })),
-  text: Type.Optional(Type.String({ description: 'type/fill 的输入文本，或 wait text 的等待文本。' })),
-  value: Type.Optional(Type.String({ description: 'select 的选中值。' })),
-  attr: Type.Optional(Type.String({ description: 'get attr 读取的 HTML 属性名（如 "href"、"src"）。' })),
-  key: Type.Optional(Type.String({ description: 'press 的按键名（如 Enter、Escape、ArrowDown）。' })),
-  action: Type.Optional(Type.String({ description: '子动作：tab 用 list/new/close（close 时用 tab 字段传标签页 id）；mouse 用 move/click/wheel；dialog 用 accept/dismiss（从不自动应答）。' })),
-  x: Type.Optional(Type.Number({ minimum: 0, description: 'mouse 坐标：相对最新截图左边缘的像素。' })),
-  y: Type.Optional(Type.Number({ minimum: 0, description: 'mouse 坐标：相对最新截图上边缘的像素。' })),
-  script: Type.Optional(Type.String({ description: 'eval 的表达式；用表达式或 IIFE（(() => {…})()），函数体形态会静默返回空对象。' })),
-  dialog: Type.Optional(Type.String({ pattern: '^d-\\d+$', description: 'dialog 应答的目标对话框 id（观察里的 dialog.id，形如 d-1）。' })),
-  download: Type.Optional(Type.Boolean({ description: 'wait download: true 等待页面下载完成，结果自带文件名与字节数。' })),
-  seconds: Type.Optional(Type.Number({ minimum: 0.1, maximum: 50, description: 'wait 固定等待的秒数（上限 50）。' })),
-  load: Type.Optional(Type.Union([Type.Literal('domcontentloaded'), Type.Literal('load'), Type.Literal('networkidle')], { description: 'wait 等待页面加载状态。' })),
-  timeoutSeconds: Type.Optional(Type.Number({ minimum: 0.1, maximum: 50, description: 'wait 类命令的超时（秒，默认 10，上限 50）。' })),
-  interactive: Type.Optional(Type.Boolean({ description: 'snapshot 只输出可交互元素。' })),
-  compact: Type.Optional(Type.Boolean({ description: 'snapshot 输出精简树。' })),
-  depth: Type.Optional(Type.Number({ minimum: 1, description: 'snapshot 树深度。' })),
-  what: Type.Optional(Type.String({ description: '读取对象：get 用 text/html/markdown/value/attr/title/url/count 等（get text 须带 target，get attr 须带 target 与 attr）；is 用 visible/enabled/checked。' })),
-  files: Type.Optional(Type.Array(Type.String(), { description: 'upload 引用的会话文件名（须先经文件通道上传）。' })),
+  command: Type.String({ minLength: 1, description: `命令名：${browserCommandNames.join('、')}。` }),
+  tab: optional(fields.tab, '目标标签页 ID，来自最新观察（如 t285）。'),
+  url: optional(fields.url, 'navigate 或 tab new 的目标网址，或 wait 的网址条件。'),
+  target: optional(fields.target, '命令目标，使用快照中的 ref（如 e12）或 locator。'),
+  source: optional(fields.source, 'drag 的起点，使用快照中的 ref 或 locator。'),
+  frame: optional(fields.frame, '目标所在的 iframe locator，嵌套时按从外到内给出数组。'),
+  expect: optional(fields.expect, '对目标当前 role 或 name 的断言。'),
+  text: optional(fields.text, 'type 的输入文本、wait 的文本条件或 dialog 的 prompt 应答文本。'),
+  value: optional(fields.value, 'fill 清空输入后写入的文本。'),
+  attribute: optional(fields.attribute, 'get 的 what 为 "attr" 时读取的 HTML 属性名（如 href）。'),
+  values: optional(fields.values, 'select 的选中值，可传一个值或一组值。'),
+  files: optional(fields.files, 'upload 引用已上传到会话的文件名，可传一个名称或一组名称。'),
+  key: optional(fields.key, 'press 或 keyboard 的按键名（如 Enter、Escape、ArrowDown）。'),
+  action: Type.Optional(Type.String({ description: '子动作。tab: list/new/close，mouse: move/down/up/click/wheel，keyboard: down/up，dialog: accept/dismiss。' })),
+  x: optional(fields.x, 'mouse 相对最新截图左边缘的像素坐标。'),
+  y: optional(fields.y, 'mouse 相对最新截图上边缘的像素坐标。'),
+  button: optional(fields.button, 'click 或 mouse 使用的按键。'),
+  clicks: optional(fields.clicks, 'click 或 mouse 的点击次数。'),
+  deltaX: optional(fields.deltaX, 'mouse wheel 横向滚动偏移。'),
+  deltaY: optional(fields.deltaY, 'mouse wheel 纵向滚动偏移。'),
+  clear: optional(fields.clear, 'type 输入前是否清空。'),
+  delay: optional(fields.delay, 'type 逐字输入间隔，单位为毫秒。'),
+  direction: optional(fields.direction, 'scroll 滚动方向。'),
+  amount: optional(fields.amount, 'scroll 滚动的像素量。'),
+  script: optional(fields.script, 'eval 的 JavaScript 表达式或立即调用的函数（IIFE）。'),
+  dialog: optional(fields.dialog, '要应答的对话框 ID，来自观察中的 dialog.id。'),
+  state: optional(fields.state, 'wait 在指定 target 时等待的元素状态。'),
+  download: optional(fields.download, '填 true 等待下载完成，可配 timeoutSeconds，与其他等待条件互斥。'),
+  seconds: optional(fields.seconds, 'wait 的固定等待秒数，与其他等待条件及 timeoutSeconds 互斥。'),
+  load: optional(fields.load, 'wait 的页面加载状态条件。'),
+  timeoutSeconds: optional(fields.timeoutSeconds, 'wait 条件等待或 eval 的最大超时秒数，默认 10 秒。'),
+  interactive: optional(fields.interactive, 'snapshot 只输出可交互元素。'),
+  compact: optional(fields.compact, 'snapshot 输出精简树。'),
+  depth: optional(fields.depth, 'snapshot 树深度。'),
+  fullPage: optional(fields.fullPage, 'screenshot 是否截取整页。'),
+  format: optional(fields.format, 'screenshot 的格式选项，Harness 返回给模型的截图统一为 PNG。'),
+  quality: optional(fields.quality, 'screenshot 的有损压缩质量，Harness 使用 PNG 时忽略。'),
+  landscape: optional(fields.landscape, 'pdf 使用横向页面。'),
+  printBackground: optional(fields.printBackground, 'pdf 是否打印页面背景。'),
+  what: Type.Optional(Type.String({ description: 'get 读取 text/html/markdown/value/attr/title/url/count/box/locator。除 title 和 url 外均需 target，attr 还需 attribute。is 检查 visible/enabled/checked。' })),
 }, { additionalProperties: true });
 
 /** 对话框从不自动应答：观察文本必须把 dialog 摆到模型眼前让它显式决定。 */
@@ -132,51 +143,6 @@ export type PreviewCaptureHandler = (signal?: AbortSignal) => Promise<BrowserObs
 const EVAL_INLINE_LIMIT = 4000;
 const EVAL_PREVIEW_LIMIT = 2000;
 const PREVIEW_WORTHY_COMMANDS = new Set(['navigate', 'back', 'forward', 'reload', 'click', 'fill', 'type', 'press', 'select', 'check', 'uncheck', 'tab', 'dialog', 'eval']);
-
-const COMMAND_PARAM_HINTS: Record<string, string> = {
-  tab: 'tab 合法字段：action ("list"|"new"|"close")、tab（关闭时指定标签页 id，如 "t285"）、url（new 时可选）。',
-  get: 'get 合法字段：what ("text"|"html"|"markdown"|"value"|"attr"|"title"|"url"|"count")、target、attr（what="attr" 时必填属性名）、tab。',
-  wait: 'wait 合法字段：target / text / url / load / seconds / download（六选一）、timeoutSeconds（0.1–50 秒）、tab。',
-  navigate: 'navigate 合法字段：url（必填）、tab（多标签页时指定）。',
-  click: 'click 合法字段：target（ref 或 locator）、tab。',
-  eval: 'eval 合法字段：script（表达式或 IIFE）、tab。',
-  upload: 'upload 合法字段：target、files（已上传的会话文件名数组）、tab。',
-  dialog: 'dialog 合法字段：dialog（形如 "d-1"）、action ("accept"|"dismiss")、text（prompt 可选）、tab。',
-};
-
-function rejectedCommandHints(commands: readonly Record<string, unknown>[]): string {
-  const seen = new Set<string>();
-  const hints: string[] = [];
-  for (const cmd of commands) {
-    const name = typeof cmd.command === 'string' ? cmd.command : '';
-    if (!name || seen.has(name) || !COMMAND_PARAM_HINTS[name]) continue;
-    seen.add(name);
-    hints.push(COMMAND_PARAM_HINTS[name]);
-  }
-  return hints.length ? `\n参数速查：\n- ${hints.join('\n- ')}` : '';
-}
-
-function formatOutcomeErrorHint(outcome: { command: string; error?: { code?: string; message?: string; reason?: string } }): string {
-  const code = outcome.error?.code;
-  const message = outcome.error?.message ?? '';
-  const reason = (outcome.error as { reason?: string } | undefined)?.reason;
-  if (code === 'not_actionable' && (reason === 'covered' || /covered by/i.test(message))) {
-    return '\n  提示：元素被顶部吸顶栏或浮层遮挡。可先用 mouse wheel 滚动避开遮挡，或用 eval 将元素 scrollIntoView({ block: "center" }) 后再点击；若是下载链接，可用 eval 移除 target="_blank" 并调用 .click()，在同一批次紧跟 { command: "wait", download: true, timeoutSeconds: 30 } 下载。';
-  }
-  return '';
-}
-
-/** 将模型侧以秒为单位的 wait 参数换算为 Steel 原生毫秒字段。 */
-function translateCommandsForSteel(commands: readonly Record<string, unknown>[]): Record<string, unknown>[] {
-  return commands.map(command => {
-    if (command.command !== 'wait') return command;
-    const { timeoutSeconds, seconds, ...rest } = command;
-    const translated: Record<string, unknown> = { ...rest };
-    if (typeof timeoutSeconds === 'number') translated.timeout = Math.round(timeoutSeconds * 1000);
-    if (typeof seconds === 'number') translated.ms = Math.round(seconds * 1000);
-    return translated;
-  });
-}
 
 export function evalSpillGuidance(sandboxPath: string): string {
   return `完整结果已保存至沙盒 ${sandboxPath}，可用 computer_read（支持 offset/limit 分页）、computer_grep 或 computer_bash 按需检索。`;
@@ -242,6 +208,14 @@ export function createBrowserTools(
   const act: ToolDefinition<ReturnType<typeof browserActMetadata>['parameters']> = {
     ...browserActMetadata(actPolicy), executionMode: 'sequential',
     async execute(_id, { commands }, signal) {
+      const diagnostic = validateAndDiagnoseCommands(commands);
+      if (diagnostic) {
+        return {
+          isError: true,
+          content: [{ type: 'text', text: formatCommandDiagnostic(diagnostic) }],
+          details: { summary: { kind: 'browser_tool_error', error: 'invalid_request' } },
+        };
+      }
       try {
         const steelCommands = translateCommandsForSteel(commands);
         const execute = (tookOver = false) => tookOver ? undefined : driver.act(steelCommands, signal);
@@ -253,7 +227,7 @@ export function createBrowserTools(
         }
         const { outcomes, observation } = resultAfterControl;
         const result = observationContent(observation) as ToolResult;
-        const outcomeLines = await Promise.all(outcomes.map(async outcome => {
+        const outcomeLines = await Promise.all(outcomes.map(async (outcome, index) => {
           const head = `${outcome.command}: ${outcome.ok ? 'ok' : '失败'}`;
           if (outcome.ok) {
             let extra = '';
@@ -266,7 +240,7 @@ export function createBrowserTools(
             }
             return `${head}.${extra}`;
           }
-          return `${head} ${outcome.error?.code ?? 'unknown'} — ${outcome.error?.message ?? ''}${formatOutcomeErrorHint(outcome)}`;
+          return `${head} ${outcome.error?.code ?? 'unknown'} — ${outcome.error?.message ?? ''}${formatOutcomeErrorHint(outcome, commands[index] ?? {}, commands, index)}`;
         }));
         // 中止位置是纯事实（不含环境知识）：Steel 遇错即停，批内后续命令未执行也不在
         // outcomes 里——模型看不到「被跳过」。补一行中止位置让它一步推断该重发哪些。
@@ -310,7 +284,7 @@ export function createBrowserTools(
         if (error instanceof SteelRequestRejected) {
           return {
             isError: true,
-            content: [{ type: 'text', text: `${error.message}${rejectedCommandHints(commands)}` }],
+            content: [{ type: 'text', text: formatSteelRejection(error, commands) }],
             details: { summary: { kind: 'browser_tool_error', error: error.code } },
           };
         }

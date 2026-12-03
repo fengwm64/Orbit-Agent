@@ -23,3 +23,43 @@ test('外壳仍锁死：未知顶层参数被拒', () => {
   assert.throws(() => validateToolArguments(tool, call({ commands: [] })));
   assert.throws(() => validateToolArguments(tool, call({ commands: Array.from({ length: 11 }, () => ({ command: 'click' })) })), /more than 10|maximum/i);
 });
+
+test('命令信封容许旧字段进入执行器诊断，schema 仅声明正确字段', () => {
+  const aliases = { command: 'wait', timeout: 5000, ms: 1000, ref: 'e1', attr: 'href' };
+  const validated = validateToolArguments(tool, call({ commands: [aliases] }));
+  assert.deepEqual(validated.commands[0], aliases);
+  const metadata = browserActMetadata({ maxCommands: 10 });
+  const schema = metadata.parameters as {
+    additionalProperties: boolean;
+    properties: { commands: { items: { additionalProperties: boolean; properties: Record<string, Record<string, unknown>> } } };
+  };
+  const { additionalProperties, properties } = schema.properties.commands.items;
+  assert.equal(schema.additionalProperties, false);
+  assert.equal(additionalProperties, true);
+  for (const key of ['ref', 'attr', 'timeout', 'ms']) assert.equal(Object.hasOwn(properties, key), false, key);
+  assert.equal(properties.attribute.type, 'string');
+  assert.equal(properties.seconds.maximum, 30);
+  assert.equal(properties.timeoutSeconds.maximum, 50);
+  assert.equal(properties.depth.minimum, 0);
+  assert.equal(properties.depth.type, 'integer');
+  assert.equal(properties.amount.minimum, 1);
+  assert.equal(properties.clicks.minimum, 1);
+  assert.equal(properties.clicks.maximum, 3);
+  for (const key of ['tab', 'state', 'source', 'direction', 'button', 'deltaX', 'deltaY', 'frame', 'expect']) {
+    assert.ok(Object.hasOwn(properties, key), key);
+  }
+  for (const key of ['clear', 'fullPage', 'download']) assert.equal(properties[key].type, 'boolean');
+  for (const [command, field] of [['select', 'values'], ['upload', 'files']]) {
+    for (const payload of ['choice', ['choice']]) {
+      const entry = { command, target: 'e12', [field]: payload };
+      assert.deepEqual(validateToolArguments(tool, call({ commands: [entry] })).commands[0], entry);
+    }
+  }
+
+  assert.match(metadata.description, /wait 六选一.*seconds.*timeoutSeconds.*互斥/);
+  assert.match(metadata.description, /标签页采用无状态寻址.*没有切换命令/);
+  assert.match(metadata.description, /dialog.*不带 tab/);
+  assert.match(metadata.description, /上一帧观察仍有效/);
+  assert.doesNotMatch(metadata.description, /(?:get\s+attr|seconds.{0,12}上限\s*50)/);
+  assert.match(String(properties.attribute.description), /what 为 "attr"/);
+});

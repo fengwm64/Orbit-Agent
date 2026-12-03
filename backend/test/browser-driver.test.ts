@@ -3,6 +3,7 @@ import { test, type TestContext } from 'node:test';
 import { createServer, type Server, type IncomingMessage, type ServerResponse } from 'node:http';
 import { once } from 'node:events';
 import { createHash } from 'node:crypto';
+import { validateToolArguments } from '@earendil-works/pi-ai';
 import { createOrbitSession } from '../src/agent/create-session.js';
 import { PhoneRuntimeHandle } from '../src/agent/phone-runtime-handle.js';
 import { ComputerDriver } from '../src/computer/driver.js';
@@ -15,6 +16,7 @@ import { join } from 'node:path';
 
 import { BrowserDriver } from '../src/browser/driver.js';
 import { createBrowserTools } from '../src/browser/tools.js';
+import { EnvironmentControlGate } from '../src/environment/control-gate.js';
 import { SteelRequestRejected, type SteelCommandsResponse } from '../src/browser/steel-client.js';
 
 interface RecordedRequest { method: string; path: string; body: Buffer }
@@ -780,7 +782,7 @@ test('act 遇错中止：结果文本标注中止位置与未执行命令数（�
   t.after(() => steel.close());
   const driver = new BrowserDriver({ ...driverOptions, baseUrl: steel.baseUrl });
   const act = createBrowserTools(driver).find(tool => tool.name === 'browser_act')!;
-  const commands = [{ command: 'navigate', url: 'https://x/64' }, { command: 'wait', download: true, timeout: 5000 }];
+  const commands = [{ command: 'navigate', url: 'https://x/64' }, { command: 'wait', download: true, timeoutSeconds: 5 }];
   const result = await act.execute('r1', { commands }, undefined, undefined, {} as never);
   const text = (result.content.find(part => part.type === 'text') as { text: string }).text;
   assert.match(text, /批次在第 1 条命令后中止（遇错即停），后续 1 条命令未执行。/);
@@ -1644,38 +1646,77 @@ test('browser_act：遮挡错误与新标签跳过下载给出恢复指引，无
   await driver.dispose();
 });
 
-test('browser_act：commandSchema 声明 tab/attr 与秒级 wait 参数换算，invalid_request 附带合法参数速查', async t => {
+test('browser_act 在接管 gate 和 Steel 请求前拒绝非法批次，保留上一帧观察', { timeout: 5000 }, async t => {
+  const steel = await mockSteel();
+  t.after(steel.close);
+  const driver = new BrowserDriver({ ...driverOptions, baseUrl: steel.baseUrl });
+  const gate = new EnvironmentControlGate();
+  t.after(() => gate.dispose());
+  await gate.acquire('browser');
+  const [, actTool] = createBrowserTools(driver, gate);
+  const commands = [
+    { command: 'navigate', url: 'https://example.com/' },
+    { command: 'wait', tab: 't289', seconds: 2, download: true },
+  ];
+  const result = await actTool.execute('bad-wait', { commands }, undefined, undefined, {} as never);
+  assert.equal(result.isError, true);
+  assert.deepEqual(result.details, { summary: { kind: 'browser_tool_error', error: 'invalid_request' } });
+  const text = result.content.find(part => part.type === 'text')?.text ?? '';
+  assert.match(text, /^invalid_request: commands\[1\]\nseconds 不能与 download 一起使用/);
+  assert.match(text, /"tab": "t289"/);
+  assert.match(text, /"timeoutSeconds": 2/);
+  const aliasArgs = validateToolArguments(actTool as never, {
+    id: 'old-timeout', name: 'browser_act', type: 'toolCall',
+    arguments: { commands: [{ command: 'wait', download: true, timeout: 5000 }] },
+  });
+  const aliasError = await actTool.execute('old-timeout', aliasArgs, undefined, undefined, {} as never);
+  assert.equal(aliasError.isError, true);
+  assert.deepEqual(aliasError.details, result.details);
+  assert.match(aliasError.content.find(part => part.type === 'text')?.text ?? '', /"timeoutSeconds": 5/);
+  assert.equal(gate.snapshot().browser.pausedAgent, false);
+  assert.deepEqual(steel.requests, []);
+  assert.equal(driver.hasActiveSession(), false);
+});
+
+test('browser_act 将秒转换为 Steel 毫秒，422 只附出错命令的模型字段', async t => {
   const received: Record<string, unknown>[][] = [];
   const steel = await mockSteel({
     commands: (_id, body, res) => {
       const cmds = body.commands as Record<string, unknown>[];
       received.push(cmds);
-      if (cmds[0]?.command === 'wait') {
-        return json(res, observeResponse({ results: [{ command: 'wait', ok: true, effect: 'none' }], page: { tab: 't1', url: 'https://example.com/' } }));
+      if (received.length === 1) {
+        return json(res, observeResponse({
+          results: cmds.map(cmd => ({ command: String(cmd.command), ok: true })),
+        }));
       }
-      return json(res, { error: { code: 'invalid_request', message: 'commands.0: Unrecognized key: "ref"' } }, 400);
+      return json(res, { error: { code: 'invalid_request', message: 'commands.1: ms maximum 30000, timeout maximum 50000' } }, 422);
     },
   });
   t.after(steel.close);
-
   const driver = new BrowserDriver({ ...driverOptions, baseUrl: steel.baseUrl });
-  const actTool = createBrowserTools(driver).find(tool => tool.name === 'browser_act')!;
-  const itemProps = (actTool.parameters as { properties: { commands: { items: { properties: Record<string, Record<string, unknown>> } } } }).properties.commands.items.properties;
-  assert.ok(itemProps.tab, 'schema 必须显式声明 tab');
-  assert.ok(itemProps.attr, 'schema 必须显式声明 attr');
-  assert.equal(itemProps.timeoutSeconds.maximum, 50, 'wait 超时单位统一为秒且上限 50');
-  assert.equal(itemProps.seconds.maximum, 50, 'wait 固定等待单位统一为秒且上限 50');
+  const [, actTool] = createBrowserTools(driver);
+  const run = (commands: Record<string, unknown>[]) =>
+    actTool.execute('act', { commands }, undefined, undefined, {} as never);
 
-  // 秒级 wait 参数换算为 Steel 原生毫秒字段
-  const waited = await actTool.execute('wait-sec', { commands: [{ command: 'wait', seconds: 1.5, timeoutSeconds: 12 }] }, undefined, undefined, {} as never);
+  const waited = await run([
+    { command: 'wait', seconds: 1.5 },
+    { command: 'wait', target: 'e1', state: 'visible', timeoutSeconds: 12 },
+    { command: 'eval', script: 'document.title', timeoutSeconds: 5 },
+  ]);
   assert.notEqual(waited.isError, true);
-  assert.deepEqual(received[0], [{ command: 'wait', ms: 1500, timeout: 12000 }]);
+  assert.deepEqual(received[0], [
+    { command: 'wait', ms: 1500 },
+    { command: 'wait', target: 'e1', state: 'visible', timeout: 12000 },
+    { command: 'eval', script: 'document.title', timeout: 5000 },
+  ]);
 
-  const res = await actTool.execute('bad-tab', { commands: [{ command: 'tab', action: 'close', ref: 't287' }] }, undefined, undefined, {} as never);
-  assert.equal(res.isError, true);
-  assert.equal((res.details as { summary: { kind: string } }).summary.kind, 'browser_tool_error');
-  const text = res.content.find(part => part.type === 'text')?.text ?? '';
-  assert.match(text, /Unrecognized key: "ref"/);
-  assert.match(text, /tab 合法字段：.*tab（关闭时指定标签页 id/);
+  const rejected = await run([{ command: 'snapshot' }, { command: 'wait', seconds: 0.1 }]);
+  assert.equal(received.length, 2);
+  assert.equal(rejected.isError, true);
+  assert.deepEqual(rejected.details, { summary: { kind: 'browser_tool_error', error: 'invalid_request' } });
+  const text = rejected.content.find(part => part.type === 'text')?.text ?? '';
+  assert.match(text, /commands.1: seconds maximum 30s, timeoutSeconds maximum 50s/);
+  assert.match(text, /wait 合法字段/);
+  assert.doesNotMatch(text, /snapshot 合法字段|\b(?:ms|timeout|30000|50000)\b/);
   await driver.dispose();
 });
