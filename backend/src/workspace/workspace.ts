@@ -135,8 +135,14 @@ export class Workspace {
 
   async releaseEnvironmentControl(environment: ControllableEnvironment) {
     if (environment === 'browser') {
+      const wasControlling = this.controlGate.isUserControlling('browser');
       await this.agent?.environments?.browser.releaseHeldInput().catch(() => {});
-      return this.controlGate.release(environment);
+      const snapshot = this.controlGate.release(environment);
+      // 若 Agent 正处于 ask_human 挂起等待，用户结束浏览器接管并点击「完成」后立即唤醒 Agent 继续处理。
+      if (wasControlling && this.pendingQuestion && !this.resetting && !this.closed) {
+        this.pendingQuestion.resolve('用户已在浏览器中完成接管操作，请调用 browser_observe 观察最新页面并继续处理。');
+      }
+      return snapshot;
     }
     if (!this.phoneControl) return this.releasePhoneControl();
     this.phoneRelease ??= this.phoneControl.then(() => {}, () => {}).then(() => this.releasePhoneControl())

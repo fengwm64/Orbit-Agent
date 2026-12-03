@@ -71,7 +71,7 @@ test('搜索文本清洗：标题去重、摘要去重复标题行、匿名占�
   assert(!text.includes('# Shenzhen'), '摘要开头的标题行去掉');
   assert(!text.includes(placeholder), '匿名占位符不进模型文本');
   assert.match(text, /\[人名\]/);
-  assert.match(text, /\n\n\[2\] 另一条/, '条目之间空行分隔');
+  assert.match(text, /\n\n---\n\n\[2\] 另一条/, '条目之间用 --- 分隔');
   assert(!/\n{3,}/.test(text), '摘要内连续空行压缩为一个');
   const raw = summaryOf(result) as { results: { title: string; summary: string }[] };
   assert.match(raw.results[0].title, / - /, 'details 保留原始标题');

@@ -96,8 +96,9 @@ export function createWebTools(web: WebGateway, budget: WebBudget, policy: WebPo
       const started = performance.now();
       try {
         const results = await web.search(query, count ?? policy.search.defaultCount, signal);
+        const body = results.map((item, index) => searchEntry(index + 1, item)).join('\n\n---\n\n');
         const text = results.length
-          ? [`搜索：${query}（${results.length} 条结果）`, ...results.map((item, index) => searchEntry(index + 1, item))].join('\n\n')
+          ? `搜索：${query}（${results.length} 条结果）\n\n${body}`
           : `搜索：${query}（0 条结果）。可换关键词、减少限定条件或调整搜索语法后重试。`;
         return {
           content: [{ type: 'text' as const, text: gate.warning ? `${text}\n${gate.warning}` : text }],

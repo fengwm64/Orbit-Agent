@@ -76,9 +76,9 @@ const commandSchema = Type.Object({
   script: Type.Optional(Type.String({ description: 'eval 的表达式；用表达式或 IIFE（(() => {…})()），函数体形态会静默返回空对象。' })),
   dialog: Type.Optional(Type.String({ pattern: '^d-\\d+$', description: 'dialog 应答的目标对话框 id（观察里的 dialog.id，形如 d-1）。' })),
   download: Type.Optional(Type.Boolean({ description: 'wait download: true 等待页面下载完成，结果自带文件名与字节数。' })),
-  ms: Type.Optional(Type.Number({ minimum: 1, maximum: 50000, description: 'wait 固定等待的毫秒数（上限 50000）。' })),
+  seconds: Type.Optional(Type.Number({ minimum: 0.1, maximum: 50, description: 'wait 固定等待的秒数（上限 50）。' })),
   load: Type.Optional(Type.Union([Type.Literal('domcontentloaded'), Type.Literal('load'), Type.Literal('networkidle')], { description: 'wait 等待页面加载状态。' })),
-  timeout: Type.Optional(Type.Number({ minimum: 1, maximum: 50000, description: 'wait 类命令的超时（毫秒，默认 10000，上限 50000）。' })),
+  timeoutSeconds: Type.Optional(Type.Number({ minimum: 0.1, maximum: 50, description: 'wait 类命令的超时（秒，默认 10，上限 50）。' })),
   interactive: Type.Optional(Type.Boolean({ description: 'snapshot 只输出可交互元素。' })),
   compact: Type.Optional(Type.Boolean({ description: 'snapshot 输出精简树。' })),
   depth: Type.Optional(Type.Number({ minimum: 1, description: 'snapshot 树深度。' })),
@@ -136,7 +136,7 @@ const PREVIEW_WORTHY_COMMANDS = new Set(['navigate', 'back', 'forward', 'reload'
 const COMMAND_PARAM_HINTS: Record<string, string> = {
   tab: 'tab 合法字段：action ("list"|"new"|"close")、tab（关闭时指定标签页 id，如 "t285"）、url（new 时可选）。',
   get: 'get 合法字段：what ("text"|"html"|"markdown"|"value"|"attr"|"title"|"url"|"count")、target、attr（what="attr" 时必填属性名）、tab。',
-  wait: 'wait 合法字段：target / text / url / load / ms / download（六选一）、timeout（1–50000ms）、tab。',
+  wait: 'wait 合法字段：target / text / url / load / seconds / download（六选一）、timeoutSeconds（0.1–50 秒）、tab。',
   navigate: 'navigate 合法字段：url（必填）、tab（多标签页时指定）。',
   click: 'click 合法字段：target（ref 或 locator）、tab。',
   eval: 'eval 合法字段：script（表达式或 IIFE）、tab。',
@@ -161,9 +161,21 @@ function formatOutcomeErrorHint(outcome: { command: string; error?: { code?: str
   const message = outcome.error?.message ?? '';
   const reason = (outcome.error as { reason?: string } | undefined)?.reason;
   if (code === 'not_actionable' && (reason === 'covered' || /covered by/i.test(message))) {
-    return '\n  提示：元素被顶部吸顶栏或浮层遮挡。可先用 mouse wheel 滚动避开遮挡，或用 eval 将元素 scrollIntoView({ block: "center" }) 后再点击；若是下载链接，可用 eval 移除 target="_blank" 并调用 .click()，在同一批次紧跟 { command: "wait", download: true, timeout: 30000 } 下载。';
+    return '\n  提示：元素被顶部吸顶栏或浮层遮挡。可先用 mouse wheel 滚动避开遮挡，或用 eval 将元素 scrollIntoView({ block: "center" }) 后再点击；若是下载链接，可用 eval 移除 target="_blank" 并调用 .click()，在同一批次紧跟 { command: "wait", download: true, timeoutSeconds: 30 } 下载。';
   }
   return '';
+}
+
+/** 将模型侧以秒为单位的 wait 参数换算为 Steel 原生毫秒字段。 */
+function translateCommandsForSteel(commands: readonly Record<string, unknown>[]): Record<string, unknown>[] {
+  return commands.map(command => {
+    if (command.command !== 'wait') return command;
+    const { timeoutSeconds, seconds, ...rest } = command;
+    const translated: Record<string, unknown> = { ...rest };
+    if (typeof timeoutSeconds === 'number') translated.timeout = Math.round(timeoutSeconds * 1000);
+    if (typeof seconds === 'number') translated.ms = Math.round(seconds * 1000);
+    return translated;
+  });
 }
 
 async function formatEvalValue(
@@ -227,7 +239,8 @@ export function createBrowserTools(
     ...browserActMetadata(actPolicy), executionMode: 'sequential',
     async execute(_id, { commands }, signal) {
       try {
-        const execute = (tookOver = false) => tookOver ? undefined : driver.act(commands, signal);
+        const steelCommands = translateCommandsForSteel(commands);
+        const execute = (tookOver = false) => tookOver ? undefined : driver.act(steelCommands, signal);
         const resultAfterControl = await (controlGate ? controlGate.runForAgent('browser', signal, execute) : execute());
         if (!resultAfterControl) {
           return { isError: true,

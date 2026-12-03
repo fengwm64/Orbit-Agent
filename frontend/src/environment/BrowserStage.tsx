@@ -892,6 +892,7 @@ export function BrowserStage({
             style={viewportSize ? { width: viewportSize.width, height: viewportSize.height } : undefined}
             tabIndex={controlled && active ? 0 : -1}
             role={controlled && active ? 'application' : 'img'}
+            title={controlled && active ? undefined : '观察模式（只读）：点击「接管控制」后可操作页面'}
             aria-label={controlled && active ? '可交互浏览器画面，点击、拖动或输入以控制页面' : '浏览器只读预览画面'}
             onPointerDown={onViewportPointerDown}
             onPointerMove={onViewportPointerMove}

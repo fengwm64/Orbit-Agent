@@ -1633,20 +1633,28 @@ test('browser_act：遮挡错误与新标签跳过下载给出恢复指引，无
   assert.deepEqual((nav.details as { previewScreenshot?: unknown }).previewScreenshot, previewShot);
 
   // 2. click 被顶部栏遮挡时给出明确恢复指引
-  const covered = await actTool.execute('n2', { commands: [{ command: 'click', target: 'e1' }, { command: 'wait', download: true, timeout: 5000 }] }, undefined, undefined, {} as never);
+  const covered = await actTool.execute('n2', { commands: [{ command: 'click', target: 'e1' }, { command: 'wait', download: true, timeoutSeconds: 5 }] }, undefined, undefined, {} as never);
   assert.equal(covered.isError, true);
   assert.match(textOf(covered), /元素被顶部吸顶栏或浮层遮挡/);
   assert.match(textOf(covered), /target="_blank"/);
 
   // 3. eval 打开新标签页导致后续 wait(download) 被跳过时给出明确指引
-  const opened = await actTool.execute('n3', { commands: [{ command: 'eval', script: 'click()' }, { command: 'wait', download: true, timeout: 5000 }] }, undefined, undefined, {} as never);
+  const opened = await actTool.execute('n3', { commands: [{ command: 'eval', script: 'click()' }, { command: 'wait', download: true, timeoutSeconds: 5 }] }, undefined, undefined, {} as never);
   assert.match(textOf(opened), /打开了新标签页导致后续 wait\(download\) 未执行/);
   await driver.dispose();
 });
 
-test('browser_act：commandSchema 声明 tab/attr 与 timeout<=50000，invalid_request 附带合法参数速查', async t => {
+test('browser_act：commandSchema 声明 tab/attr 与秒级 wait 参数换算，invalid_request 附带合法参数速查', async t => {
+  const received: Record<string, unknown>[][] = [];
   const steel = await mockSteel({
-    commands: (_id, _body, res) => json(res, { error: { code: 'invalid_request', message: 'commands.0: Unrecognized key: "ref"' } }, 400),
+    commands: (_id, body, res) => {
+      const cmds = body.commands as Record<string, unknown>[];
+      received.push(cmds);
+      if (cmds[0]?.command === 'wait') {
+        return json(res, observeResponse({ results: [{ command: 'wait', ok: true, effect: 'none' }], page: { tab: 't1', url: 'https://example.com/' } }));
+      }
+      return json(res, { error: { code: 'invalid_request', message: 'commands.0: Unrecognized key: "ref"' } }, 400);
+    },
   });
   t.after(steel.close);
 
@@ -1655,7 +1663,13 @@ test('browser_act：commandSchema 声明 tab/attr 与 timeout<=50000，invalid_r
   const itemProps = (actTool.parameters as { properties: { commands: { items: { properties: Record<string, Record<string, unknown>> } } } }).properties.commands.items.properties;
   assert.ok(itemProps.tab, 'schema 必须显式声明 tab');
   assert.ok(itemProps.attr, 'schema 必须显式声明 attr');
-  assert.equal(itemProps.timeout.maximum, 50000, 'wait timeout 上限写入 schema');
+  assert.equal(itemProps.timeoutSeconds.maximum, 50, 'wait 超时单位统一为秒且上限 50');
+  assert.equal(itemProps.seconds.maximum, 50, 'wait 固定等待单位统一为秒且上限 50');
+
+  // 秒级 wait 参数换算为 Steel 原生毫秒字段
+  const waited = await actTool.execute('wait-sec', { commands: [{ command: 'wait', seconds: 1.5, timeoutSeconds: 12 }] }, undefined, undefined, {} as never);
+  assert.notEqual(waited.isError, true);
+  assert.deepEqual(received[0], [{ command: 'wait', ms: 1500, timeout: 12000 }]);
 
   const res = await actTool.execute('bad-tab', { commands: [{ command: 'tab', action: 'close', ref: 't287' }] }, undefined, undefined, {} as never);
   assert.equal(res.isError, true);
