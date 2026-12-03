@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNo
 import { Group, Panel, Separator, type PanelImperativeHandle } from 'react-resizable-panels';
 import * as Dialog from '@radix-ui/react-dialog';
 import { MessageSquare, Smartphone, X } from 'lucide-react';
+import { useMedia } from '../app/useMedia';
 import { IconButton } from '../components/Button';
 
 export interface CenterControls {
@@ -14,24 +15,8 @@ export interface RightPanelRequest {
   collapseHistory?: boolean;
   preferredWidth?: number | string;
 }
-export function useMedia(query: string) {
-  const [matches, setMatches] = useState(() =>
-    typeof window !== 'undefined' && typeof window.matchMedia === 'function' ? window.matchMedia(query).matches : false);
-  useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
-    const media = window.matchMedia(query); const update = () => setMatches(media.matches);
-    update();
-    if (typeof media.addEventListener === 'function') {
-      media.addEventListener('change', update);
-      return () => media.removeEventListener('change', update);
-    }
-    media.addListener?.(update);
-    return () => media.removeListener?.(update);
-  }, [query]);
-  return matches;
-}
-
 export function WorkspaceLayout({
+  library,
   conversationId,
   sidebar,
   device,
@@ -41,6 +26,7 @@ export function WorkspaceLayout({
   rightRequest,
   onRightCollapsedChange,
 }: {
+  library?: ReactNode;
   conversationId?: string;
   sidebar(onToggle: () => void): ReactNode;
   device(onToggle: () => void): ReactNode;
@@ -123,18 +109,19 @@ export function WorkspaceLayout({
   const historyDrawer = <Dialog.Root open={historyOpen} onOpenChange={setHistoryOpen}>
     <Dialog.Portal><Dialog.Overlay className="drawer-overlay" /><Dialog.Content className="drawer-content" aria-describedby={undefined}>
       <Dialog.Title className="sr-only">会话历史</Dialog.Title>
-      <div onClickCapture={event => { if ((event.target as HTMLElement).closest('.history-select')) setHistoryOpen(false); }}>{sidebar(() => setHistoryOpen(false))}</div>
+      <div onClick={event => { if ((event.target as HTMLElement).closest('.history-select, .new-chat')) setHistoryOpen(false); }}>{sidebar(() => setHistoryOpen(false))}</div>
       <Dialog.Close asChild><IconButton label="关闭会话历史" className="drawer-close"><X size={18} /></IconButton></Dialog.Close>
     </Dialog.Content></Dialog.Portal>
   </Dialog.Root>;
 
+  let home: ReactNode;
   if (!desktop) {
     const showCompactDevice = rightEnabled && (mobile ? mobileView === 'phone' : deviceVisible);
-    return <div className="compact-shell">
+    home = <div className="compact-shell">
       {historyDrawer}
       {mobile && rightEnabled && <div className="mobile-view-tabs"><button className={mobileView === 'chat' ? 'active' : ''} onClick={() => setMobileView('chat')}><MessageSquare size={15} />对话</button>
         <button className={mobileView === 'phone' ? 'active' : ''} onClick={() => setMobileView('phone')}><Smartphone size={15} />环境</button></div>}
-      <main className={`compact-workspace ${showCompactDevice ? 'device-visible' : ''}`}>
+      <div className={`compact-workspace ${showCompactDevice ? 'device-visible' : ''}`}>
         <section className={`compact-chat ${mobile && rightEnabled && mobileView === 'phone' ? 'mobile-hidden' : ''}`}>{center({
           leftCollapsed: false,
           rightCollapsed: !showCompactDevice,
@@ -142,13 +129,10 @@ export function WorkspaceLayout({
           onToggleRight: () => setDrawerOpen(!showCompactDevice, defaultRightWidth),
         })}</section>
         {rightEnabled && (!mobile || showCompactDevice) && <section className="compact-device" inert={!showCompactDevice}>{device(() => setDrawerOpen(false, defaultRightWidth))}</section>}
-      </main>
+      </div>
     </div>;
-  }
-
-  return <main className="workspace-shell">
+  } else home = <div className="workspace-shell">
     <Group
-      key={rightEnabled ? 'with-right' : 'no-right'}
       orientation="horizontal"
       className="workspace-group"
       onLayoutChange={layout => {
@@ -177,15 +161,14 @@ export function WorkspaceLayout({
         onToggleLeft: () => toggleHistory(!leftCollapsed),
         onToggleRight: () => setDrawerOpen(rightCollapsed, defaultRightWidth),
       })}</Panel>
-      {rightEnabled && <>
-        <Separator
-          id="device-resizer"
-          className="resize-handle"
-          aria-label="调整环境面板宽度"
-        />
-        <Panel id="device" panelRef={right} collapsible collapsedSize={0} defaultSize={0} minSize={280} maxSize="65%"
-          className="panel-device">{device(() => setDrawerOpen(false, defaultRightWidth))}</Panel>
-      </>}
+      <Separator id="device-resizer" className="resize-handle" aria-label="调整环境面板宽度"
+        hidden={!rightEnabled} disabled={!rightEnabled} />
+      <Panel id="device" panelRef={right} collapsible collapsedSize={0} defaultSize={0} minSize={280} maxSize="65%"
+        disabled={!rightEnabled} className="panel-device">{rightEnabled && device(() => setDrawerOpen(false, defaultRightWidth))}</Panel>
     </Group>
-  </main>;
+  </div>;
+  return <div className="workspace-body">
+    <div className="home-workspace" inert={!!library} data-inactive={library ? true : undefined}>{home}</div>
+    {library}
+  </div>;
 }

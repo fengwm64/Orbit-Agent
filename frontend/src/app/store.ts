@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { clearConversationDrafts } from '../chat/attachmentDraft';
 import { stripTraceUrl } from '../chat/traceUrl';
 import { api, post } from './api';
 import type {
@@ -153,6 +154,7 @@ export class WorkspaceStore {
     const conversations = { ...this.state.conversations };
     const data = { ...this.state.data };
     delete conversations[id]; delete data[id];
+    clearConversationDrafts(id);
     this.pending.delete(id); this.loading.delete(id);
     this.loadVersions.set(id, (this.loadVersions.get(id) ?? 0) + 1);
     let selectedId = this.state.selectedId;
@@ -278,9 +280,9 @@ export class WorkspaceStore {
     this.emit();
   }
 
-  async send(prompt: string, model: string | undefined, thinkingLevel: string, fast = false, taskId?: string) {
+  async send(prompt: string, model: string | undefined, thinkingLevel: string, fast = false, taskId?: string, attachments?: string[]) {
     if (!this.state.selectedId) return;
-    await api.send(this.state.selectedId, { prompt, model, thinkingLevel, fast }, taskId);
+    await api.send(this.state.selectedId, { prompt, model, thinkingLevel, fast, attachments }, taskId);
   }
   async cancel() { if (this.state.selectedId) await api.cancel(this.state.selectedId); }
   async answer(toolCallId: string, answer: string) {

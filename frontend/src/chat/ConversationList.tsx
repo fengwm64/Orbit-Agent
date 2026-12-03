@@ -1,17 +1,10 @@
-import { useState, useSyncExternalStore, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
-import { AlertCircle, CheckCircle2, CircleDashed, Clock3, MessageSquare, Monitor, Moon, MoreHorizontal, Sun, PanelLeftClose, Pencil, Plus, Square, Trash2, X } from 'lucide-react';
+import { AlertCircle, CheckCircle2, CircleDashed, Clock3, MessageSquare, MoreHorizontal, PanelLeftClose, Pencil, Plus, Square, Trash2, X } from 'lucide-react';
 import type { ConversationSummary } from '../app/types';
-import { getTheme, setTheme, subscribeTheme } from '../app/theme';
 import { Brand } from '../components/Brand';
 import { Button, IconButton } from '../components/Button';
-
-const themes = {
-  system: { label: '跟随系统', next: 'light', icon: Monitor },
-  light: { label: '浅色', next: 'dark', icon: Sun },
-  dark: { label: '深色', next: 'system', icon: Moon },
-} as const;
 
 const statusIcon = (summary: ConversationSummary) => {
   if (summary.busy) return <CircleDashed className="session-status spinning" size={14} />;
@@ -33,8 +26,6 @@ export function ConversationList({ conversations, selectedId, maxTitleLength, on
   onSelect(id: string): void; onCreate(): void; onCollapse(): void;
   onRename(id: string, title: string): Promise<void>; onDelete(id: string): Promise<void>;
 }) {
-  const theme = useSyncExternalStore(subscribeTheme, getTheme);
-  const { icon: ThemeIcon, label, next } = themes[theme];
   const [renaming, setRenaming] = useState<ConversationSummary>();
   const [deleting, setDeleting] = useState<ConversationSummary>();
   const [title, setTitle] = useState('');
@@ -90,9 +81,6 @@ export function ConversationList({ conversations, selectedId, maxTitleLength, on
         </div>)}
         </section>)}
       </nav>
-      <div className="sidebar-footer"><IconButton label={`主题：${label}，切换为${themes[next].label}`} onClick={() => setTheme(next)}>
-        <ThemeIcon size={17} />
-      </IconButton></div>
     </aside>
 
     <Dialog.Root open={!!renaming} onOpenChange={open => { if (!open) close(); }}>

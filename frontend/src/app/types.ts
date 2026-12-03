@@ -45,6 +45,31 @@ export interface ConversationSummary {
   model: string; status: string; busy: boolean; taskId?: string;
   titleSource?: 'new' | 'fallback' | 'generated' | 'manual';
 }
+export interface FileMetadata {
+  name: string;
+  bytes: number;
+  mimeType: string;
+  isImage: boolean;
+  previewable?: boolean;
+  contentUrl?: string;
+  safeName?: string;
+}
+export interface LibraryFile extends FileMetadata {
+  fileId: string;
+  safeName: string;
+  previewable: boolean;
+  createdAt: string;
+  contentUrl: string;
+}
+export interface ConversationFile extends FileMetadata {
+  artifactId: string;
+  libraryFileId?: string;
+  sandboxPath?: string;
+  sandboxSyncError?: string;
+  title?: string;
+  summary?: string;
+}
+
 export interface WorkspaceEvent {
   sequence: number; timestamp: string; event: string; taskId?: string;
   [key: string]: unknown;
@@ -95,6 +120,7 @@ export interface ObservationReference {
   kind?: 'phone' | 'browser';
   image?: { width: number; height: number };
   screen?: { width: number; height: number; rotation?: number };
+  screenshotAvailable?: boolean;
   url?: string;
   title?: string;
   tab?: string;

@@ -18,3 +18,6 @@ Object.defineProperty(window, 'matchMedia', {
     onchange: null, dispatchEvent: () => false,
   }),
 });
+
+// jsdom 没有布局和原生滚动，异步预览期间会话仍会请求滚动到底部。
+Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value() {} });

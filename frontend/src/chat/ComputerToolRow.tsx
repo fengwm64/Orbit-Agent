@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import {
   ArrowUpRight,
-  ChevronDown,
+  Check,
   ChevronRight,
+  Copy,
   FileDiff,
   FilePlus,
   FileSearch,
@@ -11,7 +12,9 @@ import {
   SearchCode,
   Terminal,
 } from 'lucide-react';
+import { tokenizeBash } from './bashHighlight';
 import { formatElapsed, toolLabels, type ToolCall } from './projection';
+import { useExitPresence } from '../components/useExitPresence';
 
 const PREVIEW_LINE_LIMIT = 14;
 const outcome = { running: '', waiting: '等待中', done: '', error: '失败', interrupted: '已中断' };
@@ -145,6 +148,37 @@ function hasInlineBody(card: ToolCall): boolean {
   return Boolean(extractOutputText(card));
 }
 
+function BashCommandBar({ command }: { command: string }) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 1800);
+    return () => clearTimeout(timer);
+  }, [copied]);
+  const copy = async () => {
+    try {
+      await navigator.clipboard?.writeText(command);
+      setCopied(true);
+    } catch { /* ignore clipboard errors in restricted contexts */ }
+  };
+  const tokens = tokenizeBash(command);
+  return <div className="computer-bash-cmd">
+    <span className="computer-bash-prompt" aria-hidden="true">$</span>
+    <code className="bash-code">{tokens.map((token, index) => token.kind === 'plain'
+      ? token.text
+      : <span key={index} className={`bash-${token.kind}`}>{token.text}</span>)}</code>
+    <button
+      type="button"
+      className={`computer-bash-copy ${copied ? 'copied' : ''}`}
+      title={copied ? '已复制命令' : '复制命令'}
+      aria-label={copied ? '已复制命令' : '复制命令'}
+      onClick={copy}
+    >
+      {copied ? <Check size={12} /> : <Copy size={12} />}
+    </button>
+  </div>;
+}
+
 export function ComputerToolRow({ card, onOpen }: { card: ToolCall; onOpen(card: ToolCall): void }) {
   const args = asRecord(card.args);
   const live = card.status === 'running' || card.status === 'waiting';
@@ -165,8 +199,10 @@ export function ComputerToolRow({ card, onOpen }: { card: ToolCall; onOpen(card:
   const elapsed = live && Number.isFinite(startedMs) ? formatElapsed(Math.max(0, now - startedMs)) : '';
   const outputText = extractOutputText(card);
   const expandable = hasInlineBody(card);
+  const open = expanded && expandable;
+  const body = useExitPresence(open ? true : undefined);
 
-  return <div className={`tool-row computer-tool-row ${card.status}`} data-tool={card.tool} data-expanded={expanded && expandable}>
+  return <div className={`tool-row computer-tool-row ${card.status}`} data-tool={card.tool} data-expanded={open}>
     <div className="computer-tool-head">
       <button
         type="button"
@@ -175,7 +211,7 @@ export function ComputerToolRow({ card, onOpen }: { card: ToolCall; onOpen(card:
         onClick={() => expandable ? setExpanded(value => !value) : onOpen(card)}
       >
         <span className="computer-tool-chevron" aria-hidden="true">
-          {expandable ? (expanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />) : <span className="computer-chevron-spacer" />}
+          {expandable ? <ChevronRight size={12} /> : <span className="computer-chevron-spacer" />}
         </span>
         <span className="computer-tool-icon"><ComputerIcon tool={card.tool} /></span>
         <span className="tool-label">{toolLabels[card.tool] ?? card.tool}</span>
@@ -194,12 +230,9 @@ export function ComputerToolRow({ card, onOpen }: { card: ToolCall; onOpen(card:
       </button>
     </div>
 
-    {expanded && expandable && <div className="computer-tool-body">
+    {body.visible && <div className="computer-tool-body" ref={body.ref} inert={!open} aria-hidden={!open}>
       {card.tool === 'computer_bash' && <>
-        {asString(args.command) && <div className="computer-bash-cmd">
-          <span className="computer-bash-prompt" aria-hidden="true">$</span>
-          <code>{asString(args.command)}</code>
-        </div>}
+        {asString(args.command) && <BashCommandBar command={asString(args.command)} />}
         {outputText && <TruncatedCode text={outputText} className="computer-bash-output" />}
         {!outputText && live && <div className="computer-running-hint">正在执行命令…</div>}
       </>}

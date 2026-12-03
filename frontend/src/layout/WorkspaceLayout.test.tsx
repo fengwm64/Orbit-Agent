@@ -23,6 +23,22 @@ function workspace(id: string, rightEnabled: boolean, request?: RightPanelReques
 
 afterEach(() => vi.restoreAllMocks());
 
+it('keeps the center mounted when the first environment becomes available', () => {
+  mockGeometry();
+  const view = (enabled: boolean) => <WorkspaceLayout rightEnabled={enabled} sidebar={() => null}
+    device={() => <p>Device</p>} center={() => <textarea aria-label="Draft" />} />;
+  const { rerender } = render(view(false));
+  const input = screen.getByRole('textbox');
+  input.focus();
+  expect(screen.queryByText('Device')).toBeNull();
+  rerender(view(true));
+  expect(screen.getByRole('textbox')).toBe(input);
+  expect(input).toHaveFocus();
+  rerender(view(false));
+  expect(screen.queryByText('Device')).toBeNull();
+  expect(input).toHaveFocus();
+});
+
 it.each([[true, true], [true, false], [false, true], [false, false]])(
   'restores history on switch (manual expansion %s, next conversation has environment %s)', (manual, nextHasEnvironment) => {
   mockGeometry();

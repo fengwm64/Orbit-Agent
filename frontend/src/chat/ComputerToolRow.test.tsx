@@ -31,6 +31,13 @@ describe('ComputerToolRow', () => {
 
     expect(screen.getByText('运行命令')).toBeInTheDocument();
     expect(screen.getAllByText('python3 analyze.py --top 5').length).toBeGreaterThanOrEqual(1);
+    expect(document.querySelector('.bash-cmd')?.textContent).toBe('python3');
+    expect(document.querySelector('.bash-flag')?.textContent).toBe('--top');
+    expect(document.querySelector('.bash-num')?.textContent).toBe('5');
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    fireEvent.click(screen.getByRole('button', { name: '复制命令' }));
+    expect(writeText).toHaveBeenCalledWith('python3 analyze.py --top 5');
     expect(screen.getByText(/row 1/)).toBeInTheDocument();
 
     // 折叠 inline 代码区

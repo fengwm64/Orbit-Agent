@@ -44,12 +44,3 @@ describe('会话操作', () => {
     expect(callbacks.onDelete).toHaveBeenCalledWith('b');
   });
 });
-
-it('cycles the sidebar theme button through system, light and dark', async () => {
-  const user = userEvent.setup();
-  render(<ConversationList {...props()} />);
-  for (const [label, preference] of [['跟随系统', 'light'], ['浅色', 'dark'], ['深色', 'system']]) {
-    await user.click(screen.getByRole('button', { name: new RegExp('主题：' + label) }));
-    expect(localStorage.getItem('orbit.theme-v1')).toBe(preference);
-  }
-});

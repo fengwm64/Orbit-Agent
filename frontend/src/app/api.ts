@@ -1,7 +1,9 @@
 import type {
   Bootstrap,
+  ConversationFile,
   ConversationSnapshot,
   ConversationSummary,
+  LibraryFile,
   ModelRequest,
   ModelRequestMetadata,
   Observation,
@@ -18,6 +20,7 @@ import type {
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, init);
+  if (response.status === 204) return undefined as T;
   const result = await response.json();
   if (!response.ok) throw new Error(result.message || `请求失败（${response.status}）`);
   return result as T;
@@ -28,6 +31,45 @@ export function post<T>(path: string, body: unknown = {}) {
 export function observationImageUrl(conversationId: string, observationId: string) {
   return `/api/conversations/${encodeURIComponent(conversationId)}/observations/${encodeURIComponent(observationId)}/image`;
 }
+// 这些写入共用后端上传槽，跨会话与资料库串行提交。
+let transfers = Promise.resolve();
+function transfer<T>(operation: () => Promise<T>, signal?: AbortSignal) {
+  const result = transfers.then(() => {
+    signal?.throwIfAborted();
+    return operation();
+  });
+  transfers = result.then(() => {}, () => {});
+  return result;
+}
+function upload<T>(path: string, file: File, signal?: AbortSignal) {
+  return transfer(() => request<T>(path, {
+    method: 'POST', body: file, signal,
+    headers: { 'X-File-Name': encodeURIComponent(file.name), 'Content-Type': file.type || 'application/octet-stream' },
+  }), signal);
+}
+export const MAX_FILE_BYTES = 64 * 1024 * 1024;
+export function uploadConversationFile(conversationId: string, file: File, signal?: AbortSignal) {
+  return upload<ConversationFile>(`/api/conversations/${encodeURIComponent(conversationId)}/uploads`, file, signal);
+}
+const libraryPath = '/api/library/files';
+export function listLibraryFiles(q?: string, signal?: AbortSignal) {
+  return request<{ files: LibraryFile[] }>(libraryPath + (q ? '?q=' + encodeURIComponent(q) : ''), { signal });
+}
+export function uploadLibraryFile(file: File, signal?: AbortSignal) {
+  return upload<LibraryFile>(libraryPath, file, signal);
+}
+export function deleteLibraryFile(fileId: string) {
+  return request<void>(libraryPath + '/' + encodeURIComponent(fileId), { method: 'DELETE' });
+}
+export function saveArtifactToLibrary(conversationId: string, artifactId: string) {
+  return transfer(() => request<LibraryFile>(`/api/conversations/${encodeURIComponent(conversationId)}/artifacts/${encodeURIComponent(artifactId)}/save-to-library`, { method: 'POST' }));
+}
+export function attachLibraryFile(conversationId: string, fileId: string, signal?: AbortSignal) {
+  return transfer(() => request<ConversationFile>(`/api/conversations/${encodeURIComponent(conversationId)}/attachments/from-library`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fileId }), signal,
+  }), signal);
+}
+
 export const api = {
   bootstrap: () => request<Bootstrap>('/api/bootstrap'),
   conversation: (id: string) => request<ConversationSnapshot>(`/api/conversations/${encodeURIComponent(id)}`),
@@ -36,7 +78,7 @@ export const api = {
     method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title }),
   }),
   delete: (id: string) => request<{ deletedId: string; replacementId: string }>(`/api/conversations/${encodeURIComponent(id)}`, { method: 'DELETE' }),
-  send: (id: string, body: { prompt: string; model?: string; thinkingLevel: string; fast?: boolean }, taskId?: string) =>
+  send: (id: string, body: { prompt?: string; attachments?: string[]; model?: string; thinkingLevel: string; fast?: boolean }, taskId?: string) =>
     post<{ taskId: string }>(`/api/conversations/${encodeURIComponent(id)}/messages${taskId ? `/${encodeURIComponent(taskId)}/regenerate` : ''}`, body),
   cancel: (id: string) => post(`/api/conversations/${encodeURIComponent(id)}/cancel`),
   answer: (id: string, toolCallId: string, answer: string) =>

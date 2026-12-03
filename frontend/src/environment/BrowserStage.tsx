@@ -100,9 +100,11 @@ export function computeTargetViewport(availW: number, availH: number): { width: 
 }
 
 export function estimateBrowserViewport(windowWidth: number, windowHeight: number) {
-  if (windowWidth < 760) return computeTargetViewport(Math.round(windowWidth), Math.round(windowHeight - 170));
-  const drawerWidth = windowWidth < 1200 ? 340 : Math.round(windowWidth * 0.65);
-  return computeTargetViewport(drawerWidth - 14, Math.round(windowHeight - 134));
+  // Compact layouts place the 46px app navigation above the workspace.
+  const height = windowWidth < 1200 ? windowHeight - 46 : windowHeight;
+  if (windowWidth < 760) return computeTargetViewport(Math.round(windowWidth), Math.round(height - 170));
+  const drawerWidth = windowWidth < 1200 ? 340 : Math.round((windowWidth - 54) * 0.65);
+  return computeTargetViewport(drawerWidth - 14, Math.round(height - 134));
 }
 
 function normalizeUrl(raw: string): string {

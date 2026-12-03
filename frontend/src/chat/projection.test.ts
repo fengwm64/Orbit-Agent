@@ -255,4 +255,46 @@ describe('conversation projection', () => {
     });
     expect(blocks[5]).toMatchObject({ kind: 'text', message: { text: '全部完成了。' } });
   });
+
+  it('无图 browser_act 不顶掉浏览器气泡与抽屉已有的含图预览观察', () => {
+    const withImage = {
+      id: 'b-img', observationId: 'obs-img', capturedAt: new Date(5000).toISOString(),
+      kind: 'browser' as const, url: 'https://example.com/list', title: '列表页',
+      image: { width: 1280, height: 720 }, screenshotAvailable: true,
+    };
+    const withoutImage = {
+      id: 'b-noimg', observationId: 'obs-noimg', capturedAt: new Date(6000).toISOString(),
+      kind: 'browser' as const, url: 'https://example.com/detail', title: '详情页',
+      image: { width: 1280, height: 720 },
+    };
+    const result = projectEvents([
+      event(1, 'user_message', { text: '打开网页' }),
+      event(2, 'task_started'),
+      event(3, 'tool_execution_start', { tool: 'browser_observe', toolCallId: 'b-img', args: {} }),
+      event(4, 'tool_execution_end', { tool: 'browser_observe', toolCallId: 'b-img', modelOutput: { text: 'ok', images: 1 }, observation: withImage }),
+      event(5, 'tool_execution_start', { tool: 'browser_act', toolCallId: 'b-noimg', args: { commands: [{ command: 'eval', script: '1' }] } }),
+      event(6, 'tool_execution_end', { tool: 'browser_act', toolCallId: 'b-noimg', modelOutput: { text: 'eval: ok', images: 0 }, observation: withoutImage }),
+      event(7, 'task_completed'),
+    ]);
+    const reply = result.items[1].type === 'reply' ? result.items[1].reply : undefined;
+    expect(reply?.environments?.[0].latestObservation?.id).toBe('b-img');
+    expect(reply?.environments?.[0].title).toBe('详情页');
+    expect(result.latestBrowserObservation?.id).toBe('b-img');
+  });
+});
+
+it('关联用户附件与对应任务成功交付的文件，同时保留失败和成功的工具记录', () => {
+  const file = { artifactId: 'f', name: '报告.md', bytes: 10, mimeType: 'text/markdown', isImage: false };
+  const delivery = { ...file, artifactId: 'g', title: '完成的报告' };
+  const events = [
+    event(1, 'user_message', { attachments: [file] }),
+    event(2, 'tool_execution_end', { toolCallId: '1', tool: 'artifact_deliver', result: delivery }),
+    event(3, 'tool_execution_end', { taskId: 'task-2', toolCallId: '2', tool: 'artifact_deliver', isError: true, result: delivery }),
+  ];
+  const { items } = projectEvents(events);
+  expect(items[0]).toMatchObject({ type: 'user', text: '', attachments: [file] });
+  expect(items[1]).toMatchObject({ reply: { taskId: 'task-1', deliveredArtifacts: [delivery], segments: [{ tool: { status: 'done' } }] } });
+  expect(items[2]).toMatchObject({ reply: { taskId: 'task-2', segments: [{ tool: { status: 'error' } }] } });
+  expect(items[2].type === 'reply' && items[2].reply.deliveredArtifacts).toBeUndefined();
+  expect(projectEvents([...events, event(4, 'history_rewound', { beforeSequence: 2 })]).items).toHaveLength(1);
 });

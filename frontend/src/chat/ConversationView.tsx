@@ -1,5 +1,7 @@
+import { ConversationFiles } from './ConversationFiles';
+import type { ConversationFile } from '../app/types';
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowUpRight, Check, ChevronDown, ChevronRight, Copy, Pencil, Sparkles } from 'lucide-react';
+import { ArrowDown, Check, ChevronDown, ChevronRight, Copy, Pencil } from 'lucide-react';
 import {
   buildReplyBlocks,
   duration,
@@ -50,8 +52,8 @@ function ReplyMetrics({ reply }: { reply: TaskReply }) {
   </span>;
 }
 
-function UserMessage({ text: value, timestamp, editingEnabled, onEdit }: {
-  text: string; timestamp: string; editingEnabled: boolean; onEdit(): void;
+function UserMessage({ conversationId, attachments, text: value, timestamp, editingEnabled, onEdit }: {
+  conversationId: string; attachments?: ConversationFile[]; text: string; timestamp: string; editingEnabled: boolean; onEdit(): void;
 }) {
   const [copied, setCopied] = useState(false);
   const copy = async () => {
@@ -60,10 +62,10 @@ function UserMessage({ text: value, timestamp, editingEnabled, onEdit }: {
   };
   return <article className="chat-message user-message">
     <div className="message-heading"><span>你</span><time>{time(timestamp)}</time></div>
-    <div className="user-bubble">{value}</div>
+    <div className="user-bubble">{value}{!!attachments?.length && <ConversationFiles id={conversationId} files={attachments} />}</div>
     <div className="message-actions">
       {copied && <span className="copy-feedback"><Check size={12} />已复制</span>}
-      <IconButton label="复制这条消息" onClick={() => void copy()}>{copied ? <Check size={14} /> : <Copy size={14} />}</IconButton>
+      {value && <IconButton label="复制这条消息" onClick={() => void copy()}>{copied ? <Check size={14} /> : <Copy size={14} />}</IconButton>}
       {editingEnabled && <IconButton label="修改并从此处重新生成" onClick={onEdit}><Pencil size={14} /></IconButton>}
     </div>
   </article>;
@@ -250,24 +252,10 @@ function AssistantReply({
         </Fragment>;
       })}
       {reply.state === 'running' && !hasStreamingText && !hasRunningTool && <div className="thinking-row"><span /><span /><span />正在规划下一步</div>}
+      {!!reply.deliveredArtifacts?.length && <ConversationFiles id={conversationId} files={reply.deliveredArtifacts} delivered />}
       {reply.note && <div className={`run-note ${reply.state}`}>{reply.note}</div>}
     </div>
   </article>;
-}
-
-function Welcome({ onPrompt }: { onPrompt(prompt: string): void }) {
-  const suggestions = [
-    ['看看手机现在在哪里', '观察手机当前界面，告诉我现在在哪个 App，以及有哪些可用的操作。'],
-    ['了解当前页面', '观察当前手机界面，说明有哪些可点击的控件；先不要操作。'],
-    ['查看可用应用', '列出手机上当前可启动的应用，先不要打开任何应用。'],
-  ];
-  return <div className="welcome">
-    <div className="welcome-mark"><Sparkles size={25} strokeWidth={1.5} /></div>
-    <div className="welcome-kicker">YOUR PERSONAL AGENT</div>
-    <h2>今天想完成什么？</h2>
-    <p>描述一个手机任务，Orbit 会观察、规划并执行。<br />你可以在这里跟进每一步，也在右侧看见它的发生。</p>
-    <div className="suggestions">{suggestions.map(([label, prompt]) => <button key={label} onClick={() => onPrompt(prompt)}>{label}<ArrowUpRight size={14} /></button>)}</div>
-  </div>;
 }
 
 export function ConversationView({
@@ -276,7 +264,6 @@ export function ConversationView({
   editingEnabled,
   environmentControl,
   previewingEnv,
-  onPrompt,
   onEdit,
   onOpenCall,
   onOpenEnvironment,
@@ -286,20 +273,19 @@ export function ConversationView({
   editingEnabled: boolean;
   environmentControl?: EnvironmentControlSnapshot;
   previewingEnv?: ControllableEnvironment;
-  onPrompt(prompt: string): void;
-  onEdit(message: { text: string; taskId: string }): void;
+  onEdit(message: { text: string; taskId: string; attachments?: ConversationFile[] }): void;
   onOpenCall(card: ToolCall): void;
   onOpenEnvironment?: (env: ControllableEnvironment) => void;
 }) {
   const scroll = useScrollFollow(conversationId);
-  return <div className="conversation-area">
+  return <div className="message-stream">
     <div className="conversation" ref={scroll.viewport} role="log" aria-label="会话消息">
       <div className="conversation-content" ref={scroll.content}>
-        {!projection.items.length ? <Welcome onPrompt={onPrompt} /> : projection.items.map(item => item.type === 'user'
-          ? <UserMessage key={item.key} text={item.text} timestamp={item.timestamp} editingEnabled={editingEnabled}
-            onEdit={() => onEdit({ text: item.text, taskId: item.taskId })} />
+        {projection.items.map(item => item.type === 'user'
+          ? <UserMessage key={conversationId + item.key} conversationId={conversationId} attachments={item.attachments} text={item.text} timestamp={item.timestamp} editingEnabled={editingEnabled}
+            onEdit={() => onEdit({ text: item.text, taskId: item.taskId, attachments: item.attachments })} />
           : <AssistantReply
-            key={item.reply.taskId}
+            key={conversationId + item.reply.taskId}
             conversationId={conversationId}
             reply={item.reply}
             sources={projection.webSources}

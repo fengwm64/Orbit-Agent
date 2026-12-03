@@ -268,11 +268,11 @@ describe('TakeoverBanner', () => {
 });
 
 it.each([
-  [759, 800, 759, 630],
-  [760, 800, 326, 666],
-  [1199, 800, 326, 666],
-  [1200, 800, 766, 666],
-  [3840, 2160, 2482, 2026],
+  [759, 800, 759, 584],
+  [760, 800, 326, 620],
+  [1199, 800, 326, 620],
+  [1200, 800, 731, 666],
+  [3840, 2160, 2447, 2026],
 ])('prepares the open browser viewport for %i × %i', (w, h, contentW, contentH) => {
   expect(estimateBrowserViewport(w, h)).toEqual(computeTargetViewport(contentW, contentH));
 });

@@ -97,3 +97,21 @@ describe('路由同步保留时间线 query', () => {
     vi.restoreAllMocks();
   });
 });
+
+it('重生成请求区分沿用、移除与替换附件', async () => {
+  const store = new WorkspaceStore();
+  const internal = store as any;
+  internal.state = { ...internal.state, selectedId: 'a' };
+  const fetcher = vi.fn(async (_url: string, _init: RequestInit) => Response.json({ taskId: 'next' }));
+  vi.stubGlobal('fetch', fetcher);
+  try {
+    for (const attachments of [undefined, [], ['new']]) {
+      await store.send('修改', 'model', 'medium', false, 'task', attachments);
+      const [url, init] = fetcher.mock.calls.at(-1)!;
+      expect(url).toBe('/api/conversations/a/messages/task/regenerate');
+      const body = JSON.parse(init.body as string);
+      if (attachments === undefined) expect(body).not.toHaveProperty('attachments');
+      else expect(body.attachments).toEqual(attachments);
+    }
+  } finally { vi.unstubAllGlobals(); }
+});

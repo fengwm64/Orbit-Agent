@@ -30,7 +30,6 @@ describe('执行过程自动展开与折叠', () => {
         conversationId="c"
         projection={projection('running', [{ type: 'tool', tool: toolCall({ status: 'running' }) }])}
         editingEnabled={false}
-        onPrompt={noop}
         onEdit={noop}
         onOpenCall={noop}
       />,
@@ -42,7 +41,6 @@ describe('执行过程自动展开与折叠', () => {
         conversationId="c"
         projection={projection('completed', [{ type: 'tool', tool: toolCall({ status: 'done' }) }])}
         editingEnabled={false}
-        onPrompt={noop}
         onEdit={noop}
         onOpenCall={noop}
       />,
@@ -56,7 +54,6 @@ describe('执行过程自动展开与折叠', () => {
         conversationId="c"
         projection={projection('cancelled')}
         editingEnabled={false}
-        onPrompt={noop}
         onEdit={noop}
         onOpenCall={noop}
       />,
@@ -77,7 +74,6 @@ describe('执行过程自动展开与折叠', () => {
         conversationId="c"
         projection={projection('running', step1)}
         editingEnabled={false}
-        onPrompt={noop}
         onEdit={noop}
         onOpenCall={noop}
       />,
@@ -95,7 +91,6 @@ describe('执行过程自动展开与折叠', () => {
         conversationId="c"
         projection={projection('running', step2)}
         editingEnabled={false}
-        onPrompt={noop}
         onEdit={noop}
         onOpenCall={noop}
       />,
@@ -121,7 +116,6 @@ describe('按时间顺序交错渲染执行过程块与正文', () => {
         conversationId="c"
         projection={projection('completed', segments)}
         editingEnabled={false}
-        onPrompt={noop}
         onEdit={noop}
         onOpenCall={noop}
       />,
@@ -159,7 +153,6 @@ describe('按时间顺序交错渲染执行过程块与正文', () => {
           { type: 'tool', tool: toolCall() },
         ])}
         editingEnabled={false}
-        onPrompt={noop}
         onEdit={noop}
         onOpenCall={noop}
       />,
@@ -183,11 +176,62 @@ describe('回复指标：Output 与实时花费', () => {
     render(<ConversationView conversationId="c" projection={projection('completed', [
       { type: 'message', message: withUsage('m-cost-1', 0.000035) },
       { type: 'message', message: withUsage('m-cost-2', 0.000015) },
-    ])} editingEnabled={false} onPrompt={noop} onEdit={noop} onOpenCall={noop} />);
+    ])} editingEnabled={false} onEdit={noop} onOpenCall={noop} />);
     const metrics = document.querySelector('.reply-metrics')!;
     expect(metrics).toHaveTextContent('Input 340'); // 每条 100+50+20=170，两条合计
     expect(metrics).toHaveTextContent('Cache 100');
     expect(metrics).toHaveTextContent('Output 60');
     expect(metrics).toHaveTextContent('$0.000050'); // 两条消息 cost 累加
+  });
+});
+
+describe('附件和交付文件', () => {
+  const file = { artifactId: 'doc', name: '原件.md', title: '项目周报', summary: '本周进展', bytes: 42,
+    mimeType: 'text/markdown', previewable: true, isImage: false };
+  const renderFiles = (files: typeof file[], user = false) => {
+    const data = projection('completed', []);
+    if (user) data.items = [{ type: 'user', taskId: 't', key: 'u', text: '', timestamp: '', attachments: files }];
+    else data.items = [{ type: 'reply', reply: { ...reply('completed', []), deliveredArtifacts: files } }];
+    return render(<ConversationView conversationId="test" projection={data} editingEnabled onEdit={noop} onOpenCall={noop} />);
+  };
+
+  it('交付卡片含原名、说明和下载，文本预览转义标记并截断', async () => {
+    const payload = '<script>unsafe()</script>' + 'x'.repeat(128 * 1024);
+    const fetcher = vi.fn(async () => new Response(payload));
+    vi.stubGlobal('fetch', fetcher);
+    renderFiles([file]);
+    expect(screen.getByText('项目周报')).toBeVisible();
+    expect(screen.getByText('本周进展')).toBeVisible();
+    expect(screen.getByText(/原件.md · MD · 42 B/)).toBeVisible();
+    const link = screen.getByRole('link', { name: '下载' });
+    expect(link).toHaveAttribute('href', '/api/conversations/test/artifacts/doc/content');
+    expect(link).toHaveAttribute('download', file.name);
+    fireEvent.click(screen.getByRole('button', { name: '预览' }));
+    const dialog = screen.getByRole('dialog', { name: file.name });
+    expect(await screen.findByText(/仅显示前 128 KiB/)).toBeVisible();
+    expect(fetcher).toHaveBeenCalledWith(link.getAttribute('href') + '?inline=1&maxBytes=131073', expect.objectContaining({ signal: expect.anything() }));
+    expect(dialog.querySelector('pre')?.textContent).toBe(payload.slice(0, 128 * 1024));
+    expect(dialog.querySelector('script, iframe')).toBeNull();
+    fireEvent.click(screen.getByLabelText('关闭预览'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('用户消息的安全图片可放大，PDF 可在新标签预览', () => {
+    renderFiles([{ ...file, name: '图片.png', mimeType: 'image/png', isImage: true },
+      { ...file, artifactId: 'pdf', name: '资料.pdf', mimeType: 'application/pdf' }], true);
+    fireEvent.click(screen.getByRole('button', { name: /^图片\.png/ }));
+    expect(screen.getByRole('img', { name: '图片.png' })).toHaveAttribute('src', '/api/conversations/test/artifacts/doc/content?inline=1');
+    fireEvent.click(screen.getByLabelText('关闭预览'));
+    expect(screen.getByRole('link', { name: /资料.pdf/ })).toHaveAttribute('href', '/api/conversations/test/artifacts/pdf/content?inline=1');
+  });
+
+  it.each([true, false])('HTML/SVG 即便标为可预览也只提供下载 (用户附件 %s)', user => {
+    const { container } = renderFiles([
+      { ...file, name: '图.svg', mimeType: 'image/svg+xml', isImage: true },
+      { ...file, artifactId: 'page', name: '页面.html', mimeType: 'text/html' },
+    ], user);
+    expect(container.querySelector('img, iframe, [href*="inline=1"]')).toBeNull();
+    expect(screen.queryByRole('button', { name: '预览' })).toBeNull();
+    expect(container.querySelectorAll('a[download]')).toHaveLength(2);
   });
 });

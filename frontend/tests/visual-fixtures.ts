@@ -172,14 +172,16 @@ export async function mockWorkspace(page: Page) {
       onopen?: (event: Event) => void;
       onmessage?: (event: MessageEvent) => void;
       onerror?: (event: Event) => void;
+      private receive = (event: Event) => this.onmessage?.(new MessageEvent('message', { data: JSON.stringify((event as CustomEvent).detail) }));
       constructor(_url: string) {
         super();
+        window.addEventListener('visual-workspace-event', this.receive);
         setTimeout(() => {
           this.onopen?.(new Event('open'));
           this.dispatchEvent(new MessageEvent('server', { data: JSON.stringify({ serverId: 'visual-server' }) }));
         }, 0);
       }
-      close() {}
+      close() { window.removeEventListener('visual-workspace-event', this.receive); }
     }
     Object.defineProperty(window, 'EventSource', { value: VisualEventSource, configurable: true });
   });
@@ -209,6 +211,7 @@ export async function mockWorkspace(page: Page) {
     if (path === '/api/phone/devices') return json({ devices: [{ serial: 'visual-device', model: 'Visual Phone', orbit: true, active: true }], active: 'visual-device' });
     if (path === '/api/video') return route.fulfill({ contentType: 'application/octet-stream', body: scrcpyVideoStream() });
     if (path === '/' || path === '/index.html') return route.fulfill({ contentType: 'text/html', body: await readFile(resolve(dist, 'index.html'), 'utf8') });
+    if (path === '/theme-init.js') return route.fulfill({ contentType: 'text/javascript', path: resolve(dist, 'theme-init.js') });
     if (path === '/context.html') return route.fulfill({ contentType: 'text/html', body: await readFile(resolve(dist, 'context.html'), 'utf8') });
     if (path.startsWith('/assets/')) {
       const file = resolve(dist, path.slice(1));

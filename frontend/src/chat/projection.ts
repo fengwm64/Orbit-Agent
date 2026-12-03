@@ -1,4 +1,4 @@
-import type { ObservationReference, TapRecord, WorkspaceEvent } from '../app/types';
+import type { ConversationFile, ObservationReference, TapRecord, WorkspaceEvent } from '../app/types';
 import { extractHostname } from '../environment/types';
 import {
   buildWebSourceIndex,
@@ -33,6 +33,7 @@ export const toolLabels: Record<string, string> = {
   computer_ls: '查看目录',
   computer_find: '查找文件',
   computer_grep: '搜索代码',
+  artifact_deliver: '交付文件',
   artifact_save: '保存工件',
   artifact_use: '载入工件',
 };
@@ -53,6 +54,12 @@ export const formatCost = (value: number | undefined | null): string => {
 };
 const record = (value: unknown) => (value && typeof value === 'object' ? value as Record<string, any> : {});
 const text = (value: unknown, fallback = '') => typeof value === 'string' ? value : fallback;
+
+function isConversationFile(value: unknown): value is ConversationFile {
+  const file = record(value);
+  return typeof file.artifactId === 'string' && typeof file.name === 'string' &&
+    typeof file.mimeType === 'string' && typeof file.bytes === 'number';
+}
 
 function describeBrowserAction(args: Record<string, any>): string {
   if (Array.isArray(args.commands) && args.commands.length > 0) {
@@ -202,10 +209,11 @@ export interface TaskReply {
   taskId: string; timestamp: string; state: 'running' | 'completed' | 'failed' | 'cancelled' | 'interrupted';
   segments: ReplySegment[]; activeMessageKey?: string; toolCalls: number; toolErrors: number;
   taskState?: { objective: string; steps: TaskStep[] };
+  deliveredArtifacts?: ConversationFile[];
   environments?: EnvironmentSessionSummary[];
   note?: string; durationMs?: number;
 }
-export type ConversationItem = { type: 'user'; key: string; taskId: string; text: string; timestamp: string } | { type: 'reply'; reply: TaskReply };
+export type ConversationItem = { type: 'user'; attachments?: ConversationFile[]; key: string; taskId: string; text: string; timestamp: string } | { type: 'reply'; reply: TaskReply };
 export interface Projection {
   items: ConversationItem[]; observations: Record<string, ObservationReference>; screens: Record<string, { width: number; height: number }>;
   taps: Record<string, TapRecord[]>; webSources: WebSourceLookup;
@@ -221,6 +229,12 @@ export type ProcessStepItem =
 export type ReplyBlock =
   | { kind: 'process'; id: string; items: ProcessStepItem[]; environments: EnvironmentSessionSummary[] }
   | { kind: 'text'; id: string; message: ReplyMessage };
+
+function hasObservationScreenshot(obs: ObservationReference, card?: ToolCall): boolean {
+  if (obs.screenshotAvailable === false) return false;
+  if (obs.screenshotAvailable === true) return true;
+  return card?.modelOutput ? card.modelOutput.images > 0 : true;
+}
 
 function summarizeToolEnvironments(cards: ToolCall[]): EnvironmentSessionSummary[] {
   const order: ('browser' | 'phone')[] = [];
@@ -245,7 +259,7 @@ function summarizeToolEnvironments(cards: ToolCall[]): EnvironmentSessionSummary
     for (const card of envCards) {
       const obs = card.afterObservation ?? card.observation;
       if (obs && (environment === 'browser' ? obs.kind === 'browser' || isBrowserTool(card.tool) : obs.kind !== 'browser')) {
-        latestObservation = obs;
+        if (hasObservationScreenshot(obs, card) || !latestObservation) latestObservation = obs;
         if (obs.url) url = obs.url;
         if (obs.title) title = obs.title;
       }
@@ -415,7 +429,8 @@ export function projectEvents(events: WorkspaceEvent[]): Projection {
     }
     if (event.event === 'user_message') {
       currentTaskId = text(event.taskId, `task-${event.sequence}`);
-      items.push({ type: 'user', key: `user-${event.sequence}`, taskId: currentTaskId, text: text(event.text), timestamp: event.timestamp });
+      items.push({ type: 'user', key: `user-${event.sequence}`, taskId: currentTaskId, text: text(event.text), timestamp: event.timestamp,
+        attachments: Array.isArray(event.attachments) ? event.attachments.filter(isConversationFile) : undefined });
       continue;
     }
     const taskId = text(event.taskId, currentTaskId || 'unassigned');
@@ -464,6 +479,9 @@ export function projectEvents(events: WorkspaceEvent[]): Projection {
         const tap = observationId ? taps[observationId]?.find(item => item.callId === card.callId) : undefined;
         if (tap) { tap.status = event.isError ? 'error' : 'ok'; tap.detail = card.summary; }
       }
+      if (!event.isError && event.tool === 'artifact_deliver' && isConversationFile(event.result)) {
+        (value.deliveredArtifacts ??= []).push(event.result);
+      }
       if (!event.isError && event.tool === 'web_search' && Array.isArray(record(event.result).results)) {
         for (const item of record(event.result).results as Record<string, unknown>[]) {
           const url = text(item?.url);
@@ -502,8 +520,9 @@ export function projectEvents(events: WorkspaceEvent[]): Projection {
       if (reference?.observationId) {
         observations[reference.observationId] = reference;
         if (reference.image) screens[reference.observationId] = reference.image;
-        if (reference.kind === 'browser' || isBrowserTool(text(event.tool))) latestBrowserObservation = reference;
-        else latestPhoneObservation = reference;
+        if (reference.kind === 'browser' || isBrowserTool(text(event.tool))) {
+          if (hasObservationScreenshot(reference, card) || !latestBrowserObservation) latestBrowserObservation = reference;
+        } else latestPhoneObservation = reference;
         card.afterObservation = reference;
         const tapBase = event.tool === 'phone_tap' ? tapsByCall.get(card.callId) : undefined;
         card.observation = tapBase ? observations[tapBase] ?? reference : reference;

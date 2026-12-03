@@ -4,6 +4,11 @@ import { api } from './api';
 import { estimateBrowserViewport } from '../environment/BrowserStage';
 import { useWorkspace, workspaceStore } from './store';
 import { WorkspaceLayout, type CenterControls, type RightPanelRequest } from '../layout/WorkspaceLayout';
+import { AppRail, type AppNav } from '../layout/AppRail';
+import { ConversationStage } from '../chat/ConversationStage';
+import type { LibraryFile } from './types';
+import { FileLibrary } from '../chat/FileLibrary';
+import { conversationAttachments, type AttachmentDraft } from '../chat/attachmentDraft';
 import { ConversationList } from '../chat/ConversationList';
 import { ConversationView } from '../chat/ConversationView';
 import { Composer, type ComposerRequest } from '../chat/Composer';
@@ -23,6 +28,15 @@ import { IconButton } from '../components/Button';
 
 export default function App() {
   const workspace = useWorkspace();
+  const [activeNav, setActiveNav] = useState<AppNav>('home');
+  const mentionSelection = useRef<{ conversationId: string; draft: AttachmentDraft | null; select(file: LibraryFile): void }>(undefined);
+  const navigate = (nav: AppNav) => {
+    if (activeNav === nav) return;
+    mentionSelection.current = undefined;
+    setActiveNav(nav);
+    if (nav === 'home') requestAnimationFrame(() => document.getElementById('prompt')?.focus());
+  };
+  const currentDraft = useRef<AttachmentDraft>(null);
   const [actionError, setActionError] = useState('');
   const [promptRequest, setPromptRequest] = useState<ComposerRequest>();
   const [editRequest, setEditRequest] = useState<ComposerRequest>();
@@ -46,7 +60,7 @@ export default function App() {
   useEffect(() => { void workspaceStore.start(); return () => workspaceStore.dispose(); }, []);
   const create = useCallback(async () => {
     setActionError('');
-    try { await workspaceStore.create(); } catch (error) { setActionError(error instanceof Error ? error.message : String(error)); }
+    try { await workspaceStore.create(); setActiveNav('home'); } catch (error) { setActionError(error instanceof Error ? error.message : String(error)); }
   }, []);
   useEffect(() => {
     const listener = (event: KeyboardEvent) => {
@@ -56,6 +70,7 @@ export default function App() {
   }, [create]);
   // 切换会话时重置时间线；首次选中会话保留从地址栏还原的状态（仅后续切换才重置）。
   useEffect(() => {
+    mentionSelection.current = undefined;
     setEditRequest(undefined);
     setPromptRequest(undefined);
     setLiveGesture(undefined);
@@ -208,11 +223,26 @@ export default function App() {
     });
   }, [usedEnvironments, selectedId]);
 
+  const attachFromLibrary = (file: LibraryFile) => {
+    if (!selectedId) return;
+    const mention = mentionSelection.current;
+    if (mention?.conversationId === selectedId && mention.draft === currentDraft.current) {
+      mention.select(file);
+    } else if (!(currentDraft.current ?? conversationAttachments(selectedId)).addLibrary(file)) {
+      setActionError('待发送附件中已有「' + file.name + '」');
+    }
+    if (trace.fullscreen) setTrace(value => ({ ...value, fullscreen: false }));
+    setRightRequest({ id: ++rightReqId.current, conversationId: selectedId, open: false });
+    navigate('home');
+  };
+
   if (!workspace.ready) return <div className="app-loading"><Brand /><span className="loading-spinner" /><p>正在连接你的个人工作台…</p></div>;
   return <div className="app-shell">
     {(workspace.error || actionError) && <div className="global-notice" role="alert"><AlertCircle size={15} /><span>{actionError || workspace.error}</span>
       <IconButton label="关闭错误提示" onClick={() => { setActionError(''); workspaceStore.clearError(); }}><X size={15} /></IconButton></div>}
+    <AppRail active={activeNav} onNavigate={navigate} />
     <WorkspaceLayout
+      library={activeNav === 'library' && <FileLibrary onAttach={selectedId ? attachFromLibrary : undefined} />}
       rightEnabled={rightEnabled}
       defaultRightWidth={trace.fullscreen ? 380 : activeEnv === 'browser' ? '65%' : 350}
       conversationId={selectedId}
@@ -240,10 +270,10 @@ export default function App() {
             onReleaseControl={async env => { await workspaceStore.releaseEnvironmentControl(selectedId, env); }}
             latestBrowserObservation={projection.latestBrowserObservation}
             liveGesture={liveGesture}
-            paused={rightCollapsed}
+            paused={rightCollapsed || activeNav !== 'home'}
             onCollapse={onToggle}
           />) : <aside />}
-      center={(controls: CenterControls) => <section className="chat-panel" aria-label="对话与执行">
+      center={(controls: CenterControls) => <main className={activeNav === 'home' ? 'workspace-main chat-panel' : 'chat-panel'} aria-label="对话与执行">
         <IconButton className="edge-toggle edge-left compact-only" label="会话历史" onClick={controls.onToggleLeft}><PanelLeftOpen size={18} /></IconButton>
         {controls.leftCollapsed && <IconButton className="edge-toggle edge-left desktop-only" label="展开会话栏" onClick={controls.onToggleLeft}><PanelLeftOpen size={18} /></IconButton>}
         {rightEnabled && controls.rightCollapsed && <IconButton className="edge-toggle edge-right" label="展开环境面板" onClick={controls.onToggleRight}><PanelRightOpen size={18} /></IconButton>}
@@ -258,18 +288,18 @@ export default function App() {
               onHeight={height => setTrace(value => ({ ...value, height }))}
               onLabelWidth={width => setTrace(value => ({ ...value, labelWidth: width }))} />
           : <>
-          <ConversationView
-            conversationId={selectedId}
-            projection={projection}
-            editingEnabled={state.capabilities.messageEditing}
-            environmentControl={state.environmentControl}
-            previewingEnv={rightCollapsed || trace.fullscreen ? undefined : activeEnv}
+          <ConversationStage key={selectedId} empty={!projection.items.length}
             onPrompt={text => setPromptRequest({ id: ++requestId.current, conversationId: selectedId, text })}
-            onEdit={({ text, taskId }) => setEditRequest({ id: ++requestId.current, conversationId: selectedId, text, taskId })}
-            onOpenCall={(card: ToolCall) => setTrace(value => ({ ...value, open: true, detail: { id: card.key, kind: 'tool', card }, selectedId: card.key }))}
-            onOpenEnvironment={openEnvironment}
-          />
-          <div className="composer-dock">
+            messages={<ConversationView
+              conversationId={selectedId}
+              projection={projection}
+              editingEnabled={state.capabilities.messageEditing}
+              environmentControl={state.environmentControl}
+              previewingEnv={rightCollapsed || trace.fullscreen ? undefined : activeEnv}
+              onEdit={message => setEditRequest({ ...message, id: ++requestId.current, conversationId: selectedId })}
+              onOpenCall={(card: ToolCall) => setTrace(value => ({ ...value, open: true, detail: { id: card.key, kind: 'tool', card }, selectedId: card.key }))}
+              onOpenEnvironment={openEnvironment}
+            />}>
             <TakeoverBanner
               control={state.environmentControl}
               drawerCollapsed={rightCollapsed || trace.fullscreen}
@@ -283,11 +313,14 @@ export default function App() {
             />
             {taskReply && <TaskDock key={taskReply.taskId} reply={taskReply} />}
             {pendingAsk && <AskPanelView card={pendingAsk} onAnswer={(callId, answer) => workspaceStore.answer(callId, answer)} />}
-            <Composer conversationId={selectedId} state={state} activeTask={workspace.activeTask}
+            <Composer onOpenLibrary={select => {
+              mentionSelection.current = { conversationId: selectedId, draft: currentDraft.current, select };
+              setActiveNav('library');
+            }} attachmentDraftRef={currentDraft} conversationId={selectedId} state={state} activeTask={workspace.activeTask}
               voiceEnabled={workspace.asrEnabled}
               onPromptRequestConsumed={() => setPromptRequest(undefined)} onEditRequestConsumed={() => setEditRequest(undefined)}
               promptRequest={promptRequest} editRequest={editRequest} />
-          </div>
+          </ConversationStage>
           {traceReply && traceModel && <TraceDock conversationId={selectedId} model={traceModel} reply={traceReply}
             open={trace.open} fullscreen={trace.fullscreen} detail={trace.detail} height={trace.height} labelWidth={trace.labelWidth}
             tools={workspace.tools}
@@ -298,6 +331,6 @@ export default function App() {
             onHeight={height => setTrace(value => ({ ...value, height }))}
             onLabelWidth={width => setTrace(value => ({ ...value, labelWidth: width }))} />}
           </>) : <div className="conversation-loading"><span className="loading-spinner" /><p>正在读取会话…</p></div>}
-      </section>} />
+      </main>} />
   </div>;
 }

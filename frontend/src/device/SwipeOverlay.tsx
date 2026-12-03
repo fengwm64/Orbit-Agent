@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { LiveGesture } from './PhonePanel';
+import { REDUCED_MOTION, useMedia } from '../app/useMedia';
 
 type SwipeGesture = Extract<LiveGesture, { kind: 'swipe' }>;
 
@@ -8,12 +9,14 @@ const TAIL_FADE_MS = 450;
 /** 滑动可视化：指尖光点沿轨迹滑行（速度跟随真实手势时长），身后拖出渐隐彗尾，
     到达终点浮现落点，整体消隐。全部由 rAF 时间线驱动、直写 DOM。 */
 export function SwipeOverlay({ gesture }: { gesture: SwipeGesture }) {
+  const reducedMotion = useMedia(REDUCED_MOTION);
   const root = useRef<HTMLDivElement>(null);
   const finger = useRef<HTMLDivElement>(null);
   const trail = useRef<SVGLineElement>(null);
   const endDot = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
+    if (reducedMotion) return;
     const hold = Math.min(gesture.holdMs ?? 0, 500);
     const travel = Math.min(Math.max(gesture.durationMs ?? 600, 300), 900);
     const total = hold + travel + TAIL_FADE_MS;
@@ -35,7 +38,7 @@ export function SwipeOverlay({ gesture }: { gesture: SwipeGesture }) {
       if (t < total) frame = requestAnimationFrame(tick);
     });
     return () => cancelAnimationFrame(frame);
-  }, [gesture]);
+  }, [gesture, reducedMotion]);
 
   return <div className="swipe-overlay" ref={root} aria-hidden="true">
     <svg viewBox="0 0 100 100" preserveAspectRatio="none">
@@ -52,8 +55,8 @@ export function SwipeOverlay({ gesture }: { gesture: SwipeGesture }) {
         pathLength="1" stroke="url(#swipe-trail)" strokeWidth="3" strokeDasharray="1" strokeDashoffset="1"
         strokeLinecap="round" vectorEffect="non-scaling-stroke" />
     </svg>
-    <span className="swipe-origin" />
+    <span className="swipe-origin" style={{ left: `${gesture.startX * 100}%`, top: `${gesture.startY * 100}%` }} />
     <div className="swipe-finger" ref={finger} />
-    <span className="swipe-end" ref={endDot} />
+    <span className="swipe-end" ref={endDot} style={{ left: `${gesture.endX * 100}%`, top: `${gesture.endY * 100}%` }} />
   </div>;
 }

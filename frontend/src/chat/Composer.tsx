@@ -1,11 +1,17 @@
-import { useEffect, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
-import { ArrowUp, Check, ChevronDown, ChevronRight, LoaderCircle, Mic, RotateCcw, Square, X, Zap } from 'lucide-react';
-import { clampThinkingLevel, defaultThinkingLevel, THINKING_LEVELS, type ActiveTask, type ModelChoice, type ThinkingLevel, type WorkspaceState } from '../app/types';
+import { AttachmentDraft, conversationAttachments, getTextDraft, resetAttachmentDrafts, setTextDraft } from './attachmentDraft';
+import { fileType } from './FileTypeBadge';
+import { LibraryPrompt, type OpenLibrary } from './LibraryPrompt';
+import { conversationFileUrl, previewKind, FileThumb, fileSize } from './ConversationFiles';
+import { useEffect, useImperativeHandle, useLayoutEffect, type Ref, useRef, useState, useSyncExternalStore, type FormEvent, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
+import { ArrowUp, Check, ChevronDown, ChevronRight, LoaderCircle, Mic, Plus, TriangleAlert, RotateCcw, Square, X, Zap } from 'lucide-react';
+import { clampThinkingLevel, defaultThinkingLevel, THINKING_LEVELS, type ConversationFile, type ActiveTask, type ModelChoice, type ThinkingLevel, type WorkspaceState } from '../app/types';
 import { workspaceStore } from '../app/store';
 import { IconButton } from '../components/Button';
+import { useExitPresence } from '../components/useExitPresence';
+import { REDUCED_MOTION, useMedia } from '../app/useMedia';
 import { useVoiceInput } from './useVoiceInput';
 
-export interface ComposerRequest { conversationId: string; id: number; text: string; taskId?: string }
+export interface ComposerRequest { conversationId: string; id: number; text: string; taskId?: string; attachments?: ConversationFile[] }
 
 /** 档位英文文案：弹层大字用全称，pill 小字用缩写以免撑破紧凑胶囊。 */
 const THINKING_NAMES: Record<ThinkingLevel, string> = { off: 'None', minimal: 'Minimal', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Max' };
@@ -96,6 +102,7 @@ const BAR_PITCH = 5;
 /** 实时波形：按容器宽度自适应柱数铺满整行，rAF 读取 AnalyserNode 时域 RMS 滚动推送柱高；
     直接写 DOM，避免 60fps 重渲染。 */
 function VoiceWaveform({ source, active }: { source: RefObject<AnalyserNode | null>; active: boolean }) {
+  const reducedMotion = useMedia(REDUCED_MOTION);
   const wrap = useRef<HTMLDivElement>(null);
   const bars = useRef<(HTMLSpanElement | null)[]>([]);
   const [count, setCount] = useState(64);
@@ -109,7 +116,7 @@ function VoiceWaveform({ source, active }: { source: RefObject<AnalyserNode | nu
     return () => observer.disconnect();
   }, []);
   useEffect(() => {
-    if (!active) return;
+    if (!active || reducedMotion) return;
     const buffer = new Uint8Array(512);
     const history = new Array<number>(count).fill(0);
     let smooth = 0;
@@ -126,21 +133,20 @@ function VoiceWaveform({ source, active }: { source: RefObject<AnalyserNode | nu
       history.push(smooth); history.shift();
       for (let index = 0; index < count; index++) {
         const bar = bars.current[index];
-        if (bar) bar.style.height = `${4 + history[index] * 28}px`;
+        if (bar) bar.style.transform = `scaleY(${(4 + history[index] * 28) / 32})`;
       }
       frame = requestAnimationFrame(tick);
     });
     return () => cancelAnimationFrame(frame);
-  }, [active, count, source]);
+  }, [active, count, source, reducedMotion]);
   return <div className="voice-bars" ref={wrap} aria-hidden="true">{Array.from({ length: count }, (_, index) =>
     <span key={index} ref={node => { bars.current[index] = node; }} />)}</div>;
 }
 
-const savedDrafts = new Map<string, string>();
-export function resetComposerDrafts() { savedDrafts.clear(); }
+export function resetComposerDrafts() { resetAttachmentDrafts(); }
 
-export function Composer({ conversationId, state, activeTask, voiceEnabled, promptRequest, editRequest, onPromptRequestConsumed, onEditRequestConsumed }: {
-  conversationId: string; state: WorkspaceState; activeTask?: ActiveTask; voiceEnabled?: boolean;
+export function Composer({ onOpenLibrary, attachmentDraftRef, conversationId, state, activeTask, voiceEnabled, promptRequest, editRequest, onPromptRequestConsumed, onEditRequestConsumed }: {
+  onOpenLibrary: OpenLibrary; attachmentDraftRef?: Ref<AttachmentDraft>; conversationId: string; state: WorkspaceState; activeTask?: ActiveTask; voiceEnabled?: boolean;
   onPromptRequestConsumed(): void; onEditRequestConsumed(): void;
   promptRequest?: ComposerRequest; editRequest?: ComposerRequest;
 }) {
@@ -153,20 +159,28 @@ export function Composer({ conversationId, state, activeTask, voiceEnabled, prom
   const [fastDirty, setFastDirty] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerView, setPickerView] = useState<'thinking' | 'models'>('thinking');
-  const [editing, setEditing] = useState<{ id: number; taskId: string; text: string }>();
+  const picker = useExitPresence(pickerOpen ? pickerView : undefined);
+  const [editing, setEditing] = useState<{ id: number; taskId: string; text: string; files: AttachmentDraft; originalIds: string[] }>();
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [draggingFiles, setDraggingFiles] = useState(false);
+  const editFiles = editing?.files;
+  const fileDraft = editFiles ?? conversationAttachments(conversationId);
+  useImperativeHandle(attachmentDraftRef, () => fileDraft, [fileDraft]);
+  const files = useSyncExternalStore(fileDraft.subscribe, fileDraft.snapshot);
+  const readyIds = files.flatMap(row => row.ready ? [row.ready.artifactId] : []);
+  useEffect(() => () => editFiles?.clear(), [editFiles]);
   const textarea = useRef<HTMLTextAreaElement>(null);
   const pickerRef = useRef<HTMLDivElement>(null);
   const updateSavedDraft = (id: string, next: string | ((current: string) => string)) => {
-    const current = savedDrafts.get(id) ?? '';
+    const current = getTextDraft(id);
     const value = typeof next === 'function' ? next(current) : next;
     if (value === current) return;
-    if (value) savedDrafts.set(id, value);
-    else savedDrafts.delete(id);
+    setTextDraft(id, value);
     setDraftVersion(version => version + 1);
   };
-  const draft = editing?.text ?? savedDrafts.get(conversationId) ?? '';
+  const draft = editing?.text ?? getTextDraft(conversationId);
   const lastEdit = useRef<number>(undefined);
   const lastPrompt = useRef<number>(undefined);
   const previousConversation = useRef(conversationId);
@@ -206,11 +220,12 @@ export function Composer({ conversationId, state, activeTask, voiceEnabled, prom
   useEffect(() => {
     if (!editRequest?.taskId || editRequest.conversationId !== conversationId || editRequest.id === lastEdit.current) return;
     lastEdit.current = editRequest.id;
-    setEditing({ id: editRequest.id, taskId: editRequest.taskId, text: editRequest.text });
+    setEditing({ id: editRequest.id, taskId: editRequest.taskId, text: editRequest.text,
+      files: new AttachmentDraft(conversationId, editRequest.attachments), originalIds: editRequest.attachments?.map(file => file.artifactId) ?? [] });
     requestAnimationFrame(() => { textarea.current?.focus(); textarea.current?.setSelectionRange(editRequest.text.length, editRequest.text.length); });
     onEditRequestConsumed();
   }, [conversationId, editRequest, onEditRequestConsumed]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!textarea.current) return;
     textarea.current.style.height = 'auto';
     textarea.current.style.height = `${Math.min(textarea.current.scrollHeight, 120)}px`;
@@ -218,20 +233,28 @@ export function Composer({ conversationId, state, activeTask, voiceEnabled, prom
   useEffect(() => {
     if (!pickerOpen) return;
     const close = (event: PointerEvent) => { if (!pickerRef.current?.contains(event.target as Node)) setPickerOpen(false); };
-    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setPickerOpen(false); };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setPickerOpen(false);
+        pickerRef.current?.querySelector<HTMLButtonElement>('.model-pill')?.focus();
+      }
+    };
     document.addEventListener('pointerdown', close);
     document.addEventListener('keydown', onKey);
     return () => { document.removeEventListener('pointerdown', close); document.removeEventListener('keydown', onKey); };
   }, [pickerOpen]);
-  useEffect(() => { if (!pickerOpen) setPickerView('thinking'); }, [pickerOpen]);
 
+  const canSend = (!!draft.trim() || readyIds.length > 0) && readyIds.length === files.length && !submitting && !busy && !otherActive;
   const submit = async (event?: FormEvent) => {
     event?.preventDefault();
     const value = draft.trim();
-    if (!value || submitting || busy || otherActive) return;
+    if (!canSend) return;
     setSubmitting(true); setError('');
     try {
-      await workspaceStore.send(value, model, thinking, fast && supportsFast, editing?.taskId);
+      const originalIds = editing?.originalIds ?? [];
+      const changed = originalIds.length !== readyIds.length || originalIds.some((id, i) => id !== readyIds[i]);
+      await workspaceStore.send(value, model, thinking, fast && supportsFast, editing?.taskId, changed ? readyIds : undefined);
+      for (const row of files) fileDraft.remove(row.key);
       setModelDirty(false); setThinkingDirty(false); setFastDirty(false);
       if (editing) setEditing(current => current?.id === editing.id ? undefined : current);
       else updateSavedDraft(conversationId, current => current === draft ? '' : current);
@@ -260,9 +283,32 @@ export function Composer({ conversationId, state, activeTask, voiceEnabled, prom
   }, [model, levels, supportsFast]);
   const recording = voice.state !== 'idle';
   return <div className="composer-area">
-    <form className={`composer ${editing ? 'editing' : ''}`} onSubmit={submit}>
+    <form className={`composer ${editing ? 'editing' : ''} ${draggingFiles ? 'file-dragging' : ''}`} onSubmit={submit}
+      onDragOver={event => {
+        if (event.dataTransfer.types.includes('Files')) { event.preventDefault(); setDraggingFiles(true); }
+      }}
+      onDragLeave={event => { if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) setDraggingFiles(false); }}
+      onDrop={event => {
+        if (!event.dataTransfer.files.length) return;
+        event.preventDefault(); setDraggingFiles(false);
+        if (!submitting) fileDraft.add(event.dataTransfer.files);
+      }}
+      onPaste={event => {
+        if (!event.clipboardData.files.length) return;
+        event.preventDefault();
+        if (!submitting) fileDraft.add(event.clipboardData.files);
+      }}>
       {editing && <div className="edit-banner"><span>修改消息<small>从此处重新生成，后续对话将被替换；手机动作不会撤销</small></span>
         <IconButton label="取消修改消息" onClick={cancelEdit}><X size={15} /></IconButton></div>}
+      {!!files.length && <div className="attachment-strip" aria-label="待发送附件">{files.map(row =>
+        <div className={'file-chip' + (row.ready && previewKind(row.ready) === 'image' ? ' image-chip' : '')} key={row.key}>
+          {row.controller ? <LoaderCircle size={18} className="voice-spinner" aria-label="等待上传完成" /> : <FileThumb url={row.ready && conversationFileUrl(conversationId, row.ready)} file={row.ready} name={row.name} />}
+          <span className="file-info"><strong title={row.name}>{row.name}</strong><small>{fileType(row.name, row.ready?.mimeType).label} · {fileSize(row.bytes)}</small>{row.error && <small role="alert">{row.error}</small>}</span>
+          {row.ready?.sandboxSyncError && <span tabIndex={0} aria-label="沙盒同步失败" title={'沙盒同步失败：' + row.ready.sandboxSyncError}><TriangleAlert size={15} /></span>}
+          {(row.file || row.libraryFileId) && row.error && <IconButton label={'重试 ' + row.name} disabled={submitting}
+            onClick={() => fileDraft.retry(row.key)}><RotateCcw size={14} /></IconButton>}
+          <IconButton label={'移除 ' + row.name} disabled={submitting} onClick={() => fileDraft.remove(row.key)}><X size={14} /></IconButton>
+        </div>)}</div>}
       <div className="composer-row">
         {recording ? <>
           <button type="button" className="voice-cancel" aria-label="取消语音输入" title="取消语音输入"
@@ -277,23 +323,30 @@ export function Composer({ conversationId, state, activeTask, voiceEnabled, prom
             <ArrowUp size={17} strokeWidth={2} />
           </button>
         </> : <>
-          <label className="sr-only" htmlFor="prompt">向 Orbit 发送任务</label>
-          <textarea id="prompt" ref={textarea} rows={1} readOnly={submitting && !!editing} value={draft} maxLength={16000}
+          <LibraryPrompt onOpenLibrary={onOpenLibrary} key={conversationId + ':' + (editing?.id ?? '')} inputRef={textarea} value={draft}
             placeholder={otherActive ? '可以起草，等待另一个会话完成后发送…' : '让 Orbit 帮你操作手机…'}
-            onChange={event => setDraft(event.target.value)} onKeyDown={event => {
-              if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void submit(); }
+            readOnly={submitting && !!editing} submitting={submitting} onChange={setDraft} onSubmit={() => void submit()}
+            onAttach={file => {
+              if (!fileDraft.addLibrary(file)) setError('待发送附件中已有「' + file.name + '」');
+              else setError('');
             }} />
+          <IconButton label="上传文件" disabled={submitting} onClick={() => fileInput.current?.click()}><Plus size={18} /></IconButton>
+          <input hidden ref={fileInput} type="file" multiple onChange={event => {
+            if (event.target.files) fileDraft.add(event.target.files);
+            event.target.value = '';
+          }} />
           <div className="composer-tools">
             <div className="select-wrap" ref={pickerRef}>
               <button type="button" className="composer-pill model-pill" disabled={busy || submitting}
                 aria-expanded={pickerOpen} aria-label="选择模型与推理强度" title="选择模型与推理强度"
-                onClick={() => setPickerOpen(value => !value)}>
+                onClick={() => { if (!pickerOpen) setPickerView('thinking'); setPickerOpen(!pickerOpen); }}>
                 <span className="pill-label">{modelLabel}</span>
                 <span className="pill-thinking">{THINKING_SHORT[thinking]}</span>
                 <ChevronDown size={12} />
               </button>
-              {pickerOpen && <div className="picker" role="dialog" aria-label="选择模型与推理强度">
-                {pickerView === 'thinking' ? <>
+              {picker.visible && <div className="picker" ref={picker.ref} role="dialog" aria-label="选择模型与推理强度"
+                data-state={pickerOpen ? 'open' : 'closed'} inert={!pickerOpen} aria-hidden={!pickerOpen}>
+                {picker.visible === 'thinking' ? <>
                   <div className="picker-top">
                     <button type="button"
                       className={`picker-fast ${fast ? 'active' : ''}`}
@@ -331,7 +384,7 @@ export function Composer({ conversationId, state, activeTask, voiceEnabled, prom
             {busy
               ? <button type="button" className="send-button" disabled={state.status === 'cancelling'} aria-label="停止" title="停止"
                 onClick={() => void workspaceStore.cancel().catch(reason => setError(reason.message))}><Square size={13} fill="currentColor" /></button>
-              : <button className="send-button" type="submit" disabled={!draft.trim() || submitting || otherActive}
+              : <button className="send-button" type="submit" disabled={!canSend}
                 aria-label={editing ? '保存并重新生成' : '发送'} title={editing ? '保存并重新生成' : '发送'}>
                 <ArrowUp size={17} strokeWidth={2} />
               </button>}
