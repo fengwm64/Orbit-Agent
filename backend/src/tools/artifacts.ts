@@ -45,6 +45,7 @@ export function artifactSaveMetadata() {
         { description: `产物来源。${SOURCE_NOTE}` }),
       browserDownload: Type.Optional(Type.Object({
         name: Type.String({ minLength: 1, description: '下载文件名（wait download 结果或取件记录里的 file，不含 /files/ 前缀）。' }),
+        saveAs: Type.Optional(Type.String({ minLength: 1, maxLength: 200, description: '可选：存入工件库时使用的可读文件名（含扩展名，如 "目录.pdf"）；省略时沿用下载原名。' })),
       }, { additionalProperties: false })),
       computerFile: Type.Optional(Type.Object({
         path: Type.String({ minLength: 1, description: `沙盒工作区内路径（${GUEST_WORKSPACE}/…）；上限 ${Math.round(MAX_ARTIFACT_BYTES / 1024 / 1024)}MiB。` }),
@@ -71,22 +72,35 @@ export function artifactUseMetadata() {
 export function artifactDeliverMetadata() {
   return {
     name: 'artifact_deliver', label: '交付文件',
-    description: '将已存档工件或 Computer 工作区文件作为可下载附件交付给当前对话中的用户。',
+    description: '将已存档工件、Computer 工作区文件或浏览器刚下载的文件作为可下载附件一步交付给当前对话中的用户，支持指定交付文件名。',
     parameters: Type.Object({
-      artifactId: Type.Optional(Type.String({ minLength: 1, description: '已存档的工件 ID，与 computerPath 二选一。' })),
-      computerPath: Type.Optional(Type.String({ minLength: 1, description: '要存档交付的 /workspace/ 下文件绝对路径。' })),
+      artifactId: Type.Optional(Type.String({ minLength: 1, description: '已存档的工件 ID（与 computerPath、browserDownload 三选一）。' })),
+      computerPath: Type.Optional(Type.String({ minLength: 1, description: '要存档交付的 /workspace/ 下文件绝对路径（三选一）。' })),
+      browserDownload: Type.Optional(Type.String({ minLength: 1, description: '浏览器 wait download 取件成功的文件名，直接存档并交付（三选一，无需先传进 Computer）。' })),
+      fileName: Type.Optional(Type.String({ minLength: 1, maxLength: 200, description: '可选：覆盖交付给用户的下载文件名（含扩展名，如 "CCF目录-第七版(2026).pdf"）；适合把浏览器默认名 download 改为可读文件名。' })),
       title: Type.Optional(Type.String({ maxLength: 200, description: '交付卡片的展示标题。' })),
       summary: Type.Optional(Type.String({ maxLength: 2000, description: '文件内容或用途的简短说明。' })),
-    }, { additionalProperties: false, oneOf: [{ required: ['artifactId'] }, { required: ['computerPath'] }] }),
+    }, { additionalProperties: false, oneOf: [{ required: ['artifactId'] }, { required: ['computerPath'] }, { required: ['browserDownload'] }] }),
   } satisfies ToolMetadata;
 }
 
-async function saveComputerFile(store: ArtifactStore, env: ArtifactToolEnvironment, path: string) {
+async function saveComputerFile(store: ArtifactStore, env: ArtifactToolEnvironment, path: string, saveAs?: string) {
   workspaceRelative(path);
   const stat = await env.computer.stat(path);
   if (stat.isDirectory()) throw new Error(`${path} 是目录，请指定单个文件。`);
   if (stat.size > MAX_ARTIFACT_BYTES) throw new Error(`${path} 超过 64MiB 上限，请在沙盒内拆分后再存入。`);
-  return store.put(env, path, await env.computer.readFile(path), { environment: 'computer', source: 'computer_file' });
+  return store.put(env, saveAs ?? path, await env.computer.readFile(path), { environment: 'computer', source: 'computer_file' });
+}
+
+async function saveBrowserDownload(store: ArtifactStore, env: ArtifactToolEnvironment, downloadName: string, saveAs?: string) {
+  const download = env.browser.sessionDownloads().find(candidate => candidate.file === downloadName);
+  if (!download) {
+    const known = env.browser.sessionDownloads().map(candidate => candidate.file);
+    throw new Error(`下载 ${downloadName} 不在本会话已取件的下载清单里（${known.length ? known.join('、') : '清单为空'}）。先在 browser_act 里 wait download 并等驱动取件成功。`);
+  }
+  if (download.bytes > MAX_ARTIFACT_BYTES) throw new Error('下载文件超过 64MiB 上限。');
+  const data = await readFile(download.savedTo);
+  return store.put({ sessionId: env.sessionId }, saveAs ?? download.file, data, { environment: 'browser', source: 'browser_download' });
 }
 
 /** artifact_save 的统一失败：isError + 指引文本（可恢复，不终止任务）。 */
@@ -104,16 +118,8 @@ export function createArtifactTools(store: ArtifactStore, environment: ArtifactT
       try {
         if (params.source === 'browser_download') {
           if (!params.browserDownload) return saveFailure(summary, 'source 为 browser_download 时必须提供 browserDownload.name。');
-          const download = environment.browser.sessionDownloads()
-            .find(candidate => candidate.file === params.browserDownload!.name);
-          if (!download) {
-            const known = environment.browser.sessionDownloads().map(candidate => candidate.file);
-            return saveFailure(summary, `下载 ${params.browserDownload.name} 不在本会话已取件的下载清单里（${known.length ? known.join('、') : '清单为空'}）。先在 browser_act 里 wait download 并等驱动取件成功。`);
-          }
-          if (download.bytes > MAX_ARTIFACT_BYTES) throw new Error('下载文件超过 64MiB 上限。');
-          const data = await readFile(download.savedTo);
-          const ref = await store.put({ sessionId: environment.sessionId }, download.file, data, { environment: 'browser', source: 'browser_download' });
-          return savedResult(summary, ref.artifactId, download.file, data.byteLength, 'browser');
+          const ref = await saveBrowserDownload(store, environment, params.browserDownload.name, params.browserDownload.saveAs);
+          return savedResult(summary, ref.artifactId, ref.name, ref.bytes, 'browser');
         }
         if (params.source === 'computer_file') {
           if (!params.computerFile) return saveFailure(summary, 'source 为 computer_file 时必须提供 computerFile.path。');
@@ -169,10 +175,20 @@ export function createArtifactTools(store: ArtifactStore, environment: ArtifactT
       signal?.throwIfAborted();
       const kind = 'artifact_deliver';
       try {
-        if (!!params.artifactId === !!params.computerPath) throw new Error('artifactId 与 computerPath 必须且只能指定一项。');
-        const entry = params.computerPath ? await saveComputerFile(store, environment, params.computerPath)
-          : (await store.get(environment, { artifactId: params.artifactId! }))?.meta;
-        if (!entry) throw new Error('工件不存在或未授权，请核对工件 ID。');
+        const sources = [params.artifactId, params.computerPath, params.browserDownload].filter(Boolean).length;
+        if (sources !== 1) throw new Error('artifactId、computerPath 与 browserDownload 必须且只能指定一项。');
+        let entry;
+        if (params.computerPath) {
+          entry = await saveComputerFile(store, environment, params.computerPath, params.fileName);
+        } else if (params.browserDownload) {
+          entry = await saveBrowserDownload(store, environment, params.browserDownload, params.fileName);
+        } else {
+          const found = await store.get(environment, { artifactId: params.artifactId! });
+          if (!found) throw new Error('工件不存在或未授权，请核对工件 ID。');
+          entry = params.fileName && params.fileName !== found.meta.name
+            ? await store.put(environment, params.fileName, found.data, { environment: found.meta.environment, source: found.meta.source })
+            : found.meta;
+        }
         const delivery = { kind, ...artifactMetadata(entry), title: params.title, summary: params.summary };
         return { content: [{ type: 'text', text: `已向用户交付 ${entry.name}（${entry.artifactId}）。` }],
           details: { summary: delivery } };

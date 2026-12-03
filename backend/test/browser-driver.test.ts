@@ -1594,3 +1594,74 @@ test('browser_act eval：小结果内联，超长结果自动落盘沙盒并优�
   assert.match(textOf(degraded), /沙盒落盘失败：gateway offline/);
   await driver.dispose();
 });
+
+test('browser_act：遮挡错误与新标签跳过下载给出恢复指引，无图导航补拍 UI 预览图不增模型图片', async t => {
+  let step = 0;
+  const steel = await mockSteel({
+    commands: (_id, _body, res) => {
+      step += 1;
+      if (step === 1) {
+        return json(res, observeResponse({
+          results: [{ command: 'navigate', ok: true, effect: 'applied' }],
+          page: { tab: 't1', url: 'https://www.ccf.org.cn/Academic_Evaluation/By_category/' },
+        }));
+      }
+      if (step === 2) {
+        return json(res, observeResponse({
+          results: [{ command: 'click', ok: false, error: { code: 'not_actionable', message: 'Ref e1 is covered by <div class="fd-top"> at its click point.' } }],
+          page: { tab: 't1', url: 'https://www.ccf.org.cn/Academic_Evaluation/By_category/' },
+        }));
+      }
+      return json(res, observeResponse({
+        results: [{ command: 'eval', ok: true, value: 'https://example.com/a.pdf', opened: ['t2'] }],
+        page: { tab: 't1', url: 'https://www.ccf.org.cn/Academic_Evaluation/By_category/' },
+      }));
+    },
+  });
+  t.after(steel.close);
+
+  const driver = new BrowserDriver({ ...driverOptions, baseUrl: steel.baseUrl });
+  const previewShot = { base64: Buffer.from('jpg').toString('base64'), mimeType: 'image/jpeg' as const, width: 1280, height: 720 };
+  const actTool = createBrowserTools(driver, undefined, {
+    capturePreview: async () => previewShot,
+  }).find(tool => tool.name === 'browser_act')!;
+  const textOf = (res: { content: { type: string; text?: string }[] }) => res.content.find(part => part.type === 'text')?.text ?? '';
+
+  // 1. navigate 后静默补拍 previewScreenshot 存入 details，但 content 不含 image
+  const nav = await actTool.execute('n1', { commands: [{ command: 'navigate', url: 'https://www.ccf.org.cn/Academic_Evaluation/By_category/' }] }, undefined, undefined, {} as never);
+  assert.equal(nav.content.filter(part => part.type === 'image').length, 0);
+  assert.deepEqual((nav.details as { previewScreenshot?: unknown }).previewScreenshot, previewShot);
+
+  // 2. click 被顶部栏遮挡时给出明确恢复指引
+  const covered = await actTool.execute('n2', { commands: [{ command: 'click', target: 'e1' }, { command: 'wait', download: true, timeout: 5000 }] }, undefined, undefined, {} as never);
+  assert.equal(covered.isError, true);
+  assert.match(textOf(covered), /元素被顶部吸顶栏或浮层遮挡/);
+  assert.match(textOf(covered), /target="_blank"/);
+
+  // 3. eval 打开新标签页导致后续 wait(download) 被跳过时给出明确指引
+  const opened = await actTool.execute('n3', { commands: [{ command: 'eval', script: 'click()' }, { command: 'wait', download: true, timeout: 5000 }] }, undefined, undefined, {} as never);
+  assert.match(textOf(opened), /打开了新标签页导致后续 wait\(download\) 未执行/);
+  await driver.dispose();
+});
+
+test('browser_act：commandSchema 声明 tab/attr 与 timeout<=50000，invalid_request 附带合法参数速查', async t => {
+  const steel = await mockSteel({
+    commands: (_id, _body, res) => json(res, { error: { code: 'invalid_request', message: 'commands.0: Unrecognized key: "ref"' } }, 400),
+  });
+  t.after(steel.close);
+
+  const driver = new BrowserDriver({ ...driverOptions, baseUrl: steel.baseUrl });
+  const actTool = createBrowserTools(driver).find(tool => tool.name === 'browser_act')!;
+  const itemProps = (actTool.parameters as { properties: { commands: { items: { properties: Record<string, Record<string, unknown>> } } } }).properties.commands.items.properties;
+  assert.ok(itemProps.tab, 'schema 必须显式声明 tab');
+  assert.ok(itemProps.attr, 'schema 必须显式声明 attr');
+  assert.equal(itemProps.timeout.maximum, 50000, 'wait timeout 上限写入 schema');
+
+  const res = await actTool.execute('bad-tab', { commands: [{ command: 'tab', action: 'close', ref: 't287' }] }, undefined, undefined, {} as never);
+  assert.equal(res.isError, true);
+  assert.equal((res.details as { summary: { kind: string } }).summary.kind, 'browser_tool_error');
+  const text = res.content.find(part => part.type === 'text')?.text ?? '';
+  assert.match(text, /Unrecognized key: "ref"/);
+  assert.match(text, /tab 合法字段：.*tab（关闭时指定标签页 id/);
+  await driver.dispose();
+});

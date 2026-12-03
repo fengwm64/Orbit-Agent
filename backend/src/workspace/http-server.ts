@@ -1,6 +1,7 @@
 import type { ReadStream } from 'node:fs';
 import { FileTooLarge } from '../artifacts/file-storage.js';
 import { LibraryStore, type LibraryFile } from '../library/store.js';
+import { asciiFallbackName } from '../artifacts/metadata.js';
 import { harnessConfig } from '../app/harness-config.js';
 import { artifactMetadata, displayName } from '../artifacts/metadata.js';
 import { MAX_ARTIFACT_BYTES } from '../artifacts/store.js';
@@ -457,8 +458,10 @@ export function createWorkspaceServer(registry: SessionRegistry, config: UiConfi
         if (image) {
           requireSameOrigin(request, origin);
           const screenshot = workspace.observation(decodeURIComponent(image[1]))?.screenshot;
-          if (!screenshot?.data || screenshot.mimeType !== 'image/png') throw new HttpError(404, '这次观察没有可用截图。');
-          response.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'private, max-age=3600' });
+          if (!screenshot?.data || (screenshot.mimeType !== 'image/png' && screenshot.mimeType !== 'image/jpeg')) {
+            throw new HttpError(404, '这次观察没有可用截图。');
+          }
+          response.writeHead(200, { 'Content-Type': screenshot.mimeType, 'Cache-Control': 'private, max-age=3600' });
           return response.end(Buffer.from(screenshot.data, 'base64'));
         }
       }
@@ -656,8 +659,9 @@ async function sendContent(response: ServerResponse, url: URL, file: { stream: R
     if (response.destroyed) return;
     const mode = previewable && url.searchParams.get('inline') === '1' ? 'inline' : 'attachment';
     const filename = encodeURIComponent(name).replace(/['()*]/g, char => '%' + char.charCodeAt(0).toString(16));
+    const fallback = asciiFallbackName(safeName);
     response.writeHead(200, { 'Content-Type': mimeType, 'Content-Length': file.length,
-      'Content-Disposition': `${mode}; filename="${safeName}"; filename*=UTF-8''${filename}`,
+      'Content-Disposition': `${mode}; filename="${fallback}"; filename*=UTF-8''${filename}`,
       'Cache-Control': 'private, no-store', 'Content-Security-Policy': "sandbox; default-src 'none'" });
     await pipeline(file.stream, response);
   } finally { file.stream.destroy(); }

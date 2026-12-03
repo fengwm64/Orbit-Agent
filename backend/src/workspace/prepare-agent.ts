@@ -152,6 +152,7 @@ export async function prepareWorkspaceAgent(config: AppConfig, options: {
         Buffer.from(content, 'utf8'),
         signal,
       ),
+      capturePreview: async signal => (await env.browser.captureLiveFrame(signal))?.screenshot,
     }),
     ...createArtifactTools(files?.store ?? new ArtifactStore(), {
       sessionId,

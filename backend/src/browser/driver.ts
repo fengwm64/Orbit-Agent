@@ -887,12 +887,16 @@ export class BrowserDriver {
     if (downloadNames.length === 0) return { downloads: [], failed: [] };
     const sessionId = await this.ensure();
     const result = await this.pickupFiles(sessionId, downloadNames, signal);
-    if (result.downloads.length > 0) this.lastDownloads = result.downloads;
+    if (result.downloads.length > 0) {
+      const merged = new Map(this.lastDownloads.map(item => [item.file, item]));
+      for (const item of result.downloads) merged.set(item.file, item);
+      this.lastDownloads = [...merged.values()];
+    }
     return result;
   }
 
   /**
-   * 最近一次取件成功的下载记录（内存缓存）：artifact_save(source: browser_download)
+   * 本会话累计取件成功的下载记录（内存缓存，按文件名合并去重）：artifact_save / artifact_deliver
    * 按文件名匹配后从暂存路径读取。失败文件不在列；驱动重建后为空。
    * 返回浅拷贝：外部不得突变驱动内部状态。TTL 释放不清空（暂存文件不依赖
    * Steel 会话存活，取件记录继续可用）；换绑清空（旧记录指向的文件名可能被

@@ -82,7 +82,7 @@ test('put 拒绝超限与空文件名，保留中文展示名并在并发写入�
     await assert.rejects(() => store.put({ sessionId: 's1' }, '..', Buffer.alloc(0), { environment: 'host' }), /工件名不合法/);
     const entries = await Promise.all(Array.from({ length: 3 }, () =>
       new ArtifactStore(root).put({ sessionId: 's1' }, '../项目 进度.pdf', Buffer.alloc(0), { environment: 'host' })));
-    assert.deepEqual(entries.map(item => item.safeName).sort(), ['file-2.pdf', 'file-3.pdf', 'file.pdf']);
+    assert.deepEqual(entries.map(item => item.safeName).sort(), ['项目-进度-2.pdf', '项目-进度-3.pdf', '项目-进度.pdf']);
     assert(entries.every(entry => entry.name === '项目 进度.pdf' && entry.mimeType === 'application/pdf'));
     assert.equal((await store.list({ sessionId: 's1' })).length, 3);
   } finally { await rm(root, { recursive: true, force: true }); }
@@ -274,10 +274,38 @@ test('artifact_deliver 单步存档、已有工件、互斥参数与可恢复错
   const [entry] = await store.list({ sessionId: 'sess-1' });
   assert.equal(entry.source, 'computer_file');
   assert.deepEqual((result.details as any).summary, { kind: 'artifact_deliver', artifactId: entry.artifactId,
-    name: '报告.txt', safeName: 'file.txt', bytes: 6, mimeType: 'text/plain', previewable: true, isImage: false,
+    name: '报告.txt', safeName: '报告.txt', bytes: 6, mimeType: 'text/plain', previewable: true, isImage: false,
     title: '报告', summary: '已完成' });
   assert(!(await call({ artifactId: entry.artifactId })).isError);
   assert.equal((await store.list({ sessionId: 'sess-1' })).length, 1);
+
+  // 浏览器下载一步改名交付（无需 artifact_save -> computer -> mv 绕路）
+  const { browser } = await toolsFor(root);
+  const pdfPath = join(root, 'ccf-download');
+  await writeFile(pdfPath, Buffer.from('%PDF-1.7\nccf'));
+  browser.downloads.set('download', pdfPath);
+  const browserTools = createArtifactTools(store, {
+    sessionId: 'sess-1', browser: browser.browser, computer: computer.computer, phoneScreenshot: async () => undefined,
+  });
+  const deliver2 = browserTools.find(tool => tool.name === 'artifact_deliver')!;
+  const delivered = await deliver2.execute('dl', {
+    browserDownload: 'download',
+    fileName: 'CCF推荐目录-第七版(2026).pdf',
+    title: 'CCF 第七版目录',
+  }, undefined, undefined, context);
+  assert(!delivered.isError);
+  assert.deepEqual((delivered.details as any).summary, {
+    kind: 'artifact_deliver',
+    artifactId: (delivered.details as any).summary.artifactId,
+    name: 'CCF推荐目录-第七版(2026).pdf',
+    safeName: 'CCF推荐目录-第七版-2026.pdf',
+    bytes: 12,
+    mimeType: 'application/pdf',
+    previewable: true,
+    isImage: false,
+    title: 'CCF 第七版目录',
+    summary: undefined,
+  });
 });
 
 test('openStream 返回原件大小、区间长度和指定字节，拒绝未授权会话', async t => {

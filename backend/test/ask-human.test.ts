@@ -10,8 +10,8 @@ test('人工接管政策在系统提示，工具和字段只描述提问交互',
   assert.match(systemPrompt, /权限授权（包括通知、位置）、隐私政策或服务条款.*在手机上处理/);
   assert.match(systemPrompt, /禁止代点允许、拒绝或同意.*禁止通过返回或关闭绕过/);
   assert.match(systemPrompt, /人工接管优先于等待和只读重试.*画面不可操作也立即提问/);
-  assert.match(systemPrompt, /登录、密码、验证码和支付请用户在手机上完成.*禁止在对话中索取敏感信息/);
-  assert.match(systemPrompt, /回复后，用工具附带的新观察核验实际状态/);
+  assert.match(systemPrompt, /登录、密码、验证码、人机滑块验证或支付确认.*禁止尝试绕过或在对话中索取敏感信息/);
+  assert.match(systemPrompt, /用户完成后，手机用附带的新观察、浏览器用 browser_observe 核验实际状态/);
   assert.match(askHumanMetadata.description, /若本会话已使用手机，回答后附带一次新观察/);
   const options = askHumanMetadata.parameters.properties.options as { description?: string };
   assert.match(options.description ?? '', /可直接点选.*自由输入/);

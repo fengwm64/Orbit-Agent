@@ -179,3 +179,37 @@ test('afterObservation 兜底收紧：缺 observationId 的对象不再被识别
   assert.match(textOf(projected[1]), /设备动作：已提交/, 'impostor 文本不被占位（未被认定为屏幕观察）');
   assert.equal(describeContext(projected).images.length, 1, '上一张截图未被顶掉');
 });
+
+test('browser_act 拆轨：旧观察仅替换观察快照，eval/download 等命令结果永久保留；参数拒绝不顶掉上帧观察', () => {
+  const splitAct: ContextMessages[number] = {
+    role: 'toolResult', toolCallId: 'a1', toolName: 'browser_act', timestamp: 1, isError: false,
+    content: [
+      { type: 'text', text: '命令结果（顺序执行，遇错即停）：\neval: ok. 值：https://www.ccf.org.cn/download?ID=ABC' },
+      { type: 'text', text: '页面：https://www.ccf.org.cn/ — CCF\n可交互元素（ref 句柄）：\n- link "目录" [ref=e1]' },
+    ],
+    details: { summary: { kind: 'browser_act', outcomes: [{ command: 'eval', ok: true }],
+      observation: { kind: 'browser_observation', url: 'https://www.ccf.org.cn/' } } },
+  };
+  const rejected: ContextMessages[number] = {
+    role: 'toolResult', toolCallId: 'a2', toolName: 'browser_act', timestamp: 2, isError: true,
+    content: [{ type: 'text', text: '浏览器命令被拒绝（invalid_request）：Unrecognized key: "ref"' }],
+    details: { summary: { kind: 'browser_tool_error', error: 'invalid_request' } },
+  };
+  // 1. 参数校验失败（未触达页面）后，上一帧 splitAct 的命令结果和观察都完整保留
+  const afterRejected = projectContext([splitAct, rejected]);
+  assert.match(textOf(afterRejected[0]), /download\?ID=ABC/);
+  assert.match(textOf(afterRejected[0]), /ref=e1/);
+
+  // 2. 新观察到来后，splitAct 的观察帧被替换为占位符，但命令结果原文保留
+  const afterNewObs = projectContext([splitAct, browserShot('two', 'two')]);
+  const a1Parts = (afterNewObs[0] as Extract<ContextMessages[number], { role: 'toolResult' }>).content.filter(p => p.type === 'text');
+  assert.equal(a1Parts.length, 2);
+  assert.match(a1Parts[0].text, /download\?ID=ABC/, 'eval 命令结果必须保留');
+  assert.equal(a1Parts[1].text, placeholder, '旧观察帧被占位');
+
+  // 3. 新 user 回合同样保留历史命令结果，仅占位观察帧
+  const afterUser = projectContext([splitAct, { role: 'user', timestamp: 3, content: '请回顾刚才的下载链接' }]);
+  const uParts = (afterUser[0] as Extract<ContextMessages[number], { role: 'toolResult' }>).content.filter(p => p.type === 'text');
+  assert.match(uParts[0].text, /download\?ID=ABC/);
+  assert.equal(uParts[1].text, placeholder);
+});

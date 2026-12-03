@@ -21,8 +21,8 @@ test('独立实例共享资料库，流式签名、并发登记和删除保持�
   assert.equal(a.name, '图.PNG');
   assert(a.previewable && a.isImage);
   assert.equal(a.sha256, createHash('sha256').update(pngA).digest('hex'));
-  assert.deepEqual(new Set([a.safeName, b.safeName]), new Set(['file.PNG', 'file-2.PNG']));
-  assert.equal((await other.list('FILE')).length, 2);
+  assert.deepEqual(new Set([a.safeName, b.safeName]), new Set(['图.PNG', '图-2.PNG']));
+  assert.equal((await other.list('图')).length, 2);
   const opened = await library.openStream(a.fileId);
   assert(opened);
   const [removed, , c] = await Promise.all([other.delete(a.fileId), library.delete(b.fileId), library.put('C', chunks(pngA))]);
@@ -41,7 +41,7 @@ test('相同内容重复上传时合并为新文件名且不占用额外磁盘�
   const second = await store.put('新报告.md', chunks(content));
   assert.equal(second.fileId, first.fileId);
   assert.equal(second.name, '新报告.md');
-  assert.equal(second.safeName, 'file.md');
+  assert.equal(second.safeName, '新报告.md');
   assert.equal(second.sha256, first.sha256);
   const listed = await store.list();
   assert.equal(listed.length, 1);

@@ -35,16 +35,21 @@ export function visibleResult(result: { content?: readonly ContentPart[]; detail
   return (result.details as { summary?: unknown } | undefined)?.summary ?? null;
 }
 
-/** 从工具事件提取手机或浏览器观察，图像来自模型内容。 */
+/** 从工具事件提取手机或浏览器观察，图像优先来自模型内容，浏览器无图动作可回退到仅供 UI 使用的 previewScreenshot。 */
 export function visibleObservation(result: { content?: readonly ContentPart[]; details?: unknown }): VisibleObservation | undefined {
   const summary = visibleResult(result) as { kind?: string; observation?: BrowserToolObservation; afterObservation?: UnifiedObservation } | null;
   const image = result.content?.find(part => part.type === 'image');
-  const screenshot = image?.mimeType && image.data ? { mimeType: image.mimeType, data: image.data } : undefined;
+  const preview = (result.details as { previewScreenshot?: BrowserObservation['screenshot'] } | undefined)?.previewScreenshot;
+  const screenshot = image?.mimeType && image.data
+    ? { mimeType: image.mimeType, data: image.data }
+    : preview?.mimeType && preview.base64
+      ? { mimeType: preview.mimeType, data: preview.base64 }
+      : undefined;
   if (summary?.kind === 'browser_observation' || summary?.kind === 'browser_act') {
     const observation = summary.kind === 'browser_act' ? summary.observation : summary as BrowserToolObservation;
     if (!observation) return undefined;
     const { url, title, tab, tabs, dialog, epoch } = observation;
-    const dimensions = observation.image ?? observation.screenshot;
+    const dimensions = observation.image ?? observation.screenshot ?? preview;
     const size = dimensions?.width && dimensions.height
       ? { width: dimensions.width, height: dimensions.height } : { width: 1280, height: 720 };
     return {

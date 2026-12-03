@@ -19,7 +19,7 @@ const askHumanParameters = Type.Object({
 export const askHumanMetadata = {
   name: 'ask_human',
   label: '求助人类',
-  description: '需要用户决定、补充信息或亲自操作时提问并等待。返回用户回答；若本会话已使用手机，回答后附带一次新观察。',
+  description: '需要用户决定、补充信息或在手机/浏览器预览面板中亲自操作时提问并等待。返回用户回答；若本会话已使用手机，回答后附带一次新观察。',
   parameters: askHumanParameters,
   observation: { kind: 'action' },
 } satisfies ObservedToolMetadata;
