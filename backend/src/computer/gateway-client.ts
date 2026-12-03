@@ -140,18 +140,18 @@ export class GatewayClient {
     return Buffer.from(await response.bytes());
   }
 
-  async fsWrite(sessionId: string, path: string, data: Uint8Array): Promise<void> {
+  async fsWrite(sessionId: string, path: string, data: Uint8Array | Blob, signal?: AbortSignal): Promise<void> {
     // BodyInit 的类型面只认 ArrayBuffer 后备的视图；网关契约是原始字节。
-    const body = new Uint8Array(data);
+    const body = data instanceof Blob ? data : new Uint8Array(data);
     await this.roundTrip(`/fs/write?session=${encodeURIComponent(sessionId)}&path=${encodeURIComponent(path)}`, {
       method: 'POST',
       headers: { 'content-type': 'application/octet-stream' },
       body,
-    });
+    }, signal);
   }
 
-  async fsMkdir(sessionId: string, path: string): Promise<void> {
-    await this.postJson('/fs/mkdir', { sessionId, path, recursive: true });
+  async fsMkdir(sessionId: string, path: string, signal?: AbortSignal): Promise<void> {
+    await this.postJson('/fs/mkdir', { sessionId, path, recursive: true }, signal);
   }
 
   async fsReaddir(sessionId: string, path: string): Promise<{ name: string; kind: string }[]> {

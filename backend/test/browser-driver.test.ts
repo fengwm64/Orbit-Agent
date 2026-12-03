@@ -1529,3 +1529,68 @@ test('P1-2 & P1-3 视口版本守卫：尺寸变更后拒绝过期像素坐标�
   assert.equal(freshUser.ok, true);
   await driver.dispose();
 });
+
+test('browser_act eval：小结果内联，超长结果自动落盘沙盒并优雅降级', async t => {
+  const bigLinks = Array.from({ length: 80 }, (_, i) => ({ text: `论文目录 ${i}`, href: `https://example.com/download?id=${i.toString().padStart(32, '0')}` }));
+  const bigText = 'A'.repeat(4500);
+  const responses: unknown[] = [
+    [{ text: 'short', href: 'https://example.com/a.pdf' }],
+    bigLinks,
+    bigText,
+    bigLinks,
+  ];
+  let callIndex = 0;
+  const steel = await mockSteel({
+    commands: (_id, body, res) => {
+      const commands = body.commands as Record<string, unknown>[];
+      const results = commands.map(cmd => ({
+        command: String(cmd.command),
+        ok: true,
+        value: responses[callIndex++],
+      }));
+      return json(res, observeResponse({ results, page: { tab: 't1', url: 'https://example.com/' } }));
+    },
+  });
+  t.after(steel.close);
+
+  const spilled: { content: string; ext: 'json' | 'txt' }[] = [];
+  let failSpill = false;
+  const driver = new BrowserDriver({ ...driverOptions, baseUrl: steel.baseUrl });
+  const actTool = createBrowserTools(driver, undefined, {
+    async spillEvalValue(content, ext) {
+      if (failSpill) throw new Error('gateway offline');
+      spilled.push({ content, ext });
+      return `/workspace/.browser-eval/eval-${spilled.length}.${ext}`;
+    },
+  }).find(tool => tool.name === 'browser_act')!;
+
+  const textOf = (res: { content: { type: string; text?: string }[] }) => res.content.find(part => part.type === 'text')?.text ?? '';
+
+  // 1. 小结果完整内联，不落盘
+  const small = await actTool.execute('e1', { commands: [{ command: 'eval', script: '1' }] }, undefined, undefined, {} as never);
+  assert.equal(spilled.length, 0);
+  assert.match(textOf(small), /https:\/\/example\.com\/a\.pdf/);
+
+  // 2. 超长数组自动格式化为 .json 落盘，返回预览、总项数与沙盒路径
+  const largeArr = await actTool.execute('e2', { commands: [{ command: 'eval', script: '2' }] }, undefined, undefined, {} as never);
+  assert.equal(spilled.length, 1);
+  assert.equal(spilled[0].ext, 'json');
+  assert.deepEqual(JSON.parse(spilled[0].content), bigLinks);
+  assert.match(textOf(largeArr), /数组共 80 项/);
+  assert.match(textOf(largeArr), /\/workspace\/\.browser-eval\/eval-1\.json/);
+  assert.match(textOf(largeArr), /computer_read/);
+
+  // 3. 超长纯字符串按 .txt 原样落盘
+  const largeStr = await actTool.execute('e3', { commands: [{ command: 'eval', script: '3' }] }, undefined, undefined, {} as never);
+  assert.equal(spilled.length, 2);
+  assert.equal(spilled[1].ext, 'txt');
+  assert.equal(spilled[1].content, bigText);
+  assert.match(textOf(largeStr), /\/workspace\/\.browser-eval\/eval-2\.txt/);
+
+  // 4. 沙盒不可用时降级提示，不拦截 browser_act
+  failSpill = true;
+  const degraded = await actTool.execute('e4', { commands: [{ command: 'eval', script: '4' }] }, undefined, undefined, {} as never);
+  assert.notEqual(degraded.isError, true);
+  assert.match(textOf(degraded), /沙盒落盘失败：gateway offline/);
+  await driver.dispose();
+});

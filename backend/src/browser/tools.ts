@@ -122,7 +122,45 @@ function recoverableFailure(error: unknown): ToolResult {
     details: { summary: { kind: 'browser_tool_error', error: message } } };
 }
 
-export function createBrowserTools(driver: BrowserDriver, controlGate?: EnvironmentControlGate): ToolDefinition[] {
+export type EvalSpillHandler = (content: string, ext: 'json' | 'txt', signal?: AbortSignal) => Promise<string>;
+
+const EVAL_INLINE_LIMIT = 4000;
+const EVAL_PREVIEW_LIMIT = 2000;
+
+async function formatEvalValue(
+  value: unknown,
+  spillEvalValue?: EvalSpillHandler,
+  signal?: AbortSignal,
+): Promise<string> {
+  const isString = typeof value === 'string';
+  const serialized = isString ? value : (JSON.stringify(value) ?? String(value));
+  if (serialized.length <= EVAL_INLINE_LIMIT) return ` 值：${serialized}`;
+
+  const preview = serialized.slice(0, EVAL_PREVIEW_LIMIT);
+  const meta = Array.isArray(value)
+    ? `共 ${serialized.length} 字符，数组共 ${value.length} 项`
+    : `共 ${serialized.length} 字符`;
+
+  if (spillEvalValue) {
+    const ext: 'json' | 'txt' = isString ? 'txt' : 'json';
+    const fileContent = isString ? value : (JSON.stringify(value, null, 2) ?? String(value));
+    try {
+      const sandboxPath = await spillEvalValue(fileContent, ext, signal);
+      return ` 值（预览，${meta}）：${preview}…\n  完整结果已保存至沙盒 ${sandboxPath}，可用 computer_read（支持 offset/limit 分页）、computer_grep 或 computer_bash 按需检索。`;
+    } catch (error) {
+      signal?.throwIfAborted();
+      const reason = error instanceof Error ? error.message : String(error);
+      return ` 值（已截断，${meta}；沙盒落盘失败：${reason}）：${preview}…（可在 eval 脚本内过滤或分段返回）`;
+    }
+  }
+  return ` 值（已截断，${meta}）：${preview}…（可在 eval 脚本内过滤或分段返回）`;
+}
+
+export function createBrowserTools(
+  driver: BrowserDriver,
+  controlGate?: EnvironmentControlGate,
+  options?: { spillEvalValue?: EvalSpillHandler },
+): ToolDefinition[] {
   const actPolicy = { maxCommands: driver.batchLimit };
 
   const observe: ToolDefinition<ReturnType<typeof browserObserveMetadata>['parameters']> = {
@@ -159,16 +197,21 @@ export function createBrowserTools(driver: BrowserDriver, controlGate?: Environm
         }
         const { outcomes, observation } = resultAfterControl;
         const result = observationContent(observation) as ToolResult;
-        const outcomeLines = outcomes.map(outcome => {
+        const outcomeLines = await Promise.all(outcomes.map(async outcome => {
           const head = `${outcome.command}: ${outcome.ok ? 'ok' : '失败'}`;
           if (outcome.ok) {
-            const extra = outcome.file !== undefined ? ` 文件 ${outcome.file}（${outcome.bytes ?? '?'}B）`
-              : outcome.value !== undefined ? ` 值：${JSON.stringify(outcome.value).slice(0, 200)}`
-                : outcome.opened?.length ? ` 新标签页 ${outcome.opened.join('、')}` : '';
+            let extra = '';
+            if (outcome.file !== undefined) {
+              extra = ` 文件 ${outcome.file}（${outcome.bytes ?? '?'}B）`;
+            } else if (outcome.value !== undefined) {
+              extra = await formatEvalValue(outcome.value, options?.spillEvalValue, signal);
+            } else if (outcome.opened?.length) {
+              extra = ` 新标签页 ${outcome.opened.join('、')}`;
+            }
             return `${head}.${extra}`;
           }
           return `${head} ${outcome.error?.code ?? 'unknown'} — ${outcome.error?.message ?? ''}`;
-        });
+        }));
         // 中止位置是纯事实（不含环境知识）：Steel 遇错即停，批内后续命令未执行也不在
         // outcomes 里——模型看不到「被跳过」。补一行中止位置让它一步推断该重发哪些。
         const skipped = commands.length - outcomes.length;

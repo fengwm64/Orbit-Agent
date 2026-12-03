@@ -14,6 +14,7 @@
  * - 会话在外部消失（purge 墓碑、网关记录丢失）时换新会话重试一次。
  */
 
+import { waitWithSignal } from '../runtime/abort.js';
 import {
   GatewayClient,
   ComputerDriverError,
@@ -102,8 +103,9 @@ export class ComputerDriver {
   }
 
   /** 会话在外部被 purge/丢失时：换新会话重试一次（工作区内容随之清空）。 */
-  private async withSession<T>(operation: (sessionId: string) => Promise<T>): Promise<T> {
-    const sessionId = await this.ensure();
+  private async withSession<T>(operation: (sessionId: string) => Promise<T>, signal?: AbortSignal): Promise<T> {
+    signal?.throwIfAborted();
+    const sessionId = await waitWithSignal(this.ensure(), signal);
     try {
       return await operation(sessionId);
     } catch (error) {
@@ -112,7 +114,8 @@ export class ComputerDriver {
       // 410 时，第一个已换绑到 B；第二个的 410 迟到，若无条件清空会把 B
       // 变成孤儿再 ensure 出 C（双会话、工作区分裂）。迟到方直接复用 B。
       if (this.sessionId === sessionId) this.sessionId = undefined;
-      const fresh = await this.ensure();
+      signal?.throwIfAborted();
+      const fresh = await waitWithSignal(this.ensure(), signal);
       return await operation(fresh);
     }
   }
@@ -137,15 +140,19 @@ export class ComputerDriver {
   }
 
   /** 二进制写入（artifact_use target: computer 的注入通道）：工件字节直写 workspace。 */
-  async writeFileBytes(guestPath: string, data: Uint8Array): Promise<void> {
-    await this.withSession(sessionId =>
-      this.client.fsWrite(sessionId, workspaceRelative(guestPath), data));
+  get bindingId() { return this.sessionId; }
+
+  async writeFileBytes(guestPath: string, data: Uint8Array | Blob, signal?: AbortSignal): Promise<string> {
+    return this.withSession(async sessionId => {
+      await this.client.fsWrite(sessionId, workspaceRelative(guestPath), data, signal);
+      return sessionId;
+    }, signal);
   }
 
-  async mkdir(guestPath: string): Promise<void> {
+  async mkdir(guestPath: string, signal?: AbortSignal): Promise<void> {
     await this.withSession(async sessionId => {
-      await this.client.fsMkdir(sessionId, workspaceRelative(guestPath));
-    });
+      await this.client.fsMkdir(sessionId, workspaceRelative(guestPath), signal);
+    }, signal);
   }
 
   // ── Ls / Find operations ─────────────────────────────────────────────────

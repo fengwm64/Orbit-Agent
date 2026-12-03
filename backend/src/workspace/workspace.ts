@@ -1,3 +1,4 @@
+import type { ConversationFiles, MessageAttachments } from './attachments.js';
 import { clampThinkingLevel, thinkingLevels, type ThinkingLevel } from '../agent/thinking.js';
 import { RequestStore } from '../diagnostics/request-store.js';
 import { randomUUID } from 'node:crypto';
@@ -77,6 +78,7 @@ export class Workspace {
     secrets?: string[];
     prepareAgent(signal: AbortSignal, modelId: string, write: EventWriter, controlGate: EnvironmentControlGate, sessionManager?: SessionManager, serviceTier?: () => 'fast' | undefined): Promise<WorkspaceAgent>;
     store?: ConversationStore;
+    files?: ConversationFiles;
   }) {
     const snapshot = options.store?.snapshot();
     if (snapshot) {
@@ -245,6 +247,11 @@ export class Workspace {
     }
   }
 
+  get files() {
+    if (!this.options.files) throw new Error('会话文件服务未配置。');
+    return this.options.files;
+  }
+
   summary() {
     const metadata = this.options.store?.metadata;
     return { id: this.options.store?.id ?? this.workspaceId, title: metadata?.title ?? '新会话',
@@ -339,7 +346,7 @@ export class Workspace {
       const fallback = event === 'user_message' && store.metadata.title === '新会话' &&
         (!store.metadata.titleSource || store.metadata.titleSource === 'new' || store.metadata.titleSource === 'fallback');
       store.update({
-        title: fallback ? String(fields.text).trim().slice(0, 80) : store.metadata.title,
+        title: fallback ? String(fields.text || (fields.attachments as MessageAttachments['items'])?.[0]?.name || '新会话').trim().slice(0, 80) : store.metadata.title,
         titleSource: fallback ? 'fallback' : store.metadata.titleSource ?? 'fallback',
         model: this.modelId, thinkingLevel: this.thinkingLevel, fast: this.fast, status: this.status, updatedAt: entry.timestamp,
       });
@@ -348,20 +355,20 @@ export class Workspace {
     if (stateChanged) this.publish('workspace_state', this.state());
   };
 
-  submit(prompt: string, modelId = this.modelId, thinkingLevel = this.thinkingLevel, fast = this.fast) {
-    return this.start(prompt, modelId, thinkingLevel, fast);
+  submit(prompt: string, modelId = this.modelId, thinkingLevel = this.thinkingLevel, fast = this.fast, attachments?: MessageAttachments) {
+    return this.start(prompt, modelId, thinkingLevel, fast, attachments);
   }
 
-  regenerate(taskId: string, prompt: string, modelId = this.modelId, thinkingLevel = this.thinkingLevel, fast = this.fast) {
+  regenerate(taskId: string, prompt: string, modelId = this.modelId, thinkingLevel = this.thinkingLevel, fast = this.fast, attachments?: MessageAttachments) {
     const original = this.journal.find(event => event.event === 'user_message' && event.taskId === taskId);
     if (!original) throw new Error('这条消息已不在当前历史中，请刷新后重试。');
-    return this.start(prompt, modelId, thinkingLevel, fast, original);
+    return this.start(prompt, modelId, thinkingLevel, fast, attachments, original);
   }
 
-  private start(prompt: string, modelId: string, thinkingLevel: ThinkingLevel, fast: boolean, original?: WorkspaceEvent) {
+  private start(prompt: string, modelId: string, thinkingLevel: ThinkingLevel, fast: boolean, attachments?: MessageAttachments, original?: WorkspaceEvent) {
     if (this.closed) throw new Error('工作台正在关闭。');
     if (this.busy) throw new Error('当前任务尚未结束，请先停止或等待完成。');
-    if (!prompt.trim()) throw new Error('请输入任务。');
+    if (!prompt.trim() && !attachments?.items.length) throw new Error('请输入任务。');
     const modelChoice = this.models().find(model => model.id === modelId);
     if (!modelChoice) throw new Error('请选择项目已配置的模型。');
     // 钳制到所选模型实际支持的档位：旧快照/UI 暂存的档位可能对当前模型无效，
@@ -381,7 +388,8 @@ export class Workspace {
         recoveryLeafId: this.agent?.session.sessionManager.getLeafId() ?? this.options.store.metadata.leafId ?? null } });
     this.controller = new AbortController();
     const controller = this.controller;
-    if (!original) this.publish('user_message', { text: prompt.trim(), model: modelId, thinkingLevel });
+    const message = { text: prompt.trim(), model: modelId, thinkingLevel, attachments: attachments?.items };
+    if (!original) this.publish('user_message', message);
     // 先占用执行槽，后开始异步准备，避免两个 HTTP 请求同时进入。
     this.job = Promise.resolve().then(async () => {
       let started = false;
@@ -430,7 +438,7 @@ export class Workspace {
           })));
           this.cachedLatestBrowserObservation = this.findLatestBrowserObservation();
           this.publish('history_rewound', { beforeSequence: original.sequence, replacedTaskId: original.taskId });
-          this.publish('user_message', { text: prompt.trim(), model: modelId, thinkingLevel });
+          this.publish('user_message', message);
         }
         await prepare();
         const agent = this.agent;
@@ -451,7 +459,9 @@ export class Workspace {
         started = true;
         // Pi 的状态条目不进入模型上下文；作为本轮用户消息之前的精确回退点。
         this.checkpoints.set(this.taskId!, agent.session.sessionManager.appendCustomEntry('orbit_task_checkpoint', { taskId: this.taskId }));
-        await runTask(agent.session, prompt.trim(), controller.signal, this.publish, { streamText: true, includeObservations: true });
+        const modelPrompt = [prompt.trim(), attachments?.manifest].filter(Boolean).join('\n\n');
+        await runTask(agent.session, modelPrompt, controller.signal, this.publish,
+          { streamText: true, includeObservations: true, images: attachments?.images });
         this.status = 'completed';
       } catch (error) {
         this.status = controller.signal.aborted ? 'cancelled' : 'failed';
@@ -537,13 +547,14 @@ export class Workspace {
     }
   }
 
-  async close() {
+  async close(purgeFiles = false) {
     this.closed = true;
     this.cancel();
     this.controlGate.dispose();
     await this.job;
     await this.phoneControl?.catch(() => {});
     await this.agent?.dispose();
+    await this.options.files?.close(purgeFiles);
     this.observations.clear();
     this.listeners.clear();
   }

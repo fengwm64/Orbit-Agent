@@ -30,7 +30,12 @@ export function projectContext(messages: ContextMessages): ContextMessages {
   let keptImage = -1;
   if (imageMessage?.role === 'toolResult')
     imageMessage.content.forEach((part, partIndex) => { if (part.type === 'image') keptImage = partIndex; });
+  const latestUser = messages.findLastIndex(message => message.role === 'user');
   return messages.map((message, index) => {
+    if (message.role === 'user' && index < latestUser && Array.isArray(message.content)) {
+      return { ...message, content: message.content.map(part => part.type === 'image'
+        ? { type: 'text' as const, text: '此前上传的图片已归档，见附件清单。' } : part) };
+    }
     if (message.role !== 'toolResult') return message;
     if (index !== latestTask && taskStateOf(message))
       return { ...message, content: [{ type: 'text', text: taskPlaceholder }] };

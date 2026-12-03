@@ -1,7 +1,7 @@
 import { harnessConfig } from '../app/harness-config.js';
 import { agentWaitMetadata } from './agent-wait.js';
 import { askHumanMetadata } from './ask-human.js';
-import { artifactSaveMetadata, artifactUseMetadata } from './artifacts.js';
+import { artifactToolMetadata } from './artifacts.js';
 import { browserToolMetadata } from '../browser/tools.js';
 import { computerToolMetadata } from '../computer/tools.js';
 import { phoneAppsMetadata, phoneOpenAppMetadata } from './phone-apps.js';
@@ -28,8 +28,7 @@ export function toolCatalog(): ToolMetadata[] {
     phoneOpenAppMetadata,
     ...computerToolMetadata(),
     ...browserToolMetadata({ maxCommands: harnessConfig.browser.maxCommandsPerBatch }),
-    artifactSaveMetadata(),
-    artifactUseMetadata(),
+    ...artifactToolMetadata(),
     taskPlanMetadata,
     taskProgressMetadata,
   ].map(({ name, label, description, parameters }) => ({ name, label, description, parameters }));

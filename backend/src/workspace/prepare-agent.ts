@@ -4,6 +4,7 @@ import { createHarnessTools } from '../agent/harness-tools.js';
 import { PhoneRuntimeHandle, type DeviceIdentity } from '../agent/phone-runtime-handle.js';
 import { createDeferredPhoneTools } from '../phone-observation/tools.js';
 import { createComputerTools } from '../computer/tools.js';
+import { GUEST_WORKSPACE } from '../computer/driver.js';
 import { ComputerDriver } from '../computer/driver.js';
 import { createBrowserTools } from '../browser/tools.js';
 import { BrowserDriver } from '../browser/driver.js';
@@ -117,6 +118,7 @@ export async function prepareWorkspaceAgent(config: AppConfig, options: {
   /** 环境管理器的会话键（conversation id）：同会话幂等发放句柄；也划定 ArtifactStore 的会话目录。
    *  缺省（一次性 CLI/测试）共享空键目录。 */
   sessionId?: string;
+  files?: import('./attachments.js').ConversationFiles;
   /** 三环境工厂注入缝：缺省按 harness.config.toml 构建生产工厂；测试可整体或按环境注入，
    *  未注入的环境走生产缺省工厂（如「桩 computer + 生产 phone」组合，懒初始化下装配不触设备）。 */
   environments?: { computer?: EnvironmentFactory<ComputerDriver>; browser?: EnvironmentFactory<BrowserDriver>; phone?: EnvironmentFactory<PhoneRuntimeHandle> };
@@ -125,11 +127,18 @@ export async function prepareWorkspaceAgent(config: AppConfig, options: {
   const tracker = new TaskTracker();
   const budget = new WebBudget(harnessConfig.web, write);
   const defaults = defaultFactories(options);
+  const files = options.files;
+  const sessionId = files?.sessionId ?? options.sessionId ?? '';
+  const computer = options.environments?.computer ?? defaults.computer;
   const env = new EnvironmentManager(
-    options.environments?.computer ?? defaults.computer,
+    files ? { ...computer, create: () => ({
+      kind: 'computer', descriptor: computer.descriptor, driver: files.computer,
+      beginTask() {}, async dispose() { /* ConversationFiles owns this driver. */ },
+    }) } : computer,
     options.environments?.browser ?? defaults.browser,
     options.environments?.phone ?? defaults.phone,
-  ).handle(options.sessionId ?? '');
+  ).handle(sessionId);
+  let evalSpillSeq = 0;
   const tools = [
     ...createHarnessTools({
       observeAfter: signal => options.controlGate?.isUserControlling('phone') ? Promise.resolve(undefined) : env.phone.observeIfInitialized(signal),
@@ -137,11 +146,15 @@ export async function prepareWorkspaceAgent(config: AppConfig, options: {
     }),
     ...createDeferredPhoneTools(env.phone, options.controlGate),
     ...createComputerTools(env.computer),
-    ...createBrowserTools(env.browser, options.controlGate),
-    // L4 M2：ArtifactStore 由装配层直接构造（与驱动工厂同位置）；会话即信任边界，
-    // 工具闭包引用装配层 sessionId，不挂进 EnvironmentHandle（M3+ 整合）。
-    ...createArtifactTools(new ArtifactStore(), {
-      sessionId: options.sessionId ?? '',
+    ...createBrowserTools(env.browser, options.controlGate, {
+      spillEvalValue: (content, ext, signal) => env.computer.writeFileBytes(
+        `${GUEST_WORKSPACE}/.browser-eval/eval-${++evalSpillSeq}.${ext}`,
+        Buffer.from(content, 'utf8'),
+        signal,
+      ),
+    }),
+    ...createArtifactTools(files?.store ?? new ArtifactStore(), {
+      sessionId,
       browser: env.browser,
       computer: env.computer,
       phoneScreenshot: env.phone.screenshotIfInitialized,

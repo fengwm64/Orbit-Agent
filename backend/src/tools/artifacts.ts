@@ -20,7 +20,8 @@ import { Type } from 'typebox';
 import { ArtifactStore, MAX_ARTIFACT_BYTES } from '../artifacts/store.js';
 import type { BrowserDriver } from '../browser/driver.js';
 import type { ComputerDriver } from '../computer/driver.js';
-import { GUEST_WORKSPACE } from '../computer/driver.js';
+import { artifactMetadata } from '../artifacts/metadata.js';
+import { GUEST_WORKSPACE, workspaceRelative } from '../computer/driver.js';
 import type { ToolMetadata } from './tool-metadata.js';
 import type { ToolResult } from './result.js';
 
@@ -67,6 +68,27 @@ export function artifactUseMetadata() {
   } satisfies ToolMetadata;
 }
 
+export function artifactDeliverMetadata() {
+  return {
+    name: 'artifact_deliver', label: '交付文件',
+    description: '将已存档工件或 Computer 工作区文件作为可下载附件交付给当前对话中的用户。',
+    parameters: Type.Object({
+      artifactId: Type.Optional(Type.String({ minLength: 1, description: '已存档的工件 ID，与 computerPath 二选一。' })),
+      computerPath: Type.Optional(Type.String({ minLength: 1, description: '要存档交付的 /workspace/ 下文件绝对路径。' })),
+      title: Type.Optional(Type.String({ maxLength: 200, description: '交付卡片的展示标题。' })),
+      summary: Type.Optional(Type.String({ maxLength: 2000, description: '文件内容或用途的简短说明。' })),
+    }, { additionalProperties: false, oneOf: [{ required: ['artifactId'] }, { required: ['computerPath'] }] }),
+  } satisfies ToolMetadata;
+}
+
+async function saveComputerFile(store: ArtifactStore, env: ArtifactToolEnvironment, path: string) {
+  workspaceRelative(path);
+  const stat = await env.computer.stat(path);
+  if (stat.isDirectory()) throw new Error(`${path} 是目录，请指定单个文件。`);
+  if (stat.size > MAX_ARTIFACT_BYTES) throw new Error(`${path} 超过 64MiB 上限，请在沙盒内拆分后再存入。`);
+  return store.put(env, path, await env.computer.readFile(path), { environment: 'computer', source: 'computer_file' });
+}
+
 /** artifact_save 的统一失败：isError + 指引文本（可恢复，不终止任务）。 */
 function saveFailure(summary: Record<string, unknown>, message: string): ToolResult {
   return { isError: true, content: [{ type: 'text' as const, text: message }],
@@ -88,24 +110,16 @@ export function createArtifactTools(store: ArtifactStore, environment: ArtifactT
             const known = environment.browser.sessionDownloads().map(candidate => candidate.file);
             return saveFailure(summary, `下载 ${params.browserDownload.name} 不在本会话已取件的下载清单里（${known.length ? known.join('、') : '清单为空'}）。先在 browser_act 里 wait download 并等驱动取件成功。`);
           }
+          if (download.bytes > MAX_ARTIFACT_BYTES) throw new Error('下载文件超过 64MiB 上限。');
           const data = await readFile(download.savedTo);
-          const ref = await store.put({ sessionId: environment.sessionId }, download.file, new Uint8Array(data), { environment: 'browser' });
+          const ref = await store.put({ sessionId: environment.sessionId }, download.file, data, { environment: 'browser', source: 'browser_download' });
           return savedResult(summary, ref.artifactId, download.file, data.byteLength, 'browser');
         }
         if (params.source === 'computer_file') {
           if (!params.computerFile) return saveFailure(summary, 'source 为 computer_file 时必须提供 computerFile.path。');
-          // 先 stat 再读：超限先拒绝，不做无谓的 64MiB 级内存读取。
-          const guestPath = params.computerFile.path.startsWith('/')
-            ? params.computerFile.path : `${GUEST_WORKSPACE}/${params.computerFile.path}`;
-          const stat = await environment.computer.stat(guestPath);
-          if (stat.isDirectory()) return saveFailure(summary, `${guestPath} 是目录：artifact_save 只收单个文件。`);
-          if (stat.size > MAX_ARTIFACT_BYTES) {
-            return saveFailure(summary, `${guestPath} 超过 ${Math.round(MAX_ARTIFACT_BYTES / 1024 / 1024)}MiB 上限（${stat.size}B）：留在沙盒里用 computer_bash 处理（压缩/拆分/删减后再存），不要整读进工件库。`);
-          }
-          const data = await environment.computer.readFile(guestPath);
-          const name = guestPath.split('/').pop() ?? guestPath;
-          const ref = await store.put({ sessionId: environment.sessionId }, name, new Uint8Array(data), { environment: 'computer' });
-          return savedResult(summary, ref.artifactId, name, data.byteLength, 'computer');
+          const path = params.computerFile.path;
+          const ref = await saveComputerFile(store, environment, path.startsWith('/') ? path : `${GUEST_WORKSPACE}/${path}`);
+          return savedResult(summary, ref.artifactId, ref.name, ref.bytes, 'computer');
         }
         // phone_observation：必填 observationId（不做「最近一张」缺省）。
         if (!params.phoneObservation) return saveFailure(summary, 'source 为 phone_observation 时必须提供 phoneObservation.observationId。');
@@ -114,7 +128,7 @@ export function createArtifactTools(store: ArtifactStore, environment: ArtifactT
           return saveFailure(summary, `观察 ${params.phoneObservation.observationId} 不在本会话当前观察帧里（未用过手机或已被动作重置）：先 phone_observe 取得新观察，再按它的观察 id 存图。`);
         }
         const name = `phone-observation-${params.phoneObservation.observationId}.png`;
-        const ref = await store.put({ sessionId: environment.sessionId }, name, screenshot.data, { environment: 'phone' });
+        const ref = await store.put({ sessionId: environment.sessionId }, name, screenshot.data, { environment: 'phone', source: 'phone_observation' });
         return savedResult(summary, ref.artifactId, name, screenshot.data.byteLength, 'phone');
       } catch (error) {
         signal?.throwIfAborted();
@@ -134,14 +148,14 @@ export function createArtifactTools(store: ArtifactStore, environment: ArtifactT
           return saveFailure(summary, `工件 ${params.artifactId} 不在本会话工件库（或未被授权跨会话访问）：用 artifact_save 先存入，或确认 id 来自本会话的保存结果。`);
         }
         if (params.target === 'computer') {
-          const targetPath = `${GUEST_WORKSPACE}/${found.meta.name}`;
+          const targetPath = `${GUEST_WORKSPACE}/${found.meta.safeName}`;
           await environment.computer.writeFileBytes(targetPath, found.data);
-          return { content: [{ type: 'text' as const, text: `已注入 Computer 沙盒：${targetPath}（${found.meta.name}，${found.data.byteLength}B）。computer_* 工具可直接读写该路径。` }],
-            details: { summary: { ...summary, name: found.meta.name, bytes: found.data.byteLength, path: targetPath } } };
+          return { content: [{ type: 'text' as const, text: `已注入 Computer 沙盒：${targetPath}（${found.meta.safeName}，${found.data.byteLength}B）。computer_* 工具可直接读写该路径。` }],
+            details: { summary: { ...summary, name: found.meta.name, safeName: found.meta.safeName, bytes: found.data.byteLength, path: targetPath } } };
         }
-        await environment.browser.uploadFile(found.meta.name, found.data, signal);
-        return { content: [{ type: 'text' as const, text: `已上传到浏览器会话文件 ${found.meta.name}（${found.data.byteLength}B）。在 browser_act 的 upload 命令里用 files: ["${found.meta.name}"] 引用。` }],
-          details: { summary: { ...summary, name: found.meta.name, bytes: found.data.byteLength } } };
+        await environment.browser.uploadFile(found.meta.safeName, found.data, signal);
+        return { content: [{ type: 'text' as const, text: `已上传到浏览器会话文件 ${found.meta.safeName}（${found.data.byteLength}B）。在 browser_act 的 upload 命令里用 files: ["${found.meta.safeName}"] 引用。` }],
+          details: { summary: { ...summary, name: found.meta.name, safeName: found.meta.safeName, bytes: found.data.byteLength } } };
       } catch (error) {
         signal?.throwIfAborted();
         return saveFailure(summary, `注入工件失败：${error instanceof Error ? error.message : String(error)}`);
@@ -149,7 +163,26 @@ export function createArtifactTools(store: ArtifactStore, environment: ArtifactT
     },
   };
 
-  return [save, use];
+  const deliver: ToolDefinition<ReturnType<typeof artifactDeliverMetadata>['parameters']> = {
+    ...artifactDeliverMetadata(), executionMode: 'sequential',
+    async execute(_id, params, signal) {
+      signal?.throwIfAborted();
+      const kind = 'artifact_deliver';
+      try {
+        if (!!params.artifactId === !!params.computerPath) throw new Error('artifactId 与 computerPath 必须且只能指定一项。');
+        const entry = params.computerPath ? await saveComputerFile(store, environment, params.computerPath)
+          : (await store.get(environment, { artifactId: params.artifactId! }))?.meta;
+        if (!entry) throw new Error('工件不存在或未授权，请核对工件 ID。');
+        const delivery = { kind, ...artifactMetadata(entry), title: params.title, summary: params.summary };
+        return { content: [{ type: 'text', text: `已向用户交付 ${entry.name}（${entry.artifactId}）。` }],
+          details: { summary: delivery } };
+      } catch (error) {
+        signal?.throwIfAborted();
+        return saveFailure({ kind }, `交付失败：${error instanceof Error ? error.message : String(error)}`);
+      }
+    },
+  };
+  return [save, use, deliver];
 }
 
 /** 存入成功的模型文本：id、名称、字节与 sha256 前 12 位。 */
@@ -160,5 +193,5 @@ function savedResult(summary: Record<string, unknown>, artifactId: string, name:
 
 /** 工作台 Schema 标签页的元数据投影：与 createArtifactTools 同一声明。 */
 export function artifactToolMetadata(): ToolMetadata[] {
-  return [artifactSaveMetadata(), artifactUseMetadata()];
+  return [artifactSaveMetadata(), artifactUseMetadata(), artifactDeliverMetadata()];
 }

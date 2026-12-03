@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { parseTomlConfig } from './toml.js';
 
 interface RawConfig {
+  attachments?: { maxConcurrentReads?: unknown; maxConcurrentUploads?: unknown; maxImageBytes?: unknown; maxTotalImageBytes?: unknown; maxImages?: unknown };
   loopDetection?: { repeatThreshold?: unknown };
   wait?: { maxDurationMs?: unknown };
   observation?: { timeoutMs?: unknown };
@@ -98,6 +99,13 @@ const raw = parseTomlConfig(readFileSync(new URL('../../harness.config.toml', im
 
 /** 运行时约束的单一来源；配置缺失或非法时立即失败，不做兜底。 */
 export const harnessConfig = {
+  attachments: {
+    maxConcurrentReads: positiveInteger(raw.attachments?.maxConcurrentReads, 'attachments.maxConcurrentReads'),
+    maxConcurrentUploads: positiveInteger(raw.attachments?.maxConcurrentUploads, 'attachments.maxConcurrentUploads'),
+    maxImageBytes: positiveInteger(raw.attachments?.maxImageBytes, 'attachments.maxImageBytes'),
+    maxTotalImageBytes: positiveInteger(raw.attachments?.maxTotalImageBytes, 'attachments.maxTotalImageBytes'),
+    maxImages: positiveInteger(raw.attachments?.maxImages, 'attachments.maxImages'),
+  },
   loopDetection: { repeatThreshold: positiveInteger(raw.loopDetection?.repeatThreshold, 'loopDetection.repeatThreshold') },
   wait: { maxDurationMs: positiveInteger(raw.wait?.maxDurationMs, 'wait.maxDurationMs') },
   observation: { timeoutMs: positiveInteger(raw.observation?.timeoutMs, 'observation.timeoutMs') },

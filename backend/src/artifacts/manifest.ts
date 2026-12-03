@@ -9,8 +9,13 @@ export type ArtifactEnvironment = 'computer' | 'browser' | 'phone' | 'host';
 
 export interface ArtifactManifestEntry {
   artifactId: string;
-  /** 原始名（下载文件名 / 沙盒文件名 / 观察标签），也是注入目标环境时的目标名。 */
+  /** 原始名（下载文件名 / 沙盒文件名 / 观察标签），保留 Unicode 展示名。 */
   name: string;
+  safeName: string;
+  mimeType: string;
+  imageSignatureChecked?: boolean;
+  libraryFileId?: string;
+  source?: 'user_upload' | 'browser_download' | 'computer_file' | 'phone_observation';
   environment: ArtifactEnvironment;
   bytes: number;
   sha256: string;

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { mkdtemp, readFile, writeFile, rm, readdir } from 'node:fs/promises';
-import { existsSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
@@ -72,17 +72,37 @@ test('manifest 原子写：更新后无 .tmp 残留；损坏 JSON 抛明确错�
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
-test('put 拒绝超限与非法工件名', async () => {
+test('put 拒绝超限与空文件名，保留中文展示名并在并发写入时去重', async () => {
   const root = await mkdtemp(join(tmpdir(), 'orbit-artifacts-'));
   try {
     const store = new ArtifactStore(root);
     await assert.rejects(
       () => store.put({ sessionId: 's1' }, 'big.bin', new Uint8Array(MAX_ARTIFACT_BYTES + 1), { environment: 'computer' }),
       /64MiB 上限/);
-    await assert.rejects(() => store.put({ sessionId: 's1' }, '../escape', new Uint8Array([1]), { environment: 'computer' }), /工件名不合法/);
-    await assert.rejects(() => store.put({ sessionId: 's1' }, 'a b.txt', new Uint8Array([1]), { environment: 'computer' }), /工件名不合法/);
-    assert.ok(!existsSync(join(root, 's1')), '全部拒绝后会话目录不落盘');
+    await assert.rejects(() => store.put({ sessionId: 's1' }, '..', Buffer.alloc(0), { environment: 'host' }), /工件名不合法/);
+    const entries = await Promise.all(Array.from({ length: 3 }, () =>
+      new ArtifactStore(root).put({ sessionId: 's1' }, '../项目 进度.pdf', Buffer.alloc(0), { environment: 'host' })));
+    assert.deepEqual(entries.map(item => item.safeName).sort(), ['file-2.pdf', 'file-3.pdf', 'file.pdf']);
+    assert(entries.every(entry => entry.name === '项目 进度.pdf' && entry.mimeType === 'application/pdf'));
+    assert.equal((await store.list({ sessionId: 's1' })).length, 3);
   } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('旧 manifest 在读取时派生元数据，后续写入沿用分配的安全文件名', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'orbit-manifest-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const store = new ArtifactStore(root);
+  const scope = { sessionId: 'legacy' };
+  const entry = await store.put(scope, 'report.pdf', Buffer.from('a'), { environment: 'computer' });
+  const { safeName, mimeType, ...legacy } = entry;
+  const path = join(root, scope.sessionId, 'manifest.json');
+  await writeFile(path, JSON.stringify({ version: 1, artifacts: [legacy] }));
+  const [loaded] = await store.list(scope);
+  assert.equal(loaded.safeName, safeName);
+  assert.equal(loaded.mimeType, mimeType);
+  const next = await store.put(scope, 'report.pdf', Buffer.from('b'), { environment: 'host' });
+  assert.equal(next.safeName, 'report-2.pdf');
+  assert.equal(JSON.parse(await readFile(path, 'utf8')).artifacts[0].mimeType, 'application/pdf');
 });
 
 // ── 工具层（桩驱动） ────────────────────────────────────────────────────────
@@ -237,4 +257,63 @@ test('artifact_use：注入 computer 写 /workspace/<名>，注入 browser 走�
       .execute('r5', { artifactId: ref.artifactId, target: 'computer' }, signal, undefined, context);
     assert(foreign.isError && /不在本会话工件库/.test(textOf(foreign)), '会话即信任边界');
   } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('artifact_deliver 单步存档、已有工件、互斥参数与可恢复错误', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'orbit-deliver-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const { store, computer, tools } = await toolsFor(root);
+  const deliver = tools.find(tool => tool.name === 'artifact_deliver')!;
+  const call = (params: object) => deliver.execute('call', params, undefined, undefined, context);
+  computer.files.set('/workspace/报告.txt', Buffer.from('结果'));
+  for (const invalid of [{}, { computerPath: '/workspace/报告.txt', artifactId: 'id' },
+    { computerPath: '/outside' }, { computerPath: '/workspace/no-file' }, { artifactId: 'missing' }]) {
+    assert.equal((await call(invalid)).isError, true);
+  }
+  const result = await call({ computerPath: '/workspace/报告.txt', title: '报告', summary: '已完成' });
+  const [entry] = await store.list({ sessionId: 'sess-1' });
+  assert.equal(entry.source, 'computer_file');
+  assert.deepEqual((result.details as any).summary, { kind: 'artifact_deliver', artifactId: entry.artifactId,
+    name: '报告.txt', safeName: 'file.txt', bytes: 6, mimeType: 'text/plain', previewable: true, isImage: false,
+    title: '报告', summary: '已完成' });
+  assert(!(await call({ artifactId: entry.artifactId })).isError);
+  assert.equal((await store.list({ sessionId: 'sess-1' })).length, 1);
+});
+
+test('openStream 返回原件大小、区间长度和指定字节，拒绝未授权会话', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'orbit-stream-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const store = new ArtifactStore(root);
+  const owner = { sessionId: 'owner' };
+  const ref = await store.put(owner, 'sample.txt', Buffer.from('012345'), { environment: 'host' });
+  assert.equal(await store.openStream({ sessionId: 'foreign' }, ref), undefined);
+  for (const [start, end, expected] of [[2, 4, '234'], [4, 10, '45'], [10, 20, '']] as const) {
+    const file = await store.openStream(owner, ref, { start, end });
+    assert(file);
+    assert.equal(file.size, 6);
+    assert.equal(file.length, expected.length);
+    const chunks = [];
+    for await (const chunk of file.stream) chunks.push(chunk);
+    assert.equal(Buffer.concat(chunks).toString(), expected);
+  }
+});
+
+test('旧清单中的上传 MIME 经扩展名与原件文件头重新确认', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'orbit-legacy-image-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const store = new ArtifactStore(root);
+  const scope = { sessionId: 'owner' };
+  for (const name of ['fake.png', 'valid.jpg', 'code.cjs']) {
+    const bytes = name === 'valid.jpg' ? Buffer.from([0xff, 0xd8, 0xff]) : Buffer.from('fixture');
+    await store.put(scope, name, bytes, { environment: 'host' });
+  }
+  const manifestPath = join(root, scope.sessionId, 'manifest.json');
+  const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
+  for (const entry of manifest.artifacts) {
+    delete entry.imageSignatureChecked;
+    entry.mimeType = 'image/png';
+  }
+  await writeFile(manifestPath, JSON.stringify(manifest));
+  assert.deepEqual((await store.list(scope)).map(entry => entry.mimeType),
+    ['application/octet-stream', 'image/jpeg', 'text/javascript']);
 });

@@ -37,6 +37,8 @@ macOS 双击项目根目录 `Orbit-Workspace.command`，或执行：
 
 正常重启后恢复消息、工具卡、观察、请求诊断和 Pi 上下文。重生成使用 `orbit_task_checkpoint` 与 `navigateTree(..., { summarize: false })`，恢复时显式还原活动 leaf；UI 只显示活动分支，不撤销已经执行的手机动作。异常退出留下的未完成任务标记为 `task_interrupted`，不自动续跑模型、等待计时器或手机动作。
 
+附件元数据写入 `user_message.attachments[]`，二进制独立保存在 ArtifactStore。用 `taskId` 将成功的 `tool_execution_end`（`tool === "artifact_deliver"`）关联到回复，卡片读取 `result.artifactId, name, mimeType, bytes, title?, summary?, isImage, previewable`。工件内容 URL 按当前会话和工件 ID 组成。历史重生成会同步回退交付事件，已存档文件仍在工件列表中。
+
 ## 页面行为
 
 - 左栏按日期分组显示会话标题和真实状态；桌面左右栏可拖拽和折叠，中小屏使用抽屉或对话/手机视图。
@@ -52,10 +54,13 @@ macOS 双击项目根目录 `Orbit-Workspace.command`，或执行：
 - `GET /api/bootstrap`：serverId、cursor、会话摘要、模型能力、全局活动任务与工具 Schema 目录（名称、标签、描述、参数 schema）。
 - `POST /api/conversations`：新建空会话，已有空会话时复用。
 - `PATCH /api/conversations/:id`：手动重命名。
-- `DELETE /api/conversations/:id`：确认后物理删除会话数据，返回替代会话 ID。
+- `DELETE /api/conversations/:id`：确认后停止接收上传，中止接收中的请求并等待在途写入结束。删除会话数据、工件原件和相关授权，并尽力清理当前绑定的 Computer 沙盒，返回替代会话 ID。
 - `GET /api/conversations/:id`：状态与活动分支完整事件。
-- `POST /api/conversations/:id/messages`。
-- `POST /api/conversations/:id/messages/:taskId/regenerate`。
+- `POST /api/conversations/:id/uploads` 以原始字节上传单个文件，`X-File-Name` 为 `encodeURIComponent(file.name)`，`Content-Type` 为文件 MIME。201 返回 `artifactId, name, safeName, mimeType, bytes, sha256, isImage, previewable, contentUrl`。Computer 同步成功附 `sandboxPath`，失败附 `sandboxSyncError`，原件仍可下载。超过 64 MiB 返回 413，并发上传达到配置上限时返回 429。
+- `POST /api/conversations/:id/messages` 接受 `{prompt?, attachments?: string[]}` 及模型设置。正文和附件至少有一项。附件 ID 必须归本会话所有或已被授权，未知或未授权返回 404。
+- `POST /api/conversations/:id/messages/:taskId/regenerate` 使用相同消息格式。省略 `attachments` 时沿用原消息附件，显式传空数组可清除附件。
+- `GET /api/conversations/:id/artifacts` 返回 `{artifacts: [...]}`，每项包含元数据、来源和当前活动分支中的 `delivered` 状态。
+- `GET /api/conversations/:id/artifacts/:artifactId/content` 以流式响应下载。加 `?inline=1` 可预览服务端按扩展名确认的类型，光栅图还须通过文件头检查。`maxBytes` 为可选的正整数字节上限，文本预览取前 128 KiB 加一个字节以判断截断。
 - `POST /api/conversations/:id/cancel`。
 - `POST /api/conversations/:id/questions/:toolCallId/answer`。
 - `GET /api/conversations/:id/observations/:observationId`。
@@ -77,3 +82,18 @@ npm --prefix phone-runtime/host test
 ```
 
 后端测试使用临时数据目录与假模型上游，覆盖跨重启上下文隔离、重生成后的分支恢复、中断幂等恢复、全局串行、观察持久化、SSE 背压和跨站拒绝。前端测试覆盖事件投影、SSE 合并、Markdown 安全和视频协议。视觉验收通过固定 4331 服务与 Playwright 执行，截图保存在 `traces/workspace-visual/`。
+
+### 个人文件资料库与会话引用
+
+资料库默认持久化在 `.data/library/`。资料库文件以 `fileId` 标识。收藏和引用都会复制原件，因此删除会话后仍可下载收藏，删除资料库文件后仍可读取和重生成已引用它的历史消息。
+
+| 接口 | 请求与响应 |
+| --- | --- |
+| `GET /api/library/files?q=<keyword>` | 返回 `{ files }`，按创建时间倒序。可省略搜索词，搜索时按展示名或安全文件名做大小写不敏感的子串匹配。 |
+| `POST /api/library/files` | 原始文件字节，头部使用 `X-File-Name: encodeURIComponent(file.name)` 和文件的 `Content-Type`。服务端确认 MIME 和预览资格。201 返回文件元数据。 |
+| `GET /api/library/files/:fileId/content` | 默认下载。`inline=1` 仅对允许预览的类型生效，`maxBytes=<正整数>` 可限制返回前缀长度。与会话工件共用安全响应头和流式传输。 |
+| `DELETE /api/library/files/:fileId` | 成功返回 204，无此文件返回 404。 |
+| `POST /api/conversations/:id/artifacts/:artifactId/save-to-library` | 无需请求体。复制该会话可读的上传或交付工件，201 返回新文件元数据。未知或未授权的工件返回 404。 |
+| `POST /api/conversations/:id/attachments/from-library` | JSON 只接受 `{ fileId: string }`。201 返回会话上传响应及 `libraryFileId`。使用返回的 `artifactId` 加入消息的 `attachments`。沙盒同步失败时附 `sandboxSyncError`，仍可发送。会话或文件不存在时返回 404。 |
+
+文件元数据包含 `fileId, name, safeName, mimeType, bytes, sha256, isImage, previewable, createdAt, contentUrl`。所有写请求均校验同源。上传、收藏和引用共用 `attachments.maxConcurrentUploads` 个写槽。资料库与会话工件的下载、预览共用独立的 `attachments.maxConcurrentReads` 个读槽。任一类超限均返回 429。单文件超过 64 MiB 返回 413。

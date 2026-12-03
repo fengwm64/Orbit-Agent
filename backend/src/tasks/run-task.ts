@@ -3,7 +3,7 @@ import type { AgentSession } from '@earendil-works/pi-coding-agent';
 import { writeSessionEvent, type EventWriter, type SessionEventOptions } from '../agent/events.js';
 
 /** MVP 单任务：监测工具/模型失败，响应外部取消，结束时解除订阅。 */
-export async function runTask(session: AgentSession, prompt: string, signal: AbortSignal, write: EventWriter, options: SessionEventOptions = {}) {
+export async function runTask(session: AgentSession, prompt: string, signal: AbortSignal, write: EventWriter, options: SessionEventOptions & { images?: import('@earendil-works/pi-ai').ImageContent[] } = {}) {
   signal.throwIfAborted();
   const started = performance.now();
   let failure: string | undefined;
@@ -37,7 +37,7 @@ export async function runTask(session: AgentSession, prompt: string, signal: Abo
 
   write('task_started');
   try {
-    await session.prompt(prompt);
+    await session.prompt(prompt, { images: options.images });
     signal.throwIfAborted();
     if (failure) throw new Error(failure);
     const summary = { turns, toolCalls, toolErrors, durationMs: Math.round(performance.now() - started) };

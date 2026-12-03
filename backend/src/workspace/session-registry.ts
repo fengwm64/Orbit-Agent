@@ -1,3 +1,6 @@
+import { ArtifactStore } from '../artifacts/store.js';
+import type { ComputerDriver } from '../computer/driver.js';
+import { ConversationFiles, type MessageAttachments } from './attachments.js';
 import type { ControllableEnvironment, EnvironmentControlGate } from '../environment/control-gate.js';
 import { randomUUID } from 'node:crypto';
 import type { SessionManager } from '@earendil-works/pi-coding-agent';
@@ -21,6 +24,8 @@ export interface GlobalWorkspaceEvent extends WorkspaceEvent {
   replacementId?: string;
 }
 interface RegistryOptions {
+  artifactStore?: ArtifactStore;
+  createComputer?(sessionId: string): ComputerDriver;
   root: string;
   model: string;
   models?: readonly ModelChoice[];
@@ -37,6 +42,7 @@ interface RegistryOptions {
 
 /** 会话注册、持久化加载、标题任务与全局唯一任务执行槽。 */
 export class SessionRegistry {
+  readonly artifacts: ArtifactStore;
   readonly serverId = randomUUID();
   private readonly stores = new Map<string, ConversationStore>();
   private readonly workspaces = new Map<string, Workspace>();
@@ -52,6 +58,7 @@ export class SessionRegistry {
   private closing = false;
 
   constructor(private readonly options: RegistryOptions) {
+    this.artifacts = options.artifactStore ?? new ArtifactStore();
     for (const store of ConversationStore.list(options.root)) this.stores.set(store.id, store);
     if (!this.stores.size) {
       const store = ConversationStore.create(options.root, options.model, this.defaultThinking());
@@ -94,6 +101,7 @@ export class SessionRegistry {
   has(id: string) { return this.stores.has(id); }
 
   get(id: string) {
+    if (this.deleting.has(id)) return undefined;
     const existing = this.workspaces.get(id);
     if (existing) return existing;
     const store = this.stores.get(id);
@@ -103,6 +111,10 @@ export class SessionRegistry {
       model: store.metadata.model, models: this.options.models,
       eventRetention: this.options.eventRetention, observationRetention: this.options.observationRetention,
       secrets: this.options.secrets, store,
+      files: new ConversationFiles(this.artifacts, id, () => {
+        if (!this.options.createComputer) throw new Error('未配置 Computer 环境。');
+        return this.options.createComputer(id);
+      }),
       prepareAgent: (signal, modelId, write, controlGate, sessionManager, serviceTier) =>
         this.options.prepareAgent(workspace, signal, modelId, write, sessionManager, serviceTier, controlGate),
     });
@@ -208,11 +220,13 @@ export class SessionRegistry {
     this.deleting.add(id);
     const summary = this.list().find(item => item.id === id)!;
     try {
+      const workspace = this.workspaces.get(id);
+      workspace?.files.stopTransfers();
       const job = this.titleJobs.get(id);
       job?.controller.abort();
       if (job) await job.promise;
-      const workspace = this.workspaces.get(id);
-      if (workspace) { await workspace.close(); this.workspaces.delete(id); }
+      if (workspace) { await workspace.close(true); this.workspaces.delete(id); }
+      await this.artifacts.deleteSession(id);
       store.delete();
       this.stores.delete(id);
       const replacementId = this.stores.size ? this.list()[0].id : this.create().workspace.summary().id;
@@ -234,12 +248,12 @@ export class SessionRegistry {
       conversation: workspace.summary(), events: workspace.eventsAfter(0) };
   }
 
-  submit(id: string, prompt: string, model?: string, thinking?: ThinkingLevel, fast?: boolean) {
-    return this.start(id, workspace => workspace.submit(prompt, model, thinking, fast));
+  submit(id: string, prompt: string, model?: string, thinking?: ThinkingLevel, fast?: boolean, attachments?: MessageAttachments) {
+    return this.start(id, workspace => workspace.submit(prompt, model, thinking, fast, attachments));
   }
 
-  regenerate(id: string, taskId: string, prompt: string, model?: string, thinking?: ThinkingLevel, fast?: boolean) {
-    return this.start(id, workspace => workspace.regenerate(taskId, prompt, model, thinking, fast));
+  regenerate(id: string, taskId: string, prompt: string, model?: string, thinking?: ThinkingLevel, fast?: boolean, attachments?: MessageAttachments) {
+    return this.start(id, workspace => workspace.regenerate(taskId, prompt, model, thinking, fast, attachments));
   }
 
   private start(id: string, start: (workspace: Workspace) => string) {
@@ -278,7 +292,7 @@ export class SessionRegistry {
     const job = { controller, promise: Promise.resolve() };
     job.promise = (async () => {
       try {
-        const title = await this.options.titleGenerator!(String(first.text), controller.signal);
+        const title = await this.options.titleGenerator!(String(first.text || fallbackTitle), controller.signal);
         if (this.closing || this.deleting.has(id) || this.stores.get(id) !== store ||
             store.metadata.titleSource !== 'fallback' || store.metadata.title !== fallbackTitle) return;
         store.update({ title, titleSource: 'generated' });

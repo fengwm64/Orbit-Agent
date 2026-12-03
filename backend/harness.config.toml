@@ -48,3 +48,11 @@ viewportHeight = 720
 persistContext = false
 # 空闲会话自动释放（毫秒）：无 browser 工具调用超过该时长后取件并 release，下次调用懒重建；0 = 不自动释放。
 idleTtlMs = 3600000
+
+# 每条用户消息的多模态原图预算。超预算图片仍随附件清单提供。
+[attachments]
+maxConcurrentReads = 8
+maxConcurrentUploads = 2
+maxImageBytes = 5242880
+maxTotalImageBytes = 10485760
+maxImages = 4

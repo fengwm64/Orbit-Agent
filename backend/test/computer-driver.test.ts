@@ -521,3 +521,22 @@ test('computer_grep：limit/context 钳制到网关上限；skipped/scan 截断�
   assert.equal(details.skippedFiles, 3);
   assert.equal(details.searchTruncated, true);
 });
+
+test('工件 Blob 原样发送至网关，客户端取消后立即断开在途写请求', { timeout: 5000 }, async t => {
+  let started!: (response: ServerResponse) => void;
+  const pending = new Promise<ServerResponse>(resolve => { started = resolve; });
+  const { driver, gateway } = await fixture(t, { fs(route, _body, response) {
+    assert.equal(route, '/fs/write');
+    started(response);
+    return true;
+  } });
+  const controller = new AbortController();
+  const blob = new Blob([new Uint8Array([0, 255, 128])]);
+  const write = driver.writeFileBytes('/workspace/sample', blob, controller.signal);
+  const closed = once(await pending, 'close');
+  controller.abort();
+  await assert.rejects(write, { name: 'AbortError' });
+  await closed;
+  assert.deepEqual(gateway.requests.map(req => req.url), ['/ensure', '/fs/write']);
+  assert.deepEqual(gateway.requests[1].body, Buffer.from([0, 255, 128]));
+});

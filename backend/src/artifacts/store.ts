@@ -12,71 +12,131 @@
  * （仓库约定不掩盖失败）。grant 记在 owner 会话文件：from 必须 owner 且工件存在。
  */
 
-import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, readFile, readdir, rename, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { openAsBlob } from 'node:fs';
+import { mkdir, open, readFile, readdir, rm } from 'node:fs/promises';
+import { confirmedMime, extensionMime, needsImageSignature, displayName, uniqueSafeName } from './metadata.js';
+import { join, resolve } from 'node:path';
 import {
   emptyManifest,
-  type ArtifactEnvironment,
   type ArtifactManifest,
   type ArtifactManifestEntry,
 } from './manifest.js';
 
-export interface ArtifactRef { artifactId: string; name: string }
 export interface ArtifactScope { sessionId: string }
 export interface ArtifactRequester { sessionId: string }
 
-/** 超过 fs 单次响应上限（64MiB）的来源先拒绝：computer_file 的 fsRead 读取上限。 */
-export const MAX_ARTIFACT_BYTES = 64 * 1024 * 1024;
+export { MAX_ARTIFACT_BYTES } from './file-storage.js';
+import { FileTooLarge, MAX_ARTIFACT_BYTES, writeMeasuredFile, openFileStream, withManifestWrite, writeManifestFile, type ByteRange } from './file-storage.js';
+
+const deleting = new Set<string>();
+
+class CorruptManifest extends Error {}
+
+type ArtifactOrigin = Pick<ArtifactManifestEntry, 'environment' | 'source' | 'libraryFileId'>;
 
 export class ArtifactStore {
+
   constructor(private readonly root = '.data/artifacts') {}
 
   /** 存入工件：写 <root>/<sessionId>/<artifactId>，manifest 登记，返回引用。 */
-  async put(scope: ArtifactScope, name: string, data: Uint8Array, meta: { environment: ArtifactEnvironment }): Promise<ArtifactRef> {
-    if (data.byteLength > MAX_ARTIFACT_BYTES) {
-      throw new Error(`工件超过 64MiB 上限（${data.byteLength}B）：请留在来源沙盒内用相应工具处理，或先拆分。`);
-    }
-    if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(name)) {
-      throw new Error(`工件名不合法（${JSON.stringify(name)}）：只允许字母、数字、点、下划线与连字符，且以字母或数字开头。`);
-    }
-    const sessionDir = this.sessionDir(scope.sessionId);
-    await mkdir(sessionDir, { recursive: true });
-    const artifactId = randomUUID();
-    // 先落字节再登记清单：清单是存在性权威，字节文件孤儿可被同会话后续 put 覆盖。
-    await writeFile(join(sessionDir, artifactId), data);
-    await this.updateManifest(scope.sessionId, manifest => {
-      manifest.artifacts.push({
-        artifactId, name, environment: meta.environment,
-        bytes: data.byteLength, sha256: createHash('sha256').update(data).digest('hex'),
-        createdAt: new Date().toISOString(), grants: [],
-      });
-    });
-    return { artifactId, name };
+  async put(scope: ArtifactScope, inputName: string, data: Uint8Array, meta: ArtifactOrigin) {
+    if (data.byteLength > MAX_ARTIFACT_BYTES) throw new FileTooLarge();
+    return this.putStream(scope, inputName, [data], meta);
   }
 
-  /** 读取工件：同会话或 grants 含 requester 才放行；找不到/无权同为 undefined。 */
-  async get(requester: ArtifactRequester, ref: { artifactId: string }): Promise<{ data: Uint8Array; meta: ArtifactManifestEntry } | undefined> {
+  async putStream(scope: ArtifactScope, inputName: string, chunks: AsyncIterable<Uint8Array> | Iterable<Uint8Array>,
+      meta: ArtifactOrigin, signal?: AbortSignal): Promise<ArtifactManifestEntry> {
+    const name = displayName(inputName);
+    const sessionDir = this.sessionDir(scope.sessionId);
+    if (deleting.has(resolve(sessionDir))) throw new Error('会话正在删除。');
+    return this.withWrite(scope.sessionId, async () => {
+      await mkdir(sessionDir, { recursive: true });
+      const artifactId = randomUUID();
+      const path = join(sessionDir, artifactId);
+      try {
+        const { bytes, head, sha256 } = await writeMeasuredFile(path, chunks, signal);
+        const entry: ArtifactManifestEntry = {
+          artifactId, name, safeName: '', mimeType: confirmedMime(name, head),
+          imageSignatureChecked: needsImageSignature(name) || undefined,
+          ...meta, bytes, sha256, createdAt: new Date().toISOString(), grants: [],
+        };
+        await this.writeManifest(scope.sessionId, manifest => {
+          entry.safeName = uniqueSafeName(name, new Set(manifest.artifacts.map(item => item.safeName.toLowerCase())));
+          manifest.artifacts.push(entry);
+        }, signal);
+        return entry;
+      } catch (error) {
+        await rm(path, { force: true });
+        throw error;
+      }
+    }, signal);
+  }
+
+  private async resolve(requester: ArtifactRequester, ref: { artifactId: string }) {
     const manifest = await this.readManifest(requester.sessionId);
     const entry = manifest.artifacts.find(candidate => candidate.artifactId === ref.artifactId);
-    if (!entry) {
-      // 无权或不存在：查其它会话的 grants 确认可读性（不跨会话暴露更多信息，同样 undefined）。
-      const granted = await this.findGrantedEntry(ref.artifactId, requester.sessionId);
-      if (!granted) return undefined;
-      return this.loadGranted(granted);
-    }
-    return this.loadGranted({ sessionId: requester.sessionId, entry });
+    return entry ? { sessionId: requester.sessionId, entry } : this.findGrantedEntry(ref.artifactId, requester.sessionId);
+  }
+
+  async metadata(requester: ArtifactRequester, ref: { artifactId: string }) {
+    return (await this.resolve(requester, ref))?.entry;
+  }
+
+  async get(requester: ArtifactRequester, ref: { artifactId: string }) {
+    const granted = await this.resolve(requester, ref);
+    return granted && this.loadGranted(granted);
+  }
+
+  async openStream(requester: ArtifactRequester, ref: { artifactId: string }, range?: ByteRange) {
+    const granted = await this.resolve(requester, ref);
+    if (!granted) return;
+    return openFileStream(join(this.sessionDir(granted.sessionId), granted.entry.artifactId), granted.entry, range);
+  }
+
+  async openBlob(requester: ArtifactRequester, ref: { artifactId: string }) {
+    const granted = await this.resolve(requester, ref);
+    if (!granted) throw new Error('工件不存在或未授权。');
+    return openAsBlob(join(this.sessionDir(granted.sessionId), granted.entry.artifactId));
+  }
+
+  async deleteSession(sessionId: string) {
+    if (!sessionId || sessionId === '.' || sessionId === '..' || /[/\\]/.test(sessionId)) throw new Error('无效的会话目录。');
+    const key = resolve(this.sessionDir(sessionId));
+    if (deleting.has(key)) throw new Error('会话正在删除。');
+    deleting.add(key);
+    try {
+      const dirs = await readdir(this.root, { withFileTypes: true }).catch(error => {
+        if (error.code !== 'ENOENT') throw error;
+        return [];
+      });
+      const owners = dirs.filter(dir => dir.isDirectory() && dir.name !== sessionId).map(dir => dir.name);
+      // Standalone CLI artifacts use the root manifest.
+      for (const owner of ['', ...owners]) {
+        await this.withWrite(owner, () => this.writeManifest(owner, manifest => {
+          const affected = manifest.artifacts.filter(entry => entry.grants.includes(sessionId));
+          for (const entry of affected) entry.grants = entry.grants.filter(id => id !== sessionId);
+          return affected.length > 0;
+        })).catch(error => {
+          if (!(error instanceof CorruptManifest)) throw error;
+          console.warn('[artifacts] 撤销授权时跳过损坏清单', error.message);
+        });
+      }
+      await this.withWrite(sessionId, () => rm(this.sessionDir(sessionId), { recursive: true, force: true }));
+    } finally { deleting.delete(key); }
   }
 
   /** owner 把工件授权给另一会话；from 非 owner 或工件不存在时显式报错。 */
   async grant(from: string, artifactId: string, to: string): Promise<void> {
-    const entry = (await this.readManifest(from)).artifacts.find(candidate => candidate.artifactId === artifactId);
-    if (!entry) throw new Error(`会话 ${from} 不存在工件 ${artifactId}，无法授权。`);
-    if (entry.grants.includes(to)) return;
-    await this.updateManifest(from, manifest => {
-      const target = manifest.artifacts.find(candidate => candidate.artifactId === artifactId);
-      if (target && !target.grants.includes(to)) target.grants.push(to);
-    });
+    if (deleting.has(resolve(this.sessionDir(from))) || deleting.has(resolve(this.sessionDir(to)))) {
+      throw new Error('会话正在删除，无法授权。');
+    }
+    await this.withWrite(from, () => this.writeManifest(from, manifest => {
+      const entry = manifest.artifacts.find(candidate => candidate.artifactId === artifactId);
+      if (!entry) throw new Error(`会话 ${from} 不存在工件 ${artifactId}，无法授权。`);
+      if (entry.grants.includes(to)) return false;
+      entry.grants.push(to);
+    }));
   }
 
   /** 本会话的工件清单（供工具回显与工作台后续使用）；grants 原样暴露给 owner。 */
@@ -102,21 +162,39 @@ export class ArtifactStore {
       throw error;
     }
     try {
-      return JSON.parse(text) as ArtifactManifest;
+      const manifest = JSON.parse(text) as ArtifactManifest;
+      if (manifest.version !== 1 || !Array.isArray(manifest.artifacts)) throw new Error('无效清单格式。');
+      const used = new Set(manifest.artifacts.filter(entry => entry.safeName).map(entry => entry.safeName.toLowerCase()));
+      for (const entry of manifest.artifacts) {
+        if (!Array.isArray(entry.grants)) throw new Error('无效的工件授权列表。');
+        entry.safeName ??= uniqueSafeName(entry.name, used);
+        used.add(entry.safeName.toLowerCase());
+        if (!needsImageSignature(entry.name)) entry.mimeType = extensionMime(entry.name);
+        else if (!entry.imageSignatureChecked) {
+          const handle = await open(join(this.sessionDir(sessionId), entry.artifactId), 'r');
+          try {
+            const head = Buffer.alloc(12);
+            const { bytesRead } = await handle.read(head, 0, head.length, 0);
+            entry.mimeType = confirmedMime(entry.name, head.subarray(0, bytesRead));
+            entry.imageSignatureChecked = true;
+          } finally { await handle.close(); }
+        }
+      }
+      return manifest;
     } catch (error) {
-      throw new Error(`工件清单损坏（${this.manifestPath(sessionId)}）：${error instanceof Error ? error.message : String(error)}`);
+      throw new CorruptManifest(`工件清单损坏（${this.manifestPath(sessionId)}）：${error instanceof Error ? error.message : String(error)}`);
     }
   }
 
   /** 原子写更新：先写 .tmp 再 rename；ENOENT 视为空清单（首次写入），JSON 损坏一律抛（不静默重置登记）。 */
-  private async updateManifest(sessionId: string, mutate: (manifest: ArtifactManifest) => void): Promise<void> {
+  private async withWrite<T>(sessionId: string, operation: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+    return withManifestWrite(this.manifestPath(sessionId), operation, signal);
+  }
+
+  private async writeManifest(sessionId: string, mutate: (manifest: ArtifactManifest) => void | boolean, signal?: AbortSignal) {
     const manifest = await this.readManifest(sessionId);
-    mutate(manifest);
-    const path = this.manifestPath(sessionId);
-    const tmp = `${path}.${randomUUID()}.tmp`;
-    await mkdir(this.sessionDir(sessionId), { recursive: true });
-    await writeFile(tmp, JSON.stringify(manifest, null, 2), 'utf8');
-    await rename(tmp, path);
+    if (mutate(manifest) === false) return;
+    await writeManifestFile(this.manifestPath(sessionId), manifest, signal);
   }
 
   /** 扫描其它会话的 manifest 找 grants 含 requester 的工件；找不到/无权同形 undefined。 */
@@ -126,8 +204,9 @@ export class ArtifactStore {
     try {
       sessionIds = (await readdir(this.root, { withFileTypes: true }))
         .filter(entry => entry.isDirectory()).map(entry => entry.name);
-    } catch {
-      return undefined;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+      throw error;
     }
     for (const sessionId of sessionIds) {
       if (sessionId === requester) continue;
@@ -140,12 +219,13 @@ export class ArtifactStore {
   }
 
   private async loadGranted(granted: { sessionId: string; entry: ArtifactManifestEntry }):
-    Promise<{ data: Uint8Array; meta: ArtifactManifestEntry } | undefined> {
+    Promise<{ data: Buffer; meta: ArtifactManifestEntry } | undefined> {
     try {
       const data = await readFile(join(this.sessionDir(granted.sessionId), granted.entry.artifactId));
-      return { data: new Uint8Array(data), meta: granted.entry };
-    } catch {
-      return undefined;
+      return { data, meta: granted.entry };
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+      throw error;
     }
   }
 }

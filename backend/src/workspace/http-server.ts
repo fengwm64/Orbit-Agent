@@ -1,5 +1,13 @@
+import type { ReadStream } from 'node:fs';
+import { FileTooLarge } from '../artifacts/file-storage.js';
+import { LibraryStore, type LibraryFile } from '../library/store.js';
+import { harnessConfig } from '../app/harness-config.js';
+import { artifactMetadata, displayName } from '../artifacts/metadata.js';
+import { MAX_ARTIFACT_BYTES } from '../artifacts/store.js';
+import { UnknownAttachment, TransferClosed } from './attachments.js';
 import { isThinkingLevel } from '../agent/thinking.js';
 import { PhoneClient, PhoneRequestError } from '@orbit/phone-host';
+import { pipeline } from 'node:stream/promises';
 import { randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { createConnection } from 'node:net';
@@ -30,11 +38,29 @@ const contentTypes: Record<string, string> = {
 };
 
 export function createWorkspaceServer(registry: SessionRegistry, config: UiConfig, options: {
-  serial?: string; deepseekApiKey?: string; iconFetchFn?: typeof fetch;
+  libraryRoot?: string; serial?: string; deepseekApiKey?: string; iconFetchFn?: typeof fetch;
   /** 三环境静态探测配置（descriptor + probe，不可变配置对象，跨请求共享安全）：
    *  GET /api/environments 直接并行调用，不引入跨会话可变状态。 */
   environments?: { computer: EnvironmentFactory; browser: EnvironmentFactory; phone: EnvironmentFactory };
 } = {}) {
+  let uploadsInFlight = 0;
+  const library = new LibraryStore(options.libraryRoot);
+
+  async function withUploadSlot<T>(operation: () => Promise<T>) {
+    if (uploadsInFlight >= harnessConfig.attachments.maxConcurrentUploads) throw new HttpError(429, '上传进行中，请稍后重试。');
+    uploadsInFlight++;
+    try { return await operation(); }
+    finally { uploadsInFlight--; }
+  }
+
+  let readsInFlight = 0;
+  async function withReadSlot(operation: () => Promise<void>) {
+    if (readsInFlight >= harnessConfig.attachments.maxConcurrentReads) throw new HttpError(429, '文件读取繁忙，请稍后重试。');
+    readsInFlight++;
+    try { await operation(); }
+    finally { readsInFlight--; }
+  }
+
   const siteIcons = createSiteIconFetcher({ fetchFn: options.iconFetchFn });
   const videoClients = new Set<AbortController>();
   const eventClients = new Set<ServerResponse>();
@@ -56,8 +82,9 @@ export function createWorkspaceServer(registry: SessionRegistry, config: UiConfi
     response.setHeader('X-Content-Type-Options', 'nosniff');
     void route(request, response).catch(error => {
       if (response.destroyed) return;
+      if (!response.headersSent && !request.complete) response.setHeader('Connection', 'close');
       if (response.headersSent) response.destroy();
-      else json(response, error instanceof HttpError ? error.status : error instanceof EnvironmentControlConflict ? 409 : 500, { message: error instanceof Error ? error.message : String(error) });
+      else json(response, error instanceof HttpError ? error.status : error instanceof FileTooLarge ? 413 : error instanceof EnvironmentControlConflict || error instanceof TransferClosed ? 409 : 500, { message: error instanceof Error ? error.message : String(error) });
     });
   });
 
@@ -254,7 +281,7 @@ export function createWorkspaceServer(registry: SessionRegistry, config: UiConfi
       // 密钥只由后端从环境变量注入，不放在被 git 跟踪的 ui.config.toml 里。
       const apiKey = options.deepseekApiKey;
       if (!apiKey) throw new HttpError(503, '缺少 DEEPSEEK_API_KEY，请在 backend/.env 配置后再使用语音识别。');
-      const audio = await readAudio(request, asr.maxAudioBytes);
+      const audio = await readBytes(request, asr.maxAudioBytes);
       if (!audio.length) throw new HttpError(400, '缺少音频内容。');
       const form = new FormData();
       form.append('file', new Blob([new Uint8Array(audio)], { type: 'audio/wav' }), 'speech.wav');
@@ -276,6 +303,37 @@ export function createWorkspaceServer(registry: SessionRegistry, config: UiConfi
       requireSameOrigin(request, origin);
       const { workspace, created } = registry.create();
       return json(response, created ? 201 : 200, registry.snapshot(workspace.summary().id));
+    }
+
+    if (url.pathname === '/api/library/files') {
+      requireSameOrigin(request, origin);
+      if (request.method === 'GET') {
+        const files = await library.list(url.searchParams.get('q') ?? '');
+        return json(response, 200, { files: files.map(libraryMetadata) });
+      }
+      if (request.method === 'POST') {
+        const name = uploadName(request);
+        if (Number(request.headers['content-length']) > MAX_ARTIFACT_BYTES) throw new FileTooLarge();
+        const file = await withUploadSlot(() => library.put(name, request.iterator({ destroyOnReturn: false })));
+        return json(response, 201, libraryMetadata(file));
+      }
+    }
+    const libraryPath = /^\/api\/library\/files\/([^/]+)(\/content)?$/.exec(url.pathname);
+    if (libraryPath) {
+      requireSameOrigin(request, origin);
+      const [, fileId, content] = libraryPath;
+      if (content && request.method === 'GET') {
+        return withReadSlot(async () => {
+          const file = await library.openStream(fileId, contentRange(url));
+          if (!file) throw new HttpError(404, '资料库文件不存在。');
+          return sendContent(response, url, file, file.meta);
+        });
+      }
+      if (!content && request.method === 'DELETE') {
+        if (!await library.delete(fileId)) throw new HttpError(404, '资料库文件不存在。');
+        response.writeHead(204);
+        return response.end();
+      }
     }
 
     const match = /^\/api\/conversations\/([^/]+)(?:\/(.*))?$/.exec(url.pathname);
@@ -308,6 +366,66 @@ export function createWorkspaceServer(registry: SessionRegistry, config: UiConfi
       }
       const workspace = registry.get(id);
       if (!workspace) throw new HttpError(404, '会话不存在。');
+      if (request.method === 'POST' && (path === 'uploads' || path === 'attachments/from-library')) {
+        requireSameOrigin(request, origin);
+        const result = await withUploadSlot(() => workspace.files.transfer(responseSignal(response), async signal => {
+          let uploaded;
+          let libraryFileId: string | undefined;
+          if (path === 'uploads') {
+            const name = uploadName(request);
+            const data = await readBytes(request, MAX_ARTIFACT_BYTES, signal);
+            uploaded = await workspace.files.upload(name, [data], signal);
+          } else {
+            const body = await readJson(request, config.maxRequestBytes, signal);
+            if (Object.keys(body).length !== 1 || typeof body.fileId !== 'string' || !body.fileId.trim()) {
+              throw new HttpError(400, '需要资料库文件 ID（fileId）。');
+            }
+            libraryFileId = body.fileId;
+            const file = await library.openStream(libraryFileId);
+            if (!file) throw new HttpError(404, '资料库文件不存在。');
+            uploaded = await copyFile(file, signal, () => workspace.files.upload(file.meta.name, file.stream, signal, libraryFileId));
+          }
+          return { ...uploaded, libraryFileId, contentUrl: `/api/conversations/${id}/artifacts/${uploaded.artifactId}/content` };
+        }));
+        return json(response, 201, result);
+      }
+      const saveToLibrary = /^artifacts\/([^/]+)\/save-to-library$/.exec(path);
+      if (request.method === 'POST' && saveToLibrary) {
+        requireSameOrigin(request, origin);
+        const saved = await withUploadSlot(() => workspace.files.transfer(responseSignal(response), async signal => {
+          const file = await registry.artifacts.openStream({ sessionId: id }, { artifactId: saveToLibrary[1] });
+          if (!file) throw new HttpError(404, '工件不存在。');
+          return copyFile(file, signal, () => library.put(file.meta.name, file.stream, signal));
+        }));
+        return json(response, 201, libraryMetadata(saved));
+      }
+      if (request.method === 'GET' && path === 'artifacts') {
+        requireSameOrigin(request, origin);
+        const delivered = new Set(workspace.eventsAfter(0).flatMap(event => {
+          const result = event.result as { artifactId?: string } | undefined;
+          return event.event === 'tool_execution_end' && event.tool === 'artifact_deliver' &&
+            !event.isError && result?.artifactId ? [result.artifactId] : [];
+        }));
+        const entries = await registry.artifacts.list({ sessionId: id });
+        for (const artifactId of delivered) {
+          if (entries.some(entry => entry.artifactId === artifactId)) continue;
+          const granted = await registry.artifacts.metadata({ sessionId: id }, { artifactId });
+          if (granted) entries.push(granted);
+        }
+        return json(response, 200, { artifacts: entries.map(entry => ({
+          ...artifactMetadata(entry), environment: entry.environment, createdAt: entry.createdAt, sha256: entry.sha256,
+          source: entry.source, delivered: delivered.has(entry.artifactId),
+        })) });
+      }
+      const content = /^artifacts\/([^/]+)\/content$/.exec(path);
+      if (request.method === 'GET' && content) {
+        requireSameOrigin(request, origin);
+        return withReadSlot(async () => {
+          const file = await registry.artifacts.openStream({ sessionId: id }, { artifactId: content[1] }, contentRange(url));
+          if (!file) throw new HttpError(404, '工件不存在。');
+          return sendContent(response, url, file, artifactMetadata(file.meta));
+        });
+      }
       const environmentControl = /^environments\/(browser|phone)\/control\/(acquire|release)$/.exec(path);
       if (environmentControl && request.method === 'POST') {
         requireSameOrigin(request, origin);
@@ -351,19 +469,32 @@ export function createWorkspaceServer(registry: SessionRegistry, config: UiConfi
         if (path === 'messages' || regenerate) {
           if (registry.busy || workspace.busy) throw new HttpError(409, '另一个任务尚未结束，请等待完成后再发送。');
           const body = await readJson(request, config.maxRequestBytes);
-          if (typeof body.prompt !== 'string' || !body.prompt.trim()) throw new HttpError(400, '请输入任务。');
+          const prompt = body.prompt === undefined ? '' : body.prompt;
+          if (typeof prompt !== 'string') throw new HttpError(400, '任务正文必须是文本。');
+          const original = regenerate && workspace.eventsAfter(0).find(event => event.event === 'user_message' && event.taskId === regenerate[1]);
+          const previous = original ? original.attachments as { artifactId: string }[] | undefined : undefined;
+          const ids = body.attachments === undefined ? previous?.map(item => item.artifactId) ?? [] : body.attachments;
+          if (!Array.isArray(ids) || ids.some(id => typeof id !== 'string' || !id) || new Set(ids).size !== ids.length)
+            throw new HttpError(400, 'attachments 必须是无重复的工件 ID 列表。');
+          if (!prompt.trim() && !ids.length) throw new HttpError(400, '请输入任务或添加附件。');
           if (body.model !== undefined && (typeof body.model !== 'string' || !registry.models().some(model => model.id === body.model))) {
             throw new HttpError(400, '请选择项目已配置的模型。');
           }
-          if (regenerate && !workspace.eventsAfter(0).some(event => event.event === 'user_message' && event.taskId === decodeURIComponent(regenerate[1]))) {
+          if (regenerate && !original) {
             throw new HttpError(409, '这条消息已不在当前历史中，请刷新后重试。');
           }
           const thinking = body.thinkingLevel;
           if (thinking !== undefined && !isThinkingLevel(thinking)) throw new HttpError(400, '不支持的思考强度。');
           const fast = body.fast === true;
+          const attachments = ids.length ? await workspace.files.attachments(ids).catch(error => {
+            if (error instanceof UnknownAttachment) throw new HttpError(404, error.message);
+            throw error;
+          }) : undefined;
+          if (registry.busy || workspace.busy) throw new HttpError(409, '另一个任务尚未结束。');
+          if (!registry.has(id)) throw new HttpError(404, '会话不存在。');
           const taskId = regenerate
-            ? registry.regenerate(id, decodeURIComponent(regenerate[1]), body.prompt, body.model as string | undefined, thinking, fast)
-            : registry.submit(id, body.prompt, body.model as string | undefined, thinking, fast);
+            ? registry.regenerate(id, decodeURIComponent(regenerate[1]), prompt, body.model as string | undefined, thinking, fast, attachments)
+            : registry.submit(id, prompt, body.model as string | undefined, thinking, fast, attachments);
           return json(response, 202, { taskId });
         }
         if (question) {
@@ -487,6 +618,51 @@ function responseSignal(response: ServerResponse): AbortSignal {
   return controller.signal;
 }
 
+function uploadName(request: IncomingMessage) {
+  const encoded = request.headers['x-file-name'];
+  if (typeof encoded !== 'string') throw new HttpError(400, '缺少 X-File-Name。');
+  try { return displayName(decodeURIComponent(encoded)); }
+  catch { throw new HttpError(400, '文件名或 URL 编码无效。'); }
+}
+
+function libraryMetadata(file: LibraryFile) {
+  return { ...file, contentUrl: `/api/library/files/${file.fileId}/content` };
+}
+
+function contentRange(url: URL) {
+  const raw = url.searchParams.get('maxBytes');
+  if (raw === null) return;
+  const limit = Number(raw);
+  if (!/^\d+$/.test(raw) || !Number.isSafeInteger(limit) || limit < 1) throw new HttpError(400, 'maxBytes 必须为正整数。');
+  return { start: 0, end: limit - 1 };
+}
+
+async function copyFile<T>(file: { stream: ReadStream; size: number }, signal: AbortSignal, copy: () => Promise<T>) {
+  const close = () => file.stream.destroy();
+  signal.addEventListener('abort', close, { once: true });
+  try {
+    signal.throwIfAborted();
+    if (file.size > MAX_ARTIFACT_BYTES) throw new FileTooLarge();
+    return await copy();
+  } finally {
+    signal.removeEventListener('abort', close);
+    close();
+  }
+}
+
+async function sendContent(response: ServerResponse, url: URL, file: { stream: ReadStream; length: number },
+    { safeName, name, mimeType, previewable }: Pick<LibraryFile, 'safeName' | 'name' | 'mimeType' | 'previewable'>) {
+  try {
+    if (response.destroyed) return;
+    const mode = previewable && url.searchParams.get('inline') === '1' ? 'inline' : 'attachment';
+    const filename = encodeURIComponent(name).replace(/['()*]/g, char => '%' + char.charCodeAt(0).toString(16));
+    response.writeHead(200, { 'Content-Type': mimeType, 'Content-Length': file.length,
+      'Content-Disposition': `${mode}; filename="${safeName}"; filename*=UTF-8''${filename}`,
+      'Cache-Control': 'private, no-store', 'Content-Security-Policy': "sandbox; default-src 'none'" });
+    await pipeline(file.stream, response);
+  } finally { file.stream.destroy(); }
+}
+
 function requireSameOrigin(request: IncomingMessage, origin: string) {
   const fetchSite = request.headers['sec-fetch-site'];
   if ((request.headers.origin && request.headers.origin !== origin) || fetchSite === 'cross-site' || fetchSite === 'same-site') {
@@ -497,25 +673,26 @@ function json(response: ServerResponse, status: number, data: unknown) {
   response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
   response.end(JSON.stringify(data));
 }
-async function readAudio(request: IncomingMessage, limit: number): Promise<Buffer> {
+async function readBytes(request: IncomingMessage, limit: number, signal?: AbortSignal, limitMessage = '上传内容超过大小限制。'): Promise<Buffer> {
+  const tooLarge = () => new HttpError(413, limitMessage);
+  if (Number(request.headers['content-length']) > limit) throw tooLarge();
   const chunks: Buffer[] = [];
   let size = 0;
-  for await (const chunk of request) {
-    size += chunk.length;
-    if (size > limit) throw new HttpError(413, '音频超过大小限制。');
-    chunks.push(chunk as Buffer);
-  }
+  const abort = () => request.destroy();
+  signal?.throwIfAborted();
+  signal?.addEventListener('abort', abort, { once: true });
+  try {
+    for await (const chunk of request.iterator({ destroyOnReturn: false })) {
+      size += chunk.length;
+      if (size > limit) { request.resume(); throw tooLarge(); }
+      chunks.push(chunk as Buffer);
+    }
+  } finally { signal?.removeEventListener('abort', abort); }
   return Buffer.concat(chunks);
 }
 class HttpError extends Error { constructor(readonly status: number, message: string) { super(message); } }
-async function readJson(request: IncomingMessage, limit: number): Promise<Record<string, unknown>> {
-  const chunks: Buffer[] = [];
-  let size = 0;
-  for await (const chunk of request) {
-    size += chunk.length;
-    if (size > limit) throw new HttpError(413, '任务内容过长。');
-    chunks.push(chunk);
-  }
-  try { const value = JSON.parse(Buffer.concat(chunks).toString('utf8')); if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error(); return value as Record<string, unknown>; }
+async function readJson(request: IncomingMessage, limit: number, signal?: AbortSignal): Promise<Record<string, unknown>> {
+  const data = await readBytes(request, limit, signal, '任务内容过长。');
+  try { const value = JSON.parse(data.toString('utf8')); if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error(); return value as Record<string, unknown>; }
   catch { throw new HttpError(400, '请求需要有效的 JSON 对象。'); }
 }
