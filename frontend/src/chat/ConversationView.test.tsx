@@ -264,4 +264,32 @@ describe('附件和交付文件', () => {
     const content = container.querySelector('.assistant-content')!;
     expect(content.lastElementChild?.classList.contains('env-bubble-row')).toBe(true);
   });
+
+  it('不渲染回答底部的 run-note，并在每条消息上方中央显示可点击切换日期的时间', () => {
+    const events: WorkspaceEvent[] = [
+      { sequence: 1, timestamp: '2026-12-03T08:05:00Z', event: 'user_message', taskId: 't1', text: '你好' },
+      { sequence: 2, timestamp: '2026-12-03T08:05:01Z', event: 'task_started', taskId: 't1' },
+      { sequence: 3, timestamp: '2026-12-03T08:06:00Z', event: 'assistant_message', taskId: 't1', messageId: 'm1', text: '收到', stopReason: 'stop' },
+      { sequence: 4, timestamp: '2026-12-03T08:06:01Z', event: 'task_completed', taskId: 't1', turns: 1, toolCalls: 0, toolErrors: 0, durationMs: 1000 },
+    ];
+    const { container } = render(
+      <ConversationView conversationId="c1" projection={projectEvents(events)} editingEnabled={false}
+        onEdit={() => {}} onOpenCall={() => {}} />,
+    );
+    expect(container.querySelector('.run-note')).toBeNull();
+    expect(container.querySelector('.message-heading time')).toBeNull();
+    const timeButtons = [...container.querySelectorAll<HTMLButtonElement>('.message-time-row .message-time')];
+    expect(timeButtons).toHaveLength(2);
+    const pad = (v: number) => String(v).padStart(2, '0');
+    const uDate = new Date('2026-12-03T08:05:00Z');
+    const hm = `${pad(uDate.getHours())}:${pad(uDate.getMinutes())}`;
+    const full = `${uDate.getFullYear()}-${pad(uDate.getMonth() + 1)}-${pad(uDate.getDate())} ${hm}`;
+    expect(timeButtons[0]).toHaveTextContent(hm);
+    expect(timeButtons[0]).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(timeButtons[0]);
+    expect(timeButtons[0]).toHaveTextContent(full);
+    expect(timeButtons[0]).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(timeButtons[0]);
+    expect(timeButtons[0]).toHaveTextContent(hm);
+  });
 });

@@ -16,7 +16,7 @@ import { tokenizeBash } from './bashHighlight';
 import { formatElapsed, toolLabels, type ToolCall } from './projection';
 import { useExitPresence } from '../components/useExitPresence';
 
-const PREVIEW_LINE_LIMIT = 14;
+const PREVIEW_LINE_LIMIT = 6;
 const outcome = { running: '', waiting: '等待中', done: '', error: '失败', interrupted: '已中断' };
 
 function ComputerIcon({ tool }: { tool: string }) {
@@ -106,7 +106,7 @@ function TruncatedCode({ text, className = '' }: { text: string; className?: str
   const lines = text.split('\n');
   const needsClamp = lines.length > PREVIEW_LINE_LIMIT;
   const visible = needsClamp && !showAll ? lines.slice(0, PREVIEW_LINE_LIMIT).join('\n') : text;
-  return <div className={`computer-code-wrap ${className}`}>
+  return <div className={`computer-code-wrap ${showAll ? 'expanded ' : ''}${className}`.trim()}>
     <pre className="computer-code"><code>{visible}</code></pre>
     {needsClamp && <button type="button" className="computer-expand-all" onClick={() => setShowAll(value => !value)}>
       {showAll ? '收起内容' : `展开全部（共 ${lines.length} 行）`}
@@ -123,7 +123,7 @@ function EditDiffBody({ oldText, newText }: { oldText: string; newText: string }
   const clamped = !showAll && total > PREVIEW_LINE_LIMIT;
   const visibleRemoved = clamped ? removed.slice(0, maxEach) : removed;
   const visibleAdded = clamped ? added.slice(0, maxEach) : added;
-  return <div className="computer-diff-wrap">
+  return <div className={`computer-diff-wrap${showAll ? ' expanded' : ''}`}>
     <div className="computer-diff" role="region" aria-label="代码差异">
       {visibleRemoved.map((line, index) => <div key={`r-${index}`} className="computer-diff-line removed">
         <span className="computer-diff-sign" aria-hidden="true">-</span>

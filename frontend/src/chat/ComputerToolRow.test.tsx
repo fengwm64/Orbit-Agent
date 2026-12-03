@@ -80,4 +80,19 @@ describe('ComputerToolRow', () => {
     expect(document.querySelectorAll('.computer-diff-line.removed')).toHaveLength(1);
     expect(document.querySelectorAll('.computer-diff-line.added')).toHaveLength(1);
   });
+
+  it('超长代码输出默认截断为 6 行紧凑预览，点击可展开全部并收起', () => {
+    const lines = Array.from({ length: 10 }, (_, index) => `line-${index + 1}`).join('\n');
+    const card = makeCard('computer_bash', { command: 'cat log.txt' }, { modelOutput: { text: lines, images: 0 } });
+    render(<ComputerToolRow card={card} onOpen={vi.fn()} />);
+
+    const code = document.querySelector('.computer-code')!;
+    expect(code.textContent).toContain('line-6');
+    expect(code.textContent).not.toContain('line-7');
+    fireEvent.click(screen.getByRole('button', { name: '展开全部（共 10 行）' }));
+    expect(code.textContent).toContain('line-10');
+    expect(document.querySelector('.computer-code-wrap.expanded')).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '收起内容' }));
+    expect(code.textContent).not.toContain('line-7');
+  });
 });

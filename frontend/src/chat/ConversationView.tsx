@@ -21,7 +21,28 @@ import { EnvironmentBubble } from '../environment/EnvironmentBubble';
 import type { ControllableEnvironment, EnvironmentControlSnapshot } from '../environment/types';
 import { useScrollFollow } from './useScrollFollow';
 
-const time = (timestamp: string) => new Date(timestamp).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false });
+const pad2 = (value: number) => String(value).padStart(2, '0');
+
+/** 消息上方居中时间戳：默认显示时分（HH:MM），点击切换显示完整日期与时间（YYYY-MM-DD HH:MM）。 */
+function MessageTimestamp({ timestamp }: { timestamp: string }) {
+  const [showDate, setShowDate] = useState(false);
+  const parsed = Date.parse(timestamp);
+  if (!Number.isFinite(parsed)) return null;
+  const date = new Date(parsed);
+  const hm = `${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
+  const full = `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())} ${hm}`;
+  return <div className="message-time-row">
+    <button
+      type="button"
+      className="message-time"
+      aria-pressed={showDate}
+      title={showDate ? '点击仅显示时分' : '点击显示日期和时间'}
+      onClick={() => setShowDate(value => !value)}
+    >
+      <time dateTime={timestamp}>{showDate ? full : hm}</time>
+    </button>
+  </div>;
+}
 
 /** 回复级指标：任务进行中每秒刷新耗时，用量为该任务全部模型响应的累计值。 */
 function ReplyMetrics({ reply }: { reply: TaskReply }) {
@@ -61,7 +82,8 @@ function UserMessage({ conversationId, attachments, text: value, timestamp, edit
     catch { setCopied(false); }
   };
   return <article className="chat-message user-message">
-    <div className="message-heading"><span>你</span><time>{time(timestamp)}</time></div>
+    <MessageTimestamp timestamp={timestamp} />
+    <div className="message-heading"><span>你</span></div>
     {!!attachments?.length && <div className="user-attachments"><ConversationFiles id={conversationId} files={attachments} /></div>}
     {value && <div className="user-bubble">{value}</div>}
     <div className="message-actions" data-active={copied ? '' : undefined}>
@@ -216,7 +238,8 @@ function AssistantReply({
   );
 
   return <article className={`chat-message assistant-reply ${reply.state}`}>
-    <div className="message-heading"><OrbitMark size={22} thinking={reply.state === 'running'} /><strong>Orbit</strong><span className="agent-badge">AGENT</span><time>{time(reply.timestamp)}</time><ReplyMetrics reply={reply} /></div>
+    <MessageTimestamp timestamp={reply.timestamp} />
+    <div className="message-heading"><OrbitMark size={22} thinking={reply.state === 'running'} /><strong>Orbit</strong><span className="agent-badge">AGENT</span><ReplyMetrics reply={reply} /></div>
     <div className="assistant-content">
       {blocks.map(block => {
         if (block.kind === 'text') {
@@ -239,7 +262,6 @@ function AssistantReply({
       })}
       {reply.state === 'running' && !hasStreamingText && !hasRunningTool && <div className="thinking-row"><span /><span /><span />正在规划下一步</div>}
       {!!reply.deliveredArtifacts?.length && <ConversationFiles id={conversationId} files={reply.deliveredArtifacts} delivered />}
-      {reply.note && <div className={`run-note ${reply.state}`}>{reply.note}</div>}
       {!!reply.environments?.length && (
         <div className="env-bubble-row">
           {reply.environments.map(summary => (

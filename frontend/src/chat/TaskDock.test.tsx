@@ -13,8 +13,12 @@ const dockState = () => document.querySelector('.task-dock')?.getAttribute('data
 const bar = () => screen.getByRole('button', { name: /任务1/ });
 
 describe('任务坞展开与折叠', () => {
-  it('运行中默认展开，任务结束后自动折叠', () => {
+  it('运行中默认折叠以节省纵向空间，手动展开后任务结束自动收起', async () => {
+    const user = userEvent.setup();
     const { rerender } = render(<TaskDock reply={reply('running')} />);
+    expect(dockState()).toBe('false');
+    expect(bar()).toHaveAttribute('aria-expanded', 'false');
+    await user.click(bar());
     expect(dockState()).toBe('true');
     expect(bar()).toHaveAttribute('aria-expanded', 'true');
     rerender(<TaskDock reply={reply('completed')} />);

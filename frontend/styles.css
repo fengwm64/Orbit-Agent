@@ -303,11 +303,16 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 .chat-message:nth-last-child(-n+2), .assistant-reply:last-child :is(.reply-answer, .execution-process, .delivery-card) {
   animation: appear var(--enter);
 }
+.message-time-row { align-self: stretch; display: flex; justify-content: center; margin-bottom: 6px; }
+.message-time {
+  padding: 1px 8px; border: 0; border-radius: 999px; background: transparent;
+  color: var(--faint); font-size: 10px; line-height: 1.5; font-variant-numeric: tabular-nums;
+  cursor: pointer; user-select: none;
+}
+.message-time:hover { background: var(--surface-muted); color: var(--muted); }
 .message-heading { min-height: 24px; display: flex; align-items: center; gap: 7px; margin-bottom: 8px; color: var(--muted); font-size: 10px; }
 .message-heading strong { color: var(--text); font-size: 11px; font-weight: 600; }
-.message-heading time { color: var(--faint); font-size: 9px; font-variant-numeric: tabular-nums; }
-.user-message .message-heading time { margin-left: auto; }
-/* 助手消息：time 紧跟 AGENT 徽章在左，任务指标整体靠右。 */
+/* 助手消息：任务指标整体靠右。 */
 .assistant-reply .message-heading > .reply-metrics { margin-left: auto; }
 .agent-badge { padding: 1px 4px; border: 1px solid var(--line); border-radius: 3px; color: var(--faint); font: 7px ui-monospace, monospace; letter-spacing: .7px; }
 .user-message { display: flex; flex-direction: column; align-items: flex-end; margin-bottom: 23px; }
@@ -415,13 +420,10 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
   0%, 55%, 100% { transform: translateY(0) scale(.7); opacity: .4; box-shadow: 0 1px 4px transparent; }
   25% { transform: translateY(-3.5px) scale(1.2); opacity: 1; box-shadow: 0 1px 4px color-mix(in srgb, var(--accent) 45%, transparent); }
 }
-.run-note { margin-top: 12px; padding-top: 9px; border-top: 1px solid var(--line); color: var(--muted); font-size: 9px; line-height: 1.7; }
-.run-note.failed, .run-note.interrupted { color: var(--error); }
 .jump-latest { position: absolute; bottom: 13px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 5px; padding: 7px 11px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); color: var(--muted); box-shadow: var(--shadow-md); font-size: 10px; z-index: 3; }
 
 /* Plans, execution process and tools */
-/* 任务进度坞：composer 上方的任务卡片；运行中按剩余空间自动展开/折叠，
-   结束后折叠；body 常驻 DOM（折叠态 max-height 0）以便测量展开所需高度。 */
+/* 任务进度坞：composer 上方的任务卡片；默认折叠节省纵向空间，点击可随时展开，任务结束后自动收起。 */
 .task-dock { width: min(100% - 48px, var(--chat-width)); margin: 0 auto 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); box-shadow: var(--shadow-sm); overflow: hidden; animation: appear var(--enter); }
 .task-dock-bar { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 11px; border: 0; background: transparent; color: var(--muted); font-size: 10px; text-align: left; }
 .task-dock-bar:hover { background: var(--surface-muted); }
@@ -1031,7 +1033,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 }
 .computer-tool-body[inert] { block-size: 0; opacity: 0; }
 @starting-style { .computer-tool-body { block-size: 0; opacity: 0; } }
-.computer-bash-cmd { display: flex; align-items: flex-start; gap: 7px; padding: 7px 8px 7px 10px; background: var(--surface-muted); border-bottom: 1px solid var(--line); font: 11.5px/1.55 ui-monospace, SFMono-Regular, Consolas, monospace; color: var(--ink); }
+.computer-bash-cmd { display: flex; align-items: flex-start; gap: 7px; padding: 5px 8px 5px 9px; max-height: 96px; overflow: auto; background: var(--surface-muted); border-bottom: 1px solid var(--line); font: 11px/1.45 ui-monospace, SFMono-Regular, Consolas, monospace; color: var(--ink); }
 .computer-bash-cmd:last-child { border-bottom: 0; }
 .computer-bash-prompt { color: var(--faint); user-select: none; flex-shrink: 0; }
 .computer-bash-cmd code { flex: 1; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
@@ -1052,16 +1054,18 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 .bash-num { color: light-dark(#b45309, #fcd34d); }
 .bash-comment { color: var(--faint); font-style: italic; }
 .computer-code-wrap { display: flex; flex-direction: column; }
-.computer-code { margin: 0; padding: 8px 10px; max-height: 280px; overflow: auto; font: 11.5px/1.55 ui-monospace, SFMono-Regular, Consolas, monospace; color: var(--text); white-space: pre; }
+.computer-code { margin: 0; padding: 6px 9px; max-height: 132px; overflow: auto; font: 11px/1.45 ui-monospace, SFMono-Regular, Consolas, monospace; color: var(--text); white-space: pre; }
+.computer-code-wrap.expanded .computer-code { max-height: 240px; }
 .computer-code code { font: inherit; background: transparent; padding: 0; }
-.computer-running-hint { padding: 7px 10px; color: var(--muted); font-size: 11px; }
+.computer-running-hint { padding: 6px 9px; color: var(--muted); font-size: 11px; }
 .computer-diff-wrap { display: flex; flex-direction: column; }
-.computer-diff { max-height: 280px; overflow: auto; font: 11.5px/1.55 ui-monospace, SFMono-Regular, Consolas, monospace; }
-.computer-diff-line { display: flex; align-items: baseline; gap: 8px; padding: 1px 10px; white-space: pre; }
+.computer-diff { max-height: 148px; overflow: auto; font: 11px/1.45 ui-monospace, SFMono-Regular, Consolas, monospace; }
+.computer-diff-wrap.expanded .computer-diff { max-height: 240px; }
+.computer-diff-line { display: flex; align-items: baseline; gap: 8px; padding: 1px 9px; white-space: pre; }
 .computer-diff-line.removed { background: light-dark(#fef2f2, var(--error-soft)); color: light-dark(#991b1b, var(--error)); }
 .computer-diff-line.added { background: var(--success-soft, #f0fdf4); color: light-dark(#166534, var(--success)); }
 .computer-diff-sign { flex-shrink: 0; width: 10px; user-select: none; opacity: .75; }
-.computer-expand-all { padding: 5px 10px; border: 0; border-top: 1px solid var(--line); background: var(--surface); color: var(--muted); font-size: 11px; text-align: center; }
+.computer-expand-all { padding: 4px 10px; border: 0; border-top: 1px solid var(--line); background: var(--surface); color: var(--muted); font-size: 10.5px; text-align: center; }
 .computer-expand-all:hover { background: var(--surface-muted); color: var(--ink); }
 
 /* In-chat Environment Session Bubbles (Muse-inspired) */

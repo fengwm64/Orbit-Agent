@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, ListChecks } from 'lucide-react';
 import type { TaskReply } from './projection';
 
-/** composer 上方的任务进度坞：任务运行中默认展开，任务结束自动折叠，随时支持手动切换。 */
+/** composer 上方的任务进度坞：默认折叠以节省纵向空间，随时支持手动切换，任务结束时自动收起。 */
 export function TaskDock({ reply }: { reply: TaskReply }) {
-  const [open, setOpen] = useState(reply.state === 'running');
+  const [open, setOpen] = useState(false);
   const previousState = useRef(reply.state);
   const steps = reply.taskState?.steps ?? [];
   const done = steps.filter(step => step.status === 'done').length;
@@ -16,7 +16,7 @@ export function TaskDock({ reply }: { reply: TaskReply }) {
   useEffect(() => {
     if (previousState.current === reply.state) return;
     previousState.current = reply.state;
-    setOpen(reply.state === 'running');
+    if (reply.state !== 'running') setOpen(false);
   }, [reply.state]);
   const toggle = () => setOpen(value => !value);
 
