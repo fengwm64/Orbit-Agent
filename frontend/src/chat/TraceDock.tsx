@@ -4,7 +4,7 @@ import { Waterfall } from 'react-waterfall-timeline';
 import 'react-waterfall-timeline/style.css';
 import type { ObservationReference, TapRecord, ToolMetadata } from '../app/types';
 import { duration, formatElapsed, type TaskReply } from './projection';
-import { TRACE_PILLS, type TraceEntry, type TraceModel } from './trace';
+import { isTraceEntryError, TRACE_PILLS, type TraceEntry, type TraceModel } from './trace';
 
 /** 收起态的迷你视图：按类别合并成三行（输入/模型/工具），每行按时间铺色块，复用瀑布的条目颜色。 */
 function TraceMini({ model }: { model: TraceModel }) {
@@ -42,34 +42,65 @@ const stateText: Record<TaskReply['state'], string> = {
 const HEIGHT_MIN = 160, HEIGHT_MAX = 640, HEIGHT_DEFAULT = 320;
 const LABEL_MIN = 110, LABEL_MAX = 420, LABEL_DEFAULT = 220;
 
-/** 行首胶囊注入：库的标签列只渲染纯文本，这里把类型胶囊插入 .waterfall-item-label。
-    库按 groups 分桶渲染行，故按「分组顺序（或单轮的时间序）」展开 item 顺序，与 DOM 行序一一对齐；
-    pill 插入会触发 MutationObserver，用已注入标记收敛，避免自触发死循环。 */
-function useTracePills(model: TraceModel, active: boolean, waterfallRef: React.RefObject<HTMLDivElement | null>) {
+/** 行首胶囊、错误标记与选中态同步：库的标签列只渲染纯文本且不提供选中态，
+    这里按「分组顺序（或单轮的时间序）」将 DOM 行与模型条目一一对齐：
+    注入类型胶囊，并同步 data-selected / data-error / aria-current；
+    pill 插入会触发 MutationObserver，用已注入标记收敛，属性变更不观察，避免自触发循环。 */
+function useTraceRows(
+  model: TraceModel,
+  active: boolean,
+  waterfallRef: React.RefObject<HTMLDivElement | null>,
+  selectedId?: string,
+) {
   const rowOrder = model.groups?.length
     ? model.groups.flatMap(group => model.items.filter(item => item.groupId === group.id))
-    : model.items; // 与库的分桶渲染顺序严格一致，胶囊不错位
-  const signature = rowOrder.map(item => `${item.id}:${model.entries.get(item.id)?.kind ?? ''}`).join('|');
+    : model.items; // 与库的分桶渲染顺序严格一致，胶囊与选中态不错位
+  const signature = rowOrder.map(item => {
+    const entry = model.entries.get(item.id);
+    return `${item.id}:${entry?.kind ?? ''}:${isTraceEntryError(entry) ? '1' : '0'}`;
+  }).join('|');
   useEffect(() => {
     const root = waterfallRef.current;
     if (!root || !active) return;
     const apply = () => {
-      const rows = root.querySelectorAll('.waterfall-item');
+      const rows = root.querySelectorAll<HTMLElement>('.waterfall-row');
       rows.forEach((row, index) => {
-        const entry = model.entries.get(rowOrder[index]?.id ?? '');
-        const label = row.querySelector(':scope > .waterfall-item-label');
-        if (!entry || !label || label.querySelector('.trace-pill')) return;
-        const pill = document.createElement('span');
-        pill.className = `trace-pill ${entry.kind}`;
-        pill.textContent = TRACE_PILLS[entry.kind];
-        label.prepend(pill);
+        const item = rowOrder[index];
+        const entry = model.entries.get(item?.id ?? '');
+        const label = row.querySelector(':scope > .waterfall-item > .waterfall-item-label');
+        if (entry && label && !label.querySelector('.trace-pill')) {
+          const pill = document.createElement('span');
+          pill.className = `trace-pill ${entry.kind}`;
+          pill.textContent = TRACE_PILLS[entry.kind];
+          label.prepend(pill);
+        }
+        const selected = Boolean(selectedId && item?.id === selectedId);
+        if (selected) {
+          if (row.dataset.selected !== 'true') row.dataset.selected = 'true';
+          if (row.getAttribute('aria-current') !== 'true') row.setAttribute('aria-current', 'true');
+        } else {
+          if (row.dataset.selected !== undefined) delete row.dataset.selected;
+          if (row.hasAttribute('aria-current')) row.removeAttribute('aria-current');
+        }
+        const errored = isTraceEntryError(entry);
+        if (errored) {
+          if (row.dataset.error !== 'true') row.dataset.error = 'true';
+        } else if (row.dataset.error !== undefined) {
+          delete row.dataset.error;
+        }
       });
     };
     apply();
     const observer = new MutationObserver(() => apply());
     observer.observe(root, { childList: true, subtree: true });
     return () => observer.disconnect();
-  }, [signature, active, model, waterfallRef]);
+  }, [signature, selectedId, active, model, waterfallRef]);
+
+  useEffect(() => {
+    const root = waterfallRef.current;
+    if (!root || !active || !selectedId) return;
+    root.querySelector<HTMLElement>('.waterfall-row[data-selected="true"]')?.scrollIntoView?.({ block: 'nearest' });
+  }, [selectedId, active, waterfallRef]);
 }
 
 /** 底部诊断栏：收起为一行摘要（含 mini 瀑布预览），展开为纵向可拉伸的瀑布视图；
@@ -94,7 +125,7 @@ export function TraceDock({ conversationId, model, reply, open, fullscreen, deta
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, [running]);
-  useTracePills(model, open || fullscreen, waterfallRef);
+  useTraceRows(model, open || fullscreen, waterfallRef, detail?.id);
 
   const elapsed = running
     ? formatElapsed(Math.max(0, now - Date.parse(reply.timestamp)))

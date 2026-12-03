@@ -43,14 +43,18 @@ export interface TraceEntry {
   id: string;
   kind: 'tool' | 'model' | 'user' | 'harness';
   card?: ToolCall;
-  model?: { requestId?: string; name: string; no: number; durationMs?: number; stopReason?: string; usage?: Record<string, unknown>;
+  model?: { requestId?: string; name: string; no: number; durationMs?: number; stopReason?: string; errorMessage?: string; usage?: Record<string, unknown>;
     cumulativeUsage?: Record<string, number>;
     text?: string; thinking?: string; content?: ContentBlock[]; tools?: ToolCall[];
     ttftMs?: number; generationMs?: number;
-    prefillThroughput?: number; genThroughput?: number; sessionTiming?: SessionTiming };
+    prefillThroughput?: number; genThroughput?: number; sessionTiming?: SessionTiming;
+    /** 本次请求发送前的上下文投影裁剪（无变化或缺诊断时不携带）。 */
+    projection?: { textBytesBefore: number; textBytesAfter: number; imagesBefore: number; imagesAfter: number } };
   text?: string;
   label?: string;
   note?: string;
+  /** harness 注入的关联元数据（backend harness_context 事件的 meta 字段）。 */
+  meta?: unknown;
   at?: number;
   offset?: number;
 }
@@ -106,6 +110,14 @@ const toolItemName = (card: ToolCall) => {
 };
 
 
+/** 条目是否代表失败（工具错误或模型请求失败），供时间线行标记与侧栏复用。 */
+export function isTraceEntryError(entry?: TraceEntry): boolean {
+  if (!entry) return false;
+  if (entry.kind === 'tool') return entry.card?.status === 'error';
+  if (entry.kind === 'model') return entry.model?.stopReason === 'error' || Boolean(entry.model?.errorMessage);
+  return false;
+}
+
 /** 组装最近一次任务的瀑布数据：工具 span 来自投影卡片，模型 span 由 model_request→model_input_usage 顺序配对，
     用户消息与任务边界为瞬时行（零宽 bar，靠行标签展示）。 */
 export function buildTrace(events: WorkspaceEvent[], reply: TaskReply, userTs?: string): TraceModel {
@@ -124,23 +136,47 @@ export function buildTrace(events: WorkspaceEvent[], reply: TaskReply, userTs?: 
     if (segment.type !== 'tool') continue;
     const card = segment.tool;
     const start = Math.max(0, parseOr(card.startedAt, origin) - origin);
-    const end = card.durationMs === undefined ? undefined : start + card.durationMs;
+    const active = card.status === 'running' || card.status === 'waiting';
+    const end = card.durationMs !== undefined ? start + card.durationMs : active ? undefined : start;
     if (end !== undefined) maxEnd = Math.max(maxEnd, end);
     items.push({ id: card.key, name: toolItemName(card), startTime: start, endTime: end, color: toolColor(card) });
     entries.set(card.key, { id: card.key, kind: 'tool', card, at: start + origin, offset: start });
   }
 
-  interface OpenRequest { no: number; start: number; requestId?: string; name: string; openIndex: number }
+  interface OpenRequest { no: number; start: number; requestId?: string; name: string; openIndex: number;
+    projection?: NonNullable<TraceEntry['model']>['projection'] }
+  /** 请求开启后紧随的 model_input 事件携带上下文投影摘要（后端 observeProjection）；
+      扫描到下一个 model_request 为止，只在投影确实裁剪了内容时携带，避免逐请求噪声。 */
+  const projectionAfter = (from: number): OpenRequest['projection'] => {
+    for (let index = from + 1; index < events.length; index++) {
+      const next = events[index];
+      if (next.event === 'model_request') return undefined;
+      if (next.event !== 'model_input') continue;
+      const projection = next.projection as
+        | { original?: { textBytes?: unknown; images?: unknown[] }; projected?: { textBytes?: unknown; images?: unknown[] } }
+        | undefined;
+      const before = projection?.original, after = projection?.projected;
+      if (!before || !after) return undefined;
+      const textBytesBefore = Number(before.textBytes) || 0, textBytesAfter = Number(after.textBytes) || 0;
+      const imagesBefore = Array.isArray(before.images) ? before.images.length : 0;
+      const imagesAfter = Array.isArray(after.images) ? after.images.length : 0;
+      if (textBytesBefore === textBytesAfter && imagesBefore === imagesAfter) return undefined;
+      return { textBytesBefore, textBytesAfter, imagesBefore, imagesAfter };
+    }
+    return undefined;
+  };
   const open: OpenRequest[] = [];
   /** 助手消息按事件序号配对：取「请求开启之后」的首条未消费消息，天然规避同任务回卷留下的陈旧事件。
       先预扫描全部消息再配对——后端对 message_end 的两个订阅里 observeUsage 先于 writeSessionEvent，
       model_input_usage 总在 assistant_message 之前落盘，若边走边收集会永远配不到当前请求的回答。 */
-  const assistantMsgs: { index: number; text: string; thinking: string; content: ContentBlock[] }[] = [];
+  const assistantMsgs: { index: number; text: string; thinking: string; content: ContentBlock[]; stopReason?: string; errorMessage?: string }[] = [];
   events.forEach((event, index) => {
     if (event.taskId !== reply.taskId || event.event !== 'assistant_message') return;
     assistantMsgs.push({ index, text: typeof event.text === 'string' ? event.text : '',
       thinking: typeof event.thinking === 'string' ? event.thinking : '',
-      content: Array.isArray(event.content) ? event.content as ContentBlock[] : [] });
+      content: Array.isArray(event.content) ? event.content as ContentBlock[] : [],
+      stopReason: typeof event.stopReason === 'string' ? event.stopReason : undefined,
+      errorMessage: typeof event.errorMessage === 'string' ? event.errorMessage : undefined });
   });
   /** 每个请求的流式 delta 绝对时间，用于算首 token 延迟与生成时长。 */
   const deltas: { index: number; at: number }[] = [];
@@ -152,6 +188,7 @@ export function buildTrace(events: WorkspaceEvent[], reply: TaskReply, userTs?: 
   const cumulative: Record<string, number> = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, reasoning: 0, totalTokens: 0, totalInput: 0,
     costInput: 0, costOutput: 0, costCacheRead: 0, costCacheWrite: 0, costTotal: 0, costSamples: 0 };
   let requests = 0;
+  let modelErrors = 0;
   events.forEach((event, index) => {
     if (event.taskId !== reply.taskId) return;
     if (event.event === 'assistant_delta') {
@@ -163,6 +200,7 @@ export function buildTrace(events: WorkspaceEvent[], reply: TaskReply, userTs?: 
         requestId: typeof event.id === 'string' ? event.id : undefined,
         name: typeof event.model === 'string' ? event.model : '',
         openIndex: index,
+        projection: projectionAfter(index),
       });
     } else if (event.event === 'model_input_usage' && open.length) {
       const request = open.shift()!;
@@ -175,7 +213,17 @@ export function buildTrace(events: WorkspaceEvent[], reply: TaskReply, userTs?: 
       const msg = msgIndex >= 0 ? (usedMsgs.add(msgIndex), assistantMsgs[msgIndex]) : undefined;
       const text = msg?.text ?? '';
       const thinking = msg?.thinking ?? '';
-      const name = text ? excerpt(text) : thinking ? excerpt(thinking) : `模型请求 #${request.no}`;
+      const stopReason = typeof event.stopReason === 'string' ? event.stopReason : msg?.stopReason;
+      const errorMessage = msg?.errorMessage ?? (typeof event.errorMessage === 'string' ? event.errorMessage : undefined);
+      const isError = stopReason === 'error' || Boolean(errorMessage);
+      const isAborted = stopReason === 'aborted';
+      if (isError) modelErrors++;
+      const name = isError
+        ? (errorMessage ? `请求失败 · ${excerpt(errorMessage, 56)}` : `模型请求 #${request.no}（失败）`)
+        : text ? excerpt(text)
+        : thinking ? excerpt(thinking)
+        : isAborted ? `模型请求 #${request.no}（已中止）`
+        : `模型请求 #${request.no}`;
       // 首 token 延迟取首个 delta − 请求开始。生成时长 = 总时长 − 首 token 延迟，
       // 不用「末 delta − 首 delta」：上游整段返回再切成多个 delta 快速 flush 时，
       // delta 时间戳会挤在几毫秒内，分母趋零导致吞吐量爆表。
@@ -208,16 +256,19 @@ export function buildTrace(events: WorkspaceEvent[], reply: TaskReply, userTs?: 
           ? genTokens / (durationMs / 1000) // 回退：用整段墙钟，避免爆表
           : rate;
       }
-      items.push({ id, name, startTime: request.start, endTime: end, color: COLORS.model });
+      const color = isError ? COLORS.error : isAborted ? COLORS.interrupted : COLORS.model;
+      items.push({ id, name, startTime: request.start, endTime: end, color });
       modelOpenIndex.set(id, request.openIndex);
       entries.set(id, {
         id, kind: 'model',
         model: {
           requestId: request.requestId, name: request.name,
           no: request.no, durationMs,
-          stopReason: typeof event.stopReason === 'string' ? event.stopReason : undefined,
+          stopReason,
+          ...(errorMessage ? { errorMessage } : {}),
           usage, cumulativeUsage, text, thinking, content: msg?.content ?? [],
           ttftMs, generationMs, prefillThroughput, genThroughput,
+          ...(request.projection ? { projection: request.projection } : {}),
         },
         at: request.start + origin, offset: request.start,
       });
@@ -280,30 +331,20 @@ export function buildTrace(events: WorkspaceEvent[], reply: TaskReply, userTs?: 
     }
   }
 
-  // Harness 循环调用警告：backend 在 transformContext 注入模型上下文的同时发布
-  // tool_loop_warning 事件（backend/src/agent/create-session.ts），这里读真实事件成行。
+  // Harness 注入：backend 在向模型上下文静默注入附加信息（附件清单、循环提醒、联网预算提醒/
+  // 硬挡、接管唤醒、eval 落盘）时发布 harness_context 事件（backend/src/agent/events.ts），
+  // 这里统一读真实事件成行；注入的确切正文与关联元数据进详情侧栏。
   for (const event of events) {
     if (event.taskId !== reply.taskId) continue;
-    if (event.event !== 'tool_loop_warning') continue;
+    if (event.event !== 'harness_context') continue;
     const start = Math.max(0, parseOr(event.timestamp, origin) - origin);
-    const tool = typeof event.tool === 'string' ? event.tool : '';
-    const count = Number(event.consecutiveCalls) || 0;
-    addItem(`harness-loop-${event.sequence}`, `循环调用警告 · ${tool} ×${count}`, 'harness', start, COLORS.state, {
-      label: '循环调用警告',
-      note: typeof event.message === 'string' ? event.message : `连续 ${count} 次调用 ${tool} 且参数相同。`,
-    });
-  }
-
-  // 联网预算提醒：一批 web 调用超过参考规模时 backend 发布 web_budget_warning（backend/src/web/budget.ts）。
-  for (const event of events) {
-    if (event.taskId !== reply.taskId) continue;
-    if (event.event !== 'web_budget_warning') continue;
-    const start = Math.max(0, parseOr(event.timestamp, origin) - origin);
-    const searches = Number(event.batchSearches) || 0;
-    const fetches = Number(event.batchFetches) || 0;
-    addItem(`harness-budget-${event.sequence}`, `联网预算提醒 · 搜索 ×${searches} 抓取 ×${fetches}`, 'harness', start, COLORS.state, {
-      label: '联网预算提醒',
-      note: `这一轮包含 ${searches} 次搜索、${fetches} 次抓取，超过每轮参考规模。`,
+    const title = typeof event.title === 'string' ? event.title : 'Harness 注入';
+    const summary = typeof event.summary === 'string' ? event.summary : '';
+    addItem(`harness-${event.sequence}`, summary ? `${title} · ${summary}` : title, 'harness', start, COLORS.state, {
+      label: title,
+      note: typeof event.note === 'string' ? event.note : undefined,
+      text: typeof event.text === 'string' ? event.text : undefined,
+      meta: event.meta,
     });
   }
 
@@ -316,7 +357,7 @@ export function buildTrace(events: WorkspaceEvent[], reply: TaskReply, userTs?: 
     markers.push({ id: 'end', time: Number(reply.durationMs) || maxEnd, color: endColor });
   }
 
-  return { items, markers, entries, origin, totalMs, counts: { requests, tools: reply.toolCalls, errors: reply.toolErrors } };
+  return { items, markers, entries, origin, totalMs, counts: { requests, tools: reply.toolCalls, errors: reply.toolErrors + modelErrors } };
 }
 
 interface Round { no: number; reply: TaskReply; userTs?: string }

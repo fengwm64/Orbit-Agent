@@ -1,7 +1,8 @@
 import { describe, expect, it, vi, afterEach } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { ConversationView } from './ConversationView';
-import type { Projection, ReplyMessage, TaskReply, ToolCall } from './projection';
+import { projectEvents, type Projection, type ReplyMessage, type TaskReply, type ToolCall } from './projection';
+import type { WorkspaceEvent } from '../app/types';
 
 const toolCall = (overrides: Partial<ToolCall> = {}): ToolCall => ({
   key: 't1:c1', callId: 'c1', tool: 'phone_tap', args: {}, result: undefined,
@@ -195,14 +196,19 @@ describe('附件和交付文件', () => {
     return render(<ConversationView conversationId="test" projection={data} editingEnabled onEdit={noop} onOpenCall={noop} />);
   };
 
-  it('交付卡片含原名、说明和下载，文本预览转义标记并截断', async () => {
+  it('交付卡片含原名和下载，summary 仅在鼠标悬停时以浮层显示，文本预览转义标记并截断', async () => {
     const payload = '<script>unsafe()</script>' + 'x'.repeat(128 * 1024);
     const fetcher = vi.fn(async () => new Response(payload));
     vi.stubGlobal('fetch', fetcher);
-    renderFiles([file]);
+    const { container } = renderFiles([file]);
     expect(screen.getByText('项目周报')).toBeVisible();
-    expect(screen.getByText('本周进展')).toBeVisible();
+    expect(screen.queryByText('本周进展')).toBeNull();
     expect(screen.getByText(/原件.md · MD · 42 B/)).toBeVisible();
+    const card = container.querySelector('.delivery-card')!;
+    fireEvent.mouseEnter(card);
+    expect(screen.getByRole('tooltip')).toHaveTextContent('本周进展');
+    fireEvent.mouseLeave(card);
+    expect(screen.queryByRole('tooltip')).toBeNull();
     const link = screen.getByRole('link', { name: '下载' });
     expect(link).toHaveAttribute('href', '/api/conversations/test/artifacts/doc/content');
     expect(link).toHaveAttribute('download', file.name);
@@ -233,5 +239,29 @@ describe('附件和交付文件', () => {
     expect(container.querySelector('img, iframe, [href*="inline=1"]')).toBeNull();
     expect(screen.queryByRole('button', { name: '预览' })).toBeNull();
     expect(container.querySelectorAll('a[download]')).toHaveLength(2);
+  });
+
+  it('一条回复穿插多段浏览器工具与正文时，只渲染一个浏览器气泡且固定位于消息最底部', () => {
+    const events: WorkspaceEvent[] = [
+      { sequence: 1, timestamp: '2026-12-03T00:00:00Z', event: 'user_message', taskId: 't1', text: '查询并下载' },
+      { sequence: 2, timestamp: '2026-12-03T00:00:01Z', event: 'task_started', taskId: 't1' },
+      { sequence: 3, timestamp: '2026-12-03T00:00:02Z', event: 'tool_execution_start', taskId: 't1', toolCallId: 'b1', tool: 'browser_observe', args: {} },
+      { sequence: 4, timestamp: '2026-12-03T00:00:03Z', event: 'tool_execution_end', taskId: 't1', toolCallId: 'b1', tool: 'browser_observe',
+        observation: { id: 'b1', observationId: 'o1', capturedAt: '2026-12-03T00:00:03Z', kind: 'browser', url: 'https://example.com/1', title: '页面1', screenshotAvailable: true } },
+      { sequence: 5, timestamp: '2026-12-03T00:00:04Z', event: 'assistant_message', taskId: 't1', messageId: 'm1', text: '中间说明 1', stopReason: 'toolUse' },
+      { sequence: 6, timestamp: '2026-12-03T00:00:05Z', event: 'tool_execution_start', taskId: 't1', toolCallId: 'b2', tool: 'browser_act', args: { commands: [{ command: 'navigate', url: 'https://example.com/2' }] } },
+      { sequence: 7, timestamp: '2026-12-03T00:00:06Z', event: 'tool_execution_end', taskId: 't1', toolCallId: 'b2', tool: 'browser_act',
+        observation: { id: 'b2', observationId: 'o2', capturedAt: '2026-12-03T00:00:06Z', kind: 'browser', url: 'https://example.com/2', title: '页面2', screenshotAvailable: true } },
+      { sequence: 8, timestamp: '2026-12-03T00:00:07Z', event: 'assistant_message', taskId: 't1', messageId: 'm2', text: '最终答复', stopReason: 'stop' },
+      { sequence: 9, timestamp: '2026-12-03T00:00:08Z', event: 'task_completed', taskId: 't1' },
+    ];
+    const { container } = render(
+      <ConversationView conversationId="c1" projection={projectEvents(events)} editingEnabled={false}
+        onEdit={() => {}} onOpenCall={() => {}} />,
+    );
+    const bubbles = container.querySelectorAll('.env-bubble-browser');
+    expect(bubbles).toHaveLength(1);
+    const content = container.querySelector('.assistant-content')!;
+    expect(content.lastElementChild?.classList.contains('env-bubble-row')).toBe(true);
   });
 });

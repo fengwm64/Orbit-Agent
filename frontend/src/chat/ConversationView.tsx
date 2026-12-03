@@ -1,6 +1,6 @@
 import { ConversationFiles } from './ConversationFiles';
 import type { ConversationFile } from '../app/types';
-import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowDown, Check, ChevronDown, ChevronRight, Copy, Pencil } from 'lucide-react';
 import {
   buildReplyBlocks,
@@ -228,33 +228,32 @@ function AssistantReply({
         }
         const isLastBlock = block === lastBlock;
         const isLatestProcess = reply.state === 'running' && isLastBlock;
-        return <Fragment key={block.id}>
-          <TaskProcessBlock
-            block={block}
-            replyState={reply.state}
-            isLatestProcess={isLatestProcess}
-            isLastBlock={isLastBlock}
-            onOpenCall={onOpenCall}
-          />
-          {block.environments.length > 0 && (
-            <div className="env-bubble-row">
-              {block.environments.map(summary => (
-                <EnvironmentBubble
-                  key={summary.environment}
-                  conversationId={conversationId}
-                  summary={summary}
-                  isControlling={environmentControl?.[summary.environment]?.owner === 'user'}
-                  isPreviewing={previewingEnv === summary.environment}
-                  onOpen={env => onOpenEnvironment?.(env)}
-                />
-              ))}
-            </div>
-          )}
-        </Fragment>;
+        return <TaskProcessBlock
+          key={block.id}
+          block={block}
+          replyState={reply.state}
+          isLatestProcess={isLatestProcess}
+          isLastBlock={isLastBlock}
+          onOpenCall={onOpenCall}
+        />;
       })}
       {reply.state === 'running' && !hasStreamingText && !hasRunningTool && <div className="thinking-row"><span /><span /><span />正在规划下一步</div>}
       {!!reply.deliveredArtifacts?.length && <ConversationFiles id={conversationId} files={reply.deliveredArtifacts} delivered />}
       {reply.note && <div className={`run-note ${reply.state}`}>{reply.note}</div>}
+      {!!reply.environments?.length && (
+        <div className="env-bubble-row">
+          {reply.environments.map(summary => (
+            <EnvironmentBubble
+              key={summary.environment}
+              conversationId={conversationId}
+              summary={summary}
+              isControlling={environmentControl?.[summary.environment]?.owner === 'user'}
+              isPreviewing={previewingEnv === summary.environment}
+              onOpen={env => onOpenEnvironment?.(env)}
+            />
+          ))}
+        </div>
+      )}
     </div>
   </article>;
 }

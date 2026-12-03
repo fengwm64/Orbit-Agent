@@ -30,19 +30,21 @@ function JsonPreview({ value, limit, empty }: { value: unknown; limit: number; e
   </pre>;
 }
 
-const stopText: Record<string, string> = { toolUse: '工具调用', stop: '最终回答', error: '错误' };
+const stopText: Record<string, string> = { toolUse: '工具调用', stop: '最终回答', error: '错误', aborted: '已中止' };
 const statusText: Record<ToolCall['status'], string> = {
   running: '执行中', waiting: '等待中', done: '已完成', error: '错误', interrupted: '已中断',
 };
 const LEVEL_TEXT: Record<TraceEntry['kind'], string> = {
-  tool: '工具调用', model: '助手回复', user: '用户输入', harness: '任务事件',
+  tool: '工具调用', model: '助手回复', user: '用户输入', harness: 'Harness 注入',
 };
 
 function entryBadge(entry: TraceEntry): { text: string; cls: string } {
   if (entry.kind === 'tool') return { text: statusText[entry.card!.status], cls: entry.card!.status };
   if (entry.kind === 'model') {
-    const cls = entry.model?.stopReason === 'error' ? 'error' : entry.model?.stopReason === 'stop' ? 'done' : 'running';
-    return { text: stopText[entry.model?.stopReason ?? ''] ?? '—', cls };
+    const reason = entry.model?.stopReason;
+    const isError = reason === 'error' || Boolean(entry.model?.errorMessage);
+    const cls = isError ? 'error' : reason === 'aborted' ? 'interrupted' : reason === 'stop' ? 'done' : 'running';
+    return { text: stopText[reason ?? ''] ?? (isError ? '错误' : '—'), cls };
   }
   if (entry.kind === 'user') return { text: '已发送', cls: 'done' };
   return { text: 'Harness', cls: 'cancelled' };
@@ -65,6 +67,9 @@ function clock(at?: number): string {
 
 /** 计时展示：<1s 用毫秒，否则用秒（两位小数），对齐参考面板。 */
 const timing = (ms?: number) => ms === undefined ? '—' : ms < 1000 ? `${Math.round(ms)} 毫秒` : `${(ms / 1000).toFixed(2)} 秒`;
+
+/** 字节数：<1KB 用 B，否则用 KB（一位小数）。 */
+const byteSize = (n: number) => n < 1024 ? `${n} B` : `${(n / 1024).toFixed(1)} KB`;
 
 function Section({ title, children }: { title?: string; children: React.ReactNode }) {
   return <section className="trace-section">{title && <h4>{title}</h4>}{children}</section>;
@@ -400,10 +405,20 @@ export function TraceSidebar({ conversationId, entry, onClose, onObservation, to
             {entry.kind === 'model' && <>
               <Kv k="模型">{model?.name || '—'}</Kv>
               <Kv k="Token"><strong>{Number(usage.totalTokens) || (Number(usage.input) || 0) + (Number(usage.output) || 0) + (Number(usage.cacheRead) || 0) + (Number(usage.cacheWrite) || 0)} tok</strong></Kv>
+              {model?.projection && <Kv k="上下文投影">文本 {byteSize(model.projection.textBytesBefore)} → {byteSize(model.projection.textBytesAfter)}，图片 {model.projection.imagesBefore} → {model.projection.imagesAfter} 张</Kv>}
             </>}
             {entry.kind === 'harness' && entry.note && <Kv k="说明">{entry.note}</Kv>}
           </Section>
         </div>
+        {entry.kind === 'harness' && entry.text && <div className="trace-block">
+          <Section title="注入正文"><pre>{entry.text}</pre></Section>
+        </div>}
+        {entry.kind === 'harness' && entry.meta !== undefined && <div className="trace-block">
+          <Section title="关联元数据"><JsonPreview value={entry.meta} limit={480} empty="无元数据" /></Section>
+        </div>}
+        {entry.kind === 'model' && model?.errorMessage && <div className="trace-block">
+          <Section title="错误信息"><pre className="trace-error-text">{model.errorMessage}</pre></Section>
+        </div>}
         {entry.kind === 'model' && (model?.content?.length || model?.thinking) && <div className="trace-block">
           <SectionJump title="预览" onClick={() => setTab('预览')} />
           <PreviewContent model={model} entries={toolEntries} onJump={onJumpToEntry} />
@@ -464,7 +479,13 @@ export function TraceSidebar({ conversationId, entry, onClose, onObservation, to
           <Section title="正文"><div className="trace-prose"><Markdown source={entry.text} /></div></Section>
         </div>}
       </>}
-      {activeTab === '预览' && entry.kind === 'model' && <PreviewContent model={model} entries={toolEntries} onJump={onJumpToEntry} />}
+      {activeTab === '预览' && entry.kind === 'model' && (
+        model?.content?.length || model?.thinking || model?.text
+          ? <PreviewContent model={model} entries={toolEntries} onJump={onJumpToEntry} />
+          : model?.errorMessage
+            ? <Section title="错误信息"><pre className="trace-error-text">{model.errorMessage}</pre></Section>
+            : <div className="trace-empty">本次响应没有内容。</div>
+      )}
       {activeTab === '原始内容' && entry.kind === 'model' && (
         model?.content?.length
           ? model.content.map((block, index) => <RawBlock key={index} index={index} block={block} />)

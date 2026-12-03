@@ -150,42 +150,110 @@ describe('buildTrace', () => {
     expect(model.items.find(item => item.id === 'model-4')?.name).toBe('模型请求 #1'); // 无 assistant_message 时回退编号
   });
 
-  it('tool_loop_warning 事件生成 Harness 行并携带后端消息', () => {
+  it('harness_context 事件统一生成 Harness 注入行：循环提醒携带注入正文与元数据', () => {
     const events: WorkspaceEvent[] = [
       { sequence: 1, event: 'user_message', taskId: 'task-1', timestamp: '2026-01-01T00:00:00.000Z', text: '反复点击' },
-      { sequence: 9, event: 'tool_loop_warning', taskId: 'task-1', timestamp: '2026-01-01T00:00:12.000Z',
-        tool: 'phone_tap', consecutiveCalls: 3, message: '可能陷入循环：连续调用相同工具且执行参数相同。' },
-      { sequence: 15, event: 'tool_loop_warning', taskId: 'task-1', timestamp: '2026-01-01T00:00:20.000Z',
-        tool: 'phone_tap', consecutiveCalls: 4, message: '可能陷入循环：连续调用相同工具且执行参数相同。' },
-      { sequence: 16, event: 'tool_loop_warning', taskId: 'task-0', timestamp: '2026-01-01T00:00:21.000Z',
-        tool: 'phone_tap', consecutiveCalls: 9, message: '其他任务' },
+      { sequence: 9, event: 'harness_context', taskId: 'task-1', timestamp: '2026-01-01T00:00:12.000Z',
+        kind: 'loop_warning', title: '循环提醒', summary: 'phone_tap ×3',
+        text: '循环提醒（phone_tap，连续 3 次）：连续调用相同工具且执行参数相同，可能陷入循环。',
+        note: '提醒文本追加到最近一次工具结果的请求副本中，供模型自查。',
+        meta: { tool: 'phone_tap', consecutiveCalls: 3 } },
+      { sequence: 15, event: 'harness_context', taskId: 'task-1', timestamp: '2026-01-01T00:00:20.000Z',
+        kind: 'loop_warning', title: '循环提醒', summary: 'phone_tap ×4',
+        text: '循环提醒（phone_tap，连续 4 次）：连续调用相同工具且执行参数相同，可能陷入循环。',
+        note: '提醒文本追加到最近一次工具结果的请求副本中，供模型自查。',
+        meta: { tool: 'phone_tap', consecutiveCalls: 4 } },
+      { sequence: 16, event: 'harness_context', taskId: 'task-0', timestamp: '2026-01-01T00:00:21.000Z',
+        kind: 'loop_warning', title: '循环提醒', summary: '其他任务', meta: { tool: 'x', consecutiveCalls: 9 } },
     ];
     const model = buildTrace(events, reply(), '2026-01-01T00:00:00.000Z');
-    const harness = model.items.filter(item => item.id.startsWith('harness-loop-'));
-    expect(harness.map(item => item.name)).toEqual(['循环调用警告 · phone_tap ×3', '循环调用警告 · phone_tap ×4']);
-    expect(model.entries.get('harness-loop-9')).toMatchObject({
-      kind: 'harness', label: '循环调用警告', offset: 12000,
-      note: '可能陷入循环：连续调用相同工具且执行参数相同。',
+    const harness = model.items.filter(item => item.id.startsWith('harness-'));
+    expect(harness.map(item => item.name)).toEqual(['循环提醒 · phone_tap ×3', '循环提醒 · phone_tap ×4']);
+    expect(model.entries.get('harness-9')).toMatchObject({
+      kind: 'harness', label: '循环提醒', offset: 12000,
+      note: '提醒文本追加到最近一次工具结果的请求副本中，供模型自查。',
+      text: '循环提醒（phone_tap，连续 3 次）：连续调用相同工具且执行参数相同，可能陷入循环。',
+      meta: { tool: 'phone_tap', consecutiveCalls: 3 },
     });
-    expect(model.items.find(item => item.id === 'harness-loop-15')?.startTime).toBe(20000);
+    expect(model.items.find(item => item.id === 'harness-15')?.startTime).toBe(20000);
   });
 
-  it('web_budget_warning 事件生成联网预算提醒行', () => {
+  it('harness_context 生成联网预算提醒行（软提醒与硬挡都成行）', () => {
     const events: WorkspaceEvent[] = [
       { sequence: 1, event: 'user_message', taskId: 'task-1', timestamp: '2026-01-01T00:00:00.000Z', text: '调研' },
-      { sequence: 7, event: 'web_budget_warning', taskId: 'task-1', timestamp: '2026-01-01T00:00:08.000Z',
-        batchSearches: 6, batchFetches: 1, taskSearchesBefore: 0, taskFetchesBefore: 0,
-        warnSearches: 5, warnFetches: 15, warningCallId: 'call-1' },
-      { sequence: 8, event: 'web_budget_warning', taskId: 'task-0', timestamp: '2026-01-01T00:00:09.000Z',
-        batchSearches: 9, batchFetches: 0, warningCallId: 'other' },
+      { sequence: 7, event: 'harness_context', taskId: 'task-1', timestamp: '2026-01-01T00:00:08.000Z',
+        kind: 'web_budget', title: '联网预算提醒', summary: '搜索 ×6 抓取 ×1',
+        text: '预算提醒：这一轮包含 6 次搜索、1 次抓取。',
+        note: '提醒文本附加在本轮第一个实际执行的联网工具结果中，随工具返回注入模型上下文。',
+        meta: { batchSearches: 6, batchFetches: 1, warningCallId: 'call-1' } },
+      { sequence: 8, event: 'harness_context', taskId: 'task-1', timestamp: '2026-01-01T00:00:09.000Z',
+        kind: 'web_budget_block', title: '联网预算硬挡', summary: '搜索 500/500',
+        text: '本任务已发起 500/500 次网页搜索；本次调用未发往联网服务。',
+        note: '本次调用未发往联网服务；拦截说明以工具错误结果返回给模型。',
+        meta: { toolKind: 'search', used: 500, limit: 500 } },
+      { sequence: 9, event: 'harness_context', taskId: 'task-0', timestamp: '2026-01-01T00:00:10.000Z',
+        kind: 'web_budget', title: '联网预算提醒', summary: '其他任务', meta: {} },
     ];
     const model = buildTrace(events, reply(), '2026-01-01T00:00:00.000Z');
-    const harness = model.items.filter(item => item.id.startsWith('harness-budget-'));
-    expect(harness.map(item => item.name)).toEqual(['联网预算提醒 · 搜索 ×6 抓取 ×1']);
-    expect(model.entries.get('harness-budget-7')).toMatchObject({
+    const harness = model.items.filter(item => item.id.startsWith('harness-'));
+    expect(harness.map(item => item.name)).toEqual(['联网预算提醒 · 搜索 ×6 抓取 ×1', '联网预算硬挡 · 搜索 500/500']);
+    expect(model.entries.get('harness-7')).toMatchObject({
       kind: 'harness', label: '联网预算提醒', offset: 8000,
-      note: '这一轮包含 6 次搜索、1 次抓取，超过每轮参考规模。',
+      text: '预算提醒：这一轮包含 6 次搜索、1 次抓取。',
+      meta: { batchSearches: 6, warningCallId: 'call-1' },
     });
+  });
+
+  it('harness_context 生成附件清单注入、接管唤醒与 eval 落盘行', () => {
+    const events: WorkspaceEvent[] = [
+      { sequence: 1, event: 'user_message', taskId: 'task-1', timestamp: '2026-01-01T00:00:00.000Z', text: '整理这些文件' },
+      { sequence: 2, event: 'harness_context', taskId: 'task-1', timestamp: '2026-01-01T00:00:00.500Z',
+        kind: 'attachments', title: '附件上下文注入', summary: '2 附件 · 1 图内联 · 1 图跳过',
+        text: '附件清单（imageBlock 为随附图片的序号）：\n[{"artifactId":"a1","imageBlock":1}]',
+        note: '附件清单拼接在用户消息正文之后注入模型上下文。',
+        meta: { files: 2, inlineImages: 1, skippedImages: [{ name: 'big.png', reason: '超过单图字节预算（上限 10485760）' }] } },
+      { sequence: 6, event: 'harness_context', taskId: 'task-1', timestamp: '2026-01-01T00:00:30.000Z',
+        kind: 'takeover_wake', title: '接管唤醒', summary: '浏览器',
+        text: '用户已在浏览器中完成接管操作，请调用 browser_observe 观察最新页面并继续处理。',
+        note: '用户结束浏览器接管后，Harness 自动以该回答唤醒挂起的 ask_human。',
+        meta: { toolCallId: 'call-9' } },
+      { sequence: 11, event: 'harness_context', taskId: 'task-1', timestamp: '2026-01-01T00:01:00.000Z',
+        kind: 'eval_spill', title: 'eval 结果落盘', summary: '.browser-eval/eval-1.json',
+        text: 'browser_act eval 返回值超过内联上限，完整结果已保存至沙盒 /workspace/.browser-eval/eval-1.json。',
+        note: '工具结果附带截断预览与取回指引。',
+        meta: { sandboxPath: '/workspace/.browser-eval/eval-1.json', bytes: 34812 } },
+    ];
+    const model = buildTrace(events, reply(), '2026-01-01T00:00:00.000Z');
+    const harness = model.items.filter(item => item.id.startsWith('harness-'));
+    expect(harness.map(item => item.name)).toEqual([
+      '附件上下文注入 · 2 附件 · 1 图内联 · 1 图跳过',
+      '接管唤醒 · 浏览器',
+      'eval 结果落盘 · .browser-eval/eval-1.json',
+    ]);
+    const injection = model.entries.get('harness-2');
+    expect(injection).toMatchObject({ kind: 'harness', label: '附件上下文注入', offset: 500 });
+    expect(injection?.text).toContain('附件清单（imageBlock 为随附图片的序号）');
+    expect(injection?.meta).toMatchObject({ files: 2, inlineImages: 1 });
+  });
+
+  it('model_input 的投影摘要挂到对应模型条目；无变化时不挂', () => {
+    const events: WorkspaceEvent[] = [
+      { sequence: 1, event: 'user_message', taskId: 'task-1', timestamp: '2026-01-01T00:00:00.000Z', text: '多步任务' },
+      { sequence: 3, event: 'model_request', taskId: 'task-1', timestamp: '2026-01-01T00:00:03.000Z', id: 'req-1' },
+      { sequence: 4, event: 'model_input', taskId: 'task-1', timestamp: '2026-01-01T00:00:03.100Z',
+        projection: { original: { textBytes: 12345, images: [{}, {}, {}, {}, {}] }, projected: { textBytes: 4321, images: [{}] } } },
+      { sequence: 5, event: 'model_input_usage', taskId: 'task-1', timestamp: '2026-01-01T00:00:06.000Z',
+        durationMs: 3000, usage: { input: 5 } },
+      { sequence: 6, event: 'model_request', taskId: 'task-1', timestamp: '2026-01-01T00:00:07.000Z', id: 'req-2' },
+      // 第二次请求投影前后一致：条目不带 projection，避免逐请求噪声。
+      { sequence: 7, event: 'model_input', taskId: 'task-1', timestamp: '2026-01-01T00:00:07.100Z',
+        projection: { original: { textBytes: 4321, images: [{}] }, projected: { textBytes: 4321, images: [{}] } } },
+      { sequence: 8, event: 'model_input_usage', taskId: 'task-1', timestamp: '2026-01-01T00:00:09.000Z',
+        durationMs: 2000, usage: { input: 5 } },
+    ];
+    const model = buildTrace(events, reply(), '2026-01-01T00:00:00.000Z');
+    expect(model.entries.get('model-5')?.model?.projection).toEqual({ textBytesBefore: 12345, textBytesAfter: 4321, imagesBefore: 5, imagesAfter: 1 });
+    expect(model.entries.get('model-8')?.model?.projection).toBeUndefined();
   });
 
   it('助手正文配对到模型条目并成为行标签（真实顺序：usage 先于 assistant_message）', () => {
@@ -486,5 +554,48 @@ describe('buildTrace', () => {
       { type: 'tool', tool: card({ key: 'k2', callId: 'c2', status: 'done' }) },
     ] }));
     expect(model.counts).toEqual({ requests: 0, tools: 1, errors: 2 });
+  });
+
+  it('模型请求失败（stopReason=error）标红、显示失败原因并计入错误数', () => {
+    const events: WorkspaceEvent[] = [
+      { sequence: 1, event: 'user_message', taskId: 'task-1', timestamp: '2026-12-03T06:30:17.815Z', text: '查询' },
+      { sequence: 8, event: 'model_request', taskId: 'task-1', timestamp: '2026-12-03T06:30:18.099Z', id: 'req-1', model: 'gpt-5' },
+      { sequence: 10, event: 'model_input_usage', taskId: 'task-1', timestamp: '2026-12-03T06:30:18.880Z',
+        stopReason: 'error', durationMs: 783, usage: { input: 0, output: 0 } },
+      { sequence: 11, event: 'assistant_message', taskId: 'task-1', timestamp: '2026-12-03T06:30:18.881Z',
+        stopReason: 'error', errorMessage: 'Request timed out.', text: '' },
+    ];
+    const model = buildTrace(events, reply({ segments: [], toolCalls: 0, toolErrors: 0 }), '2026-12-03T06:30:17.815Z');
+    const item = model.items.find(i => i.id === 'model-10');
+    expect(item?.color).toBe('#ef4444');
+    expect(item?.name).toBe('请求失败 · Request timed out.');
+    expect(model.entries.get('model-10')?.model).toMatchObject({
+      stopReason: 'error', errorMessage: 'Request timed out.',
+    });
+    expect(model.counts.errors).toBe(1);
+  });
+
+  it('工具返回错误且 tool_execution_end 缺失 durationMs 时按时间戳差值收口，不再无限拉虚线', () => {
+    const events: WorkspaceEvent[] = [
+      { sequence: 1, event: 'user_message', taskId: 'task-1', timestamp: '2026-12-03T06:31:10.000Z', text: '保存文件' },
+      { sequence: 2, event: 'task_started', taskId: 'task-1', timestamp: '2026-12-03T06:31:10.100Z' },
+      { sequence: 171, event: 'tool_execution_start', taskId: 'task-1', timestamp: '2026-12-03T06:31:11.060Z',
+        toolCallId: 'call-save', tool: 'artifact_save', args: {} },
+      { sequence: 172, event: 'tool_execution_end', taskId: 'task-1', timestamp: '2026-12-03T06:31:11.065Z',
+        toolCallId: 'call-save', tool: 'artifact_save', isError: true, result: null,
+        modelOutput: { text: 'Validation failed for tool "artifact_save"', images: 0 } },
+      { sequence: 173, event: 'task_completed', taskId: 'task-1', timestamp: '2026-12-03T06:31:15.000Z',
+        turns: 1, toolCalls: 1, toolErrors: 1, durationMs: 4900 },
+    ];
+    const proj = projectEvents(events);
+    const taskReply = proj.items.findLast(i => i.type === 'reply')!;
+    if (taskReply.type !== 'reply') throw new Error('no reply');
+    const toolSeg = taskReply.reply.segments.find(s => s.type === 'tool');
+    expect(toolSeg?.type === 'tool' && toolSeg.tool.durationMs).toBe(5);
+    const model = buildTrace(events, taskReply.reply, '2026-12-03T06:31:10.000Z');
+    const item = model.items.find(i => i.id === 'task-1:call-save');
+    expect(item?.startTime).toBe(1060);
+    expect(item?.endTime).toBe(1065);
+    expect(item?.color).toBe('#ef4444');
   });
 });

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import * as Dialog from '@radix-ui/react-dialog';
 import { BookmarkPlus, Check, LoaderCircle, X } from 'lucide-react';
 import { FileTypeBadge, fileType } from './FileTypeBadge';
@@ -105,6 +106,70 @@ function SaveToLibrary({ id, file }: { id: string; file: ConversationFile }) {
     {error && <small role="alert">{error}</small>}</span>;
 }
 
+/** 交付文件卡片：紧凑排布以便一行容纳多个文件；summary 不直接占高度，悬停或聚焦卡片时以浮层展示。 */
+function DeliveryCard({ file, url, kind, thumb, preview, save }: {
+  file: ConversationFile;
+  url: string;
+  kind?: ReturnType<typeof previewKind>;
+  thumb: ReactNode;
+  preview: (label: ReactNode, className?: string) => ReactNode;
+  save: ReactNode;
+}) {
+  const ref = useRef<HTMLElement>(null);
+  const tipId = useId();
+  const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState({ left: 0, top: 0, below: false });
+  const summary = file.summary?.trim();
+
+  const show = () => {
+    if (!summary) return;
+    const el = ref.current;
+    if (el) {
+      const r = el.getBoundingClientRect();
+      const below = r.top < 110;
+      const center = r.left + r.width / 2;
+      const half = 180;
+      const vw = typeof window !== 'undefined' ? window.innerWidth : 0;
+      const left = vw > half * 2 + 24 ? Math.min(Math.max(center, 12 + half), vw - 12 - half) : center;
+      setPos({ left, top: below ? r.bottom + 8 : r.top - 8, below });
+    }
+    setOpen(true);
+  };
+  const hide = () => setOpen(false);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setOpen(false); };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('scroll', hide, true);
+    return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('scroll', hide, true); };
+  }, [open]);
+
+  return <>
+    <article
+      ref={ref}
+      className="delivery-card"
+      aria-describedby={open && summary ? tipId : undefined}
+      onMouseEnter={show}
+      onMouseLeave={hide}
+      onFocus={show}
+      onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) hide(); }}
+    >
+      {thumb}
+      <div className="file-info">
+        <strong title={file.title || file.name}>{file.title || file.name}</strong>
+        <small title={file.name}>{file.title && file.name + ' · '}{fileType(file.name, file.mimeType).label} · {fileSize(file.bytes)}</small>
+      </div>
+      <div className="file-actions">{save}{kind && preview('预览')}<a href={url} download={file.name}>下载</a></div>
+    </article>
+    {open && summary && createPortal(
+      <div id={tipId} role="tooltip" className={`delivery-summary-tip${pos.below ? ' below' : ''}`}
+        style={{ left: pos.left, top: pos.top }}>{summary}</div>,
+      document.body,
+    )}
+  </>;
+}
+
 export function ConversationFiles({ id, files, delivered = false }: {
   id: string; files: ConversationFile[]; delivered?: boolean;
 }) {
@@ -124,12 +189,7 @@ export function ConversationFiles({ id, files, delivered = false }: {
         return <div key={key} className={kind === 'image' ? 'message-file message-image' : 'message-file'}>{kind ? preview(chip, kind === 'image' ? 'file-chip image-chip' : 'file-chip')
           : <a className="file-chip" href={url} download={file.name}>{chip}</a>}{save}</div>;
       }
-      return <article className="delivery-card" key={key}>
-        {thumb}<div className="file-info"><strong title={file.name}>{file.title || file.name}</strong>
-          <small>{file.title && file.name + ' · '}{fileType(file.name, file.mimeType).label} · {fileSize(file.bytes)}</small>
-          {file.summary && <p>{file.summary}</p>}</div>
-        <div className="file-actions">{save}{kind && preview('预览')}<a href={url} download={file.name}>下载</a></div>
-      </article>;
+      return <DeliveryCard key={key} file={file} url={url} kind={kind} thumb={thumb} preview={preview} save={save} />;
     })}
     {selection && <FilePreview key={selection.artifactId} file={selection} url={conversationFileUrl(id, selection)} close={() => setSelection(undefined)} />}
   </div>;

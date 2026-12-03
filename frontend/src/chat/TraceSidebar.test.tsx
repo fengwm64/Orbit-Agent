@@ -406,6 +406,35 @@ describe('TraceSidebar 调用详情侧边栏', () => {
     expect(screen.queryByRole('tab')).toBeNull();
   });
 
+  it('Harness 注入条目：概述含层级与说明，注入正文与关联元数据完整可查', () => {
+    const entry: TraceEntry = { id: 'harness-2', kind: 'harness', label: '附件上下文注入',
+      at: Date.parse('2026-01-01T00:00:00.500Z'), offset: 500,
+      note: '附件清单拼接在用户消息正文之后注入模型上下文；imageBlock 标记的图片另以内联图片块随本轮请求发送。',
+      text: '附件清单（imageBlock 为随附图片的序号）：\n[{"artifactId":"a1","imageBlock":1}]',
+      meta: { files: 2, inlineImages: 1, skippedImages: [{ name: 'big.png', reason: '超过单图字节预算' }] } };
+    render(<TraceSidebar conversationId="c" entry={entry} onClose={noop} onObservation={noop} />);
+    const sidebar = document.querySelector('.trace-sidebar')!;
+    expect(sidebar).toHaveTextContent('附件上下文注入');
+    expect(sidebar).toHaveTextContent('Harness 注入');
+    expect(sidebar).toHaveTextContent('说明');
+    expect(sidebar).toHaveTextContent('注入正文');
+    expect(sidebar).toHaveTextContent('imageBlock'); // 注入给模型的确切清单正文
+    expect(sidebar).toHaveTextContent('关联元数据');
+    expect(sidebar).toHaveTextContent('skippedImages'); // 元数据 JSON 预览
+    expect(screen.queryByRole('tab')).toBeNull();
+  });
+
+  it('模型条目概述显示上下文投影裁剪对比（字节与图片数）', () => {
+    const entry: TraceEntry = { id: 'model-p', kind: 'model', at: Date.parse('2026-01-01T00:00:03.000Z'), offset: 3000,
+      model: { name: 'gpt-6-luna', no: 1,
+        projection: { textBytesBefore: 12345, textBytesAfter: 4321, imagesBefore: 5, imagesAfter: 1 } } };
+    render(<TraceSidebar conversationId="c" entry={entry} onClose={noop} onObservation={noop} />);
+    const sidebar = document.querySelector('.trace-sidebar')!;
+    expect(sidebar).toHaveTextContent('上下文投影');
+    expect(sidebar).toHaveTextContent('12.1 KB → 4.2 KB');
+    expect(sidebar).toHaveTextContent('图片 5 → 1 张');
+  });
+
   it('未选中条目：空态占位且无关闭按钮', () => {
     render(<TraceSidebar conversationId="c" onClose={noop} onObservation={noop} />);
     const sidebar = document.querySelector('.trace-sidebar')!;
@@ -419,5 +448,20 @@ describe('TraceSidebar 调用详情侧边栏', () => {
     render(<TraceSidebar conversationId="c" entry={model.entries.get('task-1:call-1')!} onClose={onClose} onObservation={noop} />);
     await user.click(screen.getByRole('button', { name: '关闭详情' }));
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('失败的模型请求：显示红色错误徽章与错误信息（概述与预览页均可见）', async () => {
+    const user = userEvent.setup();
+    const entry: TraceEntry = {
+      id: 'model-10', kind: 'model', at: Date.parse('2026-12-03T06:30:18.099Z'), offset: 284,
+      model: { name: 'gpt-5', no: 1, durationMs: 783, stopReason: 'error', errorMessage: 'Request timed out.', content: [] },
+    };
+    render(<TraceSidebar conversationId="c" entry={entry} onClose={noop} onObservation={noop} />);
+    const sidebar = document.querySelector('.trace-sidebar')!;
+    expect(sidebar.querySelector('.trace-badge.error')).toHaveTextContent('错误');
+    expect(sidebar).toHaveTextContent('错误信息');
+    expect(sidebar).toHaveTextContent('Request timed out.');
+    await user.click(screen.getByRole('tab', { name: '预览' }));
+    expect(sidebar).toHaveTextContent('Request timed out.');
   });
 });

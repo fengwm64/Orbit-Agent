@@ -133,4 +133,49 @@ describe('TraceDock 底部诊断栏', () => {
     expect([...rows].map(row => row.querySelector('.trace-pill')?.textContent))
       .toEqual(multiModel.items.map(item => ({ user: '用户', model: '助手', tool: '工具', harness: 'Harness' })[multiModel.entries.get(item.id)!.kind]));
   });
+
+  it('全屏点击行后高亮该行并同步切换，失败条目带错误标记', async () => {
+    const user = userEvent.setup();
+    const failEvents: WorkspaceEvent[] = [
+      event(1, 'user_message', { text: '测试失败请求' }),
+      event(2, 'task_started'),
+      event(3, 'model_request', { id: 'req-err', model: 'gpt-6-luna' }),
+      event(4, 'model_input_usage', { stopReason: 'error', durationMs: 783, usage: { input: 0, output: 0 } }),
+      event(5, 'assistant_message', { stopReason: 'error', errorMessage: 'Request timed out.', text: '' }),
+      event(6, 'tool_execution_start', { tool: 'artifact_save', toolCallId: 'call-err', args: {} }),
+      event(7, 'tool_execution_end', { tool: 'artifact_save', toolCallId: 'call-err', isError: true, result: null }),
+      event(8, 'task_completed', { turns: 1, toolCalls: 1, toolErrors: 1, durationMs: 5000 }),
+    ];
+    const failProjection = projectEvents(failEvents);
+    const failReply = failProjection.items.findLast(item => item.type === 'reply')!;
+    if (failReply.type !== 'reply') throw new Error('no reply');
+    const failModel = buildTrace(failEvents, failReply.reply, new Date(1000).toISOString());
+
+    function FullscreenHost() {
+      const [detail, setDetail] = useState<TraceEntry>();
+      return <TraceDock conversationId="c" model={failModel} reply={failReply.reply} open fullscreen
+        detail={detail} height={320} labelWidth={220} onToggle={vi.fn()} onToggleFullscreen={vi.fn()}
+        onOpenEntry={setDetail} onCloseDetail={() => setDetail(undefined)}
+        onHeight={vi.fn()} onLabelWidth={vi.fn()} onObservation={vi.fn()} />;
+    }
+    render(<FullscreenHost />);
+    const rows = [...document.querySelectorAll<HTMLElement>('.trace-waterfall .waterfall-row')];
+    expect(rows).toHaveLength(3);
+    // 失败的模型请求行与报错的工具行均带 data-error="true"
+    expect(rows[0].dataset.error).toBeUndefined();
+    expect(rows[1].dataset.error).toBe('true');
+    expect(rows[2].dataset.error).toBe('true');
+    // 初始无选中行
+    expect(rows.some(r => r.dataset.selected === 'true')).toBe(false);
+    // 点击第 2 行（失败的模型请求）的标签
+    await user.click(rows[1].querySelector('.waterfall-item-label')!);
+    expect(rows[1].dataset.selected).toBe('true');
+    expect(rows[1]).toHaveAttribute('aria-current', 'true');
+    expect(rows[2].dataset.selected).toBeUndefined();
+    // 切换到第 3 行（artifact_save）
+    await user.click(rows[2].querySelector('.waterfall-item-label')!);
+    expect(rows[1].dataset.selected).toBeUndefined();
+    expect(rows[2].dataset.selected).toBe('true');
+    expect(rows[2]).toHaveAttribute('aria-current', 'true');
+  });
 });

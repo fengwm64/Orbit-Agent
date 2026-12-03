@@ -470,7 +470,18 @@ export function projectEvents(events: WorkspaceEvent[]): Projection {
     if (event.event === 'tool_execution_end') {
       const value = reply(taskId, event.timestamp); const card = tool(event, value); calls++;
       if (card.status !== 'error' && event.isError) value.toolErrors++;
-      card.status = event.isError ? 'error' : 'done'; const duration = Number(event.durationMs); card.durationMs = Number.isFinite(duration) ? duration : undefined; card.result = event.result;
+      card.status = event.isError ? 'error' : 'done';
+      // Pi SDK 在参数校验/拦截即时报错路径发射 tool_execution_end 时不带 durationMs，
+      // 此时按起止时间戳差值补齐（保底 0ms），确保已结束的工具调用在时间线上收口，不一直拉虚线。
+      const rawDuration = event.durationMs === undefined || event.durationMs === null ? NaN : Number(event.durationMs);
+      const startMs = Date.parse(card.startedAt);
+      const endMs = Date.parse(event.timestamp);
+      card.durationMs = Number.isFinite(rawDuration)
+        ? Math.max(0, rawDuration)
+        : Number.isFinite(startMs) && Number.isFinite(endMs)
+          ? Math.max(0, endMs - startMs)
+          : 0;
+      card.result = event.result;
       const modelOutput = record(event.modelOutput);
       if (typeof modelOutput.text === 'string') card.modelOutput = { text: modelOutput.text, images: Number(modelOutput.images) || 0 };
       card.summary = describeResult(event) || card.initialSummary;

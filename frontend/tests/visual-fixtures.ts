@@ -104,9 +104,9 @@ const observationEvents = [
       image: { width: 637, height: 1280 }, screen: { width: 1080, height: 2400 } } },
   { sequence: 5, timestamp: '2026-11-15T11:00:05.000Z', event: 'task_completed', taskId: 'task-observation', turns: 1, toolCalls: 1, toolErrors: 0, durationMs: 2100 },
 ];
-function snapshot(id: string) {
+function snapshot(id: string, extraEvents: Record<string, unknown>[] = []) {
   const active = id === 'a';
-  const eventsFor = id === 'a' ? events : id === 'c' ? observationEvents : [];
+  const eventsFor = id === 'a' ? [...events, ...extraEvents] : id === 'c' ? observationEvents : [];
   return { ...state(id, active ? 'waiting' : 'idle', active), conversation: summaries.find(item => item.id === id), events: eventsFor };
 }
 const screenshotSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="360" height="780"><rect width="360" height="780" fill="#f7f7f7"/><rect width="360" height="70" fill="#fff"/><text x="22" y="43" font-family="sans-serif" font-size="20" fill="#222">视频详情</text><rect x="18" y="90" width="324" height="182" rx="12" fill="#363b46"/><rect x="18" y="292" width="220" height="18" rx="5" fill="#d5d7dc"/><rect x="18" y="322" width="290" height="12" rx="4" fill="#e3e4e7"/><rect x="18" y="342" width="250" height="12" rx="4" fill="#e3e4e7"/><rect x="18" y="390" width="324" height="58" rx="12" fill="#fff"/><circle cx="45" cy="419" r="15" fill="#e5a4b6"/><rect x="72" y="405" width="130" height="12" rx="4" fill="#d5d7dc"/><rect x="72" y="425" width="90" height="10" rx="4" fill="#e8e9eb"/><rect x="18" y="470" width="324" height="200" rx="12" fill="#fff"/><text x="34" y="502" font-family="sans-serif" font-size="15" fill="#333">评论</text><rect x="34" y="525" width="270" height="11" rx="4" fill="#dedfe2"/><rect x="34" y="550" width="240" height="11" rx="4" fill="#e7e8ea"/><rect x="34" y="590" width="280" height="11" rx="4" fill="#e7e8ea"/></svg>`;
@@ -145,7 +145,8 @@ function scrcpyVideoStream(frames = 14): Buffer {
   return Buffer.concat(parts);
 }
 
-export async function mockWorkspace(page: Page) {
+/** extraEvents：追加到会话 a 的合成事件（如 harness_context），供专项视觉检查注入场景。 */
+export async function mockWorkspace(page: Page, extraEvents: Record<string, unknown>[] = []) {
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.addInitScript(() => {
@@ -193,7 +194,7 @@ export async function mockWorkspace(page: Page) {
     if (path === '/api/bootstrap') return json({ serverId: 'visual-server', cursor: 0, conversations: summaries,
       activeTask: { conversationId: 'a', taskId: 'task-waiting' }, models, tools, titleMaxLength: 40,
       capabilities: { observations: true, modelSelection: true, messageEditing: true } });
-    if (/^\/api\/conversations\/[abc]$/.test(path) && route.request().method() === 'GET') return json(snapshot(path.at(-1)!));
+    if (/^\/api\/conversations\/[abc]$/.test(path) && route.request().method() === 'GET') return json(snapshot(path.at(-1)!, extraEvents));
     if (path === '/api/conversations' && route.request().method() === 'POST') return json(snapshot('b'), 201);
     if (path === '/api/conversations/b' && route.request().method() === 'PATCH') {
       const body = route.request().postDataJSON();
