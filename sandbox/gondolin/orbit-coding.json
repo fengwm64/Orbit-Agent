@@ -18,10 +18,22 @@
       "npm",
       "uv",
       "python3",
+      "py3-pip",
+      "py3-pillow",
+      "py3-openpyxl",
+      "py3-yaml",
+      "py3-requests",
+      "py3-lxml",
       "openssh",
       "git",
       "build-base",
-      "python3-dev"
+      "python3-dev",
+      "poppler-utils",
+      "jq",
+      "ripgrep",
+      "zip",
+      "sqlite",
+      "file"
     ],
     "initramfsPackages": [],
     "krunfwVersion": "v5.2.1"

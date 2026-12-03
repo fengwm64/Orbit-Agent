@@ -45,7 +45,7 @@ function loadConfig() {
     bind: process.env.GATEWAY_BIND || "0.0.0.0",
     sessionsRoot: process.env.GATEWAY_SESSIONS_ROOT || "/srv/orbit-gondolin/sessions",
     cacheRoot: process.env.XDG_CACHE_HOME || path.join(os.homedir(), ".cache"),
-    image: process.env.GONDOLIN_DEFAULT_IMAGE || "orbit-coding:0.1.0",
+    image: process.env.GONDOLIN_DEFAULT_IMAGE || "orbit-coding:0.2.0",
     vmm: process.env.GONDOLIN_VMM || "krun",
     // Hard cap: 2 live VMs on a 2C/3GiB CT. Not configurable on purpose.
     maxVms: 2,

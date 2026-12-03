@@ -5,7 +5,7 @@
 #
 # Installs: Node >= 22.19, @earendil-works/gondolin + krun runner, QEMU runtime,
 # a local registry mirror (raw.githubusercontent.com is unreachable in this LAN),
-# then builds the orbit-coding guest image with git/gcc/python3/node.
+# then builds the orbit-coding guest image with the coding/office toolbox.
 # ─────────────────────────────────────────────────────────────────────────────
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
@@ -16,7 +16,7 @@ export NODE_OPTIONS="${NODE_OPTIONS:-} --dns-result-order=ipv4first"
 
 SETUP_DIR="${SETUP_DIR:-/root/orbit-setup}"
 GONDOLIN_VERSION="${GONDOLIN_VERSION:-0.14.0}"
-IMAGE_REF="${IMAGE_REF:-orbit-coding:0.1.0}"
+IMAGE_REF="${IMAGE_REF:-orbit-coding:0.2.0}"
 REGISTRY_PORT="${REGISTRY_PORT:-8879}"
 REGISTRY_DIR=/srv/gondolin-registry
 REGISTRY_REPO=earendil-works/gondolin
@@ -106,7 +106,9 @@ export NODE_OPTIONS="\${NODE_OPTIONS:-} --dns-result-order=ipv4first"
 EOF
 
 # ── 6. build the coding image ────────────────────────────────────────────────
-# Alpine 3.23.7 + git, build-base (gcc/make/libc-dev), python3(+dev), nodejs, npm.
+# Alpine 3.23.7 + git, build-base (gcc/make/libc-dev), python3(+dev/pip), nodejs,
+# npm, uv, and the document/ops toolbox (poppler, jq, ripgrep, zip, sqlite,
+# py3-pillow/openpyxl/yaml/requests/lxml).
 export GONDOLIN_IMAGE_REGISTRY_URL="http://127.0.0.1:${REGISTRY_PORT}/builtin-image-registry.json"
 export GONDOLIN_SANDBOX_HELPER_REGISTRY_URL="http://127.0.0.1:${REGISTRY_PORT}/builtin-sandbox-helper-registry.json"
 cd "$SETUP_DIR"

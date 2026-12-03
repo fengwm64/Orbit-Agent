@@ -42,7 +42,7 @@ pve1 共 13 个既有 guest，provision 时可用内存约 7.7 GiB。本 CT 是�
 | --- | --- |
 | `provision.sh` | 在 **pve1 宿主**跑：建 CT → KVM 直通 → 推送并执行 `ct-setup.sh` → 跑 `smoke.sh` |
 | `ct-setup.sh` | 在 **CT 内**跑：apt 基础包、Node 22、Gondolin、registry 镜像、构建编码镜像 |
-| `orbit-coding.json` | 编码镜像构建配置（Alpine 3.23.7 + git/gcc/python3/node） |
+| `orbit-coding.json` | 编码镜像构建配置（Alpine 3.23.7 + 工具链/文档运维工具箱，见 §5） |
 | `registries/*.json` | 上游 image/helper registry 的 vendored 副本（本 LAN 访问不了 raw.githubusercontent.com） |
 | `smoke.sh` | 在 CT 内跑的验收脚本（15 项） |
 
@@ -59,12 +59,14 @@ ssh lab_pve 'pct stop 123 && pct destroy 123 --purge'            # 只删本 CT
 `provision.sh` 的护栏：CT ID 已存在但 hostname 不是 `orbit-gondolin` 时拒绝操作；
 未设 `RECREATE=1` 时不销毁任何东西。
 
-## 5. 编码镜像 `orbit-coding:0.1.0`
+## 5. 编码镜像 `orbit-coding:0.2.0`
 
 - 基底：Alpine 3.23.7 minirootfs，`linux-virt`（6.18.65-0-virt）
-- 包：`git`、`build-base`（gcc/make/musl-dev）、`python3` + `python3-dev`、`nodejs`(24.22.3)/`npm`、`curl`、`bash`、`openssh`、`uv`、`e2fsprogs`
-- 构建：`gondolin build --config orbit-coding.json --output assets` → 打补丁 → `gondolin image import assets --tag orbit-coding:0.1.0`
-- **本 CT 实测 buildId**：`1137b767-a37c-5297-8082-71d452f69cab`（2026-11-29，`/root/orbit-setup/image-inspect.txt`）
+- 工具链：`git`、`build-base`（gcc/make/musl-dev）、`python3` + `python3-dev` + `py3-pip`（`pip`/`pip3`）、`nodejs`(24.22.3)/`npm`、`uv`、`curl`、`bash`、`openssh`
+- 文档/运维工具箱（0.2.0 新增，均为 Alpine 官方源直装）：`poppler-utils`（`pdftotext`/`pdfinfo`）、`jq`、`ripgrep`（`rg`）、`zip`、`sqlite`（`sqlite3`）、`file`、Python 文档/表格/图片库 `py3-pillow`、`py3-openpyxl`、`py3-yaml`、`py3-requests`、`py3-lxml`
+- 注：`fitz`（PyMuPDF）不在 Alpine 官方源，沙盒内有 `pip` + pypi 白名单（pypi.org / files.pythonhosted.org），Agent 可运行时 `pip install pypdf`（纯 Python）或 `pip install pymupdf`
+- 构建：`gondolin build --config orbit-coding.json --output assets` → 打补丁 → `gondolin image import assets --tag orbit-coding:0.2.0`
+- **本 CT 实测 buildId**：0.1.0 = `1137b767-a37c-5297-8082-71d452f69cab`（2026-11-29）；0.2.0 = `b45267ff-7c69-55ac-bd3a-ef023d2f14ac`（2026-12-03，`/root/orbit-setup/image-inspect.txt`）
 - krun 内核 sha256：`b42ae6c7457adb81d5b6bb41d6d8024e283f38800924a18a146274a1c08ef972`（取自 alpine-base:0.5.0）
 
 **上游 0.14.0 x86_64 的 krun 内核 bug + 本仓库的修法**
@@ -79,7 +81,7 @@ aarch64 的 prebuilt，x86_64 会 fallback 到 `libkrunfw-x86_64.tgz`——那�
 buildId，再 `image import`。官方源镜像 buildId 固定校验为
 `4f070f59-d228-53fd-bdcc-0ad0c8c9e7f9`，防止上游漂移。
 
-**digest 锁定**：`alpine-base:0.5.0` 按 buildId 验证；`orbit-coding:0.1.0` 的 tag 与镜像对象
+**digest 锁定**：`alpine-base:0.5.0` 按 buildId 验证；`orbit-coding:0.2.0` 的 tag 与镜像对象
 落在 CT 的 `~/.cache/gondolin/images/`。ext4 rootfs 含时间戳，重建不保证逐字节复现，
 所以跨机器重建后要重新记录 `image-inspect.txt`（不要在多台机器间假设同一 buildId）。
 
@@ -107,7 +109,7 @@ deb.debian.org  security.debian.org   # 若将来用 Debian guest
 CLI 演示（每个 `--allow-host` 累加）：
 
 ```bash
-gondolin exec --vmm krun --image orbit-coding:0.1.0 \
+gondolin exec --vmm krun --image orbit-coding:0.2.0 \
   --allow-host registry.npmjs.org --allow-host pypi.org -- \
   sh -lc 'npm view left-pad version'
 ```
@@ -135,7 +137,7 @@ gondolin exec --vmm krun --image orbit-coding:0.1.0 \
 
 ```bash
 ssh lab_pve 'pct exec 123 -- bash -lc "gondolin image ls"'          # 本地镜像
-ssh lab_pve 'pct exec 123 -- bash -lc "gondolin exec --vmm krun --image orbit-coding:0.1.0 -- sh -lc \"uname -a\""'
+ssh lab_pve 'pct exec 123 -- bash -lc "gondolin exec --vmm krun --image orbit-coding:0.2.0 -- sh -lc \"uname -a\""'
 ssh lab_pve 'pct exec 123 -- bash /root/orbit-setup/smoke.sh'        # 重跑验收，日志在 /root/orbit-setup/smoke-*.log
 ssh lab_pve 'pct exec 123 -- systemctl status gondolin-registry'     # registry 镜像（127.0.0.1:8879）
 ```

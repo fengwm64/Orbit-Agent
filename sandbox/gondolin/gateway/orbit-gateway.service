@@ -16,7 +16,7 @@ Environment=GATEWAY_BIND=0.0.0.0
 Environment=GATEWAY_SESSIONS_ROOT=/srv/orbit-gondolin/sessions
 Environment=XDG_CACHE_HOME=/srv/orbit-gondolin/cache
 Environment=GONDOLIN_VMM=krun
-Environment=GONDOLIN_DEFAULT_IMAGE=orbit-coding:0.1.0
+Environment=GONDOLIN_DEFAULT_IMAGE=orbit-coding:0.2.0
 Environment=GONDOLIN_IMAGE_REGISTRY_URL=http://127.0.0.1:8879/builtin-image-registry.json
 Environment=GONDOLIN_SANDBOX_HELPER_REGISTRY_URL=http://127.0.0.1:8879/builtin-sandbox-helper-registry.json
 Environment=GATEWAY_ALLOWED_HOSTS=registry.npmjs.org,npmjs.com,pypi.org,files.pythonhosted.org,github.com,codeload.github.com,api.github.com,objects.githubusercontent.com,release-assets.githubusercontent.com,dl-cdn.alpinelinux.org,deb.debian.org,security.debian.org

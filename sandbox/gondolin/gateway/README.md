@@ -52,7 +52,7 @@ Mac backend (M2) ──HTTP/JSON──▶ 本网关(CT123, systemd) ──进程
 | `POST /fs/stat` `{sessionId, path?}` | `{kind, size, mode, mtimeMs}`，path 缺省为 workspace 根 |
 | `POST /fs/access` `{sessionId, path, mode?}` | mode ∈ exists/read/write/execute，默认 exists |
 | `POST /fs/glob` `{sessionId, patterns, cwd?, dot?, ignore?, limit?}` | 最小 glob：`*`/`?`/`**`/`[a-z]`/`{a,b}`；`ignore` 为最多 16 个 glob 模式，命中任一模式的路径被跳过，命中 ignore 的目录整棵不再下钻（`**/x/**` 形式也会剪掉 `x` 目录）；返回相对 cwd 的路径列表 + `truncated`；上限 5000（默认）/50000 |
-| `POST /fs/search` `{sessionId, pattern, path?, glob?, ignore?, ignoreCase?, literal?, context?, limit?, maxFileBytes?, dot?}` | 服务端文本搜索（宿主侧直读 workspace 文件，替代 pi grep 的宿主 rg 依赖，单次往返）。`literal` 默认 false（`pattern` 按 JS 正则解释，非法 400）；`context` 0–10；`limit` 默认 100、上限 1000；超过 `maxFileBytes`（默认/上限 1MiB/16MiB）或含 NUL 的文件跳过并计入 `skippedFiles`；每行截断到 500 字符（`... [truncated]` 后缀，任一行被截即 `linesTruncated:true`）。返回 `{matches:[{file,line,text,context:[{line,text,match}]}], matchLimitReached, linesTruncated, skippedFiles, truncated}`，`file` 相对搜索根，结果按 (file,line) 排序。达到 `limit` 后提前停止遍历（不再 stat/read 后续文件）。隐藏条目默认跳过（`dot` 开启则包含）；符号链接（文件）会被跟随并读取目标内容（M1 已知安全边界，LAN 可信、按用户决定暂缓加固），单文件 stat/read 失败（如 broken symlink、读取竞态）跳过并计入 `skippedFiles`。**搜索范围说明**：`.gitignore` 不参与过滤（SDK grep 工厂描述里的 "Respects .gitignore" 是继承声明，本网关未实现该语义），过滤只来自 `ignore` 参数与隐藏条目规则 |
+| `POST /fs/search` `{sessionId, pattern, path?, glob?, ignore?, ignoreCase?, literal?, context?, limit?, maxFileBytes?, dot?}` | 服务端文本搜索（宿主侧直读 workspace 文件，替代 pi grep 的宿主 rg 依赖，单次往返）。`literal` 默认 false（`pattern` 按 JS 正则解释，非法 400）；`context` 0–10；`limit` 默认 100、上限 1000；超过 `maxFileBytes`（默认/上限 1MiB/16MiB）或含 NUL 的文件跳过并计入 `skippedFiles`；每行截断到 500 字符（`... [truncated]` 后缀，任一行被截即 `linesTruncated:true`）。返回 `{matches:[{file,line,text,context:[{line,text,match}]}], matchLimitReached, linesTruncated, skippedFiles, truncated}`，`file` 相对搜索根，结果按 (file,line) 排序。达到 `limit` 后提前停止遍历（不再 stat/read 后续文件）。隐藏条目默认跳过（`dot` 开启则包含）；路径各段均拒绝符号链接，遍历遇到的文件链接计入 `skippedFiles`，单文件 stat/read 失败（如 broken symlink、读取竞态）跳过并计入 `skippedFiles`。**搜索范围说明**：`.gitignore` 不参与过滤（SDK grep 工厂描述里的 "Respects .gitignore" 是继承声明，本网关未实现该语义），过滤只来自 `ignore` 参数与隐藏条目规则 |
 | `POST /close` `{sessionId}` | 幂等；checkpoint + close（环境保留、workspace 保留）；等待在跑 exec 完成后再迁移。checkpoint 有 15s 硬超时：超时/失败时硬关闭 VM、保留旧 checkpoint、返回 503 `checkpoint_failed`（可恢复，重试即可） |
 | `GET /status` | 网关与会话概览：`activeVms`、每会话 `state`(new/idle/busy/evicted)、`vmAlive`、`hasCheckpoint`、`ttlMsRemaining`、`queuedExecs` |
 | `POST /purge` `{sessionId}` | 幂等；全删（workspace + checkpoint + 注册项）。purge 一开始就拒绝后续 exec（410 `session_purged`）；purge 后同名会话重新 ensure/exec 会得到全新会话对象 |
@@ -60,7 +60,7 @@ Mac backend (M2) ──HTTP/JSON──▶ 本网关(CT123, systemd) ──进程
 约定：
 
 - **路径**：fs 端点的 path 相对 workspace 根；接受 `x`、`/x`、`/workspace/x`，
-  `..` 逃逸一律 400 `invalid_path`。
+  路径中的符号链接和越过根目录的 `..` 均返回 400 `invalid_path`。
 - **exec cwd** 默认 `/workspace`；shell 为 `/bin/sh -lc`（每 VM boot 时探测，
   有 bash 则用 `/bin/bash -lc`）。
 - **exec 流是 utf-8 文本**；二进制内容请走 fs 端点。
@@ -98,7 +98,7 @@ Mac backend (M2) ──HTTP/JSON──▶ 本网关(CT123, systemd) ──进程
 ## 4. 部署
 
 前置：CT123 已由 `sandbox/gondolin/provision.sh` 建好（Node 22、全局 SDK、
-orbit-coding:0.1.0 镜像、gondolin-registry 服务）。
+orbit-coding:0.2.0 镜像、gondolin-registry 服务）。
 
 ```sh
 # Mac 上一条命令：同步代码 + 装服务 + 健康检查
@@ -167,8 +167,7 @@ purge 竞态与冻结 runner 两项是时序敏感的手工探针（见审查报
   才退出。smoke 14/14 PASS。
 - 2026-11-30：M2 审查（`docs/research/l5-m2-backend-review.md`）后修复
   P1×4：`/fs/search` literal+ignoreCase 被搜索行同转小写；达到 limit 后提前
-  停止遍历；单文件 stat/read 错误跳过计入 skippedFiles；本文件 `/fs/search`
-  行的符号链接描述改为与实测一致（跟随读取，安全暂缓按用户决定）。
+  停止遍历；单文件 stat/read 错误跳过计入 skippedFiles。
   smoke 14/14 PASS。
 - 2026-11-30：M3 韧性强化：`/fs/write` 改为边收边写临时文件（恒定内存）、
   `/fs/read` 单次响应上限 64MiB；`/fs/search` 支持的搜索范围说明落到本文档；

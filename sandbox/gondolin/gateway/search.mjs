@@ -15,7 +15,6 @@
  * marker (mirrors the pi tool's truncateLine), tracked in `linesTruncated`.
  */
 
-import fsp from "node:fs/promises";
 import path from "node:path";
 
 import { httpError } from "./http-util.mjs";
@@ -102,8 +101,8 @@ function truncateLine(line) {
  * Returns workspace-relative… no: root-relative paths in `file`, 1-based
  * line numbers, context blocks, and bounded-output flags.
  */
-export async function searchWorkspace(rootAbs, params, { dot = false } = {}) {
-  const rootStat = await fsp.stat(rootAbs);
+export async function searchWorkspace(fs, rootAbs, params, { dot = false } = {}) {
+  const rootStat = await fs.stat(rootAbs);
   const rootIsDirectory = rootStat.isDirectory();
   const ignore = ignoreRegexes(params.ignore);
   const globFilter = params.glob ? (rel) => matchesFileGlob(rel, params.glob) : () => true;
@@ -122,24 +121,20 @@ export async function searchWorkspace(rootAbs, params, { dot = false } = {}) {
       matchLimitReached = true;
       return;
     }
-    let stat;
-    try {
-      stat = await fsp.stat(absFile);
-    } catch {
-      skippedFiles += 1;
-      return;
-    }
-    if (!stat.isFile() || stat.size > params.maxFileBytes) {
-      skippedFiles += 1;
-      return;
-    }
     let content;
     try {
-      content = await fsp.readFile(absFile);
+      content = await fs.read(absFile, async handle => {
+        const stat = await handle.stat();
+        if (!stat.isFile() || stat.size > params.maxFileBytes) return;
+        const data = Buffer.alloc(stat.size);
+        const { bytesRead } = await handle.read(data, 0, data.length, 0);
+        return data.subarray(0, bytesRead);
+      });
     } catch {
       skippedFiles += 1;
       return;
     }
+    if (!content) { skippedFiles += 1; return; }
     if (content.includes(0)) {
       skippedFiles += 1;
       return;
@@ -167,7 +162,7 @@ export async function searchWorkspace(rootAbs, params, { dot = false } = {}) {
       const [rel, abs, depth] = stack.pop();
       let entries;
       try {
-        entries = await fsp.readdir(abs, { withFileTypes: true });
+        entries = await fs.readdir(abs, { withFileTypes: true });
       } catch (error) {
         if (error.code === "EACCES" || error.code === "EPERM" || error.code === "ENOENT") continue;
         throw error;

@@ -31,7 +31,7 @@ export function resolveWorkspacePath(gateway, session, input, { allowRoot = fals
   if (input.includes("\0")) throw httpError(400, "invalid_path", "path contains NUL bytes");
   let rel = input;
   if (rel === "/workspace") rel = "";
-  else if (rel.startsWith("/workspace/")) rel = rel.slice("/workspace".length);
+  else if (rel.startsWith("/workspace/")) rel = rel.slice("/workspace/".length);
   else if (rel.startsWith("/")) rel = rel.slice(1);
   rel = path.posix.normalize(rel);
   if (rel === "." || rel === "./") rel = "";
@@ -41,85 +41,147 @@ export function resolveWorkspacePath(gateway, session, input, { allowRoot = fals
   return path.join(gateway.workspaceDir(session.id), rel);
 }
 
+const { O_DIRECTORY, O_NOFOLLOW, O_NONBLOCK } = fsp.constants;
+
+function rejectLink() {
+  throw httpError(400, "invalid_path", "symbolic links are not allowed in workspace paths");
+}
+
+// Name each child relative to an open directory, including across asynchronous
+// uploads. Renaming a checked parent cannot redirect a later open or rename.
+async function handlePath(handle) {
+  if (process.platform === "darwin") {
+    const { dev, ino } = await handle.stat({ bigint: true });
+    return `/.vol/${dev}/${ino}`;
+  }
+  return `/proc/self/fd/${handle.fd}`;
+}
+
+async function openNoFollow(file, flags) {
+  try { return await fsp.open(file, flags | O_NOFOLLOW); }
+  catch (error) {
+    if (error.code === "ELOOP") rejectLink();
+    if (error.code === "ENOTDIR" && (await fsp.lstat(file)).isSymbolicLink()) rejectLink();
+    throw error;
+  }
+}
+
+async function checkedStat(file) {
+  const stat = await fsp.lstat(file);
+  if (stat.isSymbolicLink()) rejectLink();
+  return stat;
+}
+
+async function withParent(root, absolute, createParents, operation) {
+  const parts = path.relative(root, absolute).split(path.sep).filter(Boolean);
+  const name = parts.pop() ?? ".";
+  let dir = await openNoFollow(root, O_DIRECTORY);
+  try {
+    for (const part of parts) {
+      const child = path.join(await handlePath(dir), part);
+      if (createParents) await mkdirIfMissing(child);
+      const next = await openNoFollow(child, O_DIRECTORY);
+      await dir.close();
+      dir = next;
+    }
+    return await operation((await handlePath(dir)) + "/" + name);
+  } finally { await dir.close(); }
+}
+
+async function mkdirIfMissing(dir) {
+  try { await fsp.mkdir(dir); }
+  catch (error) { if (error.code !== "EEXIST") throw error; }
+}
+
+function workspaceFs(gateway, session) {
+  const root = gateway.workspaceDir(session.id);
+  const at = (file, fn) => withParent(root, file, false, fn);
+  return {
+    stat: file => at(file, checkedStat),
+    readdir: (file, options) => at(file, async target => {
+      const dir = await openNoFollow(target, O_DIRECTORY);
+      try { return await fsp.readdir(await handlePath(dir), options); }
+      finally { await dir.close(); }
+    }),
+    read: (file, operation) => at(file, async target => {
+      const handle = await openNoFollow(target, O_NONBLOCK);
+      try { return await operation(handle); }
+      finally { await handle.close(); }
+    }),
+  };
+}
+
 export async function fsRead(gateway, session, body) {
   const file = resolveWorkspacePath(gateway, session, body.path);
-  const stat = await fsp.stat(file);
-  if (!stat.isFile()) throw httpError(400, "invalid_path", "not a regular file");
-  const offset = optInt(body.offset, 0, 0, Number.MAX_SAFE_INTEGER);
-  const length = body.length == null ? null : optInt(body.length, null, 0, MAX_READ_CHUNK);
-  const from = Math.min(offset, stat.size);
-  const want = Math.min(length ?? stat.size - from, stat.size - from);
-  if (want > MAX_READ_CHUNK) {
-    throw httpError(413, "file_too_large",
-      `read spans ${want} bytes (cap ${MAX_READ_CHUNK}); pass offset/length to read '${body.path}' in ranges`);
-  }
-  const buffer = Buffer.allocUnsafe(want);
-  const handle = await fsp.open(file, "r");
-  let bytesRead = 0;
-  try {
-    ({ bytesRead } = await handle.read(buffer, 0, want, from));
-  } finally {
-    await handle.close();
-  }
-  return {
-    status: 200,
-    raw: buffer.subarray(0, bytesRead),
-    headers: { "x-orbit-file-size": String(stat.size) },
-  };
+  return workspaceFs(gateway, session).read(file, async handle => {
+    const stat = await handle.stat();
+    if (!stat.isFile()) throw httpError(400, "invalid_path", "not a regular file");
+    const offset = optInt(body.offset, 0, 0, Number.MAX_SAFE_INTEGER);
+    const length = body.length == null ? null : optInt(body.length, null, 0, MAX_READ_CHUNK);
+    const from = Math.min(offset, stat.size);
+    const want = Math.min(length ?? stat.size - from, stat.size - from);
+    if (want > MAX_READ_CHUNK) throw httpError(413, "file_too_large", "read exceeds cap; pass offset/length");
+    const buffer = Buffer.allocUnsafe(want);
+    const { bytesRead } = await handle.read(buffer, 0, want, from);
+    return { status: 200, raw: buffer.subarray(0, bytesRead), headers: { "x-orbit-file-size": String(stat.size) } };
+  });
 }
 
 export async function fsWrite(gateway, session, pathInput, receive) {
   const file = resolveWorkspacePath(gateway, session, pathInput);
-  await fsp.mkdir(path.dirname(file), { recursive: true });
-  const tmp = `${file}.orbit-tmp-${process.pid}-${crypto.randomUUID()}`;
-  try {
-    const size = await receive(tmp);
-    await fsp.rename(tmp, file);
-    return { ok: true, size };
-  } catch (error) {
-    await fsp.rm(tmp, { force: true }).catch(() => {});
-    throw error;
-  }
+  return withParent(gateway.workspaceDir(session.id), file, true, async target => {
+    const checkTarget = () => checkedStat(target).catch(error => { if (error.code !== "ENOENT") throw error; });
+    await checkTarget();
+    const tmp = target + ".orbit-tmp-" + crypto.randomUUID();
+    try {
+      const size = await receive(tmp);
+      await checkTarget();
+      await fsp.rename(tmp, target);
+      return { ok: true, size };
+    } finally { await fsp.rm(tmp, { force: true }); }
+  });
 }
 
 export async function fsMkdir(gateway, session, body) {
   const dir = resolveWorkspacePath(gateway, session, body.path);
   const recursive = body.recursive === undefined ? true : Boolean(body.recursive);
-  await fsp.mkdir(dir, { recursive });
-  return { ok: true };
+  return withParent(gateway.workspaceDir(session.id), dir, recursive, async target => {
+    if (recursive) await mkdirIfMissing(target);
+    else await fsp.mkdir(target);
+    if (!(await checkedStat(target)).isDirectory()) throw httpError(400, "invalid_path", "not a directory");
+    return { ok: true };
+  });
 }
 
 export async function fsReaddir(gateway, session, body) {
   const dir = resolveWorkspacePath(gateway, session, body.path ?? "", { allowRoot: true });
-  const entries = await fsp.readdir(dir, { withFileTypes: true });
-  return {
-    ok: true,
-    entries: entries
-      .map((entry) => ({ name: entry.name, kind: kindOf(entry) }))
-      .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)),
-  };
+  const entries = await workspaceFs(gateway, session).readdir(dir, { withFileTypes: true });
+  return { ok: true, entries: entries.map(entry => ({ name: entry.name, kind: kindOf(entry) }))
+    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)) };
 }
 
 export async function fsStat(gateway, session, body) {
   const file = resolveWorkspacePath(gateway, session, body.path ?? "", { allowRoot: true });
-  const stat = await fsp.stat(file);
-  return {
-    ok: true,
-    kind: stat.isDirectory() ? "directory" : stat.isFile() ? "file" : stat.isSymbolicLink() ? "symlink" : "other",
-    size: stat.size,
-    mode: stat.mode,
-    mtimeMs: stat.mtimeMs,
-  };
+  const stat = await workspaceFs(gateway, session).stat(file);
+  return { ok: true, kind: kindOf(stat), size: stat.size, mode: stat.mode, mtimeMs: stat.mtimeMs };
 }
 
+// Linux O_PATH / Darwin O_EVTONLY pin the inode without requiring read access.
+const ACCESS_HANDLE_FLAGS = process.platform === "darwin" ? 0x8000 : 0o10000000;
 const ACCESS_MODES = { exists: fsp.constants.F_OK, read: fsp.constants.R_OK, write: fsp.constants.W_OK, execute: fsp.constants.X_OK };
 
 export async function fsAccess(gateway, session, body) {
   const file = resolveWorkspacePath(gateway, session, body.path);
   // 注意不能用 !mode：fsp.constants.F_OK === 0（合法值），falsy 检查会误杀 exists。
-  const mode = ACCESS_MODES[body.mode ?? "exists"];
-  if (mode === undefined) throw httpError(400, "invalid_request", "field 'mode' must be one of exists|read|write|execute");
-  await fsp.access(file, mode);
+  const key = body.mode ?? "exists";
+  if (!Object.hasOwn(ACCESS_MODES, key)) throw httpError(400, "invalid_request", "field 'mode' must be one of exists|read|write|execute");
+  await withParent(gateway.workspaceDir(session.id), file, false, async target => {
+    const handle = await openNoFollow(target, ACCESS_HANDLE_FLAGS);
+    try {
+      if ((await handle.stat()).isSymbolicLink()) rejectLink();
+      await fsp.access(await handlePath(handle), ACCESS_MODES[key]);
+    } finally { await handle.close(); }
+  });
   return { ok: true };
 }
 
@@ -136,7 +198,7 @@ export async function fsGlob(gateway, session, body) {
   const ignore = validateIgnore(body.ignore);
   const root = resolveWorkspacePath(gateway, session, body.cwd ?? "", { allowRoot: true });
   const base = path.relative(gateway.workspaceDir(session.id), root);
-  const result = await walkMatches(root, patterns, { dot: Boolean(body.dot), limit: optInt(body.limit, 5000, 1, 50000), ignore });
+  const result = await walkMatches(workspaceFs(gateway, session), root, patterns, { dot: Boolean(body.dot), limit: optInt(body.limit, 5000, 1, 50000), ignore });
   // Report paths relative to the search root so callers can open them via cwd.
   const prefix = base ? `${base}/` : "";
   return {
@@ -149,7 +211,7 @@ export async function fsGlob(gateway, session, body) {
 export async function fsSearch(gateway, session, body) {
   const params = validateSearchParams(body);
   const root = resolveWorkspacePath(gateway, session, body.path ?? "", { allowRoot: true });
-  return searchWorkspace(root, params, { dot: Boolean(body.dot) });
+  return searchWorkspace(workspaceFs(gateway, session), root, params, { dot: Boolean(body.dot) });
 }
 
 function validateIgnore(ignore) {

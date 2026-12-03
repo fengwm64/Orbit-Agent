@@ -11,7 +11,7 @@
 # ─────────────────────────────────────────────────────────────────────────────
 set -uo pipefail
 
-IMAGE_REF="${IMAGE_REF:-orbit-coding:0.1.0}"
+IMAGE_REF="${IMAGE_REF:-orbit-coding:0.2.0}"
 VMM="${VMM:-krun}"
 RUNS="${RUNS:-5}"
 OUT="${OUT:-/root/orbit-setup/smoke-$(date +%Y%m%d-%H%M%S).log}"
@@ -97,6 +97,20 @@ fi
 
 out=$(vm -- sh -lc 'nproc; grep MemTotal /proc/meminfo' 2>&1)
 echo "  guest: $(echo "$out" | tr '\n' ' ')"
+
+# toolbox: every command the Agent routinely reaches for must be present
+# (session 3806bb46 died on pdftotext/pip 127s).
+out=$(vm -- sh -lc '
+  for c in python python3 pip pip3 uv node npm git curl jq rg zip unzip file sqlite3 pdftotext pdfinfo; do
+    command -v "$c" >/dev/null 2>&1 || echo "MISSING:$c"
+  done
+  python3 -c "import PIL, openpyxl, yaml, requests, lxml; print(\"py-libs-ok\")"
+' 2>&1)
+if [ -z "$(echo "$out" | grep 'MISSING:')" ] && echo "$out" | grep -q 'py-libs-ok'; then
+  ok "toolbox: pip/jq/rg/zip/sqlite3/poppler + py3-pillow/openpyxl/yaml/requests/lxml"
+else
+  bad "toolbox incomplete: $(echo "$out" | tr '\n' ' ')"
+fi
 echo
 
 # ── 4. file round-trip through host mount (#179: exec 期间 vm.fs 会挂) ────────

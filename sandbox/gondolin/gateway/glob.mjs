@@ -6,7 +6,6 @@
  * Patterns are matched against workspace-relative POSIX paths.
  */
 
-import fsp from "node:fs/promises";
 import path from "node:path";
 
 export function globToRegExp(pattern) {
@@ -138,7 +137,7 @@ export function ignoreRegexes(ignore) {
  * unless `dot` is set; paths matching any `ignore` pattern (and walks into
  * ignored directories) are skipped.
  */
-export async function walkMatches(rootAbs, patterns, { dot = false, limit = 5000, maxDepth = 32, maxEntries = 200000, ignore = [] } = {}) {
+export async function walkMatches(fs, rootAbs, patterns, { dot = false, limit = 5000, maxDepth = 32, maxEntries = 200000, ignore = [] } = {}) {
   const regexes = patterns.map(globToRegExp);
   const { full: ignored, prune } = ignoreRegexes(ignore);
   const matches = [];
@@ -149,7 +148,7 @@ export async function walkMatches(rootAbs, patterns, { dot = false, limit = 5000
     const [rel, abs, depth] = stack.pop();
     let entries;
     try {
-      entries = await fsp.readdir(abs, { withFileTypes: true });
+      entries = await fs.readdir(abs, { withFileTypes: true });
     } catch (error) {
       if (error.code === "EACCES" || error.code === "EPERM" || error.code === "ENOENT") continue;
       throw error;
