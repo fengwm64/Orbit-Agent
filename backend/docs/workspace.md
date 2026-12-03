@@ -37,7 +37,7 @@ macOS 双击项目根目录 `Orbit-Workspace.command`，或执行：
 
 正常重启后恢复消息、工具卡、观察、请求诊断和 Pi 上下文。重生成使用 `orbit_task_checkpoint` 与 `navigateTree(..., { summarize: false })`，恢复时显式还原活动 leaf；UI 只显示活动分支，不撤销已经执行的手机动作。异常退出留下的未完成任务标记为 `task_interrupted`，不自动续跑模型、等待计时器或手机动作。
 
-附件元数据写入 `user_message.attachments[]`，二进制独立保存在 ArtifactStore。用 `taskId` 将成功的 `tool_execution_end`（`tool === "artifact_deliver"`）关联到回复，卡片读取 `result.artifactId, name, mimeType, bytes, title?, summary?, isImage, previewable`。工件内容 URL 按当前会话和工件 ID 组成。历史重生成会同步回退交付事件，已存档文件仍在工件列表中。
+附件元数据写入 `user_message.attachments[]`，二进制独立保存在 ArtifactStore。发送带附件的消息时，附件清单文本拼接进模型 prompt、内联图片随请求发送，同时发布 `harness_context` 事件（`kind: attachments`）留存注入的确切清单与图片双轨报告（内联/跳过及原因），执行时间线以「附件上下文注入」节点展示。用 `taskId` 将成功的 `tool_execution_end`（`tool === "artifact_deliver"`）关联到回复，卡片读取 `result.artifactId, name, mimeType, bytes, title?, summary?, isImage, previewable`。工件内容 URL 按当前会话和工件 ID 组成。历史重生成会同步回退交付事件，已存档文件仍在工件列表中。
 
 ## 页面行为
 

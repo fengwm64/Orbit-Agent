@@ -12,6 +12,7 @@ test('系统提示定义角色、授权边界和不可信界面内容', () => {
   assert.match(systemPrompt, /不直接输出裸网址/);
   assert.match(systemPrompt, /人机滑块验证.*ask_human/);
   assert.match(systemPrompt, /pdftotext\/pdfinfo/);
+  assert.match(systemPrompt, /默认优先用 web_search 检索.*仅当用户明确要求使用浏览器.*再使用 browser_observe \/ browser_act/);
 });
 
 test('跨工具策略引用已注册的工具，不重述参数手册', () => {

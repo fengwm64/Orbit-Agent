@@ -9,6 +9,8 @@ export interface MessageAttachments {
   items: Attachment[];
   images: ImageContent[];
   manifest: string;
+  /** 图片双轨注入报告：内联图片数与被类型/预算挡下的图片及原因，随 harness_context 事件展示。 */
+  report: { files: number; inlineImages: number; skipped: { name: string; reason: string }[] };
 }
 
 export class UnknownAttachment extends Error {}
@@ -83,6 +85,7 @@ export class ConversationFiles {
     const items: Attachment[] = [];
     const images: ImageContent[] = [];
     const rows = [];
+    const skipped: { name: string; reason: string }[] = [];
     let imageBytes = 0;
     const policy = harnessConfig.attachments;
     for (const artifactId of ids) {
@@ -93,16 +96,26 @@ export class ConversationFiles {
       const item = { ...artifactMetadata(entry), libraryFileId: entry.libraryFileId, sandboxPath };
       items.push(item);
       let imageBlock: number | undefined;
-      if (item.isImage && modelImageTypes.has(entry.mimeType) && entry.bytes > 0 && entry.bytes <= policy.maxImageBytes &&
-          imageBytes + entry.bytes <= policy.maxTotalImageBytes && images.length < policy.maxImages) {
-        const file = await this.store.get(this, { artifactId });
-        if (!file) throw new UnknownAttachment('图片附件不可读。');
-        images.push({ type: 'image', mimeType: entry.mimeType, data: file.data.toString('base64') });
-        imageBytes += entry.bytes;
-        imageBlock = images.length;
+      if (item.isImage) {
+        const reason = !modelImageTypes.has(item.mimeType) ? `模型不支持的图片类型（${item.mimeType}）`
+          : entry.bytes <= 0 ? '空文件'
+          : entry.bytes > policy.maxImageBytes ? `超过单图字节预算（上限 ${policy.maxImageBytes}）`
+          : imageBytes + entry.bytes > policy.maxTotalImageBytes ? `超过图片总字节预算（上限 ${policy.maxTotalImageBytes}）`
+          : images.length >= policy.maxImages ? `超过图片数量上限（${policy.maxImages}）`
+          : undefined;
+        if (reason) {
+          skipped.push({ name: item.name, reason });
+        } else {
+          const file = await this.store.get(this, { artifactId });
+          if (!file) throw new UnknownAttachment('图片附件不可读。');
+          images.push({ type: 'image', mimeType: entry.mimeType, data: file.data.toString('base64') });
+          imageBytes += entry.bytes;
+          imageBlock = images.length;
+        }
       }
       rows.push({ artifactId, name: item.name, bytes: item.bytes, mimeType: item.mimeType, sandboxPath, imageBlock });
     }
-    return { items, images, manifest: rows.length ? '附件清单（imageBlock 为随附图片的序号）：\n' + JSON.stringify(rows) : '' };
+    return { items, images, manifest: rows.length ? '附件清单（imageBlock 为随附图片的序号）：\n' + JSON.stringify(rows) : '',
+      report: { files: rows.length, inlineImages: images.length, skipped } };
   }
 }

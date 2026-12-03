@@ -34,4 +34,4 @@ archive/pi-wiki/
 .playwright-mcp/
 
 # Playwright 失败产物
-frontend/test-results/
+test-results/

@@ -362,7 +362,7 @@ test('Pi 下一轮请求收到循环提醒，原始会话不被改写', { timeou
   });
 });
 
-test('连续相同参数调用达到阈值时发布 tool_loop_warning 事件并注入上下文', { timeout: 15000 }, async () => {
+test('连续相同参数调用达到阈值时发布 harness_context 循环提醒事件并注入上下文', { timeout: 15000 }, async () => {
   let requestCount = 0;
   const requestInputs: Record<string, any>[] = [];
   const diagnostics: { event: string; fields?: Record<string, unknown> }[] = [];
@@ -391,11 +391,13 @@ test('连续相同参数调用达到阈值时发布 tool_loop_warning 事件并�
     assert.equal(result.toolCalls, 3);
     assert.equal(requestCount, 4);
     // 第 4 次请求准备上下文时，Harness 检测到 3 次连续相同调用：发布事件 + 注入模型上下文
-    const warnings = diagnostics.filter(entry => entry.event === 'tool_loop_warning');
+    const warnings = diagnostics.filter(entry => entry.event === 'harness_context');
     assert.equal(warnings.length, 1);
-    assert.equal(warnings[0].fields?.tool, 'echo_test');
-    assert.equal(warnings[0].fields?.consecutiveCalls, 3);
-    assert.match(String(warnings[0].fields?.message), /可能陷入循环/);
+    assert.equal(warnings[0].fields?.kind, 'loop_warning');
+    assert.equal(warnings[0].fields?.title, '循环提醒');
+    // 事件的 text 即注入给模型的确切正文，与请求副本中的提醒逐字一致。
+    assert.equal(warnings[0].fields?.text, '循环提醒（echo_test，连续 3 次）：连续调用相同工具且执行参数相同，可能陷入循环。');
+    assert.deepEqual(warnings[0].fields?.meta, { tool: 'echo_test', consecutiveCalls: 3 });
     assert.match(JSON.stringify(requestInputs[3].input), /循环提醒（echo_test，连续 3 次）/);
     assert.match(JSON.stringify(requestInputs[3].input), /连续调用相同工具且执行参数相同/);
   }, [echoTool], { onDiagnostic: (event, fields) => diagnostics.push({ event, fields }) });

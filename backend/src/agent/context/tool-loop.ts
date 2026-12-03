@@ -38,13 +38,17 @@ export function detectToolLoop(messages: ContextMessages, threshold: number): To
   return { warnings: [{ tool: latestName, consecutiveCalls: count, message: LOOP_MESSAGE }], latestCallId: latestId };
 }
 
+/** 注入给模型的循环提醒文本；事件与请求副本共用同一处构造，保证可观测正文与实际注入一致。 */
+export function loopWarningText(warning: ToolLoopWarning): string {
+  return `循环提醒（${warning.tool}，连续 ${warning.consecutiveCalls} 次）：${warning.message}`;
+}
+
 /** 把检测到的循环警告追加到对应 toolResult 的上下文文本中，供模型自查。 */
 export function applyToolLoopWarnings(messages: ContextMessages, detection: ToolLoopDetection): ContextMessages {
   if (!detection.warnings.length) return messages;
   const warning = detection.warnings[0];
   return messages.map(message => message.role === 'toolResult' && message.toolCallId === detection.latestCallId
-    ? { ...message, content: [...message.content, { type: 'text' as const,
-      text: `循环提醒（${warning.tool}，连续 ${warning.consecutiveCalls} 次）：${warning.message}` }] } : message);
+    ? { ...message, content: [...message.content, { type: 'text' as const, text: loopWarningText(warning) }] } : message);
 }
 
 export function warnToolLoop(messages: ContextMessages, threshold: number): ContextMessages {

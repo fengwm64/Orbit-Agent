@@ -17,7 +17,7 @@ import { configureRuntime, loadModelConfig, modelProvider } from '../app/model-c
 import { systemPrompt } from './system-prompt.js';
 import { withSessionAffinity } from './session-affinity.js';
 import { harnessConfig } from '../app/harness-config.js';
-import { applyToolLoopWarnings, detectToolLoop } from './context/tool-loop.js';
+import { applyToolLoopWarnings, detectToolLoop, loopWarningText } from './context/tool-loop.js';
 import { projectContext } from './context/project.js';
 import { ModelInputDiagnostics } from '../diagnostics/model-input.js';
 import type { EventWriter } from './events.js';
@@ -105,10 +105,15 @@ export async function createOrbitSession(config: AppConfig, tools: ToolDefinitio
     session.agent.transformContext = async (messages, signal) => {
       const original = previousTransform ? await previousTransform(messages, signal) : messages;
       const projectedContext = projectContext(original);
-      // 循环警告既注入模型上下文，也作为工作台事件发布，供时间线诊断工具展示。
+      // 循环警告既注入模型上下文，也以 harness_context 事件发布，供时间线展示注入正文。
       const detection = detectToolLoop(projectedContext, harnessConfig.loopDetection.repeatThreshold);
       for (const warning of detection.warnings) {
-        options.onDiagnostic?.('tool_loop_warning', { tool: warning.tool, consecutiveCalls: warning.consecutiveCalls, message: warning.message });
+        options.onDiagnostic?.('harness_context', {
+          kind: 'loop_warning', title: '循环提醒', summary: `${warning.tool} ×${warning.consecutiveCalls}`,
+          text: loopWarningText(warning),
+          note: '提醒文本追加到最近一次工具结果的请求副本中，供模型自查。',
+          meta: { tool: warning.tool, consecutiveCalls: warning.consecutiveCalls },
+        });
       }
       const projected = applyToolLoopWarnings(projectedContext, detection);
       diagnostics.observeProjection(original, projected);

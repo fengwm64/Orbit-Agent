@@ -178,6 +178,10 @@ function translateCommandsForSteel(commands: readonly Record<string, unknown>[])
   });
 }
 
+export function evalSpillGuidance(sandboxPath: string): string {
+  return `完整结果已保存至沙盒 ${sandboxPath}，可用 computer_read（支持 offset/limit 分页）、computer_grep 或 computer_bash 按需检索。`;
+}
+
 async function formatEvalValue(
   value: unknown,
   spillEvalValue?: EvalSpillHandler,
@@ -197,7 +201,7 @@ async function formatEvalValue(
     const fileContent = isString ? value : (JSON.stringify(value, null, 2) ?? String(value));
     try {
       const sandboxPath = await spillEvalValue(fileContent, ext, signal);
-      return ` 值（预览，${meta}）：${preview}…\n  完整结果已保存至沙盒 ${sandboxPath}，可用 computer_read（支持 offset/limit 分页）、computer_grep 或 computer_bash 按需检索。`;
+      return ` 值（预览，${meta}）：${preview}…\n  ${evalSpillGuidance(sandboxPath)}`;
     } catch (error) {
       signal?.throwIfAborted();
       const reason = error instanceof Error ? error.message : String(error);

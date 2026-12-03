@@ -70,8 +70,14 @@ export class WebBudget {
     const limit = kind === 'search' ? this.policy.task.maxSearches : this.policy.task.maxFetches;
     if (used >= limit) {
       // 硬挡不消费批次提醒：提醒留给后面实际获准的调用。
-      return { blocked: { code: 'budget_exhausted',
-        message: `本任务已发起 ${used}/${limit} 次网页${kind === 'search' ? '搜索' : '抓取'}；本次调用未发往联网服务。请直接利用此前获得的搜索结果和网页正文完成当前问题；只有现有证据确实不足且继续联网必要时，再向用户说明限制。` } };
+      const message = `本任务已发起 ${used}/${limit} 次网页${kind === 'search' ? '搜索' : '抓取'}；本次调用未发往联网服务。请直接利用此前获得的搜索结果和网页正文完成当前问题；只有现有证据确实不足且继续联网必要时，再向用户说明限制。`;
+      this.write?.('harness_context', {
+        kind: 'web_budget_block', title: '联网预算硬挡',
+        summary: `${kind === 'search' ? '搜索' : '抓取'} ${used}/${limit}`,
+        text: message, note: '本次调用未发往联网服务；拦截说明以工具错误结果返回给模型。',
+        meta: { toolKind: kind, used, limit },
+      });
+      return { blocked: { code: 'budget_exhausted', message } };
     }
     if (kind === 'search') this.searches++;
     else this.fetches++;
@@ -81,7 +87,12 @@ export class WebBudget {
     if (record && !record.claimed) {
       record.claimed = true;
       // 诊断事件按实际认领的调用归因，而不是源序第一条（那条可能根本没执行）。
-      this.write?.('web_budget_warning', { ...record.payload, warningCallId: toolCallId });
+      this.write?.('harness_context', {
+        kind: 'web_budget', title: '联网预算提醒',
+        summary: `搜索 ×${record.payload.batchSearches} 抓取 ×${record.payload.batchFetches}`,
+        text: record.text, note: '提醒文本附加在本轮第一个实际执行的联网工具结果中，随工具返回注入模型上下文。',
+        meta: { ...record.payload, warningCallId: toolCallId },
+      });
       return { warning: record.text };
     }
     return {};

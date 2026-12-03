@@ -101,6 +101,36 @@ test('准备阶段失败和取消均释放执行槽，取消不会提交模型 p
   await failed.close();
 });
 
+test('浏览器接管结束后自动唤醒挂起的 ask_human 并发布 harness_context 事件', { timeout: 5000 }, async () => {
+  const fakeSession = {
+    sessionId: 's-wake', model: { id: 'test' }, setThinkingLevel() {}, abort() {},
+    subscribe: () => () => {}, prompt: async () => {},
+    sessionManager: { appendCustomEntry: () => 'leaf', getLeafId: () => 'leaf', getBranch: () => [] },
+  };
+  const browser = { hasActiveSession: () => true, waitForInFlight: async () => {}, releaseHeldInput: async () => {} };
+  const workspace = new Workspace({ model: 'test', eventRetention: 50, observationRetention: 2,
+    prepareAgent: async () => ({
+      session: fakeSession as never,
+      environments: { browser: browser as never } as never,
+      dispose: async () => {},
+    }) });
+  const events: WorkspaceEvent[] = []; workspace.subscribe(event => events.push(event));
+  try {
+    const done = settled(workspace); workspace.submit('先跑一轮'); await done;
+    await workspace.acquireEnvironmentControl('browser');
+    const waiting = workspace.askHuman({ toolCallId: 'call-wake', question: '请在浏览器中完成登录' });
+    await workspace.releaseEnvironmentControl('browser');
+    const { answer } = await waiting;
+    assert.match(answer, /browser_observe/);
+    // 唤醒回答是 Harness 生成的注入：事件留痕确切正文与来源（对应的 ask_human 工具调用）。
+    const wake = events.find(event => event.event === 'harness_context' && event.kind === 'takeover_wake');
+    assert(wake);
+    assert.equal(wake.title, '接管唤醒');
+    assert.equal(wake.text, answer);
+    assert.deepEqual(wake.meta, { toolCallId: 'call-wake' });
+  } finally { await workspace.close(); }
+});
+
 test('HTTP 多会话工作台提供页面与可续接 SSE，拒绝外站操作、并行发送和非法任务', { timeout: 5000 }, async t => {
   const root = await mkdtemp(join(tmpdir(), 'orbit-http-'));
   const registry = new SessionRegistry({ root, model: 'test', eventRetention: 50, observationRetention: 2,

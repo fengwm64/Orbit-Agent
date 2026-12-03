@@ -6,7 +6,7 @@ import { createDeferredPhoneTools } from '../phone-observation/tools.js';
 import { createComputerTools } from '../computer/tools.js';
 import { GUEST_WORKSPACE } from '../computer/driver.js';
 import { ComputerDriver } from '../computer/driver.js';
-import { createBrowserTools } from '../browser/tools.js';
+import { createBrowserTools, evalSpillGuidance } from '../browser/tools.js';
 import { BrowserDriver } from '../browser/driver.js';
 import { createArtifactTools } from '../tools/artifacts.js';
 import { ArtifactStore } from '../artifacts/store.js';
@@ -147,11 +147,18 @@ export async function prepareWorkspaceAgent(config: AppConfig, options: {
     ...createDeferredPhoneTools(env.phone, options.controlGate),
     ...createComputerTools(env.computer),
     ...createBrowserTools(env.browser, options.controlGate, {
-      spillEvalValue: (content, ext, signal) => env.computer.writeFileBytes(
-        `${GUEST_WORKSPACE}/.browser-eval/eval-${++evalSpillSeq}.${ext}`,
-        Buffer.from(content, 'utf8'),
-        signal,
-      ),
+      spillEvalValue: async (content, ext, signal) => {
+        const sandboxPath = `${GUEST_WORKSPACE}/.browser-eval/eval-${++evalSpillSeq}.${ext}`;
+        await env.computer.writeFileBytes(sandboxPath, Buffer.from(content, 'utf8'), signal);
+        // eval 大结果落盘是注入给模型的取回指引来源：与工具正文共用 evalSpillGuidance 确保逐字一致。
+        write?.('harness_context', {
+          kind: 'eval_spill', title: 'eval 结果落盘', summary: `.browser-eval/eval-${evalSpillSeq}.${ext}`,
+          text: evalSpillGuidance(sandboxPath),
+          note: 'browser_act eval 返回值超过内联上限，工具结果附带截断预览与上述取回指引。',
+          meta: { sandboxPath, bytes: Buffer.byteLength(content, 'utf8') },
+        });
+        return sandboxPath;
+      },
       capturePreview: async signal => (await env.browser.captureLiveFrame(signal))?.screenshot,
     }),
     ...createArtifactTools(files?.store ?? new ArtifactStore(), {

@@ -160,9 +160,10 @@ test('批次提醒落在第一个实际获准的调用：首条非法不带走�
   assert(!textOf(invalid).includes('预算提醒'));
   const valid = await fetchTool.execute('f2', { url: 'https://example.com/x' }, new AbortController().signal, undefined, context);
   assert.match(textOf(valid), /预算提醒/);
-  const warnings = events.filter(item => (item as { event?: string }).event === 'web_budget_warning') as { warningCallId: string }[];
+  const warnings = events.filter(item => (item as { event?: string }).event === 'harness_context') as { kind?: string; meta?: { warningCallId?: string } }[];
   assert.equal(warnings.length, 1);
-  assert.equal(warnings[0].warningCallId, 'f2', '诊断事件按实际认领的调用归因');
+  assert.equal(warnings[0].kind, 'web_budget');
+  assert.equal(warnings[0].meta?.warningCallId, 'f2', '诊断事件按实际认领的调用归因');
 });
 
 test('批次提醒：首条被硬挡后，后续另一类获准调用拿到提醒', async () => {
@@ -181,9 +182,11 @@ test('批次提醒：首条被硬挡后，后续另一类获准调用拿到提�
   const fetched = await fetchTool.execute('f1', { url: 'https://example.com/x' }, new AbortController().signal, undefined, context);
   assert(!fetched.isError, '另一类调用仍获准');
   assert.match(textOf(fetched), /预算提醒/);
-  const warnings = events.filter(item => (item as { event?: string }).event === 'web_budget_warning') as { warningCallId: string }[];
-  assert.equal(warnings.length, 1);
-  assert.equal(warnings[0].warningCallId, 'f1', '首条硬挡时提醒归因到实际获准的另一类调用');
+  const contextEvents = events.filter(item => (item as { event?: string }).event === 'harness_context') as { kind?: string; meta?: Record<string, unknown> }[];
+  // 硬挡与软提醒都留 harness_context 事件：注入模型上下文的预算干预可追溯。
+  assert.deepEqual(contextEvents.map(item => item.kind), ['web_budget_block', 'web_budget']);
+  assert.deepEqual(contextEvents[0].meta, { toolKind: 'search', used: 1, limit: 1 });
+  assert.equal(contextEvents[1].meta?.warningCallId, 'f1', '首条硬挡时提醒归因到实际获准的另一类调用');
 });
 
 test('批次软预算：超过参考规模只警告不拦截，警告只落在源序第一个结果', async () => {
@@ -197,10 +200,15 @@ test('批次软预算：超过参考规模只警告不拦截，警告只落在�
   const second = await search.execute('s2', { query: 'q' }, new AbortController().signal, undefined, context);
   assert.match(textOf(first), /预算提醒：这一轮包含 3 次搜索、0 次抓取/);
   assert(!textOf(second).includes('预算提醒'), '警告只出现一次');
-  const warning = events.find(item => (item as { event?: string }).event === 'web_budget_warning') as { batchSearches: number; warningCallId: string } | undefined;
+  const warning = events.find(item => (item as { event?: string }).event === 'harness_context') as
+    | { kind?: string; text?: string; summary?: string; meta?: { batchSearches?: number; warningCallId?: string } }
+    | undefined;
   assert(warning);
-  assert.equal(warning.batchSearches, 3);
-  assert.equal(warning.warningCallId, 's1');
+  assert.equal(warning.kind, 'web_budget');
+  assert.equal(warning.summary, '搜索 ×3 抓取 ×0');
+  assert.match(warning.text ?? '', /预算提醒：这一轮包含 3 次搜索/);
+  assert.equal(warning.meta?.batchSearches, 3);
+  assert.equal(warning.meta?.warningCallId, 's1');
 });
 
 test('任务硬阈值：到顶后不执行上游，提示基于已有结果作答；新任务重置', async () => {

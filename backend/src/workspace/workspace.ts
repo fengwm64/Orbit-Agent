@@ -139,8 +139,16 @@ export class Workspace {
       await this.agent?.environments?.browser.releaseHeldInput().catch(() => {});
       const snapshot = this.controlGate.release(environment);
       // 若 Agent 正处于 ask_human 挂起等待，用户结束浏览器接管并点击「完成」后立即唤醒 Agent 继续处理。
+      // 唤醒回答由 Harness 生成而非用户输入，以 harness_context 事件留痕注入正文与来源。
       if (wasControlling && this.pendingQuestion && !this.resetting && !this.closed) {
-        this.pendingQuestion.resolve('用户已在浏览器中完成接管操作，请调用 browser_observe 观察最新页面并继续处理。');
+        const pending = this.pendingQuestion;
+        const answer = '用户已在浏览器中完成接管操作，请调用 browser_observe 观察最新页面并继续处理。';
+        this.publish('harness_context', {
+          kind: 'takeover_wake', title: '接管唤醒', summary: '浏览器',
+          text: answer, note: '用户结束浏览器接管后，Harness 自动以该回答唤醒挂起的 ask_human。',
+          meta: { toolCallId: pending.toolCallId },
+        });
+        pending.resolve(answer);
       }
       return snapshot;
     }
@@ -465,6 +473,17 @@ export class Workspace {
         started = true;
         // Pi 的状态条目不进入模型上下文；作为本轮用户消息之前的精确回退点。
         this.checkpoints.set(this.taskId!, agent.session.sessionManager.appendCustomEntry('orbit_task_checkpoint', { taskId: this.taskId }));
+        // 附件清单拼接进模型 prompt、图片以内联块随请求发送：注入内容以 harness_context 事件留痕。
+        if (attachments?.manifest) {
+          const { files, inlineImages, skipped } = attachments.report;
+          this.publish('harness_context', {
+            kind: 'attachments', title: '附件上下文注入',
+            summary: `${files} 附件 · ${inlineImages} 图内联${skipped.length ? ` · ${skipped.length} 图跳过` : ''}`,
+            text: attachments.manifest,
+            note: '附件清单拼接在用户消息正文之后注入模型上下文；imageBlock 标记的图片另以内联图片块随本轮请求发送。',
+            meta: { files, inlineImages, ...(skipped.length ? { skippedImages: skipped } : {}) },
+          });
+        }
         const modelPrompt = [prompt.trim(), attachments?.manifest].filter(Boolean).join('\n\n');
         await runTask(agent.session, modelPrompt, controller.signal, this.publish,
           { streamText: true, includeObservations: true, images: attachments?.images });

@@ -160,6 +160,7 @@ test('上传、消息、Pi 多模态上下文和交付卡片经过完整 HTTP / 
   const jpeg = await (await upload('sample.jpeg', jpegBytes, 'application/octet-stream')).json();
   const webp = await (await upload('sample.webp', webpBytes, 'text/html')).json();
   const svg = await (await upload('图.svg', '<svg/>', 'image/svg+xml')).json();
+  const gif = await (await upload('anim.gif', Buffer.from('GIF89a'), 'application/octet-stream')).json();
   unavailable = true;
   const html = await (await upload('page.html', '<p>hello</p>', 'text/html')).json();
   assert.equal(html.sandboxPath, undefined); assert.match(html.sandboxSyncError, /offline/);
@@ -187,7 +188,7 @@ test('上传、消息、Pi 多模态上下文和交付卡片经过完整 HTTP / 
   const prefix = await fetch(base + '/artifacts/' + doc.artifactId + '/content?inline=1&maxBytes=3');
   assert.equal(prefix.headers.get('content-length'), '3');
   assert.equal(await prefix.text(), '# r');
-  const ids = [doc, image, jpeg, webp, svg, html].map(item => item.artifactId);
+  const ids = [doc, image, jpeg, webp, svg, html, gif].map(item => item.artifactId);
   const taskId = await send({ attachments: ids });
   const persisted = () => ConversationStore.load(join(workbench, id)).snapshot().events;
   const message = persisted().find(e => e.event === 'user_message')!;
@@ -195,6 +196,13 @@ test('上传、消息、Pi 多模态上下文和交付卡片经过完整 HTTP / 
   assert.equal(message.text, '');
   assert.deepEqual((message.attachments as any[]).map(att => att.artifactId), ids);
   assert(!JSON.stringify(message).includes(png.toString('base64')));
+  // 附件清单注入以 harness_context 事件留痕：确切清单正文 + 图片双轨报告（gif 不被模型支持 → 跳过）。
+  const injection = persisted().find(e => e.event === 'harness_context' && e.kind === 'attachments')!;
+  assert.equal(injection.summary, '7 附件 · 3 图内联 · 1 图跳过');
+  assert.match(String(injection.text), /^附件清单（imageBlock 为随附图片的序号）：/);
+  assert.deepEqual((injection.meta as { skippedImages?: unknown }).skippedImages,
+    [{ name: 'anim.gif', reason: '模型不支持的图片类型（image/gif）' }]);
+  assert.equal((injection.meta as { inlineImages?: number }).inlineImages, 3);
   const input = bodies[0].input.find((entry: any) => entry.role === 'user').content;
   assert.deepEqual(input.filter((part: any) => part.type === 'input_image').map((part: any) => part.image_url),
     ['data:image/png;base64,' + png.toString('base64'), 'data:image/jpeg;base64,' + jpegBytes.toString('base64'),

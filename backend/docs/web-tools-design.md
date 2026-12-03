@@ -180,7 +180,7 @@ Pi 执行事实：整条消息收完才执行工具；批内含 sequential 工�
 
 **软预算（只警告）**：一批中 search > 5 或 fetch > 15 → 全部照常执行，提醒由该批**第一个实际获准执行**的 web 调用认领并附加到其结果文本（本地校验失败与被硬挡的调用不会带走提醒，两类同时越界合并成一条）：
 `预算提醒：这一轮包含 N 次搜索 / M 次抓取（参考上限 5 次搜索、15 次抓取每轮）。请收敛检索规模：优先复用已有结果，只在确有必要时新增查询。`
-认领时发布诊断事件 `web_budget_warning`：`{ batchSearches, batchFetches, taskSearchesBefore, taskFetchesBefore, warnSearches, warnFetches, warningCallId }`，其中 `warningCallId` 为**实际认领**的调用。
+认领时发布诊断事件 `harness_context`（`kind: web_budget`）：`text` 为提醒正文，`meta` 为 `{ batchSearches, batchFetches, taskSearchesBefore, taskFetchesBefore, warnSearches, warnFetches, warningCallId }`，其中 `warningCallId` 为**实际认领**的调用。硬挡同样发布 `harness_context`（`kind: web_budget_block`，`meta` 为 `{ toolKind, used, limit }`）。
 
 **硬阈值（不执行）**：任务累计 search 达 500 / fetch 达 1000 后，后续**同类型**调用不再发请求（搜索到顶只挡搜索，抓取到顶只挡抓取），由 web 工具自己返回结构化结果（**不用** Pi 的 `beforeToolCall` block，也**不设 `terminate`**，保证模型还能基于已有证据作答）：
 `本任务已发起 500/500 次网页搜索；本次调用未发往联网服务。请直接利用此前获得的搜索结果和网页正文完成当前问题；只有现有证据确实不足且继续联网必要时，再向用户说明限制。`
@@ -206,7 +206,7 @@ Pi 执行事实：整条消息收完才执行工具；批内含 sequential 工�
 
 - `projection.ts`：工具名、参数与结果文案（`N 条结果` / `标题 · returnedLength 字符（仅开头）` / `已取消` / `已达任务联网上限`）。
 - `ToolRow.tsx`：`Search` / `Globe` 图标。
-- `trace.ts`：新增 `web_budget_warning` 分支（不是自动复用 `tool_loop_warning` 路径），并更新 `trace.test.ts`。
+- `trace.ts`：联网预算事件并入统一的 `harness_context` 分支（与循环提醒等所有 Harness 注入共用同一条时间线投影），并更新 `trace.test.ts`。
 - 并行批结束事件按完成顺序，展示不做调用顺序重排假设。
 
 ## 13. 文件改动清单
