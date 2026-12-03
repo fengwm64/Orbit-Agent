@@ -293,7 +293,8 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 .connection-notice { padding: 8px 18px; background: var(--warning-soft, #fff8e9); color: var(--warning); border-bottom: 1px solid var(--warning-line, #eee3c9); font-size: 10px; line-height: 1.5; }
 .message-stream { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .conversation { flex: 1; min-height: 0; overflow-y: auto; overflow-anchor: none; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
-.conversation-content { width: min(100%, 820px); min-height: 100%; margin: 0 auto; padding: 26px 32px 30px; display: flex; flex-direction: column; }
+:root { --chat-width: 920px; }
+.conversation-content { width: min(100%, calc(var(--chat-width) + 64px)); min-height: 100%; margin: 0 auto; padding: 26px 32px 30px; display: flex; flex-direction: column; }
 .conversation-content > :last-child { margin-bottom: 0; }
 .conversation-loading { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: var(--muted); font-size: 11px; }
 .message-stream { animation: fade-in var(--enter); }
@@ -311,9 +312,13 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 .agent-badge { padding: 1px 4px; border: 1px solid var(--line); border-radius: 3px; color: var(--faint); font: 7px ui-monospace, monospace; letter-spacing: .7px; }
 .user-message { display: flex; flex-direction: column; align-items: flex-end; margin-bottom: 23px; }
 .user-message .message-heading { min-height: 15px; margin-bottom: 5px; padding-right: 2px; }
-.user-bubble { max-width: 88%; padding: 10px 14px; border: 1px solid var(--line); border-radius: 13px 13px 3px 13px; background: var(--surface-muted); color: var(--ink); font-size: 13px; line-height: 1.75; white-space: pre-wrap; overflow-wrap: anywhere; }
-.message-actions { min-height: 27px; display: flex; align-items: center; gap: 1px; margin-top: 2px; }
-.message-actions .icon-button { width: 25px; height: 25px; }
+.user-attachments { max-width: 88%; margin-bottom: 7px; }
+.user-attachments:last-of-type { margin-bottom: 0; }
+.user-attachments .attachment-strip { justify-content: flex-end; }
+.user-bubble { max-width: 88%; padding: 10px 14px; border: 1px solid var(--line); border-radius: 16px 16px 4px 16px; background: var(--surface-muted); color: var(--ink); font-size: 13px; line-height: 1.75; white-space: pre-wrap; overflow-wrap: anywhere; }
+.user-attachments + .user-bubble { margin-top: 1px; }
+.message-actions { min-height: 27px; display: flex; align-items: center; gap: 2px; margin-top: 3px; }
+.message-actions .icon-button { width: 25px; height: 25px; border-radius: 7px; }
 .copy-feedback { display: flex; align-items: center; gap: 3px; color: var(--success); font-size: 9px; }
 .assistant-reply { display: flex; flex-direction: column; }
 .assistant-reply .message-heading { padding-left: 1px; flex: none; }
@@ -417,7 +422,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 /* Plans, execution process and tools */
 /* 任务进度坞：composer 上方的任务卡片；运行中按剩余空间自动展开/折叠，
    结束后折叠；body 常驻 DOM（折叠态 max-height 0）以便测量展开所需高度。 */
-.task-dock { width: min(100% - 48px, 756px); margin: 0 auto 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); box-shadow: var(--shadow-sm); overflow: hidden; animation: appear var(--enter); }
+.task-dock { width: min(100% - 48px, var(--chat-width)); margin: 0 auto 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); box-shadow: var(--shadow-sm); overflow: hidden; animation: appear var(--enter); }
 .task-dock-bar { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 11px; border: 0; background: transparent; color: var(--muted); font-size: 10px; text-align: left; }
 .task-dock-bar:hover { background: var(--surface-muted); }
 .task-dock-bar > svg { flex-shrink: 0; color: var(--faint); }
@@ -697,7 +702,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 .ask-panel { padding: 11px 12px; border: 1px solid var(--accent-line); border-radius: 8px; background: var(--accent-soft); }
 .composer-dock { position: relative; }
 /* 求助弹窗：悬停在输入框上方，不占用会话流，也不嵌入工具详情。 */
-.ask-popover { position: absolute; bottom: calc(100% + 6px); left: 0; right: 0; width: min(100%, 756px); margin: 0 auto; max-height: min(420px, 60vh); overflow: auto; background: var(--surface); border-color: var(--faint); box-shadow: 0 8px 30px light-dark(#00000014, #0005), 0 2px 8px #0000000a; z-index: 30; animation: surface-in var(--enter); }
+.ask-popover { position: absolute; bottom: calc(100% + 6px); left: 0; right: 0; width: min(100%, var(--chat-width)); margin: 0 auto; max-height: min(420px, 60vh); overflow: auto; background: var(--surface); border-color: var(--faint); box-shadow: 0 8px 30px light-dark(#00000014, #0005), 0 2px 8px #0000000a; z-index: 30; animation: surface-in var(--enter); }
 .ask-question { display: flex; align-items: flex-start; gap: 7px; margin: 0 0 10px; color: var(--ink); font-size: 11px; font-weight: 550; line-height: 1.6; }
 .ask-question svg { margin-top: 1px; flex-shrink: 0; color: var(--accent); }
 .ask-form { display: grid; gap: 8px; }
@@ -717,7 +722,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 .suggestions svg { color: var(--faint); }
 .composer-area { padding: 8px 24px 9px; background: linear-gradient(to bottom, color-mix(in srgb, var(--page) 93%, transparent), var(--page) 25%); flex-shrink: 0; }
 
-.composer { width: min(100%, 756px); margin: 0 auto; border: 1px solid var(--line-strong); border-radius: 26px; background: var(--surface); box-shadow: 0 3px 14px #00000006, 0 1px 2px #00000004; display: flex; flex-direction: column; }
+.composer { width: min(100%, var(--chat-width)); margin: 0 auto; border: 1px solid var(--line-strong); border-radius: 26px; background: var(--surface); box-shadow: 0 3px 14px #00000006, 0 1px 2px #00000004; display: flex; flex-direction: column; }
 .composer:focus-within { border-color: var(--faint); box-shadow: 0 0 0 3px light-dark(#17171708, #ffffff12), 0 3px 14px #00000006; }
 .composer.editing { border-color: var(--faint); }
 .composer-row { display: flex; align-items: center; gap: 8px; padding: 6px 7px 6px 16px; min-height: 46px; }
@@ -787,8 +792,8 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 .task-dock[data-open="true"] .task-dock-body-wrap { max-height: 242px; }
 .edit-banner { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 10px 12px 0; padding: 7px 8px 7px 10px; border-left: 2px solid var(--accent); border-radius: 0 8px 8px 0; background: var(--accent-soft); color: var(--text); font-size: 10px; }
 .edit-banner small { display: block; margin-top: 2px; color: var(--muted); font-size: 8px; }
-.global-busy-note { width: min(100%, 756px); margin: 7px auto 0; display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 9px; }
-.form-error { width: min(100%, 756px); margin: 7px auto 0; color: var(--error); font-size: 10px; }
+.global-busy-note { width: min(100%, var(--chat-width)); margin: 7px auto 0; display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 9px; }
+.form-error { width: min(100%, var(--chat-width)); margin: 7px auto 0; color: var(--error); font-size: 10px; }
 
 /* Device */
 .device-panel { height: 100%; min-height: 0; display: flex; flex-direction: column; background: var(--surface-subtle); border-left: 1px solid var(--line); container: device / inline-size; }
@@ -957,7 +962,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 
   .conversation-content { padding: 52px 20px 25px; }
   .composer-area { padding-inline: 16px; }
-  .task-dock { width: min(100% - 32px, 756px); }
+  .task-dock { width: min(100% - 32px, var(--chat-width)); }
   .assistant-reply .message-heading > .reply-metrics { display: none; }
 }
 @media (max-width: 759px) {
@@ -972,9 +977,9 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
   .suggestions button { justify-content: space-between; }
   .assistant-content { margin-left: 0; }
   .assistant-reply .message-heading { padding-left: 0; }
-  .user-bubble { max-width: 94%; }
+  .user-attachments, .user-bubble { max-width: 94%; }
   .composer-area { padding: 8px 9px 7px; }
-  .task-dock { width: min(100% - 18px, 756px); }
+  .task-dock { width: min(100% - 18px, var(--chat-width)); }
   .composer-pill.model-pill { max-width: 120px; }
   /* 窄屏：选择器相对胶囊居中并限宽，避免锚定右缘时越出屏幕被裁剪 */
   .picker { right: auto; left: 50%; translate: -50% 0; width: min(268px, calc(100vw - 32px)); }
@@ -1178,7 +1183,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 .browser-empty p { max-width: 260px; margin: 0; color: var(--muted); font-size: 11px; line-height: 1.65; }
 
 /* Takeover Safety Banner (above composer when controlling with drawer closed) */
-.takeover-banner-stack { width: min(100% - 48px, 756px); margin: 0 auto 8px; display: flex; flex-direction: column; gap: 6px; }
+.takeover-banner-stack { width: min(100% - 48px, var(--chat-width)); margin: 0 auto 8px; display: flex; flex-direction: column; gap: 6px; }
 .takeover-banner { display: flex; align-items: center; gap: 8px; padding: 8px 10px 8px 12px; border: 1px solid var(--warning-line, #fcd34d); border-radius: 10px; background: var(--warning-soft, #fffbeb); color: var(--warning-text, #92400e); box-shadow: var(--shadow-sm); font-size: 12px; animation: appear var(--enter); }
 .takeover-banner-icon { width: 24px; height: 24px; border-radius: 50%; background: var(--warning-fill, #fef3c7); color: var(--warning-text, #d97706); display: inline-grid; place-items: center; flex-shrink: 0; }
 .takeover-banner-text { flex: 1; min-width: 0; font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1190,10 +1195,10 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 .takeover-btn.primary:hover { background: #15803d; }
 
 @media (max-width: 900px) {
-  .takeover-banner-stack { width: min(100% - 32px, 756px); }
+  .takeover-banner-stack { width: min(100% - 32px, var(--chat-width)); }
 }
 @media (max-width: 759px) {
-  .takeover-banner-stack { width: min(100% - 18px, 756px); }
+  .takeover-banner-stack { width: min(100% - 18px, var(--chat-width)); }
   .takeover-banner { flex-wrap: wrap; }
   .env-drawer { border-left: 0; }
   .browser-viewport-area { padding: 0; background: var(--surface); }
@@ -1216,7 +1221,6 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 :root { --file-border: light-dark(#686868, #9ba4b2); }
 .attachment-strip, .delivered-files { display: flex; gap: 8px; flex-wrap: wrap; min-width: 0; }
 .composer > .attachment-strip { padding: 10px 12px 0; max-height: 25vh; overflow-y: auto; }
-.user-bubble .attachment-strip { margin-block: 4px; white-space: normal; }
 .attachment-strip > div, .file-info { min-width: 0; max-width: 100%; }
 .file-chip, .delivery-card {
   display: flex; align-items: center; gap: 8px; max-width: 100%;
@@ -1361,6 +1365,8 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 .message-image .file-save button { background: var(--surface); }
 @media (hover: hover) {
   .composer .file-chip:hover, .env-bubble:hover { transform: translateY(-1px); }
+  .user-message .message-actions { transition: opacity var(--feedback), transform var(--feedback); }
+  .user-message:not(:hover):not(:focus-within) .message-actions:not([data-active]) { opacity: 0; pointer-events: none; transform: translateY(-2px); }
   .message-file .file-save, .delivery-card .file-save { transition: opacity var(--feedback), transform var(--feedback); }
   .message-file:not(:hover):not(:focus-within) .file-save:not([data-active]),
   .delivery-card:not(:hover):not(:focus-within) .file-save:not([data-active]),

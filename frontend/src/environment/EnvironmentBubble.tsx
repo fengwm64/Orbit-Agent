@@ -22,7 +22,8 @@ export function EnvironmentBubble({
   const [imgFailed, setImgFailed] = useState(false);
   const isBrowser = summary.environment === 'browser';
   const obs = summary.latestObservation;
-  const obsId = obs?.id || obs?.observationId;
+  const isStaleBlank = isBrowser && obs?.url === 'about:blank' && Boolean(summary.url && summary.url !== 'about:blank');
+  const obsId = isStaleBlank ? undefined : (obs?.id || obs?.observationId);
   const imageUrl = obsId ? observationImageUrl(conversationId, obsId) : undefined;
   useEffect(() => { setImgFailed(false); }, [imageUrl]);
   const host = extractHostname(summary.url ?? obs?.url);

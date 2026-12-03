@@ -62,8 +62,9 @@ function UserMessage({ conversationId, attachments, text: value, timestamp, edit
   };
   return <article className="chat-message user-message">
     <div className="message-heading"><span>你</span><time>{time(timestamp)}</time></div>
-    <div className="user-bubble">{value}{!!attachments?.length && <ConversationFiles id={conversationId} files={attachments} />}</div>
-    <div className="message-actions">
+    {!!attachments?.length && <div className="user-attachments"><ConversationFiles id={conversationId} files={attachments} /></div>}
+    {value && <div className="user-bubble">{value}</div>}
+    <div className="message-actions" data-active={copied ? '' : undefined}>
       {copied && <span className="copy-feedback"><Check size={12} />已复制</span>}
       {value && <IconButton label="复制这条消息" onClick={() => void copy()}>{copied ? <Check size={14} /> : <Copy size={14} />}</IconButton>}
       {editingEnabled && <IconButton label="修改并从此处重新生成" onClick={onEdit}><Pencil size={14} /></IconButton>}
