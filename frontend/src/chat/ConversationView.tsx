@@ -1,6 +1,6 @@
 import { ConversationFiles } from './ConversationFiles';
-import type { ConversationFile } from '../app/types';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { AsyncTaskSummary, ConversationFile } from '../app/types';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, Check, ChevronDown, ChevronRight, Copy, Layers, Pencil } from 'lucide-react';
 import {
   buildReplyBlocks,
@@ -219,6 +219,8 @@ function AssistantReply({
   previewingEnv,
   onOpenCall,
   onOpenEnvironment,
+  asyncTasks,
+  onOpenAsyncTask,
 }: {
   conversationId: string;
   reply: TaskReply;
@@ -227,9 +229,16 @@ function AssistantReply({
   previewingEnv?: ControllableEnvironment;
   onOpenCall(card: ToolCall): void;
   onOpenEnvironment?: (env: ControllableEnvironment) => void;
+  asyncTasks: ReadonlyMap<string, AsyncTaskSummary>;
+  onOpenAsyncTask?(taskId: string): void;
 }) {
   const blocks = buildReplyBlocks(reply);
   const lastBlock = blocks[blocks.length - 1];
+  const lastTextBlock = blocks.findLast(block => block.kind === 'text');
+  const taskReferences = reply.subagentIds?.flatMap(taskId => {
+    const task = asyncTasks.get(taskId);
+    return task ? [{ taskId, title: task.title || task.instruction }] : [];
+  });
   const hasStreamingText = blocks.some(block => block.kind === 'text' && block.message.streaming);
   const hasRunningTool = blocks.some(
     block => block.kind === 'process' && block.items.some(
@@ -256,7 +265,8 @@ function AssistantReply({
         if (block.kind === 'text') {
           return <div className="reply-answer" key={block.id}>
             <div className={block.message.streaming ? 'assistant-message streaming' : 'assistant-message'}>
-              <Markdown source={block.message.text} sources={sources} />
+              <Markdown source={block.message.text} sources={sources}
+                tasks={block === lastTextBlock ? taskReferences : undefined} onOpenTask={onOpenAsyncTask} />
             </div>
           </div>;
         }
@@ -271,6 +281,7 @@ function AssistantReply({
           onOpenCall={onOpenCall}
         />;
       })}
+      {!lastTextBlock && !!taskReferences?.length && <Markdown source="" tasks={taskReferences} onOpenTask={onOpenAsyncTask} />}
       {reply.state === 'running' && !hasStreamingText && !hasRunningTool && <div className="thinking-row"><span /><span /><span />正在规划下一步</div>}
       {!!reply.deliveredArtifacts?.length && <ConversationFiles id={conversationId} files={reply.deliveredArtifacts} delivered />}
       {!!reply.environments?.length && (
@@ -300,6 +311,8 @@ export function ConversationView({
   onEdit,
   onOpenCall,
   onOpenEnvironment,
+  asyncTasks,
+  onOpenAsyncTask,
 }: {
   conversationId: string;
   projection: Projection;
@@ -309,8 +322,11 @@ export function ConversationView({
   onEdit(message: { text: string; taskId: string; attachments?: ConversationFile[] }): void;
   onOpenCall(card: ToolCall): void;
   onOpenEnvironment?: (env: ControllableEnvironment) => void;
+  asyncTasks?: readonly AsyncTaskSummary[];
+  onOpenAsyncTask?(taskId: string): void;
 }) {
   const scroll = useScrollFollow(conversationId);
+  const tasksById = useMemo(() => new Map(asyncTasks?.map(task => [task.taskId, task])), [asyncTasks]);
   return <div className="message-stream">
     <div className="conversation" ref={scroll.viewport} role="log" aria-label="会话消息">
       <div className="conversation-content" ref={scroll.content}>
@@ -326,6 +342,8 @@ export function ConversationView({
             previewingEnv={previewingEnv}
             onOpenCall={onOpenCall}
             onOpenEnvironment={onOpenEnvironment}
+            asyncTasks={tasksById}
+            onOpenAsyncTask={onOpenAsyncTask}
           />)}
       </div>
     </div>

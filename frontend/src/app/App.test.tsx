@@ -84,7 +84,7 @@ it('多主会话并发：A 会话运行中时，B 会话输入框仍可用且能
   await waitFor(() => expect(send).toHaveBeenCalledWith('在 B 会话并发发送', 'test', 'medium', false, undefined, undefined));
 });
 
-it('[M3] 已归档会话顶部展示归档提示条与取消归档按钮，并禁用新建后台任务', async () => {
+it('[M3] 已归档会话顶部展示归档提示条与取消归档按钮，且没有手动派发入口', async () => {
   const archivedConv = {
     id: 'arch', title: '归档会话', createdAt: '2026-12-04T08:00:00Z', updatedAt: '2026-12-04T09:00:00Z',
     model: 'test', status: 'idle', busy: false, archived: true, archivedAt: '2026-12-04T09:05:00Z', deferredReportCount: 1,
@@ -110,8 +110,8 @@ it('[M3] 已归档会话顶部展示归档提示条与取消归档按钮，并�
   });
 
   render(<App />);
-  expect(screen.getByText('此会话已归档：暂停新建后台任务与自动汇报')).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: '新建后台任务' })).toBeDisabled();
+  expect(screen.getByText('此会话已归档，自动汇报已暂停')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '新建后台任务' })).not.toBeInTheDocument();
 
   fireEvent.click(screen.getByRole('button', { name: '取消归档' }));
   await waitFor(() => expect(unarchive).toHaveBeenCalledWith('arch'));
@@ -126,7 +126,7 @@ it('[P1-4 & P2-1] 归档态打开侧聊透传 archived 禁用续跑；详情重�
     taskId: 'sub-done',
     conversationId: 'arch-2',
     title: '历史完成任务',
-    instruction: '输出总结',
+    instruction: '输出 **总结**',
     runSeq: 1,
     status: 'completed' as const,
     capabilities: ['web' as const],
@@ -137,7 +137,13 @@ it('[P1-4 & P2-1] 归档态打开侧聊透传 archived 禁用续跑；详情重�
   };
   const snapArchived: ConversationSnapshot = {
     workspaceId: 'w', conversationId: 'arch-2', serverId: 's', model: 'test', models: [],
-    status: 'idle', busy: false, thinkingLevel: 'medium', sequence: 0, conversation: archivedConv, events: [],
+    status: 'idle', busy: false, thinkingLevel: 'medium', sequence: 2, conversation: archivedConv,
+    events: [
+      { sequence: 1, timestamp: '2026-12-04T08:30:00Z', event: 'tool_execution_end', taskId: 'main-1',
+        tool: 'task_create', toolCallId: 'call-1', result: { taskId: 'sub-done' } },
+      { sequence: 2, timestamp: '2026-12-04T08:30:01Z', event: 'assistant_message', taskId: 'main-1',
+        messageId: 'reply-1', text: '已派发 [背景调研](#subagent-sub-done)。' },
+    ],
     asyncTasks: [doneTask], deferredBatches: [], resourceFences: [],
     capabilities: { observations: true, modelSelection: false, messageEditing: true },
   };
@@ -154,7 +160,9 @@ it('[P1-4 & P2-1] 归档态打开侧聊透传 archived 禁用续跑；详情重�
   const resumeSpy = vi.spyOn(workspaceStore, 'resumeAsyncTask');
 
   const { rerender } = render(<App />);
-  fireEvent.click(screen.getByRole('button', { name: '打开侧聊 历史完成任务' }));
+  fireEvent.click(screen.getByRole('button', { name: '背景调研' }));
+  expect(workspaceStore.loadTaskDetail).toHaveBeenCalledWith('arch-2', 'sub-done');
+  expect(screen.getByText('总结').tagName).toBe('STRONG');
   expect(screen.getByText('当前会话已归档，取消归档后可续跑或发送指令')).toBeInTheDocument();
   expect(screen.getByLabelText('输入续跑指令')).toBeDisabled();
   expect(screen.getByRole('button', { name: '续跑任务' })).toBeDisabled();
@@ -166,6 +174,7 @@ it('[P1-4 & P2-1] 归档态打开侧聊透传 archived 禁用续跑；详情重�
     ...snapArchived,
     conversationId: 'sync-fail',
     conversation: activeConv,
+    events: [],
     asyncTasks: [],
     deferredBatches: [{
       batchId: 'batch-stale',

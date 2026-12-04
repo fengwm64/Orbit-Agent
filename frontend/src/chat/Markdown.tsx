@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { ExternalLink, Globe, X } from 'lucide-react';
 import { Marked } from 'marked';
 import DOMPurify from 'dompurify';
+import { TaskAvatar, taskAvatar } from './TaskAvatar';
 import {
   getCachedIconStatus,
   MAX_INLINE_CITATIONS_PER_LINE,
@@ -23,6 +24,70 @@ const markdown = new Marked({ gfm: true, breaks: true, renderer: {
   image: ({ text }) => `<span>图片：${escapeHtml(text)}</span>`,
 } });
 export function parseMarkdown(source: string) { return markdown.parse(source, { async: false }); }
+
+export function markdownPreview(source: string) {
+  const template = document.createElement('template');
+  template.innerHTML = parseMarkdown(source);
+  return template.content.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+}
+
+export interface TaskReference { taskId: string; title: string }
+
+function taskReferenceButton(task: TaskReference, label: string) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'subagent-reference';
+  button.dataset.subagentId = task.taskId;
+  const avatar = document.createElement('span');
+  const { className, glyph } = taskAvatar(task.taskId);
+  avatar.className = className;
+  avatar.textContent = glyph;
+  avatar.setAttribute('aria-hidden', 'true');
+  button.append(avatar, label);
+  return button;
+}
+
+function linkTaskReferences(fragment: DocumentFragment, tasks: readonly TaskReference[]) {
+  if (!tasks.length) return tasks;
+  const byHref = new Map(tasks.map(task => [`#subagent-${task.taskId}`, task]));
+  const linked = new Set<string>();
+  for (const link of fragment.querySelectorAll<HTMLAnchorElement>('a[href]')) {
+    const task = byHref.get(link.getAttribute('href') ?? '');
+    if (!task) continue;
+    link.replaceWith(taskReferenceButton(task, link.textContent || task.title));
+    linked.add(task.taskId);
+  }
+
+  const byTitle = new Map<string, TaskReference | undefined>();
+  for (const task of tasks) byTitle.set(task.title, byTitle.has(task.title) ? undefined : task);
+  const titles = [...byTitle.keys()].filter(title => title.length >= 3 && byTitle.get(title))
+    .sort((a, b) => b.length - a.length);
+  if (titles.length) {
+    const matches = new RegExp(titles.map(title => title.replace(/[.*+?^$(){}|[\]\\]/g, '\\$&')).join('|'), 'g');
+    const walker = document.createTreeWalker(fragment, NodeFilter.SHOW_TEXT);
+    const nodes: Text[] = [];
+    while (walker.nextNode()) {
+      const node = walker.currentNode as Text;
+      if (!node.parentElement?.closest('a, button, pre, code')) nodes.push(node);
+    }
+    for (const node of nodes) {
+      const parts: (string | HTMLButtonElement)[] = [];
+      let offset = 0;
+      for (const match of node.data.matchAll(matches)) {
+        const title = match[0];
+        const end = match.index + title.length;
+        if ((/^\w/.test(title) && /\w/.test(node.data[match.index - 1] ?? '')) ||
+            (/\w$/.test(title) && /\w/.test(node.data[end] ?? ''))) continue;
+        const task = byTitle.get(title)!;
+        parts.push(node.data.slice(offset, match.index), taskReferenceButton(task, title));
+        offset = end;
+        linked.add(task.taskId);
+      }
+      if (parts.length) node.replaceWith(...parts, node.data.slice(offset));
+    }
+  }
+  return tasks.filter(task => !linked.has(task.taskId));
+}
 
 function createGlobeIcon(): SVGSVGElement {
   const svg = document.createElementNS(SVG_NS, 'svg');
@@ -154,7 +219,7 @@ function collapseOverflowCitations(fragment: DocumentFragment, resolvedByLink: M
 }
 
 /** 将 Markdown 净化为安全 HTML，转换网页胶囊并折叠单行超过 3 条的引用。 */
-export function prepareMarkdown(source: string, sources?: WebSourceLookup): { html: string; overflowGroups: ResolvedCitation[][] } {
+export function prepareMarkdown(source: string, sources?: WebSourceLookup, tasks: readonly TaskReference[] = []) {
   const fragment = DOMPurify.sanitize(parseMarkdown(source), {
     RETURN_DOM_FRAGMENT: true,
     ALLOWED_TAGS: ['p', 'br', 'hr', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'blockquote', 'pre', 'code',
@@ -162,10 +227,11 @@ export function prepareMarkdown(source: string, sources?: WebSourceLookup): { ht
     ALLOWED_ATTR: ['href', 'title', 'start', 'class', 'checked', 'disabled', 'type', 'align'],
     ALLOW_DATA_ATTR: false, ALLOW_ARIA_ATTR: false,
   });
+  const unlinkedTasks = linkTaskReferences(fragment, tasks);
   const resolvedByLink = new Map<HTMLAnchorElement, ResolvedCitation>();
   for (const link of fragment.querySelectorAll<HTMLAnchorElement>('a[href]')) {
     const href = link.getAttribute('href');
-    if (!href || !URL.canParse(href, location.href)) { link.removeAttribute('href'); continue; }
+    if (!href || href.startsWith('#subagent-') || !URL.canParse(href, location.href)) { link.removeAttribute('href'); continue; }
     const url = new URL(href, location.href);
     if (!['http:', 'https:', 'mailto:'].includes(url.protocol)) { link.removeAttribute('href'); continue; }
     link.target = '_blank'; link.rel = 'noopener noreferrer';
@@ -191,7 +257,7 @@ export function prepareMarkdown(source: string, sources?: WebSourceLookup): { ht
   const overflowGroups = collapseOverflowCitations(fragment, resolvedByLink);
   const container = document.createElement('div');
   container.append(fragment);
-  return { html: container.innerHTML, overflowGroups };
+  return { html: container.innerHTML, overflowGroups, unlinkedTasks };
 }
 
 /** 与旧工作台一致的白名单；原始 HTML 以文本显示，链接只允许安全协议，网页链接渲染为胶囊。 */
@@ -441,8 +507,14 @@ function CitationListPopover({
   );
 }
 
-export const Markdown = memo(function Markdown({ source, className = '', sources }: { source: string; className?: string; sources?: WebSourceLookup }) {
-  const { html, overflowGroups } = useMemo(() => prepareMarkdown(source, sources), [source, sources]);
+export const Markdown = memo(function Markdown({ source, className = '', sources, tasks, onOpenTask }: {
+  source: string;
+  className?: string;
+  sources?: WebSourceLookup;
+  tasks?: readonly TaskReference[];
+  onOpenTask?(taskId: string): void;
+}) {
+  const { html, overflowGroups, unlinkedTasks } = useMemo(() => prepareMarkdown(source, sources, tasks), [source, sources, tasks]);
   const containerRef = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState<ActiveCitation | null>(null);
   const [openList, setOpenList] = useState<OpenOverflowList | null>(null);
@@ -565,6 +637,11 @@ export const Markdown = memo(function Markdown({ source, className = '', sources
       dangerouslySetInnerHTML={{ __html: html }}
       onClick={event => {
         const target = event.target instanceof Element ? event.target : null;
+        const taskId = target?.closest<HTMLButtonElement>('button[data-subagent-id]')?.dataset.subagentId;
+        if (taskId && tasks?.some(task => task.taskId === taskId)) {
+          onOpenTask?.(taskId);
+          return;
+        }
         const moreButton = target?.closest<HTMLButtonElement>('button.citation-more-pill[data-citation-group]');
         if (!moreButton) return;
         const groupIndex = Number(moreButton.dataset.citationGroup);
@@ -595,6 +672,15 @@ export const Markdown = memo(function Markdown({ source, className = '', sources
         if (!isInsidePopoverOrAnchor(event.relatedTarget, active.anchor)) scheduleClose();
       }}
     />
+    {!!unlinkedTasks.length && onOpenTask && (
+      <div className="subagent-reference-list">
+        {unlinkedTasks.map(task => (
+          <button key={task.taskId} type="button" className="subagent-reference" onClick={() => onOpenTask(task.taskId)}>
+            <TaskAvatar taskId={task.taskId} />{task.title}
+          </button>
+        ))}
+      </div>
+    )}
     {active && <CitationPopover
       anchor={active.anchor}
       citation={active.citation}

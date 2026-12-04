@@ -248,10 +248,9 @@ test('远端 Redis 子任务的命令、问答、续跑、封组投递与启动�
   conversationForFixture = id;
   const conversation = `${first.base}/api/conversations/${id}`;
   const post = (path: string, body: object) => fetch(path, { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } });
-  assert.equal((await post(conversation + '/tasks', { instruction: ' ' })).status, 400);
-  const response = await post(conversation + '/tasks', { instruction: '子代理独立执行', capabilities: [] });
-  assert.equal(response.status, 201);
-  const { task } = await response.json();
+  assert.equal((await post(conversation + '/tasks', { instruction: '直接派发子任务' })).status, 405);
+  const createTask = (input: Record<string, unknown>) => ({ task: first.registry.createAsyncTask(id, input) });
+  const { task } = createTask({ instruction: '子代理独立执行', capabilities: [] });
   assert.equal(task.title, '子代理独立执行');
   assert.equal(task.status, 'enqueue_pending');
   assert.equal(task.runSeq, 1);
@@ -288,7 +287,7 @@ test('远端 Redis 子任务的命令、问答、续跑、封组投递与启动�
   const home = first.registry.get(id)!;
   await until(() => home.state().status === 'waiting', '主会话应等待 ask_human 的回答');
   assert.equal((await post(conversation + '/archive', {})).status, 409);
-  const waitingChild = await (await post(conversation + '/tasks', { instruction: '问答期间的子任务', capabilities: [] })).json();
+  const waitingChild = createTask({ instruction: '问答期间的子任务', capabilities: [] });
   await until(() => first.service.get(id, waitingChild.task.taskId)?.status === 'completed', '父会话等待期间，子任务可独立完成');
   assert.equal(first.service.get(id, waitingChild.task.taskId)?.deliveryState, 'pending');
   const nextInput = await post(conversation + '/messages', { prompt: '已受理的用户后续消息' });
@@ -305,7 +304,7 @@ test('远端 Redis 子任务的命令、问答、续跑、封组投递与启动�
 
   const startedReports = reportRequests;
   reportMode = 'hang';
-  const stopped = await (await post(conversation + '/tasks', { instruction: '停止自动汇报', capabilities: [] })).json();
+  const stopped = createTask({ instruction: '停止自动汇报', capabilities: [] });
   await until(() => reportRequests > startedReports, '汇报请求已进入模型');
   assert.equal((await post(conversation + '/cancel', {})).status, 202);
   assert.equal(first.service.get(id, stopped.task.taskId)?.deliveryState, 'paused_by_user');
@@ -315,7 +314,7 @@ test('远端 Redis 子任务的命令、问答、续跑、封组投递与启动�
   assert.equal(reportRequests, startedReports + 1);
 
   reportMode = 'fail';
-  const failed = await (await post(conversation + '/tasks', { instruction: '失败后退避', capabilities: [] })).json();
+  const failed = createTask({ instruction: '失败后退避', capabilities: [] });
   for (let attempt = 1; attempt <= policy.reportMaxAttempts; attempt++) {
     await until(() => reportRequests >= startedReports + 1 + attempt && !home.busy, '失败汇报应释放主会话');
     await first.service.reconcile();
@@ -335,7 +334,7 @@ test('远端 Redis 子任务的命令、问答、续跑、封组投递与启动�
   const openedGroup = actions.group({ action: 'open', title: 'M2 汇聚' });
   groupId = openedGroup.groupId;
   const groupPath = conversation + '/task-groups';
-  const descriptor = (await (await post(conversation + '/tasks', { instruction: 'M2先完成', groupId, capabilities: [] })).json()).task;
+  const descriptor = createTask({ instruction: 'M2先完成', groupId, capabilities: [] }).task;
   await until(() => first.service.get(id, descriptor.taskId)?.status === 'completed', '先完成的组成员需要进入终态');
   assert.equal(first.service.get(id, descriptor.taskId)?.deliveryState, 'none');
   assert(!first.service.ledger.deliveries(id).some(batch => batch.taskIds.includes(descriptor.taskId)));
@@ -351,7 +350,7 @@ test('远端 Redis 子任务的命令、问答、续跑、封组投递与启动�
   assert.equal(completedMemberGroup.version, finalizingMemberGroup.version + 1);
   assert(completedMemberGroup.updatedAt > finalizingMemberGroup.updatedAt);
   const beforeChild = first.registry.eventCursor;
-  const child = (await (await post(conversation + '/tasks', { instruction: 'M2子任务提问', groupId, capabilities: [] })).json()).task;
+  const child = createTask({ instruction: 'M2子任务提问', groupId, capabilities: [] }).task;
   const childPath = conversation + '/tasks/' + child.taskId;
   const summary = () => first.service.get(id, child.taskId)!;
   await until(() => summary().status === 'waiting_human', '子任务应挂起等待人类回答');
@@ -382,7 +381,7 @@ test('远端 Redis 子任务的命令、问答、续跑、封组投递与启动�
     { taskId: descriptor.taskId, runSeq: 1, status: 'completed', title: descriptor.title },
     { taskId: child.taskId, runSeq: 1, status: 'waiting_human', title: child.title },
   ]);
-  assert.equal((await post(conversation + '/tasks', { instruction: '迟到成员', groupId })).status, 409);
+  assert.throws(() => createTask({ instruction: '迟到成员', groupId }), /已封组/);
 
   const sent = await post(childPath + '/commands', { type: 'steer', text: 'M2下行指导', runSeq: 1 });
   assert.equal(sent.status, 202);
@@ -601,12 +600,12 @@ test('远端 Redis 子任务的命令、问答、续跑、封组投递与启动�
   assert.deepEqual((await (await fetch(childPath + '/detail')).json()).events, repaired);
   await dropFirstCompletion('{"event":"task_completed"');
 
-  const tail = (await (await post(conversation + '/tasks', { instruction: 'M2最后一次补派', capabilities: [] })).json()).task;
+  const tail = createTask({ instruction: 'M2最后一次补派', capabilities: [] }).task;
   await until(() => first.service.get(id, tail.taskId)?.deliveryState === 'reported', '收尾边界必须清空已受理命令');
   assert.equal(first.service.ledger.commands(tail.taskId)[0].state, 'applied');
   assert(bodies.some(body => JSON.stringify(body.input).includes('M2收尾时已受理')), '收尾命令必须进入原代次模型上下文');
 
-  const earlyExit = (await (await post(conversation + '/tasks', { instruction: 'M2收到回答后提前退出', capabilities: [] })).json()).task;
+  const earlyExit = createTask({ instruction: 'M2收到回答后提前退出', capabilities: [] }).task;
   const earlyPath = conversation + '/tasks/' + earlyExit.taskId;
   const earlyRun = () => first.service.get(id, earlyExit.taskId)!;
   await until(() => earlyRun().status === 'waiting_human', '提前退出用例应先挂起问题');
@@ -631,7 +630,7 @@ test('远端 Redis 子任务的命令、问答、续跑、封组投递与启动�
     persist.call(this, entry);
   });
   try {
-    const fault = (await (await post(conversation + '/tasks', { instruction: 'M2盘故障', capabilities: [] })).json()).task;
+    const fault = createTask({ instruction: 'M2盘故障', capabilities: [] }).task;
     await until(() => first.service.get(id, fault.taskId)?.status === 'failed', '写盘失败应结束任务');
     assert(writeFailed);
     const [command] = first.service.ledger.commands(fault.taskId);
@@ -643,7 +642,7 @@ test('远端 Redis 子任务的命令、问答、续跑、封组投递与启动�
     diskFault.mock.restore();
   }
 
-  const cancelledChild = (await (await post(conversation + '/tasks', { instruction: 'M2子任务取消提问', capabilities: [] })).json()).task;
+  const cancelledChild = createTask({ instruction: 'M2子任务取消提问', capabilities: [] }).task;
   const cancelledPath = conversation + '/tasks/' + cancelledChild.taskId;
   const cancelling = () => first.service.get(id, cancelledChild.taskId)!;
   await until(() => cancelling().status === 'waiting_human', '取消用例应先挂起问题');
@@ -745,7 +744,8 @@ test('远端 Redis 子任务的命令、问答、续跑、封组投递与启动�
     entry.details.batchId === initialReport.batchId).length, 1);
 
   const restoredConversation = `${reopened.base}/api/conversations/${id}`;
-  const active = await (await post(restoredConversation + '/tasks', { instruction: '运行中取消', capabilities: [] })).json();
+  const createRestoredTask = (input: Record<string, unknown>) => ({ task: reopened.registry.createAsyncTask(id, input) });
+  const active = createRestoredTask({ instruction: '运行中取消', capabilities: [] });
   const key = active.task;
   await until(() => reopened.service.get(id, key.taskId)?.status === 'running', '子任务必须运行后再尝试停机');
   const conflict = await fetch(reopened.base + '/api/shutdown', { method: 'POST' });
@@ -758,7 +758,7 @@ test('远端 Redis 子任务的命令、问答、续跑、封组投递与启动�
     (event.task as { version: number; cancelRequested: boolean }).cancelRequested &&
     (event.task as { version: number }).version === cancel.task.version));
   await until(() => reopened.service.get(id, key.taskId)?.deliveryState === 'reported', '取消后应完成收尾与汇报');
-  const inFlightReport = await (await post(restoredConversation + '/tasks', { instruction: '归档竞态回归', capabilities: [] })).json();
+  const inFlightReport = createRestoredTask({ instruction: '归档竞态回归', capabilities: [] });
   await until(() => reportEntered, '自动汇报应进入模型并等待响应');
   const archiveConflict = await post(restoredConversation + '/archive', {});
   assert.equal(archiveConflict.status, 409);
@@ -766,7 +766,7 @@ test('远端 Redis 子任务的命令、问答、续跑、封组投递与启动�
   releaseReport();
   await until(() => reopened.service.get(id, inFlightReport.task.taskId)?.deliveryState === 'reported' &&
     !reopened.registry.get(id)!.busy, '自动汇报正常结束后应释放归档边界');
-  const late = await (await post(restoredConversation + '/tasks', { instruction: '归档时等待回答', capabilities: [] })).json();
+  const late = createRestoredTask({ instruction: '归档时等待回答', capabilities: [] });
   const lateRun = () => reopened.service.get(id, late.task.taskId)!;
   await until(() => lateRun().status === 'waiting_human', '待归档任务应先挂起问题');
   const latePath = restoredConversation + '/tasks/' + late.task.taskId;
@@ -775,7 +775,7 @@ test('远端 Redis 子任务的命令、问答、续跑、封组投递与启动�
   assert.equal(archive.status, 200);
   assert.equal((await archive.json()).conversation.archived, true);
   const archivedReports = reportRequests;
-  assert.equal((await post(restoredConversation + '/tasks', { instruction: '不能派发' })).status, 409);
+  assert.throws(() => createRestoredTask({ instruction: '不能派发' }), /归档/);
   const archivedChatError = { message: '会话已归档，取消归档后可发送指令或回答提问。' };
   const archivedCommand = await post(latePath + '/commands', { type: 'steer', text: '归档后禁止发送', runSeq: 1 });
   assert.equal(archivedCommand.status, 409);
@@ -820,10 +820,10 @@ test('远端 Redis 子任务的命令、问答、续跑、封组投递与启动�
   const restored = reopened.registry.get(id)!;
   await until(() => !restored.busy, '主会话应持久化原分支节点');
   const branchGroup = reopened.registry.asyncTaskActions(id)!.group({ action: 'open', title: '跨分叉' });
-  const old = (await (await post(restoredConversation + '/tasks', { instruction: '运行中取消', capabilities: [] })).json()).task;
-  const oldGroupMember = (await (await post(restoredConversation + '/tasks', {
+  const old = createRestoredTask({ instruction: '运行中取消', capabilities: [] }).task;
+  const oldGroupMember = createRestoredTask({
     groupId: branchGroup.groupId, instruction: '旧分支成员', capabilities: [],
-  })).json()).task;
+  }).task;
   const anchor = reopened.service.get(id, old.taskId)!.deliveryAnchorLeafId;
   assert(anchor);
   await until(() => reopened.service.get(id, old.taskId)?.status === 'running', '旧分支任务应处于执行中');
@@ -832,9 +832,9 @@ test('远端 Redis 子任务的命令、问答、续跑、封组投递与启动�
   await until(() => !restored.busy, '主会话应持久化新分支节点');
   const newAnchor = restored.persistedLeafId();
   assert(newAnchor && newAnchor !== anchor);
-  const newGroupMember = (await (await post(restoredConversation + '/tasks', {
+  const newGroupMember = createRestoredTask({
     groupId: branchGroup.groupId, instruction: '新分支成员', capabilities: [],
-  })).json()).task;
+  }).task;
   const reportBeforeBranch = reportRequests;
   await post(restoredConversation + '/tasks/' + old.taskId + '/cancel', { runSeq: 1 });
   await until(() => reopened.service.get(id, old.taskId)?.deliveryState === 'orphaned_branch', '旧分支结果应标为孤立');

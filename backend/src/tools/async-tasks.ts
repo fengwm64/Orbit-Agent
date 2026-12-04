@@ -87,7 +87,8 @@ export function createAsyncTaskTools(actions: AsyncTaskActions): ToolDefinition[
     async execute(_id, input, signal) {
       signal?.throwIfAborted();
       const { taskId, runSeq, status, title } = actions.create(input);
-      return result({ taskId, runSeq, status, title }, '后台结算后会自动汇报。现在继续当前工作或回复用户，无需轮询。');
+      return result({ taskId, runSeq, status, title },
+        `后台结算后会自动汇报。现在继续当前工作或回复用户，无需轮询。回复中用 [子任务名](#subagent-${taskId}) 引用这个子任务。`);
     } };
   const statusTool: ToolDefinition<typeof status.parameters> = { ...status,
     async execute(_id, input, signal) {

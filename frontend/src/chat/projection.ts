@@ -318,6 +318,7 @@ export interface TaskReply {
   segments: ReplySegment[]; activeMessageKey?: string; toolCalls: number; toolErrors: number;
   taskState?: { objective: string; steps: TaskStep[] };
   deliveredArtifacts?: ConversationFile[];
+  subagentIds?: string[];
   environments?: EnvironmentSessionSummary[];
   wake?: { kind: string; title: string; summary?: string };
   note?: string; durationMs?: number;
@@ -602,6 +603,14 @@ export function projectEvents(events: WorkspaceEvent[]): Projection {
       const modelOutput = record(event.modelOutput);
       if (typeof modelOutput.text === 'string') card.modelOutput = { text: modelOutput.text, images: Number(modelOutput.images) || 0 };
       card.summary = describeResult(event) || card.initialSummary;
+      if (!event.isError && event.tool === 'task_create') {
+        const result = record(event.result);
+        const subagentId = text(result.taskId) || text(record(result.task).taskId);
+        if (subagentId) {
+          const ids = value.subagentIds ??= [];
+          if (!ids.includes(subagentId)) ids.push(subagentId);
+        }
+      }
       if (event.tool === 'phone_tap') {
         const observationId = tapsByCall.get(card.callId);
         const tap = observationId ? taps[observationId]?.find(item => item.callId === card.callId) : undefined;

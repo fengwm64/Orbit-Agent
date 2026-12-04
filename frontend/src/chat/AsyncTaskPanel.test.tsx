@@ -38,7 +38,7 @@ describe('AsyncTaskPanel', () => {
         status: 'completed',
         capabilities: ['computer', 'browser'],
         progress: undefined,
-        summary: '已完成 11 月数据分析并生成 CSV 报告。',
+        summary: '已完成 **11 月数据分析**并生成 CSV 报告。',
         deliveryState: 'reported',
         artifacts: [
           {
@@ -73,7 +73,6 @@ describe('AsyncTaskPanel', () => {
       <AsyncTaskPanel
         conversationId="conv-1"
         tasks={tasks}
-        onCreateTask={vi.fn()}
         onCancelTask={vi.fn()}
       />,
     );
@@ -89,14 +88,21 @@ describe('AsyncTaskPanel', () => {
 
     expect(screen.getByText('生成月度报告')).toBeInTheDocument();
     expect(screen.getByText('已完成')).toBeInTheDocument();
-    expect(screen.getByText('已汇报')).toBeInTheDocument();
+    const summaryToggle = screen.getByRole('button', { name: '展开任务详情 生成月度报告' });
+    expect(summaryToggle).toHaveAttribute('aria-expanded', 'false');
     expect(screen.getByText('已完成 11 月数据分析并生成 CSV 报告。')).toBeInTheDocument();
+    await user.click(summaryToggle);
+    expect(screen.getByText('已汇报')).toBeInTheDocument();
+    expect(screen.getByText('11 月数据分析').tagName).toBe('STRONG');
 
     const artifactLink = screen.getByRole('link', { name: /monthly-report\.csv/ });
     expect(artifactLink).toHaveAttribute('href', '/api/conversations/conv-1/artifacts/art-1/content');
     expect(screen.queryByText('internal.log')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '收起任务详情 生成月度报告' }));
+    expect(screen.queryByRole('link', { name: /monthly-report\.csv/ })).not.toBeInTheDocument();
 
     expect(screen.getByText('失败')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '展开任务详情 尝试抓取受限页' }));
     expect(screen.getByText('待汇报')).toBeInTheDocument();
     expect(screen.getByText('目标站点超时未响应')).toBeInTheDocument();
 
@@ -107,53 +113,21 @@ describe('AsyncTaskPanel', () => {
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
   });
 
-  it('无子任务时展示轻量入口，新建对话框默认勾选 Web/Computer/Browser 且提交调用 onCreateTask', async () => {
-    const user = userEvent.setup();
-    const created = makeTask({ taskId: 'sub-new', title: '自动巡检' });
-    const onCreateTask = vi.fn().mockResolvedValue(created);
-
-    render(
-      <AsyncTaskPanel
-        conversationId="conv-1"
-        tasks={[]}
-        onCreateTask={onCreateTask}
-        onCancelTask={vi.fn()}
-      />,
-    );
-
-    const panel = screen.getByRole('region', { name: '后台异步任务' });
-    expect(panel).toHaveClass('is-empty');
-
-    await user.click(screen.getByRole('button', { name: '新建后台任务' }));
-    const dialog = screen.getByRole('dialog', { name: '新建后台任务' });
-
-    const webBox = within(dialog).getByLabelText('Web');
-    const computerBox = within(dialog).getByLabelText('Computer');
-    const browserBox = within(dialog).getByLabelText('Browser');
-    const phoneBox = within(dialog).getByLabelText('Phone');
-    expect(webBox).toBeChecked();
-    expect(computerBox).toBeChecked();
-    expect(browserBox).toBeChecked();
-    expect(phoneBox).not.toBeChecked();
-
-    const submit = within(dialog).getByRole('button', { name: '启动任务' });
-    expect(submit).toBeDisabled();
-
-    await user.type(within(dialog).getByLabelText('任务指令'), '巡检三个监控面板并汇总异常');
-    await user.type(within(dialog).getByLabelText('任务标题（可选）'), '自动巡检');
-    await user.click(browserBox); // 取消 Browser
-    await user.click(phoneBox);   // 勾选 Phone
-
-    expect(submit).toBeEnabled();
-    await user.click(submit);
-
-    await waitFor(() => expect(onCreateTask).toHaveBeenCalledTimes(1));
-    expect(onCreateTask).toHaveBeenCalledWith({
-      instruction: '巡检三个监控面板并汇总异常',
-      title: '自动巡检',
-      capabilities: ['web', 'computer', 'phone'],
-    });
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  it('空会话隐藏任务面板，首项任务派发后才显示列表，完成时保持折叠', async () => {
+    const props = { conversationId: 'conv-1', onCancelTask: vi.fn() };
+    const { rerender } = render(<AsyncTaskPanel {...props} tasks={[]} />);
+    expect(screen.queryByRole('region', { name: '后台异步任务' })).not.toBeInTheDocument();
+    rerender(<AsyncTaskPanel {...props} tasks={[makeTask()]} />);
+    expect(screen.getByRole('region', { name: '后台异步任务' })).toBeInTheDocument();
+    expect(screen.getByText('抓取竞品价格')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '新建后台任务' })).not.toBeInTheDocument();
+    const panelToggle = screen.getByRole('button', { name: /后台任务 · 1 运行中/ });
+    await userEvent.click(panelToggle);
+    rerender(<AsyncTaskPanel {...props} tasks={[makeTask({ status: 'completed', summary: '完成价格表' })]} />);
+    expect(panelToggle).toHaveAttribute('aria-expanded', 'false');
+    await userEvent.click(panelToggle);
+    expect(screen.getByRole('button', { name: '展开任务详情 抓取竞品价格' })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByText('完成价格表')).toBeInTheDocument();
   });
 
   it('取消按钮在请求在途时防连点，终态或 finalizing 不展示取消按钮', async () => {
@@ -172,7 +146,6 @@ describe('AsyncTaskPanel', () => {
       <AsyncTaskPanel
         conversationId="conv-1"
         tasks={tasks}
-        onCreateTask={vi.fn()}
         onCancelTask={onCancelTask}
       />,
     );
@@ -212,7 +185,6 @@ describe('AsyncTaskPanel', () => {
       <AsyncTaskPanel
         conversationId="conv-1"
         tasks={tasks}
-        onCreateTask={vi.fn()}
         onCancelTask={onCancelTask}
       />,
     );
@@ -235,7 +207,8 @@ describe('AsyncTaskPanel', () => {
     expect(screen.getAllByText('正在取消')).toHaveLength(2);
   });
 
-  it('[P1-4] 正确展示 paused_by_user 与 report_failed 汇报状态标签', () => {
+  it('[P1-4] 正确展示 paused_by_user 与 report_failed 汇报状态标签', async () => {
+    const user = userEvent.setup();
     const tasks: AsyncTaskSummary[] = [
       makeTask({ taskId: 'sub-paused', title: '暂停汇报任务', status: 'completed', deliveryState: 'paused_by_user' }),
       makeTask({ taskId: 'sub-failed-report', title: '汇报失败任务', status: 'completed', deliveryState: 'report_failed' }),
@@ -245,11 +218,12 @@ describe('AsyncTaskPanel', () => {
       <AsyncTaskPanel
         conversationId="conv-1"
         tasks={tasks}
-        onCreateTask={vi.fn()}
         onCancelTask={vi.fn()}
       />,
     );
 
+    await user.click(screen.getByRole('button', { name: '展开任务详情 暂停汇报任务' }));
+    await user.click(screen.getByRole('button', { name: '展开任务详情 汇报失败任务' }));
     expect(screen.getByText('汇报已暂停')).toBeInTheDocument();
     expect(screen.getByText('汇报失败')).toBeInTheDocument();
   });
@@ -323,7 +297,6 @@ describe('AsyncTaskPanel', () => {
         conversationId="conv-1"
         tasks={tasks}
         taskGroups={taskGroups}
-        onCreateTask={vi.fn()}
         onCancelTask={vi.fn()}
         onOpenTask={onOpenTask}
         onMarkTaskRead={onMarkTaskRead}
@@ -342,7 +315,7 @@ describe('AsyncTaskPanel', () => {
     expect(screen.getByText('等待回答')).toBeInTheDocument();
     expect(screen.getByText(/是否允许导出敏感字段/)).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: '进入侧聊回应' }));
+    await user.click(screen.getByRole('button', { name: '打开侧聊 核验账号权限' }));
     expect(onOpenTask).toHaveBeenCalledWith(tasks[0]);
 
     // 终态未读卡片可单独标为已读
@@ -377,7 +350,6 @@ describe('AsyncTaskPanel', () => {
           makeTask({ taskId: 'sub-2', runSeq: 1, title: '通信论文', status: 'running', groupId: 'grp-1' }),
         ]}
         taskGroups={[group]}
-        onCreateTask={vi.fn()}
         onCancelTask={onCancelTask}
       />,
     );
@@ -395,7 +367,6 @@ describe('AsyncTaskPanel', () => {
           makeTask({ taskId: 'sub-2', runSeq: 1, title: '通信论文', status: 'running', groupId: 'grp-1' }),
         ]}
         taskGroups={[group]}
-        onCreateTask={vi.fn()}
         onCancelTask={onCancelTask}
       />,
     );
@@ -403,6 +374,8 @@ describe('AsyncTaskPanel', () => {
     const strip = screen.getByLabelText('任务组汇聚进度');
     expect(within(strip).getByText('等待齐备 1/2')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '取消任务 Infra 论文' })).toBeEnabled();
+    await user.click(screen.getByRole('button', { name: '展开任务详情 Infra 论文' }));
+    await user.click(screen.getByRole('button', { name: '展开任务详情 通信论文' }));
     // 仅有 sub-2 (run #1) 的卡片带组标签，sub-1 (run #2) 不再误贴 run #1 的组标签
     expect(screen.getAllByTitle('属于任务组：双论文调研组')).toHaveLength(1);
   });
@@ -440,7 +413,6 @@ describe('AsyncTaskPanel', () => {
         resourceFences={[
           { resource: 'browser', fenced: true, reason: '浏览器会话异常挂起', fencedUntil: '2026-12-04T19:00:00.000Z' },
         ]}
-        onCreateTask={vi.fn()}
         onCancelTask={vi.fn()}
         onResetResourceFence={onResetResourceFence}
       />,
@@ -451,6 +423,8 @@ describe('AsyncTaskPanel', () => {
     expect(within(fenceStrip).getByText('浏览器')).toBeInTheDocument();
     expect(within(fenceStrip).getByText(/浏览器会话异常挂起/)).toBeInTheDocument();
 
+    await user.click(screen.getByRole('button', { name: '展开任务详情 手机下单核对' }));
+    await user.click(screen.getByRole('button', { name: '展开任务详情 人工扫码登录' }));
     // waiting_resource 卡片与全局封锁条均展示独占资源标签、隔离封锁原因与截止时间
     expect(screen.getByText('手机')).toBeInTheDocument();
     expect(screen.getByText('手机独占资源处于异常隔离期')).toBeInTheDocument();
@@ -479,7 +453,7 @@ describe('AsyncTaskPanel', () => {
     await waitFor(() => expect(onResetResourceFence).toHaveBeenCalledWith('browser'));
   });
 
-  it('[M3] 归档时禁用新建后台任务，取消归档后展示确定性完成横幅并防连点一键导入', async () => {
+  it('[M3] 归档期间隐藏待导入横幅，取消归档后展示确定性完成横幅并防连点一键导入', async () => {
     const user = userEvent.setup();
     let resolveImport!: () => void;
     const onImportDeliveryBatch = vi.fn(() => new Promise<void>(resolve => { resolveImport = resolve; }));
@@ -500,30 +474,24 @@ describe('AsyncTaskPanel', () => {
         tasks={[]}
         archived={true}
         deferredBatches={deferredBatches}
-        onCreateTask={vi.fn()}
         onCancelTask={vi.fn()}
         onImportDeliveryBatch={onImportDeliveryBatch}
       />,
     );
 
-    // 归档态禁用「新建后台任务」，且不展示取消归档完成横幅
-    expect(screen.getByRole('button', { name: '新建后台任务' })).toBeDisabled();
     expect(screen.queryByText(/归档期间有/)).not.toBeInTheDocument();
 
-    // 取消归档后恢复「新建后台任务」并展示确定性完成横幅
     rerender(
       <AsyncTaskPanel
         conversationId="conv-1"
         tasks={[]}
         archived={false}
         deferredBatches={deferredBatches}
-        onCreateTask={vi.fn()}
         onCancelTask={vi.fn()}
         onImportDeliveryBatch={onImportDeliveryBatch}
       />,
     );
 
-    expect(screen.getByRole('button', { name: '新建后台任务' })).toBeEnabled();
     expect(screen.getByText('归档期间有 2 个子任务已完成')).toBeInTheDocument();
     expect(screen.getByText('抓取行业研报、对比季度数据')).toBeInTheDocument();
 
@@ -593,12 +561,12 @@ describe('AsyncTaskPanel', () => {
         tasks={tasks}
         taskGroups={taskGroups}
         deferredBatches={deferredBatches}
-        onCreateTask={vi.fn()}
         onCancelTask={vi.fn()}
         onImportDeliveryBatch={onImportDeliveryBatch}
       />,
     );
 
+    await user.click(screen.getByRole('button', { name: '展开任务详情 历史分支调研' }));
     // 历史分支徽标与引入当前分支按钮
     expect(screen.getByText('来自历史分支')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '引入当前分支' }));
@@ -690,7 +658,6 @@ describe('AsyncTaskPanel', () => {
         tasks={tasks}
         taskGroups={taskGroups}
         deferredBatches={deferredBatches}
-        onCreateTask={vi.fn()}
         onCancelTask={vi.fn()}
         onImportDeliveryBatch={onImportDeliveryBatch}
       />,
@@ -751,7 +718,6 @@ describe('AsyncTaskPanel', () => {
         tasks={[]}
         syncing={true}
         deferredBatches={deferredBatches}
-        onCreateTask={vi.fn()}
         onCancelTask={vi.fn()}
         onImportDeliveryBatch={onImportDeliveryBatch}
         onRetrySync={onRetrySync}
@@ -769,7 +735,6 @@ describe('AsyncTaskPanel', () => {
         syncing={false}
         syncError="网络断开"
         deferredBatches={deferredBatches}
-        onCreateTask={vi.fn()}
         onCancelTask={vi.fn()}
         onImportDeliveryBatch={onImportDeliveryBatch}
         onRetrySync={onRetrySync}
@@ -805,7 +770,6 @@ describe('AsyncTaskPanel', () => {
         tasks={[]}
         deferredBatches={[batchA]}
         importingBatchIds={[]}
-        onCreateTask={vi.fn()}
         onCancelTask={vi.fn()}
         onImportDeliveryBatch={onImportDeliveryBatch}
       />,
@@ -822,7 +786,6 @@ describe('AsyncTaskPanel', () => {
         tasks={[]}
         deferredBatches={[]}
         importingBatchIds={['batch-1']}
-        onCreateTask={vi.fn()}
         onCancelTask={vi.fn()}
         onImportDeliveryBatch={onImportDeliveryBatch}
       />,
@@ -835,7 +798,6 @@ describe('AsyncTaskPanel', () => {
         tasks={[]}
         deferredBatches={[batchA]}
         importingBatchIds={['batch-1']}
-        onCreateTask={vi.fn()}
         onCancelTask={vi.fn()}
         onImportDeliveryBatch={onImportDeliveryBatch}
       />,
@@ -853,7 +815,6 @@ describe('AsyncTaskPanel', () => {
         tasks={[]}
         deferredBatches={[batchA]}
         importingBatchIds={[]}
-        onCreateTask={vi.fn()}
         onCancelTask={vi.fn()}
         onImportDeliveryBatch={onImportDeliveryBatch}
       />,

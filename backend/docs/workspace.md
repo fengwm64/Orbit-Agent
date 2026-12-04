@@ -76,7 +76,7 @@ REST 会话快照附带子任务、任务组和全局 `cursor`。子任务详情
 - `GET /api/conversations/:id/artifacts` 返回 `{artifacts: [...]}`，每项包含元数据、来源和当前活动分支中的 `delivered` 状态。
 - `GET /api/conversations/:id/artifacts/:artifactId/content` 以流式响应下载。加 `?inline=1` 可预览服务端按扩展名确认的类型，光栅图还须通过文件头检查。`maxBytes` 为可选的正整数字节上限，文本预览取前 128 KiB 加一个字节以判断截断。
 - `GET /api/conversations/:id/tasks` 返回 `{ tasks }`，`GET /api/conversations/:id/tasks/:taskId` 返回 `{ task }`。
-- `POST /api/conversations/:id/tasks` 接受必填的 `instruction` 与可选的 `title`、`capabilities`、`model`、`groupId`，返回 201 `{ task }`。
+- 主代理通过 `task_create` 派发子任务。工作台在首个子任务出现后显示任务列表，回复中的子任务引用和任务行均可打开侧聊，任务详情可单独展开。
 - `POST /api/conversations/:id/tasks/:taskId/commands` 接受 `{ runSeq, type, text }`。受理时返回 202。代次已变化或当前代次已停止接收命令时返回 409，`reason` 分别为 `run_seq_mismatch` 或 `task_already_finished`。
 - `POST /api/conversations/:id/tasks/:taskId/resume` 接受 `{ runSeq, instruction, capabilities? }`，返回新代次的 `{ task }`。代次已变化或当前代次尚未终结时返回 409，`reason` 分别为 `run_seq_mismatch` 或 `task_not_terminal`。
 - `POST /api/conversations/:id/tasks/:taskId/cancel` 接受 `{ runSeq }`，返回 `{ task, outcome }`。代次已变化时返回 409，`outcome` 为 `run_seq_mismatch`。这三个操作均要求正整数 `runSeq`。

@@ -437,10 +437,6 @@ export function createWorkspaceServer(registry: SessionRegistry, config: UiConfi
           }
         }
         if (request.method === 'POST') {
-          if (path === 'tasks') {
-            if (!subagents) throw new HttpError(503, '异步子任务服务未配置。');
-            return json(response, 201, { task: registry.createAsyncTask(id, await readJson(request, config.maxRequestBytes)) });
-          }
           if (taskId && action && action !== 'detail') {
             if (rawEffectId) {
               const body = await readJson(request, config.maxRequestBytes);

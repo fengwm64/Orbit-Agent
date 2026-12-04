@@ -9,7 +9,6 @@ import {
   Clock3,
   CornerDownRight,
   Globe,
-  Layers,
   Paperclip,
   RefreshCw,
   RotateCcw,
@@ -42,6 +41,7 @@ import { EXCLUSIVE_RESOURCE_LABELS, formatDeadlineTime } from './asyncTaskFormat
 import { Button, IconButton } from '../components/Button';
 import { fileSize } from './ConversationFiles';
 import { Markdown } from './Markdown';
+import { TaskAvatar } from './TaskAvatar';
 import { describeArgs, describeResult, duration, toolLabels } from './projection';
 
 const CAPABILITY_LABELS: Record<AsyncTaskCapability, string> = {
@@ -816,7 +816,7 @@ export function AsyncTaskSideChat({
         <header className="sidechat-header">
           <div className="sidechat-header-main">
             <div className="sidechat-title-row">
-              <Layers size={14} className="sidechat-title-icon" />
+              <TaskAvatar taskId={task.taskId} />
               <h2 className="sidechat-title" title={displayTitle}>{displayTitle}</h2>
               <span className="async-task-seq">run #{task.runSeq}</span>
             </div>
@@ -991,7 +991,7 @@ export function AsyncTaskSideChat({
         >
           <div className="sidechat-instruction-box">
             <span className="sidechat-instruction-label">初始指令</span>
-            <p className="sidechat-instruction-text">{task.instruction}</p>
+            <Markdown source={task.instruction} className="sidechat-instruction-text" />
           </div>
 
           {task.status === 'interrupted' && (

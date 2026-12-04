@@ -2033,15 +2033,6 @@ export class WorkspaceStore {
     return task;
   }
 
-  async createAsyncTask(
-    conversationId: string,
-    body: { title?: string; instruction: string; capabilities?: AsyncTaskCapability[]; model?: string },
-  ): Promise<AsyncTaskSummary> {
-    const { task } = await api.createTask(conversationId, body);
-    this.upsertLocalAsyncTask(conversationId, task, 'rest');
-    return task;
-  }
-
   async cancelAsyncTask(conversationId: string, taskId: string, runSeq: number): Promise<{ task: AsyncTaskSummary; outcome: AsyncTaskCancelOutcome; message?: string }> {
     const result = await api.cancelTask(conversationId, taskId, runSeq);
     const task: AsyncTaskSummary = result.outcome === 'cancel_requested'

@@ -133,8 +133,6 @@ export const api = {
     request<{ tasks: AsyncTaskSummary[] }>(`/api/conversations/${encodeURIComponent(id)}/tasks`),
   getTask: (id: string, taskId: string) =>
     request<{ task: AsyncTaskSummary }>(`/api/conversations/${encodeURIComponent(id)}/tasks/${encodeURIComponent(taskId)}`),
-  createTask: (id: string, body: { title?: string; instruction: string; capabilities?: AsyncTaskCapability[]; model?: string }) =>
-    post<{ task: AsyncTaskSummary }>(`/api/conversations/${encodeURIComponent(id)}/tasks`, body),
   cancelTask: async (id: string, taskId: string, runSeq: number) => {
     const response = await fetch(`/api/conversations/${encodeURIComponent(id)}/tasks/${encodeURIComponent(taskId)}/cancel`, {
       method: 'POST',

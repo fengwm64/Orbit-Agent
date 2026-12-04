@@ -445,7 +445,7 @@ describe('异步子任务状态、SSE 事件与恢复', () => {
     } finally { vi.unstubAllGlobals(); }
   });
 
-  it('[P1-2] 完全相同毫秒 updatedAt 下，延迟的旧版 REST 创建/取消回执绝不覆盖新版 SSE', async () => {
+  it('[P1-2] 完全相同毫秒 updatedAt 下，延迟的旧版 REST 取消回执绝不覆盖新版 SSE', async () => {
     const sameMs = '2026-12-04T10:00:00.000Z';
     const store = new WorkspaceStore();
     const internal = store as any;
@@ -456,12 +456,8 @@ describe('异步子任务状态、SSE 事件与恢复', () => {
       tools: [],
     };
 
-    let resolveCreate!: (value: Response) => void;
     let resolveCancel!: (value: Response) => void;
     const fetcher = vi.fn((url: string) => {
-      if (url === '/api/conversations/a/tasks') {
-        return new Promise<Response>(resolve => { resolveCreate = resolve; });
-      }
       if (url === '/api/conversations/a/tasks/sub-same-ms/cancel') {
         return new Promise<Response>(resolve => { resolveCancel = resolve; });
       }
@@ -469,8 +465,6 @@ describe('异步子任务状态、SSE 事件与恢复', () => {
     });
     vi.stubGlobal('fetch', fetcher);
     try {
-      // 1) 创建请求在途，期间先收到同毫秒的 SSE v2 (running)
-      const creating = store.createAsyncTask('a', { instruction: '同毫秒测试' });
       const sseRunningV2 = makeAsyncTask({
         taskId: 'sub-same-ms',
         status: 'running',
@@ -483,24 +477,6 @@ describe('异步子任务状态、SSE 事件与恢复', () => {
         summary: { ...summary, runningSubagentCount: 1 },
       }));
 
-      // 延迟返回的 REST 创建回执（同毫秒 updatedAt，version: 1, queued）
-      resolveCreate(Response.json({
-        task: makeAsyncTask({
-          taskId: 'sub-same-ms',
-          status: 'queued',
-          version: 1,
-          updatedAt: sameMs,
-        }),
-      }));
-      await creating;
-
-      expect(internal.state.data.a.asyncTasks[0]).toMatchObject({
-        taskId: 'sub-same-ms',
-        status: 'running',
-        version: 2,
-      });
-
-      // 2) 取消请求在途，期间先收到同毫秒的 SSE v3 (completed + reported)
       const cancelling = store.cancelAsyncTask('a', 'sub-same-ms', 1);
       const sseReportedV3 = makeAsyncTask({
         taskId: 'sub-same-ms',
@@ -632,7 +608,7 @@ describe('异步子任务状态、SSE 事件与恢复', () => {
     } finally { vi.unstubAllGlobals(); }
   });
 
-  it('[P1-2] load() 延迟返回的旧快照不会抹掉已受理的 REST createAsyncTask 与 cancelAsyncTask 结果', async () => {
+  it('[P1-2] load() 延迟返回的旧快照不会抹掉新派发任务事件与 REST 取消回执', async () => {
     const store = new WorkspaceStore();
     const internal = store as any;
     const existingTask = makeAsyncTask({ taskId: 'sub-existing', status: 'running', version: 1 });
@@ -647,9 +623,6 @@ describe('异步子任务状态、SSE 事件与恢复', () => {
     const snapshotGate = new Promise<Response>(resolve => { resolveSnapshot = resolve; });
     vi.stubGlobal('fetch', vi.fn(async (input: string, init?: RequestInit) => {
       if (input === '/api/conversations/a' && (!init?.method || init.method === 'GET')) return snapshotGate;
-      if (input === '/api/conversations/a/tasks' && init?.method === 'POST') {
-        return Response.json({ task: makeAsyncTask({ taskId: 'sub-new', title: '新任务', status: 'queued', version: 1 }) });
-      }
       if (input === '/api/conversations/a/tasks/sub-existing/cancel' && init?.method === 'POST') {
         return Response.json({
           outcome: 'cancel_requested',
@@ -661,8 +634,11 @@ describe('异步子任务状态、SSE 事件与恢复', () => {
     try {
       // 发起较早采样的强制重载快照（只含 sub-existing v1，无 sub-new，无 cancelRequested）
       const loading = store.load('a', true);
-      // 快照在途期间，用户经 REST 创建 sub-new 并取消 sub-existing
-      await store.createAsyncTask('a', { instruction: '新建后台调研' });
+      // 快照在途期间，主代理派发 sub-new，用户取消 sub-existing。
+      internal.receive(live(0, 'async_task_created', {
+        cursor: 11,
+        task: makeAsyncTask({ taskId: 'sub-new', title: '新任务', status: 'queued', version: 1 }),
+      }));
       await store.cancelAsyncTask('a', 'sub-existing', 1);
 
       // 较早采样的旧快照随后返回

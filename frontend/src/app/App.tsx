@@ -348,7 +348,7 @@ export default function App() {
         {selectedId && state?.conversation.archived && (
           <div className="archived-conversation-banner" role="status">
             <Archive size={14} className="archived-banner-icon" />
-            <span className="archived-banner-text">此会话已归档：暂停新建后台任务与自动汇报</span>
+            <span className="archived-banner-text">此会话已归档，自动汇报已暂停</span>
             <Button
               variant="outline"
               size="sm"
@@ -375,6 +375,8 @@ export default function App() {
             messages={<ConversationView
               conversationId={selectedId}
               projection={projection}
+              asyncTasks={data.asyncTasks}
+              onOpenAsyncTask={setSideChatTaskId}
               editingEnabled={state.capabilities.messageEditing}
               environmentControl={state.environmentControl}
               previewingEnv={rightCollapsed || trace.fullscreen ? undefined : activeEnv}
@@ -404,7 +406,6 @@ export default function App() {
               importingBatchIds={workspace.importingBatchIds}
               resourceFences={workspace.resourceFences ?? data.resourceFences}
               activeTaskId={sideChatTaskId}
-              onCreateTask={body => workspaceStore.createAsyncTask(selectedId, body)}
               onCancelTask={(taskId, runSeq) => workspaceStore.cancelAsyncTask(selectedId, taskId, runSeq)}
               onOpenTask={task => setSideChatTaskId(task.taskId)}
               onMarkTaskRead={handleMarkTaskRead}

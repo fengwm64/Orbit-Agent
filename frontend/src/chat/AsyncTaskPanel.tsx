@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import {
   AlertCircle,
@@ -11,9 +11,7 @@ import {
   GitBranch,
   Globe,
   Layers,
-  MessageSquare,
   Paperclip,
-  Plus,
   RefreshCw,
   RotateCcw,
   ShieldAlert,
@@ -25,7 +23,6 @@ import {
   isCancelableAsyncTaskStatus,
   isTerminalAsyncTaskStatus,
   type AsyncTaskCancelOutcome,
-  type AsyncTaskCapability,
   type AsyncTaskGroupSummary,
   type AsyncTaskStatus,
   type AsyncTaskSummary,
@@ -36,12 +33,11 @@ import {
 } from '../app/types';
 import { EXCLUSIVE_RESOURCE_LABELS, formatDeadlineTime } from './asyncTaskFormat';
 import { fileSize } from './ConversationFiles';
+import { Markdown, markdownPreview } from './Markdown';
+import { TaskAvatar } from './TaskAvatar';
 import { Button, IconButton } from '../components/Button';
 
-const CAPABILITY_ORDER: readonly AsyncTaskCapability[] = ['web', 'computer', 'browser', 'phone'];
-const DEFAULT_CAPABILITIES: readonly AsyncTaskCapability[] = ['web', 'computer', 'browser'];
-
-const CAPABILITY_LABELS: Record<AsyncTaskCapability, string> = {
+const CAPABILITY_LABELS: Record<AsyncTaskSummary['capabilities'][number], string> = {
   web: 'Web',
   computer: 'Computer',
   browser: 'Browser',
@@ -114,13 +110,6 @@ const DEFERRED_BATCH_META: Record<
   },
 };
 
-export interface CreateAsyncTaskInput {
-  title?: string;
-  instruction: string;
-  capabilities?: AsyncTaskCapability[];
-  model?: string;
-}
-
 export interface AsyncTaskPanelProps {
   conversationId: string;
   tasks: AsyncTaskSummary[];
@@ -132,7 +121,6 @@ export interface AsyncTaskPanelProps {
   importingBatchIds?: readonly string[];
   resourceFences?: ExclusiveResourceFenceState[];
   activeTaskId?: string;
-  onCreateTask(body: CreateAsyncTaskInput): Promise<AsyncTaskSummary>;
   onCancelTask(taskId: string, runSeq: number): Promise<{ task: AsyncTaskSummary; outcome: AsyncTaskCancelOutcome; message?: string }>;
   onOpenTask?(task: AsyncTaskSummary): void;
   onMarkTaskRead?(taskId: string, runSeq?: number, token?: string): Promise<unknown>;
@@ -160,7 +148,7 @@ function formatGroupState(
   return { label: `等待齐备 ${completed}/${total}`, tone: 'sealed' };
 }
 
-/** 主会话内可折叠的后台异步任务面板，提供任务状态概览、任务组汇聚进度、未读提示、新建、取消、侧聊入口与工件直达。 */
+/** 主会话内可折叠的后台异步任务面板，提供任务状态概览、任务组汇聚进度、未读提示、取消、侧聊入口与工件直达。 */
 export function AsyncTaskPanel({
   conversationId,
   tasks,
@@ -172,7 +160,6 @@ export function AsyncTaskPanel({
   importingBatchIds: controlledImportingBatchIds,
   resourceFences = [],
   activeTaskId,
-  onCreateTask,
   onCancelTask,
   onOpenTask,
   onMarkTaskRead,
@@ -181,12 +168,7 @@ export function AsyncTaskPanel({
   onRetrySync,
 }: AsyncTaskPanelProps) {
   const [open, setOpen] = useState(tasks.length > 0);
-  const [createOpen, setCreateOpen] = useState(false);
-  const [instruction, setInstruction] = useState('');
-  const [title, setTitle] = useState('');
-  const [selectedCaps, setSelectedCaps] = useState<Set<AsyncTaskCapability>>(() => new Set(DEFAULT_CAPABILITIES));
-  const [submitting, setSubmitting] = useState(false);
-  const [formError, setFormError] = useState('');
+  const [expandedTasks, setExpandedTasks] = useState<Set<string>>(() => new Set());
   const [panelError, setPanelError] = useState('');
   const [cancellingIds, setCancellingIds] = useState<Set<string>>(() => new Set());
   const [cancelRequestedIds, setCancelRequestedIds] = useState<Set<string>>(() => new Set());
@@ -210,7 +192,7 @@ export function AsyncTaskPanel({
       previousConversation.current = conversationId;
       previousCount.current = tasks.length;
       setOpen(tasks.length > 0);
-      setCreateOpen(false);
+      setExpandedTasks(new Set());
       setPanelError('');
       setCancellingIds(new Set());
       setCancelRequestedIds(new Set());
@@ -226,12 +208,6 @@ export function AsyncTaskPanel({
     }
     previousCount.current = tasks.length;
   }, [conversationId, tasks.length, open]);
-
-  useEffect(() => {
-    if (archived && createOpen && !submitting) {
-      setCreateOpen(false);
-    }
-  }, [archived, createOpen, submitting]);
 
   const importingBatchIds = useMemo(() => {
     const merged = new Set(localImportingBatchIds);
@@ -267,61 +243,17 @@ export function AsyncTaskPanel({
   const hasTopBanner = fencedResources.length > 0
     || Boolean(syncing || syncError)
     || (!archived && deferredBatches.length > 0);
-  const headerText = !hasTasks
-    ? '后台任务'
-    : activeCount > 0
-      ? `后台任务 · ${activeCount} 运行中 / 共 ${tasks.length}`
-      : `后台任务 · 共 ${tasks.length}`;
+  const headerText = activeCount > 0
+    ? `后台任务 · ${activeCount} 运行中 / 共 ${tasks.length}`
+    : `后台任务 · 共 ${tasks.length}`;
 
-  const openCreate = () => {
-    if (archived) return;
-    setInstruction('');
-    setTitle('');
-    setSelectedCaps(new Set(DEFAULT_CAPABILITIES));
-    setFormError('');
-    setCreateOpen(true);
-  };
-
-  const closeCreate = () => {
-    if (submitting) return;
-    setCreateOpen(false);
-    setFormError('');
-  };
-
-  const toggleCapability = (cap: AsyncTaskCapability) => {
-    setSelectedCaps(current => {
+  const toggleTaskDetails = (taskId: string) => {
+    setExpandedTasks(current => {
       const next = new Set(current);
-      if (next.has(cap)) next.delete(cap);
-      else next.add(cap);
+      if (next.has(taskId)) next.delete(taskId);
+      else next.add(taskId);
       return next;
     });
-  };
-
-  const handleCreate = async (event: FormEvent) => {
-    event.preventDefault();
-    const trimmedInstruction = instruction.trim();
-    if (!trimmedInstruction) {
-      setFormError('请输入任务指令。');
-      return;
-    }
-    const trimmedTitle = title.trim();
-    const capabilities = CAPABILITY_ORDER.filter(cap => selectedCaps.has(cap));
-    setSubmitting(true);
-    setFormError('');
-    try {
-      await onCreateTask({
-        instruction: trimmedInstruction,
-        ...(trimmedTitle ? { title: trimmedTitle } : {}),
-        capabilities,
-      });
-      setCreateOpen(false);
-      setOpen(true);
-      setPanelError('');
-    } catch (reason) {
-      setFormError(reason instanceof Error ? reason.message : String(reason));
-    } finally {
-      setSubmitting(false);
-    }
   };
 
   const handleCancel = async (task: AsyncTaskSummary) => {
@@ -432,46 +364,28 @@ export function AsyncTaskPanel({
     }
   };
 
+  if (!hasTasks && !hasTopBanner) return null;
+
   return <>
     <section
-      className={`async-task-panel${hasTasks || hasTopBanner ? '' : ' is-empty'}${activeCount > 0 ? ' has-running' : ''}${unreadCount > 0 ? ' has-unread' : ''}`}
+      className={`${hasTasks ? 'async-task-panel' : 'async-task-notices'}${activeCount > 0 ? ' has-running' : ''}`}
       data-open={hasTasks && open}
-      aria-label="后台异步任务"
+      aria-label={hasTasks ? '后台异步任务' : '工作台通知'}
     >
-      <div className="async-task-head">
-        {hasTasks ? (
-          <button
-            type="button"
-            className="async-task-toggle"
-            aria-expanded={open}
-            onClick={() => setOpen(value => !value)}
-          >
-            <Layers size={13} className="async-task-icon" />
+      {hasTasks && (
+        <div className="async-task-head">
+          <button type="button" className="async-task-toggle" aria-expanded={open} onClick={() => setOpen(value => !value)}>
+            <Layers size={14} className="async-task-icon" />
             <span className="async-task-summary-text">{headerText}</span>
             {unreadCount > 0 && (
               <span className="async-panel-unread-badge" aria-label={`${unreadCount} 个未读后台任务`}>
                 {unreadCount} 未读
               </span>
             )}
-            <ChevronDown size={13} className="async-task-chevron" />
+            <ChevronDown size={14} className="async-task-chevron" />
           </button>
-        ) : (
-          <div className="async-task-empty-label">
-            <Layers size={13} className="async-task-icon" />
-            <span>后台任务</span>
-          </div>
-        )}
-        <button
-          type="button"
-          className="async-task-new-btn"
-          disabled={archived}
-          title={archived ? '此会话已归档：暂停新建后台任务' : undefined}
-          onClick={openCreate}
-        >
-          <Plus size={12} />
-          <span>新建后台任务</span>
-        </button>
-      </div>
+        </div>
+      )}
 
       {fencedResources.length > 0 && (
         <div className="async-fence-strip" role="alert" aria-label="独占资源封锁状态">
@@ -658,45 +572,40 @@ export function AsyncTaskPanel({
                 );
                 const importingBranch = task.deliveryBatchId ? importingBatchIds.has(task.deliveryBatchId) : false;
                 const selected = activeTaskId === task.taskId;
+                const expanded = expandedTasks.has(task.taskId);
+                const preview = waitingHuman ? task.waitingQuestion?.text
+                  : waitingResource ? waitingResource.reason
+                  : terminal ? task.error || (task.summary && markdownPreview(task.summary))
+                  : task.progress;
                 const unverifiedEffects = task.pendingSideEffects?.filter(effect => effect.status === 'unverified').length ?? 0;
 
                 return (
                   <li
                     key={task.taskId}
-                    className={`async-task-card tone-${badgeTone}${unread ? ' is-unread' : ''}${selected ? ' is-selected' : ''}${waitingHuman ? ' is-waiting-human' : ''}${waitingResource ? ' is-waiting-resource' : ''}${waitingResource?.fenced ? ' is-fenced' : ''}`}
+                    className={`async-task-card tone-${badgeTone}${selected ? ' is-selected' : ''}${waitingHuman ? ' is-waiting-human' : ''}${waitingResource ? ' is-waiting-resource' : ''}${waitingResource?.fenced ? ' is-fenced' : ''}`}
                   >
                     <div className="async-task-card-top">
-                      <div className="async-task-card-heading">
-                        {unread && <span className="async-unread-dot" aria-label="未读" title="有未读更新" />}
-                        {onOpenTask ? (
-                          <button
-                            type="button"
-                            className="async-task-card-title-btn"
-                            title={displayTitle}
-                            onClick={() => onOpenTask(task)}
-                          >
-                            {displayTitle}
-                          </button>
-                        ) : (
-                          <span className="async-task-card-title" title={displayTitle}>{displayTitle}</span>
-                        )}
-                        {task.runSeq > 1 && <span className="async-task-seq">run #{task.runSeq}</span>}
-                      </div>
+                      <button
+                        type="button"
+                        className="async-task-row-main"
+                        aria-label={onOpenTask ? `打开侧聊 ${displayTitle}` : undefined}
+                        aria-expanded={onOpenTask ? undefined : expanded}
+                        onClick={() => onOpenTask ? onOpenTask(task) : toggleTaskDetails(task.taskId)}
+                      >
+                        <TaskAvatar taskId={task.taskId} />
+                        <span className="async-task-row-copy">
+                          <span className="async-task-row-title">
+                            <span className="async-task-card-title" title={displayTitle}>{displayTitle}</span>
+                            {task.runSeq > 1 && <span className="async-task-seq">run #{task.runSeq}</span>}
+                            {unread && <span className="async-unread-dot" aria-label="未读" title="有未读更新" />}
+                          </span>
+                          {preview && !expanded && <span className="async-task-row-preview" title={preview}>{preview}</span>}
+                        </span>
+                      </button>
                       <div className="async-task-card-actions">
                         <span className={`async-status-badge tone-${badgeTone}`}>{badgeLabel}</span>
                         {unverifiedEffects > 0 && (
                           <span className="async-status-badge tone-waiting">待核验 {unverifiedEffects}</span>
-                        )}
-                        {onOpenTask && (
-                          <button
-                            type="button"
-                            className="async-sidechat-btn"
-                            aria-label={`打开侧聊 ${displayTitle}`}
-                            onClick={() => onOpenTask(task)}
-                          >
-                            <MessageSquare size={11} />
-                            <span>{waitingHuman ? '去回答' : '侧聊'}</span>
-                          </button>
                         )}
                         {terminal && unread && onMarkTaskRead && (
                           <button
@@ -721,164 +630,176 @@ export function AsyncTaskPanel({
                             {cancelling ? '取消中…' : '取消'}
                           </button>
                         )}
+                        <IconButton
+                          className="async-task-expand"
+                          label={`${expanded ? '收起' : '展开'}任务详情 ${displayTitle}`}
+                          aria-expanded={expanded}
+                          onClick={() => toggleTaskDetails(task.taskId)}
+                        >
+                          <ChevronDown size={15} className="async-task-chevron" />
+                        </IconButton>
                       </div>
                     </div>
 
-                    {(task.capabilities.length > 0 || delivery || taskGroup || isHistoricalBranch) && (
-                      <div className="async-task-card-meta">
-                        {taskGroup && (
-                          <span className="async-task-group-tag" title={`属于任务组：${taskGroup.title || taskGroup.groupId}`}>
-                            <FolderKanban size={10} />
-                            <span>{taskGroup.title || '任务组'}</span>
-                          </span>
-                        )}
-                        {isHistoricalBranch && (
-                          <span className="async-branch-badge">
-                            <GitBranch size={10} />
-                            <span>来自历史分支</span>
-                          </span>
-                        )}
-                        {task.capabilities.map(cap => (
-                          <span key={cap} className="async-cap-tag">{CAPABILITY_LABELS[cap] ?? cap}</span>
-                        ))}
-                        {canImportBranch && task.deliveryBatchId && (
-                          <button
-                            type="button"
-                            className="async-import-branch-btn"
-                            disabled={importingBranch || importDisabledBySync}
-                            onClick={() => void handleImportBatch(task.deliveryBatchId!)}
-                          >
-                            <GitBranch size={10} />
-                            <span>{importingBranch ? '引入中…' : '引入当前分支'}</span>
-                          </button>
-                        )}
-                        {delivery && (
-                          <span className={`async-delivery-badge tone-${delivery.tone}`}>{delivery.label}</span>
-                        )}
-                      </div>
-                    )}
-
-                    {waitingResource && (
-                      <div className={`async-task-resource-callout${waitingResource.fenced ? ' is-fenced' : ''}`}>
-                        <div className="async-resource-callout-main">
-                          <div className="async-resource-callout-head">
-                            {waitingResource.fenced
-                              ? <ShieldAlert size={12} className="async-waiting-icon" />
-                              : <Clock3 size={12} className="async-waiting-icon" />}
-                            {waitingResource.fenced && (
-                              <strong className="async-fenced-label">资源隔离封锁中</strong>
+                    {expanded && (
+                      <div className="async-task-details">
+                        {(task.capabilities.length > 0 || delivery || taskGroup || isHistoricalBranch) && (
+                          <div className="async-task-card-meta">
+                            {taskGroup && (
+                              <span className="async-task-group-tag" title={`属于任务组：${taskGroup.title || taskGroup.groupId}`}>
+                                <FolderKanban size={10} />
+                                <span>{taskGroup.title || '任务组'}</span>
+                              </span>
                             )}
-                            <span className="async-resource-pills">
-                              {waitingResource.resources.map(res => (
-                                <span key={res} className={`async-resource-pill${waitingResource.fenced ? ' is-fenced' : ''}`}>
-                                  {res === 'phone' ? <Smartphone size={10} /> : <Globe size={10} />}
-                                  <span>{EXCLUSIVE_RESOURCE_LABELS[res]}</span>
-                                </span>
-                              ))}
-                            </span>
-                          </div>
-                          <span className="async-waiting-copy">{waitingResource.reason}</span>
-                          {waitingResource.fenced && waitingResource.fencedUntil && (
-                            <span className="async-wait-deadline">
-                              封锁截止：{formatDeadlineTime(waitingResource.fencedUntil)}
-                            </span>
-                          )}
-                        </div>
-                        {waitingResource.fenced && onResetResourceFence && waitingResource.resources.length > 0 && (
-                          <div className="async-resource-callout-actions">
-                            {waitingResource.resources.map(res => (
+                            {isHistoricalBranch && (
+                              <span className="async-branch-badge">
+                                <GitBranch size={10} />
+                                <span>来自历史分支</span>
+                              </span>
+                            )}
+                            {task.capabilities.map(cap => (
+                              <span key={cap} className="async-cap-tag">{CAPABILITY_LABELS[cap] ?? cap}</span>
+                            ))}
+                            {canImportBranch && task.deliveryBatchId && (
                               <button
-                                key={res}
                                 type="button"
-                                className="async-fence-reset-btn"
-                                onClick={() => openResetConfirm(res, waitingResource.reason, waitingResource.fencedUntil)}
+                                className="async-import-branch-btn"
+                                disabled={importingBranch || importDisabledBySync}
+                                onClick={() => void handleImportBatch(task.deliveryBatchId!)}
                               >
-                                <RotateCcw size={11} />
-                                <span>
-                                  {waitingResource.resources.length > 1
-                                    ? `安全复位${EXCLUSIVE_RESOURCE_LABELS[res]}资源`
-                                    : '安全复位资源'}
-                                </span>
+                                <GitBranch size={10} />
+                                <span>{importingBranch ? '引入中…' : '引入当前分支'}</span>
                               </button>
+                            )}
+                            {delivery && (
+                              <span className={`async-delivery-badge tone-${delivery.tone}`}>{delivery.label}</span>
+                            )}
+                          </div>
+                        )}
+
+                        {waitingResource && (
+                          <div className={`async-task-resource-callout${waitingResource.fenced ? ' is-fenced' : ''}`}>
+                            <div className="async-resource-callout-main">
+                              <div className="async-resource-callout-head">
+                                {waitingResource.fenced
+                                  ? <ShieldAlert size={12} className="async-waiting-icon" />
+                                  : <Clock3 size={12} className="async-waiting-icon" />}
+                                {waitingResource.fenced && (
+                                  <strong className="async-fenced-label">资源隔离封锁中</strong>
+                                )}
+                                <span className="async-resource-pills">
+                                  {waitingResource.resources.map(res => (
+                                    <span key={res} className={`async-resource-pill${waitingResource.fenced ? ' is-fenced' : ''}`}>
+                                      {res === 'phone' ? <Smartphone size={10} /> : <Globe size={10} />}
+                                      <span>{EXCLUSIVE_RESOURCE_LABELS[res]}</span>
+                                    </span>
+                                  ))}
+                                </span>
+                              </div>
+                              <span className="async-waiting-copy">{waitingResource.reason}</span>
+                              {waitingResource.fenced && waitingResource.fencedUntil && (
+                                <span className="async-wait-deadline">
+                                  封锁截止：{formatDeadlineTime(waitingResource.fencedUntil)}
+                                </span>
+                              )}
+                            </div>
+                            {waitingResource.fenced && onResetResourceFence && waitingResource.resources.length > 0 && (
+                              <div className="async-resource-callout-actions">
+                                {waitingResource.resources.map(res => (
+                                  <button
+                                    key={res}
+                                    type="button"
+                                    className="async-fence-reset-btn"
+                                    onClick={() => openResetConfirm(res, waitingResource.reason, waitingResource.fencedUntil)}
+                                  >
+                                    <RotateCcw size={11} />
+                                    <span>
+                                      {waitingResource.resources.length > 1
+                                        ? `安全复位${EXCLUSIVE_RESOURCE_LABELS[res]}资源`
+                                        : '安全复位资源'}
+                                    </span>
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        )}
+
+                        {waitingHuman && (
+                          <div className="async-task-waiting-callout">
+                            <CircleHelp size={12} className="async-waiting-icon" />
+                            <div className="async-waiting-copy-group">
+                              <span className="async-waiting-copy">
+                                {task.waitingQuestion?.text
+                                  ? `等待回答：${task.waitingQuestion.text}`
+                                  : '子任务正在等待你的回答，点击进入侧聊回应。'}
+                              </span>
+                              {waitDeadlineText && (
+                                <span className="async-wait-deadline">超时截止：{waitDeadlineText}</span>
+                              )}
+                            </div>
+                            {onOpenTask && (
+                              <button
+                                type="button"
+                                className="async-waiting-link"
+                                onClick={() => onOpenTask(task)}
+                              >
+                                进入侧聊回应
+                              </button>
+                            )}
+                          </div>
+                        )}
+
+                        {waitingTakeover && (
+                          <div className="async-task-waiting-callout">
+                            <Clock3 size={12} className="async-waiting-icon" />
+                            <div className="async-waiting-copy-group">
+                              <span className="async-waiting-copy">
+                                {task.progress || '子任务正在等待你接管操作。'}
+                              </span>
+                              {waitDeadlineText && (
+                                <span className="async-wait-deadline">超时截止：{waitDeadlineText}</span>
+                              )}
+                            </div>
+                          </div>
+                        )}
+
+                        {!terminal && !waitingHuman && !waitingTakeover && !waitingResource && task.progress && (
+                          <p className="async-task-progress">{task.progress}</p>
+                        )}
+
+                        {terminal && task.error && (
+                          <p className="async-task-error">{task.error}</p>
+                        )}
+
+                        {terminal && task.summary && (
+                          <Markdown source={task.summary} className="async-task-summary" />
+                        )}
+
+                        {terminal && grantedArtifacts.length > 0 && (
+                          <div className="async-task-artifacts">
+                            {grantedArtifacts.map(artifact => artifact.contentUrl ? (
+                              <a
+                                key={artifact.artifactId}
+                                className="async-artifact-link"
+                                href={artifact.contentUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                title={`查看或下载 ${artifact.name}（${fileSize(artifact.bytes)}）`}
+                              >
+                                <Paperclip size={11} />
+                                <span>{artifact.name}</span>
+                                <small>{fileSize(artifact.bytes)}</small>
+                              </a>
+                            ) : (
+                              <span key={artifact.artifactId} className="async-artifact-chip">
+                                <Paperclip size={11} />
+                                <span>{artifact.name}</span>
+                                <small>{fileSize(artifact.bytes)}</small>
+                              </span>
                             ))}
                           </div>
                         )}
-                      </div>
-                    )}
-
-                    {waitingHuman && (
-                      <div className="async-task-waiting-callout">
-                        <CircleHelp size={12} className="async-waiting-icon" />
-                        <div className="async-waiting-copy-group">
-                          <span className="async-waiting-copy">
-                            {task.waitingQuestion?.text
-                              ? `等待回答：${task.waitingQuestion.text}`
-                              : '子任务正在等待你的回答，点击进入侧聊回应。'}
-                          </span>
-                          {waitDeadlineText && (
-                            <span className="async-wait-deadline">超时截止：{waitDeadlineText}</span>
-                          )}
-                        </div>
-                        {onOpenTask && (
-                          <button
-                            type="button"
-                            className="async-waiting-link"
-                            onClick={() => onOpenTask(task)}
-                          >
-                            进入侧聊回应
-                          </button>
-                        )}
-                      </div>
-                    )}
-
-                    {waitingTakeover && (
-                      <div className="async-task-waiting-callout">
-                        <Clock3 size={12} className="async-waiting-icon" />
-                        <div className="async-waiting-copy-group">
-                          <span className="async-waiting-copy">
-                            {task.progress || '子任务正在等待你接管操作。'}
-                          </span>
-                          {waitDeadlineText && (
-                            <span className="async-wait-deadline">超时截止：{waitDeadlineText}</span>
-                          )}
-                        </div>
-                      </div>
-                    )}
-
-                    {!terminal && !waitingHuman && !waitingTakeover && !waitingResource && task.progress && (
-                      <p className="async-task-progress">{task.progress}</p>
-                    )}
-
-                    {terminal && task.error && (
-                      <p className="async-task-error">{task.error}</p>
-                    )}
-
-                    {terminal && task.summary && (
-                      <p className="async-task-summary">{task.summary}</p>
-                    )}
-
-                    {terminal && grantedArtifacts.length > 0 && (
-                      <div className="async-task-artifacts">
-                        {grantedArtifacts.map(artifact => artifact.contentUrl ? (
-                          <a
-                            key={artifact.artifactId}
-                            className="async-artifact-link"
-                            href={artifact.contentUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            title={`查看或下载 ${artifact.name}（${fileSize(artifact.bytes)}）`}
-                          >
-                            <Paperclip size={11} />
-                            <span>{artifact.name}</span>
-                            <small>{fileSize(artifact.bytes)}</small>
-                          </a>
-                        ) : (
-                          <span key={artifact.artifactId} className="async-artifact-chip">
-                            <Paperclip size={11} />
-                            <span>{artifact.name}</span>
-                            <small>{fileSize(artifact.bytes)}</small>
-                          </span>
-                        ))}
                       </div>
                     )}
                   </li>
@@ -889,72 +810,6 @@ export function AsyncTaskPanel({
         </div>
       )}
     </section>
-
-    <Dialog.Root open={createOpen} onOpenChange={next => { if (!next) closeCreate(); }}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="modal-overlay" />
-        <Dialog.Content className="modal-content async-task-modal" aria-describedby="async-task-create-desc">
-          <Dialog.Title>新建后台任务</Dialog.Title>
-          <Dialog.Description id="async-task-create-desc">
-            任务将在独立后台上下文中异步执行，完成后自动汇总结果到当前会话。
-          </Dialog.Description>
-          <Dialog.Close asChild>
-            <IconButton label="关闭新建后台任务" className="modal-close" disabled={submitting}>
-              <X size={16} />
-            </IconButton>
-          </Dialog.Close>
-          <form onSubmit={handleCreate}>
-            <label className="dialog-label" htmlFor="async-task-instruction">任务指令</label>
-            <textarea
-              id="async-task-instruction"
-              className="dialog-input dialog-textarea"
-              rows={3}
-              placeholder="描述希望后台任务独立完成的目标与交付要求…"
-              value={instruction}
-              autoFocus
-              disabled={submitting}
-              onChange={event => setInstruction(event.target.value)}
-            />
-
-            <label className="dialog-label async-field-gap" htmlFor="async-task-title">任务标题（可选）</label>
-            <input
-              id="async-task-title"
-              className="dialog-input"
-              placeholder="留空时根据指令自动生成"
-              value={title}
-              disabled={submitting}
-              onChange={event => setTitle(event.target.value)}
-            />
-
-            <fieldset className="async-cap-fieldset async-field-gap" disabled={submitting}>
-              <legend className="dialog-label">可用能力</legend>
-              <div className="async-cap-grid">
-                {CAPABILITY_ORDER.map(cap => (
-                  <label key={cap} className={`async-cap-option${selectedCaps.has(cap) ? ' checked' : ''}`}>
-                    <input
-                      type="checkbox"
-                      checked={selectedCaps.has(cap)}
-                      onChange={() => toggleCapability(cap)}
-                    />
-                    <span>{CAPABILITY_LABELS[cap]}</span>
-                  </label>
-                ))}
-              </div>
-              <div className="dialog-hint">默认启用 Web、Computer 与 Browser；如涉及手机操作可额外勾选 Phone。</div>
-            </fieldset>
-
-            {formError && <p className="dialog-error" role="alert">{formError}</p>}
-
-            <div className="modal-actions">
-              <Button variant="outline" disabled={submitting} onClick={closeCreate}>取消</Button>
-              <Button variant="primary" type="submit" disabled={submitting || !instruction.trim()}>
-                {submitting ? '启动中…' : '启动任务'}
-              </Button>
-            </div>
-          </form>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
 
     <Dialog.Root open={pendingReset !== null} onOpenChange={next => { if (!next) closeResetConfirm(); }}>
       <Dialog.Portal>
