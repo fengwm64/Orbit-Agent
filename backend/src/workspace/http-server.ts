@@ -22,6 +22,8 @@ import { createSiteIconFetcher } from '../web/site-icon.js';
 import { probeFactory } from '../environment/probe.js';
 import type { EnvironmentFactory } from '../environment/types.js';
 import type { SessionRegistry } from './session-registry.js';
+import { AsyncTaskInputError, WorkspaceClosingError } from './session-registry.js';
+import { taskSummary } from '../subagent/ledger.js';
 import { EnvironmentControlConflict } from './workspace.js';
 import { isBrowserControlRequest, isBrowserViewportRequest } from '../browser/control.js';
 import type { TitleGenerationConfig } from './title-generator.js';
@@ -40,6 +42,7 @@ const contentTypes: Record<string, string> = {
 
 export function createWorkspaceServer(registry: SessionRegistry, config: UiConfig, options: {
   libraryRoot?: string; serial?: string; deepseekApiKey?: string; iconFetchFn?: typeof fetch;
+  onShutdown?(): void;
   /** 三环境静态探测配置（descriptor + probe，不可变配置对象，跨请求共享安全）：
    *  GET /api/environments 直接并行调用，不引入跨会话可变状态。 */
   environments?: { computer: EnvironmentFactory; browser: EnvironmentFactory; phone: EnvironmentFactory };
@@ -65,6 +68,8 @@ export function createWorkspaceServer(registry: SessionRegistry, config: UiConfi
   const siteIcons = createSiteIconFetcher({ fetchFn: options.iconFetchFn });
   const videoClients = new Set<AbortController>();
   const eventClients = new Set<ServerResponse>();
+  const requests = new Set<Promise<void>>();
+  let closing: Promise<void> | undefined;
   let disconnectReleaseTimer: ReturnType<typeof setTimeout> | undefined;
   // 设备探测口固定偏移可能被无关进程占用（如编辑器插件监听本地端口）；本机已监听的口一律跳过。
   const portOccupied = (port: number) => new Promise<boolean>(resolve => {
@@ -81,12 +86,14 @@ export function createWorkspaceServer(registry: SessionRegistry, config: UiConfi
   const server = createServer((request, response) => {
     response.setHeader('Cache-Control', 'no-store');
     response.setHeader('X-Content-Type-Options', 'nosniff');
-    void route(request, response).catch(error => {
+    const pending = route(request, response).then(() => {}).catch(error => {
       if (response.destroyed) return;
       if (!response.headersSent && !request.complete) response.setHeader('Connection', 'close');
       if (response.headersSent) response.destroy();
-      else json(response, error instanceof HttpError ? error.status : error instanceof FileTooLarge ? 413 : error instanceof EnvironmentControlConflict || error instanceof TransferClosed ? 409 : 500, { message: error instanceof Error ? error.message : String(error) });
+      else json(response, error instanceof HttpError ? error.status : error instanceof AsyncTaskInputError ? 400 : error instanceof FileTooLarge ? 413 : error instanceof EnvironmentControlConflict || error instanceof TransferClosed || error instanceof WorkspaceClosingError ? 409 : 500, { message: error instanceof Error ? error.message : String(error) });
     });
+    requests.add(pending);
+    void pending.finally(() => requests.delete(pending));
   });
 
   async function controlPhone(body: Record<string, unknown>, response: ServerResponse) {
@@ -183,6 +190,22 @@ export function createWorkspaceServer(registry: SessionRegistry, config: UiConfi
     const origin = `http://${config.host}:${address && typeof address !== 'string' ? address.port : config.port}`;
     const url = new URL(request.url!, origin);
     if (request.headers.host !== new URL(origin).host) throw new HttpError(403, '请通过工作台的本机地址访问。');
+    if (registry.isClosing) throw new WorkspaceClosingError();
+    if (url.pathname === '/api/shutdown' && request.method === 'POST') {
+      requireSameOrigin(request, origin);
+      const peer = request.socket.remoteAddress;
+      if (peer !== '127.0.0.1' && peer !== '::1' && peer !== '::ffff:127.0.0.1') {
+        throw new HttpError(403, '只接受本机工作台的停机请求。');
+      }
+      if (!registry.beginShutdown()) {
+        throw new HttpError(409, '当前有运行中的主会话或后台子任务，请先停止再重载。');
+      }
+      response.once('close', () => {
+        if (options.onShutdown) options.onShutdown();
+        else void close().catch(error => console.error(error));
+      });
+      return json(response, 200, { ok: true });
+    }
     if (url.pathname === '/api/events') return events(request, response, url);
     if (url.pathname === '/api/video') return video(request, response);
     if (url.pathname === '/api/bootstrap' && request.method === 'GET') return json(response, 200, { ...registry.bootstrap(), asr: Boolean(config.asr), tools: toolCatalog() });
@@ -367,6 +390,29 @@ export function createWorkspaceServer(registry: SessionRegistry, config: UiConfi
       }
       const workspace = registry.get(id);
       if (!workspace) throw new HttpError(404, '会话不存在。');
+      const asyncTaskPath = /^tasks\/([^/]+)(\/cancel)?$/.exec(path);
+      if (path === 'tasks' || asyncTaskPath) {
+        requireSameOrigin(request, origin);
+        const subagents = registry.subagents;
+        const taskId = asyncTaskPath ? decodeURIComponent(asyncTaskPath[1]) : undefined;
+        if (request.method === 'GET' && path === 'tasks') return json(response, 200, { tasks: subagents?.list(id) ?? [] });
+        if (request.method === 'GET' && taskId && !asyncTaskPath?.[2]) {
+          const run = subagents?.get(id, taskId);
+          if (!run) throw new HttpError(404, '子任务不存在。');
+          return json(response, 200, { task: taskSummary(run) });
+        }
+        if (request.method === 'POST' && path === 'tasks') {
+          if (!subagents) throw new HttpError(503, '异步子任务服务未配置。');
+          const body = await readJson(request, config.maxRequestBytes);
+          return json(response, 201, { task: registry.createAsyncTask(id, body) });
+        }
+        if (request.method === 'POST' && taskId && asyncTaskPath?.[2]) {
+          const result = subagents?.cancel(id, taskId);
+          if (!result) throw new HttpError(404, '子任务不存在。');
+          return json(response, 200, result);
+        }
+        throw new HttpError(405, '不支持此请求方法。');
+      }
       if (request.method === 'POST' && (path === 'uploads' || path === 'attachments/from-library')) {
         requireSameOrigin(request, origin);
         const result = await withUploadSlot(() => workspace.files.transfer(responseSignal(response), async signal => {
@@ -470,7 +516,6 @@ export function createWorkspaceServer(registry: SessionRegistry, config: UiConfi
         const regenerate = /^messages\/([^/]+)\/regenerate$/.exec(path);
         const question = /^questions\/([^/]+)\/answer$/.exec(path);
         if (path === 'messages' || regenerate) {
-          if (registry.busy || workspace.busy) throw new HttpError(409, '另一个任务尚未结束，请等待完成后再发送。');
           const body = await readJson(request, config.maxRequestBytes);
           const prompt = body.prompt === undefined ? '' : body.prompt;
           if (typeof prompt !== 'string') throw new HttpError(400, '任务正文必须是文本。');
@@ -489,16 +534,19 @@ export function createWorkspaceServer(registry: SessionRegistry, config: UiConfi
           const thinking = body.thinkingLevel;
           if (thinking !== undefined && !isThinkingLevel(thinking)) throw new HttpError(400, '不支持的思考强度。');
           const fast = body.fast === true;
-          const attachments = ids.length ? await workspace.files.attachments(ids).catch(error => {
-            if (error instanceof UnknownAttachment) throw new HttpError(404, error.message);
-            throw error;
-          }) : undefined;
-          if (registry.busy || workspace.busy) throw new HttpError(409, '另一个任务尚未结束。');
           if (!registry.has(id)) throw new HttpError(404, '会话不存在。');
-          const taskId = regenerate
-            ? registry.regenerate(id, decodeURIComponent(regenerate[1]), prompt, body.model as string | undefined, thinking, fast, attachments)
-            : registry.submit(id, prompt, body.model as string | undefined, thinking, fast, attachments);
-          return json(response, 202, { taskId });
+          const release = registry.reserveInput(id);
+          try {
+            const attachments = ids.length ? await workspace.files.attachments(ids).catch(error => {
+              if (error instanceof UnknownAttachment) throw new HttpError(404, error.message);
+              throw error;
+            }) : undefined;
+            if (!registry.has(id)) throw new HttpError(404, '会话不存在。');
+            const taskId = regenerate
+              ? registry.regenerate(id, decodeURIComponent(regenerate[1]), prompt, body.model as string | undefined, thinking, fast, attachments)
+              : registry.submit(id, prompt, body.model as string | undefined, thinking, fast, attachments);
+            return json(response, 202, { taskId });
+          } finally { release?.(); }
         }
         if (question) {
           const body = await readJson(request, config.maxRequestBytes);
@@ -572,7 +620,7 @@ export function createWorkspaceServer(registry: SessionRegistry, config: UiConfi
     const heartbeat = setInterval(() => { if (!paused) paused = !response.write(': heartbeat\n\n'); }, config.heartbeatMs);
     response.once('close', () => {
       pending = []; clearInterval(heartbeat); response.off('drain', drain); unsubscribe(); eventClients.delete(response);
-      if (eventClients.size === 0 && !disconnectReleaseTimer) {
+      if (!registry.isClosing && eventClients.size === 0 && !disconnectReleaseTimer) {
         disconnectReleaseTimer = setTimeout(() => {
           disconnectReleaseTimer = undefined;
           if (eventClients.size === 0) void registry.releaseAllEnvironmentControls();
@@ -601,17 +649,25 @@ export function createWorkspaceServer(registry: SessionRegistry, config: UiConfi
     }
   }
 
-  return {
-    server,
-    async close() {
+  function close() {
+    if (closing) return closing;
+    registry.freezeAdmissions();
+    closing = (async () => {
       if (disconnectReleaseTimer) { clearTimeout(disconnectReleaseTimer); disconnectReleaseTimer = undefined; }
       for (const controller of videoClients) controller.abort();
       for (const response of eventClients) response.end();
-      await registry.close();
+      const stopped = new Promise<void>((resolve, reject) => server.close(error =>
+        error && (error as NodeJS.ErrnoException).code !== 'ERR_SERVER_NOT_RUNNING' ? reject(error) : resolve()));
       server.closeAllConnections();
-      await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
-    },
-  };
+      // Closing the registry aborts active turns, which can be blocking an in-flight request.
+      const closed = await Promise.allSettled([stopped, registry.close(), ...requests]);
+      const errors = closed.flatMap(result => result.status === 'rejected' ? [result.reason] : []);
+      if (errors.length) throw new AggregateError(errors, '工作台关闭失败。');
+    })();
+    return closing;
+  }
+
+  return { server, close };
 }
 
 function responseSignal(response: ServerResponse): AbortSignal {

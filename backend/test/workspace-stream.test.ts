@@ -15,6 +15,7 @@ test('大历史记录按背压发送，不因超过1MB断开，实时事件仍�
       queueMicrotask(() => listener({ sequence: 201, cursor: 201, conversationId: 'conversation', summary, timestamp: 'now', event: 'live' }));
       return () => {};
     },
+    freezeAdmissions() {},
     close: async () => {},
   } as unknown as SessionRegistry;
   const config = await loadUiConfig();

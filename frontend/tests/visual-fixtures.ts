@@ -72,7 +72,6 @@ const state = (id: string, status: string, busy: boolean) => ({
   model: 'gpt-6-luna', models, thinkingLevel: 'medium', sessionId: `pi-${id}`, sequence: 14,
   taskId: busy ? 'task-waiting' : 'task-complete', startedAt: '2026-11-15T09:59:50.000Z',
   capabilities: { observations: true, modelSelection: true, messageEditing: true },
-  activeTask: busy ? { conversationId: id, taskId: 'task-waiting' } : undefined,
   waiting: busy ? { reason: '需要确认是否继续查看评论', question: { text: '评论区需要登录后才能继续查看。要继续查看登录说明，还是返回上一页？', options: ['查看登录说明', '返回上一页'] } } : undefined,
 });
 const events = [
@@ -192,7 +191,7 @@ export async function mockWorkspace(page: Page, extraEvents: Record<string, unkn
     const path = url.pathname;
     const json = (value: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(value) });
     if (path === '/api/bootstrap') return json({ serverId: 'visual-server', cursor: 0, conversations: summaries,
-      activeTask: { conversationId: 'a', taskId: 'task-waiting' }, models, tools, titleMaxLength: 40,
+      models, tools, titleMaxLength: 40,
       capabilities: { observations: true, modelSelection: true, messageEditing: true } });
     if (/^\/api\/conversations\/[abc]$/.test(path) && route.request().method() === 'GET') return json(snapshot(path.at(-1)!, extraEvents));
     if (path === '/api/conversations' && route.request().method() === 'POST') return json(snapshot('b'), 201);

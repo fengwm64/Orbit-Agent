@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { parseTomlConfig } from './toml.js';
 
 interface RawConfig {
+  subagent?: Partial<Record<keyof SubagentPolicy, unknown>>;
   attachments?: { maxConcurrentReads?: unknown; maxConcurrentUploads?: unknown; maxImageBytes?: unknown; maxTotalImageBytes?: unknown; maxImages?: unknown };
   loopDetection?: { repeatThreshold?: unknown };
   wait?: { maxDurationMs?: unknown };
@@ -49,6 +50,23 @@ export interface WebPolicy {
   fetch: { maxChars: number };
   batch: { warnSearches: number; warnFetches: number };
   task: { maxSearches: number; maxFetches: number };
+}
+
+export interface SubagentPolicy {
+  workerConcurrency: number;
+  lockDurationMs: number;
+  reportCoalesceMs: number;
+  reportMaxAttempts: number;
+  reportRetryBaseMs: number;
+  reportRetryMaxMs: number;
+  queueName: string;
+  reconcileIntervalMs: number;
+  sqlitePath: string;
+}
+
+function configString(value: unknown, key: string): string {
+  if (typeof value !== 'string' || !value.trim()) throw new Error(`harness.config.toml 的 ${key} 不能为空。`);
+  return value.trim();
 }
 
 function positiveInteger(value: unknown, key: string): number {
@@ -116,7 +134,21 @@ const autoSnapshotMaxChars = boundedInteger(raw.browser?.autoSnapshotMaxChars, '
 if (autoSnapshotMaxChars < 1000) throw new Error('harness.config.toml 的 browser.autoSnapshotMaxChars 至少为 1000。');
 
 /** 运行时约束的单一来源；配置缺失或非法时立即失败，不做兜底。 */
+const queueName = configString(raw.subagent?.queueName, 'subagent.queueName');
+if (!/^[a-zA-Z0-9_-]+$/.test(queueName)) throw new Error('subagent.queueName 仅支持字母、数字、下划线和连字符。');
+
 export const harnessConfig = {
+  subagent: {
+    workerConcurrency: positiveInteger(raw.subagent?.workerConcurrency, 'subagent.workerConcurrency'),
+    lockDurationMs: positiveInteger(raw.subagent?.lockDurationMs, 'subagent.lockDurationMs'),
+    reportCoalesceMs: positiveInteger(raw.subagent?.reportCoalesceMs, 'subagent.reportCoalesceMs'),
+    reportMaxAttempts: positiveInteger(raw.subagent?.reportMaxAttempts, 'subagent.reportMaxAttempts'),
+    reportRetryBaseMs: positiveInteger(raw.subagent?.reportRetryBaseMs, 'subagent.reportRetryBaseMs'),
+    reportRetryMaxMs: positiveInteger(raw.subagent?.reportRetryMaxMs, 'subagent.reportRetryMaxMs'),
+    queueName,
+    reconcileIntervalMs: positiveInteger(raw.subagent?.reconcileIntervalMs, 'subagent.reconcileIntervalMs'),
+    sqlitePath: configString(raw.subagent?.sqlitePath, 'subagent.sqlitePath'),
+  } satisfies SubagentPolicy,
   attachments: {
     maxConcurrentReads: positiveInteger(raw.attachments?.maxConcurrentReads, 'attachments.maxConcurrentReads'),
     maxConcurrentUploads: positiveInteger(raw.attachments?.maxConcurrentUploads, 'attachments.maxConcurrentUploads'),

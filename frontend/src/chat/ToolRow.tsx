@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
 import {
   ArrowUpRight,
+  Ban,
   Clock3,
   CornerDownLeft,
   Download,
   Globe,
   HelpCircle,
   Keyboard,
+  Layers,
   ListChecks,
   MousePointer2,
   MousePointerClick,
@@ -36,6 +38,8 @@ function ToolIcon({ tool }: { tool: string }) {
   if (tool === 'web_search') return <Search size={13} />;
   if (tool === 'web_fetch') return <Globe size={13} />;
   if (tool === 'task_plan' || tool === 'task_progress') return <ListChecks size={13} />;
+  if (tool === 'task_create' || tool === 'task_status') return <Layers size={13} />;
+  if (tool === 'task_cancel') return <Ban size={13} />;
   return <Wrench size={12} />;
 }
 const outcome = { running: '', waiting: '等待中', done: '', error: '需恢复', interrupted: '已中断' };

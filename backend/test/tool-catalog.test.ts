@@ -11,6 +11,7 @@ import { BrowserDriver } from '../src/browser/driver.js';
 import { createBrowserTools } from '../src/browser/tools.js';
 import { ArtifactStore } from '../src/artifacts/store.js';
 import { createArtifactTools } from '../src/tools/artifacts.js';
+import { createAsyncTaskTools } from '../src/tools/async-tasks.js';
 import { stubWeb } from './web-fixtures.js';
 
 /** catalog 是 UI 投影：名称、顺序和四项元数据必须与真实注册的工具一致，避免两处漂移。 */
@@ -31,6 +32,11 @@ test('toolCatalog 与注册工具的名称、顺序和元数据一致', () => {
       phoneScreenshot: async () => undefined,
     }),
     ...new TaskTracker().tools(),
+    ...createAsyncTaskTools({
+      create: () => { throw new Error('catalog only'); },
+      status: () => ({ tasks: [] }),
+      cancel: () => { throw new Error('catalog only'); },
+    }),
   ];
   const catalog = toolCatalog();
   assert.deepEqual(catalog.map(tool => tool.name), registered.map(tool => tool.name));

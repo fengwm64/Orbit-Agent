@@ -1,3 +1,4 @@
+import { createAsyncTaskTools } from '../src/tools/async-tasks.js';
 import assert from 'node:assert/strict';
 import { createServer, type RequestListener, type ServerResponse } from 'node:http';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -166,6 +167,11 @@ test('Pi 请求分别发送系统策略和工作台目录中的工具声明', { 
       phoneScreenshot: async () => undefined,
     }),
     ...new TaskTracker().tools(),
+    ...createAsyncTaskTools({
+      create: () => { throw new Error('schema only'); },
+      status: () => ({ tasks: [] }),
+      cancel: () => { throw new Error('schema only'); },
+    }),
   ];
   await withAgent(async (request, response) => {
     let raw = '';

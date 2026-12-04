@@ -30,6 +30,8 @@ import type { ToolResult } from './result.js';
 /** 工具执行的环境接缝：驱动与观察帧截图通道由装配层注入。 */
 export interface ArtifactToolEnvironment {
   sessionId: string;
+  allows?(capability: 'computer' | 'browser' | 'phone'): boolean;
+  runBrowser?<T>(signal: AbortSignal | undefined, operation: () => Promise<T>): Promise<T>;
   browser: BrowserDriver;
   computer: ComputerDriver;
   /** 指定观察的截图；undefined 表示本会话未用手机或观察帧已重置。 */
@@ -143,6 +145,7 @@ export function createArtifactTools(store: ArtifactStore, environment: ArtifactT
       const source = params.browserDownload ? 'browser_download' : params.computerPath ? 'computer_file' : 'phone_observation';
       const summary = { kind: 'artifact_save', source };
       try {
+        assertCapability(environment, params.browserDownload ? 'browser' : params.computerPath ? 'computer' : 'phone');
         if (params.browserDownload) {
           const ref = await saveBrowserDownload(store, environment, params.browserDownload, params.fileName);
           return savedResult(summary, ref.artifactId, ref.name, ref.bytes, 'browser');
@@ -172,6 +175,7 @@ export function createArtifactTools(store: ArtifactStore, environment: ArtifactT
       signal?.throwIfAborted();
       const summary = { kind: 'artifact_use', artifactId: params.artifactId, target: params.target };
       try {
+        assertCapability(environment, params.target);
         const found = await store.get({ sessionId: environment.sessionId }, { artifactId: params.artifactId });
         if (!found) {
           return saveFailure(summary, `工件 ${params.artifactId} 不在本会话工件库（或未被授权跨会话访问）：用 artifact_save 先存入，或确认 id 来自本会话的保存结果。`);
@@ -182,7 +186,9 @@ export function createArtifactTools(store: ArtifactStore, environment: ArtifactT
           return { content: [{ type: 'text' as const, text: `已注入 Computer 沙盒：${targetPath}（${found.meta.safeName}，${found.data.byteLength}B，artifactId ${params.artifactId}）。computer_* 工具可直接读写；若原样交付，直接在 artifact_deliver 传 artifactId 即可。` }],
             details: { summary: { ...summary, name: found.meta.name, safeName: found.meta.safeName, bytes: found.data.byteLength, path: targetPath } } };
         }
-        await environment.browser.uploadFile(found.meta.safeName, found.data, signal);
+        const upload = () => environment.browser.uploadFile(found.meta.safeName, found.data, signal);
+        if (environment.runBrowser) await environment.runBrowser(signal, upload);
+        else await upload();
         return { content: [{ type: 'text' as const, text: `已上传到浏览器会话文件 ${found.meta.safeName}（${found.data.byteLength}B）。在 browser_act 的 upload 命令里用 files: ["${found.meta.safeName}"] 引用。` }],
           details: { summary: { ...summary, name: found.meta.name, safeName: found.meta.safeName, bytes: found.data.byteLength } } };
       } catch (error) {
@@ -202,8 +208,10 @@ export function createArtifactTools(store: ArtifactStore, environment: ArtifactT
         if (sources !== 1) throw new Error('artifactId、computerPath 与 browserDownload 必须且只能指定一项。');
         let entry;
         if (params.computerPath) {
+          assertCapability(environment, 'computer');
           entry = await saveComputerFile(store, environment, params.computerPath, params.fileName);
         } else if (params.browserDownload) {
+          assertCapability(environment, 'browser');
           entry = await saveBrowserDownload(store, environment, params.browserDownload, params.fileName);
         } else {
           const found = await store.get(environment, { artifactId: params.artifactId! });
@@ -233,4 +241,8 @@ function savedResult(summary: Record<string, unknown>, artifactId: string, name:
 /** 工作台 Schema 标签页的元数据投影：与 createArtifactTools 同一声明。 */
 export function artifactToolMetadata(): ToolMetadata[] {
   return [artifactSaveMetadata(), artifactUseMetadata(), artifactDeliverMetadata()];
+}
+
+function assertCapability(environment: ArtifactToolEnvironment, capability: 'computer' | 'browser' | 'phone') {
+  if (environment.allows && !environment.allows(capability)) throw new Error(`子任务未获得 ${capability} 能力。`);
 }

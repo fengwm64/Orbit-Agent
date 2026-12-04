@@ -1,3 +1,4 @@
+import { asyncTaskToolMetadata } from './async-tasks.js';
 import { harnessConfig } from '../app/harness-config.js';
 import { agentWaitMetadata } from './agent-wait.js';
 import { askHumanMetadata } from './ask-human.js';
@@ -31,5 +32,6 @@ export function toolCatalog(): ToolMetadata[] {
     ...artifactToolMetadata(),
     taskPlanMetadata,
     taskProgressMetadata,
+    ...asyncTaskToolMetadata,
   ].map(({ name, label, description, parameters }) => ({ name, label, description, parameters }));
 }

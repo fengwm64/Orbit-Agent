@@ -43,4 +43,53 @@ describe('会话操作', () => {
     expect(callbacks.onDelete).toHaveBeenCalledTimes(1);
     expect(callbacks.onDelete).toHaveBeenCalledWith('b');
   });
+
+  it('同时展示多个运行中会话的状态指示及 runningSubagentCount 徽标', () => {
+    const concurrent: ConversationSummary[] = [
+      { id: 'a', title: '并发会话 A', createdAt: '2026-12-04T08:00:00Z', updatedAt: '2026-12-04T10:00:00Z', model: 'model', status: 'running', busy: true, runningSubagentCount: 2 },
+      { id: 'b', title: '并发会话 B', createdAt: '2026-12-04T08:00:00Z', updatedAt: '2026-12-04T09:50:00Z', model: 'model', status: 'running', busy: true, runningSubagentCount: 0 },
+      { id: 'c', title: '仅后台运行 C', createdAt: '2026-12-04T08:00:00Z', updatedAt: '2026-12-04T09:40:00Z', model: 'model', status: 'idle', busy: false, runningSubagentCount: 1 },
+    ];
+    render(<ConversationList {...props()} conversations={concurrent} selectedId="a" />);
+    expect(screen.getAllByLabelText('运行中')).toHaveLength(2);
+    expect(screen.getByLabelText('2 个后台任务运行中')).toHaveTextContent('2');
+    expect(screen.getByLabelText('1 个后台任务运行中')).toHaveTextContent('1');
+    expect(screen.queryByLabelText('0 个后台任务运行中')).not.toBeInTheDocument();
+  });
+
+  it('[P2-1] 存在后台子任务时禁用删除并展示提示', async () => {
+    const user = userEvent.setup();
+    const callbacks = props();
+    const list: ConversationSummary[] = [
+      { id: 'c', title: '后台运行会话', createdAt: '2026-12-04T08:00:00Z', updatedAt: '2026-12-04T09:40:00Z', model: 'model', status: 'idle', busy: false, runningSubagentCount: 2 },
+    ];
+    render(<ConversationList {...callbacks} conversations={list} selectedId="c" />);
+    await user.click(screen.getByRole('button', { name: '打开「后台运行会话」操作菜单' }));
+    const deleteItem = screen.getByRole('menuitem', { name: '删除' });
+    expect(deleteItem).toHaveAttribute('aria-disabled', 'true');
+    expect(deleteItem).toHaveAttribute('title', '有 2 个后台任务运行中，请先停止后再删除。');
+    expect(screen.getByText('有 2 个后台任务运行中，请先停止后再删除。')).toBeInTheDocument();
+  });
+
+  it('[P2-1] 确认删除前会话变为忙碌或启动后台任务时中止删除请求', async () => {
+    const user = userEvent.setup();
+    const callbacks = props();
+    const { rerender } = render(<ConversationList {...callbacks} />);
+
+    await user.click(screen.getByRole('button', { name: '打开「普通会话」操作菜单' }));
+    await user.click(screen.getByRole('menuitem', { name: '删除' }));
+    const confirmBtn = screen.getByRole('button', { name: '永久删除' });
+    expect(confirmBtn).toBeEnabled();
+
+    // 确认前会话刚启动了后台任务
+    const updated: ConversationSummary[] = conversations.map(item => (
+      item.id === 'b' ? { ...item, runningSubagentCount: 1 } : item
+    ));
+    rerender(<ConversationList {...callbacks} conversations={updated} />);
+
+    expect(screen.getByRole('alert')).toHaveTextContent('有 1 个后台任务运行中，请先停止后再删除。');
+    expect(screen.getByRole('button', { name: '永久删除' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: '永久删除' }));
+    expect(callbacks.onDelete).not.toHaveBeenCalled();
+  });
 });

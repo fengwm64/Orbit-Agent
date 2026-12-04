@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { AlertCircle, CheckCircle2, CircleDashed, Clock3, MessageSquare, MoreHorizontal, PanelLeftClose, Pencil, Plus, Square, Trash2, X } from 'lucide-react';
@@ -6,12 +6,22 @@ import type { ConversationSummary } from '../app/types';
 import { Brand } from '../components/Brand';
 import { Button, IconButton } from '../components/Button';
 
+function deleteBlockedReason(conversation: ConversationSummary): string | undefined {
+  const runningSubagents = conversation.runningSubagentCount ?? 0;
+  if (conversation.busy && runningSubagents > 0) {
+    return `会话运行中且有 ${runningSubagents} 个后台任务运行中，请先停止后再删除。`;
+  }
+  if (conversation.busy) return '会话运行中，请先停止后再删除。';
+  if (runningSubagents > 0) return `有 ${runningSubagents} 个后台任务运行中，请先停止后再删除。`;
+  return undefined;
+}
+
 const statusIcon = (summary: ConversationSummary) => {
-  if (summary.busy) return <CircleDashed className="session-status spinning" size={14} />;
-  if (summary.status === 'failed' || summary.status === 'interrupted') return <AlertCircle className="session-status error" size={14} />;
-  if (summary.status === 'cancelled') return <Square className="session-status" size={12} />;
-  if (summary.status === 'waiting') return <Clock3 className="session-status active" size={14} />;
-  if (summary.status === 'completed') return <CheckCircle2 className="session-status success" size={14} />;
+  if (summary.busy) return <CircleDashed className="session-status spinning" size={14} aria-label="运行中" />;
+  if (summary.status === 'failed' || summary.status === 'interrupted') return <AlertCircle className="session-status error" size={14} aria-label="异常结束" />;
+  if (summary.status === 'cancelled') return <Square className="session-status" size={12} aria-label="已取消" />;
+  if (summary.status === 'waiting') return <Clock3 className="session-status active" size={14} aria-label="等待中" />;
+  if (summary.status === 'completed') return <CheckCircle2 className="session-status success" size={14} aria-label="已完成" />;
   return null;
 };
 function day(value: string) {
@@ -27,16 +37,25 @@ export function ConversationList({ conversations, selectedId, maxTitleLength, on
   onRename(id: string, title: string): Promise<void>; onDelete(id: string): Promise<void>;
 }) {
   const [renaming, setRenaming] = useState<ConversationSummary>();
-  const [deleting, setDeleting] = useState<ConversationSummary>();
+  const [deletingId, setDeletingId] = useState<string>();
   const [title, setTitle] = useState('');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
+  const conversationsRef = useRef(conversations);
+  conversationsRef.current = conversations;
+  const deleting = deletingId ? conversations.find(item => item.id === deletingId) : undefined;
+  const deletingBlockReason = deleting ? deleteBlockedReason(deleting) : undefined;
   const groups = conversations.reduce<Record<string, ConversationSummary[]>>((result, conversation) => {
     (result[day(conversation.updatedAt)] ??= []).push(conversation); return result;
   }, {});
   const openRename = (conversation: ConversationSummary) => { setTitle(conversation.title); setError(''); setRenaming(conversation); };
-  const openDelete = (conversation: ConversationSummary) => { setError(''); setDeleting(conversation); };
-  const close = () => { if (pending) return; setRenaming(undefined); setDeleting(undefined); setError(''); };
+  const openDelete = (conversation: ConversationSummary) => {
+    const latest = conversationsRef.current.find(item => item.id === conversation.id) ?? conversation;
+    if (deleteBlockedReason(latest)) return;
+    setError('');
+    setDeletingId(latest.id);
+  };
+  const close = () => { if (pending) return; setRenaming(undefined); setDeletingId(undefined); setError(''); };
   const rename = async (event: FormEvent) => {
     event.preventDefault();
     if (!renaming) return;
@@ -49,9 +68,13 @@ export function ConversationList({ conversations, selectedId, maxTitleLength, on
     finally { setPending(false); }
   };
   const remove = async () => {
-    if (!deleting) return;
+    if (!deletingId) return;
+    const latest = conversationsRef.current.find(item => item.id === deletingId);
+    if (!latest) { setDeletingId(undefined); return; }
+    const reason = deleteBlockedReason(latest);
+    if (reason) { setError(reason); return; }
     setPending(true); setError('');
-    try { await onDelete(deleting.id); setDeleting(undefined); }
+    try { await onDelete(latest.id); setDeletingId(undefined); }
     catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); }
     finally { setPending(false); }
   };
@@ -64,21 +87,39 @@ export function ConversationList({ conversations, selectedId, maxTitleLength, on
         {conversations.length === 0 && <div className="history-empty"><MessageSquare size={22} /><p>还没有会话</p></div>}
         {['今天', '昨天', '更早'].filter(label => groups[label]).map(label => <section key={label} className="history-group">
           <h2>{label}</h2>
-        {groups[label].map(conversation => <div key={conversation.id} className={`history-item ${selectedId === conversation.id ? 'selected' : ''}`} onClick={() => onSelect(conversation.id)}>
-          <button type="button" className="history-select" aria-current={selectedId === conversation.id ? 'page' : undefined}>
-            <span className="history-title">{conversation.title}</span>
-            {statusIcon(conversation)}
-          </button>
-          <div className="history-actions" onClick={event => event.stopPropagation()}>
-            <DropdownMenu.Root>
-              <DropdownMenu.Trigger asChild><IconButton label={`打开「${conversation.title}」操作菜单`}><MoreHorizontal size={17} /></IconButton></DropdownMenu.Trigger>
-              <DropdownMenu.Portal><DropdownMenu.Content className="history-menu" side="right" align="start" sideOffset={6} collisionPadding={8}>
-                <DropdownMenu.Item className="history-menu-item" onSelect={() => openRename(conversation)}><Pencil size={14} /><span>重命名</span></DropdownMenu.Item>
-                <DropdownMenu.Item className="history-menu-item danger" disabled={conversation.busy} onSelect={() => openDelete(conversation)}><Trash2 size={14} /><span>删除</span></DropdownMenu.Item>
-              </DropdownMenu.Content></DropdownMenu.Portal>
-            </DropdownMenu.Root>
-          </div>
-        </div>)}
+        {groups[label].map(conversation => {
+          const runningSubagents = conversation.runningSubagentCount ?? 0;
+          const blockReason = deleteBlockedReason(conversation);
+          const deleteDisabled = Boolean(blockReason);
+          return <div key={conversation.id} className={`history-item ${selectedId === conversation.id ? 'selected' : ''} ${conversation.busy ? 'is-busy' : ''}`} onClick={() => onSelect(conversation.id)}>
+            <button type="button" className="history-select" aria-current={selectedId === conversation.id ? 'page' : undefined}>
+              <span className="history-title">{conversation.title}</span>
+              <span className="history-indicators">
+                {runningSubagents > 0 && (
+                  <span
+                    className="history-subagent-badge"
+                    title={`${runningSubagents} 个后台任务运行中`}
+                    aria-label={`${runningSubagents} 个后台任务运行中`}
+                  >
+                    <span className="history-subagent-dot" aria-hidden="true" />
+                    <span>{runningSubagents}</span>
+                  </span>
+                )}
+                {statusIcon(conversation)}
+              </span>
+            </button>
+            <div className="history-actions" onClick={event => event.stopPropagation()}>
+              <DropdownMenu.Root>
+                <DropdownMenu.Trigger asChild><IconButton label={`打开「${conversation.title}」操作菜单`}><MoreHorizontal size={17} /></IconButton></DropdownMenu.Trigger>
+                <DropdownMenu.Portal><DropdownMenu.Content className="history-menu" side="right" align="start" sideOffset={6} collisionPadding={8}>
+                  <DropdownMenu.Item className="history-menu-item" onSelect={() => openRename(conversation)}><Pencil size={14} /><span>重命名</span></DropdownMenu.Item>
+                  <DropdownMenu.Item className="history-menu-item danger" disabled={deleteDisabled} title={blockReason} onSelect={() => { if (!deleteDisabled) openDelete(conversation); }}><Trash2 size={14} /><span>删除</span></DropdownMenu.Item>
+                  {blockReason && <div className="history-menu-hint">{blockReason}</div>}
+                </DropdownMenu.Content></DropdownMenu.Portal>
+              </DropdownMenu.Root>
+            </div>
+          </div>;
+        })}
         </section>)}
       </nav>
     </aside>
@@ -103,9 +144,9 @@ export function ConversationList({ conversations, selectedId, maxTitleLength, on
         <Dialog.Title>删除会话？</Dialog.Title><Dialog.Description id="delete-description">确定删除「{deleting?.title}」吗？</Dialog.Description>
         <Dialog.Close asChild><IconButton label="关闭删除确认" className="modal-close" disabled={pending}><X size={16} /></IconButton></Dialog.Close>
         <p className="delete-warning">消息、Pi 上下文、观察和请求记录将永久删除，无法恢复。已经执行的手机动作不会撤销。</p>
-        {error && <p className="dialog-error" role="alert">{error}</p>}
+        {(deletingBlockReason || error) && <p className="dialog-error" role="alert">{deletingBlockReason || error}</p>}
         <div className="modal-actions"><Button variant="outline" autoFocus disabled={pending} onClick={close}>取消</Button>
-          <Button variant="primary" className="danger-button" disabled={pending} onClick={() => void remove()}>{pending ? '删除中…' : '永久删除'}</Button></div>
+          <Button variant="primary" className="danger-button" disabled={pending || Boolean(deletingBlockReason)} onClick={() => void remove()}>{pending ? '删除中…' : '永久删除'}</Button></div>
       </Dialog.Content></Dialog.Portal>
     </Dialog.Root>
   </>;

@@ -292,4 +292,35 @@ describe('附件和交付文件', () => {
     fireEvent.click(timeButtons[0]);
     expect(timeButtons[0]).toHaveTextContent(hm);
   });
+
+  it('展示 task_create/task_status/task_cancel 工具调用与 subagent_report_wake 自动汇报唤醒标记', () => {
+    const events: WorkspaceEvent[] = [
+      { sequence: 1, timestamp: '2026-12-04T09:00:00Z', event: 'user_message', taskId: 't1', text: '去后台查一下竞品' },
+      { sequence: 2, timestamp: '2026-12-04T09:00:01Z', event: 'task_started', taskId: 't1' },
+      { sequence: 3, timestamp: '2026-12-04T09:00:02Z', event: 'tool_execution_start', taskId: 't1', toolCallId: 'c1', tool: 'task_create', args: { title: '竞品调研', instruction: '收集竞品定价' } },
+      { sequence: 4, timestamp: '2026-12-04T09:00:03Z', event: 'tool_execution_end', taskId: 't1', toolCallId: 'c1', tool: 'task_create', result: { task: { taskId: 'sub-1', title: '竞品调研' } } },
+      { sequence: 5, timestamp: '2026-12-04T09:00:04Z', event: 'tool_execution_start', taskId: 't1', toolCallId: 'c2', tool: 'task_status', args: { taskId: 'sub-1' } },
+      { sequence: 6, timestamp: '2026-12-04T09:00:05Z', event: 'tool_execution_end', taskId: 't1', toolCallId: 'c2', tool: 'task_status', result: { task: { taskId: 'sub-1', title: '竞品调研', status: 'running' } } },
+      { sequence: 7, timestamp: '2026-12-04T09:00:06Z', event: 'tool_execution_start', taskId: 't1', toolCallId: 'c3', tool: 'task_cancel', args: { taskId: 'sub-2' } },
+      { sequence: 8, timestamp: '2026-12-04T09:00:07Z', event: 'tool_execution_end', taskId: 't1', toolCallId: 'c3', tool: 'task_cancel', result: { outcome: 'cancelled' } },
+      { sequence: 9, timestamp: '2026-12-04T09:00:08Z', event: 'assistant_message', taskId: 't1', messageId: 'm1', text: '已在后台启动。', stopReason: 'stop' },
+      { sequence: 10, timestamp: '2026-12-04T09:00:09Z', event: 'task_completed', taskId: 't1', turns: 1, toolCalls: 3, toolErrors: 0, durationMs: 8000 },
+      { sequence: 11, timestamp: '2026-12-04T09:02:00Z', event: 'task_started', taskId: 't2' },
+      { sequence: 12, timestamp: '2026-12-04T09:02:01Z', event: 'harness_context', taskId: 't2', kind: 'subagent_report_wake', title: '后台任务自动汇报', summary: '竞品调研已完成' },
+      { sequence: 13, timestamp: '2026-12-04T09:02:03Z', event: 'assistant_message', taskId: 't2', messageId: 'm2', text: '后台调研已完成，以下是核心结论。', stopReason: 'stop' },
+      { sequence: 14, timestamp: '2026-12-04T09:02:04Z', event: 'task_completed', taskId: 't2', turns: 1, toolCalls: 0, toolErrors: 0, durationMs: 4000 },
+    ];
+    render(
+      <ConversationView conversationId="c1" projection={projectEvents(events)} editingEnabled={false}
+        onEdit={() => {}} onOpenCall={() => {}} />,
+    );
+    expect(screen.getByText('创建后台任务')).toBeInTheDocument();
+    expect(screen.getByText('已创建「竞品调研」')).toBeInTheDocument();
+    expect(screen.getByText('查看后台任务')).toBeInTheDocument();
+    expect(screen.getByText('竞品调研 · running')).toBeInTheDocument();
+    expect(screen.getByText('取消后台任务')).toBeInTheDocument();
+    expect(screen.getByText('已取消')).toBeInTheDocument();
+    expect(screen.getByText('后台任务自动汇报')).toBeInTheDocument();
+    expect(screen.getByText('后台调研已完成，以下是核心结论。')).toBeInTheDocument();
+  });
 });

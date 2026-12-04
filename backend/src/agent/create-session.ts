@@ -24,6 +24,7 @@ import { ModelInputDiagnostics } from '../diagnostics/model-input.js';
 import type { EventWriter } from './events.js';
 
 export interface SessionOptions {
+  systemPrompt?: string;
   thinkingLevel?: import("./thinking.js").ThinkingLevel;
   onDiagnostic?: EventWriter;
   /** 工作台显式传入文件型会话；测试和一次性 CLI 可继续使用内存会话。 */
@@ -60,7 +61,7 @@ export async function createOrbitSession(config: AppConfig, tools: ToolDefinitio
       noPromptTemplates: true,
       noThemes: true,
       noContextFiles: true,
-      systemPromptOverride: () => systemPrompt,
+      systemPromptOverride: () => options.systemPrompt ?? systemPrompt,
       appendSystemPromptOverride: () => [],
     });
     await resources.reload();

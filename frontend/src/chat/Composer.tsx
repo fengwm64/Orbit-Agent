@@ -4,7 +4,7 @@ import { LibraryPrompt, type OpenLibrary } from './LibraryPrompt';
 import { conversationFileUrl, previewKind, FileThumb, fileSize } from './ConversationFiles';
 import { useEffect, useImperativeHandle, useLayoutEffect, type Ref, useRef, useState, useSyncExternalStore, type FormEvent, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { ArrowUp, Check, ChevronDown, ChevronRight, LoaderCircle, Mic, Plus, TriangleAlert, RotateCcw, Square, X, Zap } from 'lucide-react';
-import { clampThinkingLevel, defaultThinkingLevel, THINKING_LEVELS, type ConversationFile, type ActiveTask, type ModelChoice, type ThinkingLevel, type WorkspaceState } from '../app/types';
+import { clampThinkingLevel, defaultThinkingLevel, THINKING_LEVELS, type ConversationFile, type ModelChoice, type ThinkingLevel, type WorkspaceState } from '../app/types';
 import { workspaceStore } from '../app/store';
 import { IconButton } from '../components/Button';
 import { useExitPresence } from '../components/useExitPresence';
@@ -149,8 +149,8 @@ function VoiceWaveform({ source, active }: { source: RefObject<AnalyserNode | nu
 
 export function resetComposerDrafts() { resetAttachmentDrafts(); }
 
-export function Composer({ onOpenLibrary, attachmentDraftRef, conversationId, state, activeTask, voiceEnabled, promptRequest, editRequest, onPromptRequestConsumed, onEditRequestConsumed }: {
-  onOpenLibrary: OpenLibrary; attachmentDraftRef?: Ref<AttachmentDraft>; conversationId: string; state: WorkspaceState; activeTask?: ActiveTask; voiceEnabled?: boolean;
+export function Composer({ onOpenLibrary, attachmentDraftRef, conversationId, state, voiceEnabled, promptRequest, editRequest, onPromptRequestConsumed, onEditRequestConsumed }: {
+  onOpenLibrary: OpenLibrary; attachmentDraftRef?: Ref<AttachmentDraft>; conversationId: string; state: WorkspaceState; voiceEnabled?: boolean;
   onPromptRequestConsumed(): void; onEditRequestConsumed(): void;
   promptRequest?: ComposerRequest; editRequest?: ComposerRequest;
 }) {
@@ -192,7 +192,6 @@ export function Composer({ onOpenLibrary, attachmentDraftRef, conversationId, st
     if (editing) setEditing({ ...editing, text });
     else updateSavedDraft(conversationId, text);
   };
-  const otherActive = activeTask && activeTask.conversationId !== conversationId;
   const busy = state.busy;
   const models: ModelChoice[] = state.models.length ? state.models : [{ id: state.model, name: state.model }];
   const selected = models.find(choice => choice.id === model);
@@ -248,7 +247,7 @@ export function Composer({ onOpenLibrary, attachmentDraftRef, conversationId, st
     return () => { document.removeEventListener('pointerdown', close); document.removeEventListener('keydown', onKey); };
   }, [pickerOpen]);
 
-  const canSend = (!!draft.trim() || readyIds.length > 0) && readyIds.length === files.length && !submitting && !busy && !otherActive;
+  const canSend = (!!draft.trim() || readyIds.length > 0) && readyIds.length === files.length && !submitting && !busy;
   const submit = async (event?: FormEvent) => {
     event?.preventDefault();
     const value = draft.trim();
@@ -328,7 +327,7 @@ export function Composer({ onOpenLibrary, attachmentDraftRef, conversationId, st
           </button>
         </> : <>
           <LibraryPrompt onOpenLibrary={onOpenLibrary} key={conversationId + ':' + (editing?.id ?? '')} inputRef={textarea} value={draft}
-            placeholder={otherActive ? '可以起草，等待另一个会话完成后发送…' : '让 Orbit 帮你操作手机…'}
+            placeholder="让 Orbit 帮你操作手机…"
             readOnly={submitting && !!editing} submitting={submitting} onChange={setDraft} onSubmit={() => void submit()}
             onAttach={file => {
               if (!fileDraft.addLibrary(file)) setError('待发送附件中已有「' + file.name + '」');
@@ -396,7 +395,6 @@ export function Composer({ onOpenLibrary, attachmentDraftRef, conversationId, st
         </>}
       </div>
     </form>
-    {otherActive && <div className="global-busy-note"><span className="connection-dot online" />Orbit 正在执行另一个会话。你可以查看历史和起草，结束后发送。</div>}
     {error && <p className="form-error" role="alert">{error}</p>}
   </div>;
 }

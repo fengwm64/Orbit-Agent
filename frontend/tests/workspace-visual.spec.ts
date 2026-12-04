@@ -84,7 +84,7 @@ test('桌面三栏、折叠、拖拽、会话切换与历史观察视觉检查',
 
   await page.locator('.history-select').filter({ hasText: '规划周末出行' }).click();
   await expect(page.locator('.history-item.selected .history-title')).toHaveText('规划周末出行');
-  await expect(page.locator('.global-busy-note')).toBeVisible();
+  await expect(page.locator('.global-busy-note')).toHaveCount(0);
   await page.waitForTimeout(250);
   await page.screenshot({ path: screenshot('desktop-other-session'), fullPage: true });
 

@@ -2,17 +2,21 @@ import { useSyncExternalStore } from 'react';
 import { clearConversationDrafts } from '../chat/attachmentDraft';
 import { stripTraceUrl } from '../chat/traceUrl';
 import { api, post } from './api';
-import type {
-  ActiveTask,
-  Bootstrap,
-  ControllableEnvironment,
-  ConversationData,
-  ConversationSnapshot,
-  ConversationSummary,
-  EnvironmentControlSnapshot,
-  GlobalWorkspaceEvent,
-  ToolMetadata,
-  WorkspaceEvent,
+import {
+  isActiveAsyncTaskStatus,
+  isTerminalAsyncTaskStatus,
+  type AsyncTaskCancelOutcome,
+  type AsyncTaskCapability,
+  type AsyncTaskSummary,
+  type Bootstrap,
+  type ControllableEnvironment,
+  type ConversationData,
+  type ConversationSnapshot,
+  type ConversationSummary,
+  type EnvironmentControlSnapshot,
+  type GlobalWorkspaceEvent,
+  type ToolMetadata,
+  type WorkspaceEvent,
 } from './types';
 
 interface StoreState {
@@ -23,44 +27,229 @@ interface StoreState {
   conversations: Record<string, ConversationSummary>;
   data: Record<string, ConversationData>;
   selectedId?: string;
-  activeTask?: ActiveTask;
   titleMaxLength: number;
   tools: ToolMetadata[];
   asrEnabled?: boolean;
 }
 
+function isAsyncTaskSummary(value: unknown): value is AsyncTaskSummary {
+  if (!value || typeof value !== 'object') return false;
+  const candidate = value as Record<string, unknown>;
+  return typeof candidate.taskId === 'string' && typeof candidate.status === 'string';
+}
+
+function sortAsyncTasks(tasks: readonly AsyncTaskSummary[]): AsyncTaskSummary[] {
+  return [...tasks].sort((a, b) => {
+    const aCreated = Date.parse(a.createdAt);
+    const bCreated = Date.parse(b.createdAt);
+    if (Number.isFinite(aCreated) && Number.isFinite(bCreated) && aCreated !== bCreated) {
+      return bCreated - aCreated;
+    }
+    const aUpdated = Date.parse(a.updatedAt);
+    const bUpdated = Date.parse(b.updatedAt);
+    if (Number.isFinite(aUpdated) && Number.isFinite(bUpdated) && aUpdated !== bUpdated) {
+      return bUpdated - aUpdated;
+    }
+    return 0;
+  });
+}
+
+function shouldAcceptAsyncTask(
+  existing: AsyncTaskSummary,
+  incoming: AsyncTaskSummary,
+  source: 'sse' | 'rest',
+): boolean {
+  if (existing.version !== undefined || incoming.version !== undefined) {
+    const existingVersion = existing.version ?? 0;
+    const incomingVersion = incoming.version ?? 0;
+    if (incomingVersion < existingVersion) return false;
+    if (source === 'rest' && incomingVersion === existingVersion) return false;
+    return true;
+  }
+  const existingUpdated = Date.parse(existing.updatedAt);
+  const incomingUpdated = Date.parse(incoming.updatedAt);
+  if (Number.isFinite(existingUpdated) && Number.isFinite(incomingUpdated) && incomingUpdated < existingUpdated) {
+    return false;
+  }
+  return true;
+}
+
+function mergeAsyncTask(
+  tasks: readonly AsyncTaskSummary[],
+  incoming: AsyncTaskSummary,
+  source: 'sse' | 'rest' = 'sse',
+): { tasks: AsyncTaskSummary[]; accepted: boolean } {
+  const index = tasks.findIndex(item => item.taskId === incoming.taskId);
+  if (index >= 0) {
+    if (!shouldAcceptAsyncTask(tasks[index], incoming, source)) {
+      return { tasks: [...tasks], accepted: false };
+    }
+    const next = [...tasks];
+    next[index] = incoming;
+    return { tasks: sortAsyncTasks(next), accepted: true };
+  }
+  return { tasks: sortAsyncTasks([incoming, ...tasks]), accepted: true };
+}
+
+export function upsertAsyncTask(
+  tasks: readonly AsyncTaskSummary[],
+  incoming: AsyncTaskSummary,
+  options?: { source?: 'sse' | 'rest' },
+): AsyncTaskSummary[] {
+  return mergeAsyncTask(tasks, incoming, options?.source ?? 'sse').tasks;
+}
+
+function mergeSnapshotAsyncTasks(
+  snapshotTasks: readonly AsyncTaskSummary[],
+  existingTasks: readonly AsyncTaskSummary[],
+): AsyncTaskSummary[] {
+  let merged = [...snapshotTasks];
+  for (const cached of existingTasks) {
+    const index = merged.findIndex(item => item.taskId === cached.taskId);
+    if (index < 0) {
+      merged = sortAsyncTasks([cached, ...merged]);
+      continue;
+    }
+    const snap = merged[index];
+    if (cached.version !== undefined || snap.version !== undefined) {
+      const cachedVer = cached.version ?? 0;
+      const snapVer = snap.version ?? 0;
+      if (cachedVer > snapVer) {
+        merged[index] = cached;
+      } else if (cachedVer === snapVer && cached.cancelRequested && !snap.cancelRequested) {
+        merged[index] = { ...snap, cancelRequested: true };
+      }
+      continue;
+    }
+    const cachedUpdated = Date.parse(cached.updatedAt);
+    const snapUpdated = Date.parse(snap.updatedAt);
+    if (Number.isFinite(cachedUpdated) && Number.isFinite(snapUpdated) && cachedUpdated > snapUpdated) {
+      merged[index] = cached;
+    } else if (cached.cancelRequested && !snap.cancelRequested) {
+      merged[index] = { ...snap, cancelRequested: true };
+    }
+  }
+  return sortAsyncTasks(merged);
+}
+
+export function deriveConversationSummary(data: ConversationData): ConversationSummary {
+  const base = data.snapshot.conversation;
+  const runningSubagentCount = data.asyncTasks.filter(item => isActiveAsyncTaskStatus(item.status)).length;
+  return {
+    ...base,
+    status: data.snapshot.status,
+    busy: data.snapshot.busy,
+    ...(data.snapshot.model ? { model: data.snapshot.model } : {}),
+    taskId: data.snapshot.busy ? (data.snapshot.taskId ?? base.taskId) : undefined,
+    runningSubagentCount,
+  };
+}
+
+function withDerivedSummary(data: ConversationData): ConversationData {
+  const conversation = deriveConversationSummary(data);
+  return {
+    ...data,
+    snapshot: { ...data.snapshot, conversation },
+  };
+}
+
 export function applyEvent(data: ConversationData, event: WorkspaceEvent): ConversationData {
+  const summary = (event as GlobalWorkspaceEvent).summary;
+  if (event.event === 'conversation_updated') {
+    if (!summary) return data;
+    const snapshot: ConversationSnapshot = {
+      ...data.snapshot,
+      conversation: summary,
+      status: summary.status ?? data.snapshot.status,
+      busy: summary.busy ?? data.snapshot.busy,
+      model: summary.model ?? data.snapshot.model,
+    };
+    return withDerivedSummary({ ...data, snapshot });
+  }
+  if (event.event === 'async_task_created' || event.event === 'async_task_updated') {
+    if (event.sequence > 0 && event.sequence <= data.latest) return data;
+    const task = isAsyncTaskSummary(event.task) ? event.task : undefined;
+    const merged = task ? mergeAsyncTask(data.asyncTasks, task, 'sse') : { tasks: data.asyncTasks, accepted: true };
+    const append = event.sequence > data.latest;
+    if (!merged.accepted && !append) return data;
+    const events = append ? [...data.events, event] : data.events;
+    const latest = append ? event.sequence : data.latest;
+    const snapshot: ConversationSnapshot = {
+      ...data.snapshot,
+      conversation: merged.accepted ? (summary ?? data.snapshot.conversation) : data.snapshot.conversation,
+      status: merged.accepted ? (summary?.status ?? data.snapshot.status) : data.snapshot.status,
+      busy: merged.accepted ? (summary?.busy ?? data.snapshot.busy) : data.snapshot.busy,
+      asyncTasks: merged.tasks,
+      events,
+    };
+    return withDerivedSummary({ snapshot, events, asyncTasks: merged.tasks, latest });
+  }
+  if (event.event === 'async_task_report_started') {
+    if (event.sequence > 0 && event.sequence <= data.latest) return data;
+    const append = event.sequence > data.latest;
+    const events = append ? [...data.events, event] : data.events;
+    const latest = append ? event.sequence : data.latest;
+    const snapshot: ConversationSnapshot = {
+      ...data.snapshot,
+      conversation: summary ?? data.snapshot.conversation,
+      status: summary?.status ?? data.snapshot.status,
+      busy: summary?.busy ?? data.snapshot.busy,
+      events,
+    };
+    return withDerivedSummary({ snapshot, events, asyncTasks: data.asyncTasks, latest });
+  }
   if (event.sequence <= data.latest) return data;
   let events = [...data.events];
   if (event.event === 'history_rewound') {
     events = events.filter(item => item.sequence < Number(event.beforeSequence) && item.event !== 'history_rewound');
   }
   events.push(event);
-  const summary = (event as GlobalWorkspaceEvent).summary;
   let snapshot: ConversationSnapshot;
   if (event.event === 'workspace_state') {
+    const nextBusy = typeof event.busy === 'boolean' ? event.busy : (summary?.busy ?? data.snapshot.busy);
+    const nextTaskId = 'taskId' in event
+      ? (event.taskId as string | undefined)
+      : (nextBusy ? (summary?.taskId ?? data.snapshot.taskId) : undefined);
     snapshot = {
       ...data.snapshot,
       ...event,
+      busy: nextBusy,
+      taskId: nextTaskId,
+      conversation: summary ?? data.snapshot.conversation,
       environmentControl: (event.environmentControl as EnvironmentControlSnapshot | undefined) ?? data.snapshot.environmentControl,
+      asyncTasks: data.asyncTasks,
       events,
     } as ConversationSnapshot;
   } else if (event.event === 'environment_control_changed') {
     snapshot = {
       ...data.snapshot,
+      conversation: summary ?? data.snapshot.conversation,
       status: summary?.status ?? data.snapshot.status,
       busy: summary?.busy ?? data.snapshot.busy,
       environmentControl: (event.environmentControl as EnvironmentControlSnapshot | undefined) ?? data.snapshot.environmentControl,
+      asyncTasks: data.asyncTasks,
       events,
     };
   } else {
-    snapshot = { ...data.snapshot, status: summary?.status ?? data.snapshot.status, busy: summary?.busy ?? data.snapshot.busy, events };
+    snapshot = {
+      ...data.snapshot,
+      conversation: summary ?? data.snapshot.conversation,
+      status: summary?.status ?? data.snapshot.status,
+      busy: summary?.busy ?? data.snapshot.busy,
+      asyncTasks: data.asyncTasks,
+      events,
+    };
   }
-  return { snapshot, events, latest: event.sequence };
+  return withDerivedSummary({ snapshot, events, asyncTasks: data.asyncTasks, latest: event.sequence });
 }
 export function initialData(snapshot: ConversationSnapshot): ConversationData {
-  return { snapshot: { ...snapshot, events: snapshot.events }, events: snapshot.events,
-    latest: snapshot.events.reduce((latest, event) => Math.max(latest, event.sequence), 0) };
+  const asyncTasks = sortAsyncTasks(snapshot.asyncTasks ?? []);
+  return withDerivedSummary({
+    snapshot: { ...snapshot, events: snapshot.events, asyncTasks },
+    events: snapshot.events,
+    asyncTasks,
+    latest: snapshot.events.reduce((latest, event) => Math.max(latest, event.sequence), 0),
+  });
 }
 
 /** 全局事件流按 conversation 分桶；快照与实时事件通过 sequence 合并。 */
@@ -68,8 +257,15 @@ export class WorkspaceStore {
   private state: StoreState = { ready: false, connection: 'connecting', conversations: {}, data: {}, titleMaxLength: 80, tools: [] };
   private listeners = new Set<() => void>();
   private pending = new Map<string, GlobalWorkspaceEvent[]>();
+  private pendingRestTasks = new Map<string, AsyncTaskSummary[]>();
+  private recoveryEvents: GlobalWorkspaceEvent[] = [];
+  private deletedConversationIds = new Set<string>();
   private loading = new Set<string>();
+  private loadPromises = new Map<string, Promise<void>>();
   private loadVersions = new Map<string, number>();
+  private recovering = 0;
+  private recoveryVersion = 0;
+  private appliedBootstrapCursor = 0;
   private cursor = 0;
   private events?: EventSource;
   private frame?: number;
@@ -96,9 +292,10 @@ export class WorkspaceStore {
       const selectedId = [urlId, remembered].find(id => id && bootstrap.conversations.some(item => item.id === id))
         ?? bootstrap.conversations[0]?.id;
       this.state = { ...this.state, ready: true, serverId: bootstrap.serverId, conversations,
-        selectedId, activeTask: bootstrap.activeTask, titleMaxLength: bootstrap.titleMaxLength ?? 80,
+        selectedId, titleMaxLength: bootstrap.titleMaxLength ?? 80,
         tools: bootstrap.tools, asrEnabled: bootstrap.asr, error: undefined };
       this.cursor = bootstrap.cursor;
+      this.appliedBootstrapCursor = Math.max(this.appliedBootstrapCursor, bootstrap.cursor);
       this.syncUrl(selectedId, false);
       window.addEventListener('popstate', this.onPopState);
       window.addEventListener('pagehide', this.onPageHide);
@@ -127,25 +324,38 @@ export class WorkspaceStore {
   }
 
   private receive(event: GlobalWorkspaceEvent) {
+    if (this.recovering > 0) {
+      this.recoveryEvents.push(event);
+    }
     if (event.event === 'conversation_deleted') {
+      this.deletedConversationIds.add(event.conversationId);
       this.removeLocal(event.conversationId, event.replacementId);
-      this.state.activeTask = event.activeTask;
       this.emit();
       return;
     }
-    const conversations = { ...this.state.conversations, [event.conversationId]: event.summary };
-    this.state = { ...this.state, conversations, activeTask: event.activeTask };
-    const data = this.state.data[event.conversationId];
-    if (data && event.event === 'conversation_updated') {
-      this.state.data = { ...this.state.data, [event.conversationId]: {
-        ...data, snapshot: { ...data.snapshot, conversation: event.summary },
-      } };
-    } else if (data) {
-      const next = applyEvent({ ...data }, event);
-      this.state.data = { ...this.state.data, [event.conversationId]: next };
-    } else if (this.loading.has(event.conversationId)) {
+    if (this.deletedConversationIds.has(event.conversationId)) {
+      return;
+    }
+    if (this.loading.has(event.conversationId) || this.recovering > 0) {
       const pending = this.pending.get(event.conversationId) ?? [];
-      pending.push(event); this.pending.set(event.conversationId, pending);
+      pending.push(event);
+      this.pending.set(event.conversationId, pending);
+    }
+    const data = this.state.data[event.conversationId];
+    if (data) {
+      const next = applyEvent(data, event);
+      if (next !== data) {
+        this.state = {
+          ...this.state,
+          conversations: { ...this.state.conversations, [event.conversationId]: next.snapshot.conversation },
+          data: { ...this.state.data, [event.conversationId]: next },
+        };
+      }
+    } else if (event.summary) {
+      this.state = {
+        ...this.state,
+        conversations: { ...this.state.conversations, [event.conversationId]: event.summary },
+      };
     }
     this.emit();
   }
@@ -155,40 +365,77 @@ export class WorkspaceStore {
     const data = { ...this.state.data };
     delete conversations[id]; delete data[id];
     clearConversationDrafts(id);
-    this.pending.delete(id); this.loading.delete(id);
+    this.pending.delete(id); this.pendingRestTasks.delete(id); this.loading.delete(id); this.loadPromises.delete(id);
     this.loadVersions.set(id, (this.loadVersions.get(id) ?? 0) + 1);
     let selectedId = this.state.selectedId;
+    let switchedToUncached: string | undefined;
     if (selectedId === id) {
       selectedId = replacementId && conversations[replacementId] ? replacementId : Object.keys(conversations)[0];
       if (selectedId) localStorage.setItem('orbit.selected-conversation', selectedId);
       else localStorage.removeItem('orbit.selected-conversation');
       this.syncUrl(selectedId, false);
+      if (selectedId && !data[selectedId] && !this.loading.has(selectedId)) {
+        switchedToUncached = selectedId;
+      }
     }
     this.state = { ...this.state, conversations, data, selectedId };
+    if (switchedToUncached) {
+      void this.load(switchedToUncached);
+    }
   }
 
   async load(id: string, force = false) {
     if (!force && this.state.data[id]) return;
+    if (!force && this.loadPromises.has(id)) return this.loadPromises.get(id)!;
     const version = (this.loadVersions.get(id) ?? 0) + 1;
     this.loadVersions.set(id, version);
     this.loading.add(id);
-    try {
-      const snapshot = await api.conversation(id);
-      if (this.loadVersions.get(id) !== version || !this.state.conversations[id]) return;
-      const data = initialData(snapshot);
-      for (const event of this.pending.get(id) ?? []) {
-        const merged = applyEvent(data, event);
-        Object.assign(data, merged);
+    const task = (async () => {
+      try {
+        const snapshot = await api.conversation(id);
+        if (this.loadVersions.get(id) !== version || !this.state.conversations[id]) return;
+        let data = initialData(snapshot);
+        const cachedTasks = [
+          ...(this.state.data[id]?.asyncTasks ?? []),
+          ...(this.pendingRestTasks.get(id) ?? []),
+        ];
+        if (cachedTasks.length > 0) {
+          const mergedTasks = mergeSnapshotAsyncTasks(data.asyncTasks, cachedTasks);
+          data = { ...data, asyncTasks: mergedTasks, snapshot: { ...data.snapshot, asyncTasks: mergedTasks } };
+        }
+        this.pendingRestTasks.delete(id);
+        const snapshotCursor = typeof snapshot.cursor === 'number' ? snapshot.cursor : undefined;
+        const toReplay = (this.pending.get(id) ?? [])
+          .filter(event => snapshotCursor === undefined || typeof event.cursor !== 'number' || event.cursor > snapshotCursor)
+          .sort((a, b) => {
+            const aCursor = typeof a.cursor === 'number' ? a.cursor : Number.POSITIVE_INFINITY;
+            const bCursor = typeof b.cursor === 'number' ? b.cursor : Number.POSITIVE_INFINITY;
+            return aCursor - bCursor;
+          });
+        for (const event of toReplay) {
+          data = applyEvent(data, event);
+        }
+        data = withDerivedSummary(data);
+        this.pending.delete(id);
+        this.state = {
+          ...this.state,
+          data: { ...this.state.data, [id]: data },
+          conversations: { ...this.state.conversations, [id]: data.snapshot.conversation },
+        };
+      } catch (error) {
+        if (this.loadVersions.get(id) === version && this.state.conversations[id]) this.patch({ error: message(error) });
+      } finally {
+        if (this.loadVersions.get(id) === version) {
+          this.loading.delete(id);
+          this.loadPromises.delete(id);
+          this.pending.delete(id);
+          this.pendingRestTasks.delete(id);
+        }
+        this.emit();
       }
-      this.pending.delete(id);
-      this.state = { ...this.state, data: { ...this.state.data, [id]: data },
-        conversations: { ...this.state.conversations, [id]: snapshot.conversation } };
-    } catch (error) {
-      if (this.loadVersions.get(id) === version && this.state.conversations[id]) this.patch({ error: message(error) });
-    } finally {
-      if (this.loadVersions.get(id) === version) this.loading.delete(id);
-      this.emit();
-    }
+    })();
+    this.loadPromises.set(id, task);
+    return task;
   }
 
   /** 地址栏跟随选中会话；push 用于主动切换（可前进后退），replace 用于启动与失效后的校正。
@@ -260,14 +507,40 @@ export class WorkspaceStore {
 
   async create() {
     const snapshot = await api.create();
-    const data = initialData(snapshot);
-    this.state = { ...this.state, data: { ...this.state.data, [snapshot.conversationId]: data },
-      conversations: { ...this.state.conversations, [snapshot.conversationId]: snapshot.conversation } };
+    const sameServer = !this.state.serverId || !snapshot.serverId || snapshot.serverId === this.state.serverId;
+    if (
+      sameServer &&
+      (this.deletedConversationIds.has(snapshot.conversationId) ||
+        (typeof snapshot.cursor === 'number' &&
+          snapshot.cursor < this.appliedBootstrapCursor &&
+          !this.state.conversations[snapshot.conversationId]))
+    ) {
+      return;
+    }
+    const existingData = this.state.data[snapshot.conversationId];
+    const data = existingData ?? initialData(snapshot);
+    const summary = this.state.conversations[snapshot.conversationId] ?? snapshot.conversation;
+    if (this.recovering > 0) {
+      this.recoveryEvents.push({
+        cursor: typeof snapshot.cursor === 'number' ? snapshot.cursor : Number.POSITIVE_INFINITY,
+        sequence: 0,
+        timestamp: summary.createdAt,
+        event: 'conversation_created',
+        conversationId: snapshot.conversationId,
+        summary,
+      });
+    }
+    this.state = {
+      ...this.state,
+      data: { ...this.state.data, [snapshot.conversationId]: data },
+      conversations: { ...this.state.conversations, [snapshot.conversationId]: summary },
+    };
     this.select(snapshot.conversationId);
   }
 
   async rename(id: string, title: string) {
     const summary = await api.rename(id, title);
+    if (this.deletedConversationIds.has(id) || !this.state.conversations[id]) return;
     const data = this.state.data[id];
     this.state = { ...this.state, conversations: { ...this.state.conversations, [id]: summary },
       data: data ? { ...this.state.data, [id]: { ...data, snapshot: { ...data.snapshot, conversation: summary } } } : this.state.data };
@@ -275,9 +548,56 @@ export class WorkspaceStore {
   }
 
   async delete(id: string) {
+    const current = this.state.conversations[id];
+    if (current && (current.busy || (current.runningSubagentCount ?? 0) > 0)) {
+      throw new Error('任务运行中，请先停止再删除会话。');
+    }
     const result = await api.delete(id);
+    this.deletedConversationIds.add(id);
     this.removeLocal(id, result.replacementId);
     this.emit();
+  }
+
+  private upsertLocalAsyncTask(conversationId: string, task: AsyncTaskSummary, source: 'sse' | 'rest' = 'rest') {
+    const data = this.state.data[conversationId];
+    if (!data) {
+      if (this.loading.has(conversationId)) {
+        const current = this.pendingRestTasks.get(conversationId) ?? [];
+        this.pendingRestTasks.set(conversationId, upsertAsyncTask(current, task, { source }));
+      }
+      return;
+    }
+    const merged = mergeAsyncTask(data.asyncTasks, task, source);
+    if (!merged.accepted) return;
+    const nextData = withDerivedSummary({
+      ...data,
+      asyncTasks: merged.tasks,
+      snapshot: { ...data.snapshot, asyncTasks: merged.tasks },
+    });
+    this.state = {
+      ...this.state,
+      conversations: { ...this.state.conversations, [conversationId]: nextData.snapshot.conversation },
+      data: { ...this.state.data, [conversationId]: nextData },
+    };
+    this.emit();
+  }
+
+  async createAsyncTask(
+    conversationId: string,
+    body: { title?: string; instruction: string; capabilities?: AsyncTaskCapability[]; model?: string },
+  ): Promise<AsyncTaskSummary> {
+    const { task } = await api.createTask(conversationId, body);
+    this.upsertLocalAsyncTask(conversationId, task, 'rest');
+    return task;
+  }
+
+  async cancelAsyncTask(conversationId: string, taskId: string): Promise<{ task: AsyncTaskSummary; outcome: AsyncTaskCancelOutcome }> {
+    const result = await api.cancelTask(conversationId, taskId);
+    const task: AsyncTaskSummary = result.outcome === 'cancel_requested' && !isTerminalAsyncTaskStatus(result.task.status)
+      ? { ...result.task, cancelRequested: true }
+      : result.task;
+    this.upsertLocalAsyncTask(conversationId, task, 'rest');
+    return { ...result, task };
   }
 
   async send(prompt: string, model: string | undefined, thinkingLevel: string, fast = false, taskId?: string, attachments?: string[]) {
@@ -289,21 +609,103 @@ export class WorkspaceStore {
     if (this.state.selectedId) await api.answer(this.state.selectedId, toolCallId, answer);
   }
   async recover() {
+    this.recovering += 1;
+    const recoveryVer = ++this.recoveryVersion;
+    let handedOff = false;
     try {
       const bootstrap = await api.bootstrap();
-      const conversations = Object.fromEntries(bootstrap.conversations.map(item => [item.id, item]));
+      const sameServer = !this.state.serverId || bootstrap.serverId === this.state.serverId;
+      // 同一服务端实例下按全局游标单调裁决：严格拒绝游标更旧的响应，
+      // 游标相等时保留较晚发起的恢复；游标更新的响应即使更早发起也必须生效。
+      if (
+        sameServer &&
+        (bootstrap.cursor < this.appliedBootstrapCursor ||
+          (bootstrap.cursor === this.appliedBootstrapCursor && recoveryVer !== this.recoveryVersion))
+      ) {
+        return;
+      }
+      if (!sameServer) {
+        this.deletedConversationIds.clear();
+        this.appliedBootstrapCursor = bootstrap.cursor;
+      } else {
+        this.appliedBootstrapCursor = Math.max(this.appliedBootstrapCursor, bootstrap.cursor);
+      }
+      this.cursor = sameServer ? Math.max(this.cursor, bootstrap.cursor) : bootstrap.cursor;
+      const conversations = Object.fromEntries(
+        bootstrap.conversations
+          .filter(item => !this.deletedConversationIds.has(item.id))
+          .map(item => [item.id, item]),
+      );
+      let selectedId: string | undefined = this.state.selectedId;
+      const replayGlobal = this.recoveryEvents
+        .filter(event => typeof event.cursor !== 'number' || event.cursor > bootstrap.cursor)
+        .sort((a, b) => {
+          const aCursor = typeof a.cursor === 'number' ? a.cursor : Number.POSITIVE_INFINITY;
+          const bCursor = typeof b.cursor === 'number' ? b.cursor : Number.POSITIVE_INFINITY;
+          return aCursor - bCursor;
+        });
+      for (const event of replayGlobal) {
+        if (event.event === 'conversation_deleted') {
+          this.deletedConversationIds.add(event.conversationId);
+          delete conversations[event.conversationId];
+          this.pending.delete(event.conversationId);
+          this.pendingRestTasks.delete(event.conversationId);
+          this.loading.delete(event.conversationId);
+          if (selectedId === event.conversationId) {
+            selectedId = event.replacementId && conversations[event.replacementId]
+              ? event.replacementId
+              : Object.keys(conversations)[0];
+          }
+          continue;
+        }
+        if (this.deletedConversationIds.has(event.conversationId)) continue;
+        if (event.summary) {
+          conversations[event.conversationId] = event.summary;
+        }
+      }
       const data = Object.fromEntries(Object.keys(this.state.data).filter(id => conversations[id]).map(id => [id, this.state.data[id]]));
       const pending = new Map([...this.pending].filter(([id]) => conversations[id]));
       this.pending = pending;
       this.loading = new Set([...this.loading].filter(id => conversations[id]));
-      let selectedId = this.state.selectedId && conversations[this.state.selectedId] ? this.state.selectedId : bootstrap.conversations[0]?.id;
+      if (!selectedId || !conversations[selectedId]) {
+        selectedId = Object.keys(conversations)[0];
+      }
       if (selectedId) localStorage.setItem('orbit.selected-conversation', selectedId);
       else localStorage.removeItem('orbit.selected-conversation');
       this.syncUrl(selectedId, false);
-      this.state = { ...this.state, serverId: bootstrap.serverId, activeTask: bootstrap.activeTask,
+      this.state = { ...this.state, serverId: bootstrap.serverId,
         conversations, data, selectedId, tools: bootstrap.tools };
-      await Promise.all(Object.keys(data).map(id => this.load(id, true)));
-    } catch (error) { this.patch({ error: message(error) }); }
+      const reloadIds = new Set(Object.keys(data));
+      if (selectedId) reloadIds.add(selectedId);
+      for (const id of reloadIds) this.loading.add(id);
+      this.recovering -= 1;
+      handedOff = true;
+      if (this.recovering === 0) {
+        this.recoveryEvents = [];
+        for (const id of [...this.pending.keys()]) {
+          if (!this.loading.has(id)) this.pending.delete(id);
+        }
+      }
+      await Promise.all([...reloadIds].map(id => this.load(id, true)));
+      // 若详情重载期间当前选中会话被删除并切到了未缓存的替代会话，补载并等待该替代会话详情就绪。
+      while (this.state.selectedId && this.state.conversations[this.state.selectedId] && !this.state.data[this.state.selectedId]) {
+        const target = this.state.selectedId;
+        await this.load(target);
+        if (this.state.selectedId === target) break;
+      }
+    } catch (error) {
+      if (recoveryVer === this.recoveryVersion) this.patch({ error: message(error) });
+    } finally {
+      if (!handedOff) {
+        this.recovering -= 1;
+        if (this.recovering === 0) {
+          this.recoveryEvents = [];
+          for (const id of [...this.pending.keys()]) {
+            if (!this.loading.has(id)) this.pending.delete(id);
+          }
+        }
+      }
+    }
   }
   clearError() { this.patch({ error: undefined }); }
   private onPageHide = () => {

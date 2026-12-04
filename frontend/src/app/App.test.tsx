@@ -46,3 +46,38 @@ it('引用资料后恢复原输入框，首条消息抵达时保留焦点和待�
   expect(prompt).toHaveValue('分析趋势');
   expect(screen.getByTitle('report.csv').closest('.file-chip')?.querySelector('.badge-sheet')).toBeInTheDocument();
 });
+
+it('多主会话并发：A 会话运行中时，B 会话输入框仍可用且能正常发送消息', async () => {
+  const convA = { id: 'a', title: '运行中的会话 A', createdAt: '2026-12-04T09:00:00Z', updatedAt: '2026-12-04T10:00:00Z', model: 'test', status: 'running', busy: true, taskId: 't-a', runningSubagentCount: 2 };
+  const convB = { id: 'b', title: '空闲会话 B', createdAt: '2026-12-04T09:00:00Z', updatedAt: '2026-12-04T09:30:00Z', model: 'test', status: 'idle', busy: false };
+  const snapA: ConversationSnapshot = {
+    workspaceId: 'w', conversationId: 'a', serverId: 's', model: 'test', models: [],
+    status: 'running', busy: true, taskId: 't-a', thinkingLevel: 'medium', sequence: 1, conversation: convA, events: [],
+    asyncTasks: [], capabilities: { observations: true, modelSelection: false, messageEditing: true },
+  };
+  const snapB: ConversationSnapshot = {
+    workspaceId: 'w', conversationId: 'b', serverId: 's', model: 'test', models: [],
+    status: 'idle', busy: false, thinkingLevel: 'medium', sequence: 0, conversation: convB, events: [],
+    asyncTasks: [], capabilities: { observations: true, modelSelection: false, messageEditing: true },
+  };
+  vi.mocked(useWorkspace).mockReturnValue({
+    ready: true, connection: 'online', selectedId: 'b',
+    conversations: { a: convA, b: convB },
+    data: { a: initialData(snapA), b: initialData(snapB) },
+    titleMaxLength: 80, tools: [],
+  });
+  vi.spyOn(workspaceStore, 'start').mockResolvedValue();
+  const send = vi.spyOn(workspaceStore, 'send').mockResolvedValue();
+
+  render(<App />);
+  expect(document.querySelector('.global-busy-note')).toBeNull();
+  expect(screen.getByLabelText('2 个后台任务运行中')).toBeInTheDocument();
+
+  const prompt = screen.getByRole('textbox');
+  fireEvent.change(prompt, { target: { value: '在 B 会话并发发送' } });
+  const sendButton = screen.getByRole('button', { name: '发送' });
+  expect(sendButton).toBeEnabled();
+  fireEvent.click(sendButton);
+
+  await waitFor(() => expect(send).toHaveBeenCalledWith('在 B 会话并发发送', 'test', 'medium', false, undefined, undefined));
+});

@@ -36,8 +36,13 @@ class CorruptManifest extends Error {}
 type ArtifactOrigin = Pick<ArtifactManifestEntry, 'environment' | 'source' | 'libraryFileId'>;
 
 export class ArtifactStore {
+  private grantVisible?: (owner: string, requester: string, artifactId: string) => boolean;
 
   constructor(private readonly root = '.data/artifacts') {}
+
+  setGrantVisibility(check: (owner: string, requester: string, artifactId: string) => boolean) {
+    this.grantVisible = check;
+  }
 
   /** 存入工件：写 <root>/<sessionId>/<artifactId>，manifest 登记，返回引用。 */
   async put(scope: ArtifactScope, inputName: string, data: Uint8Array, meta: ArtifactOrigin) {
@@ -213,7 +218,7 @@ export class ArtifactStore {
       // 他人 manifest 损坏时跳过该会话继续找（读面：损坏会话的 grant 不可见，但不得让 get 无语义崩溃）。
       const manifest = await this.readManifest(sessionId).catch(() => undefined);
       const entry = manifest?.artifacts.find(candidate => candidate.artifactId === artifactId && candidate.grants.includes(requester));
-      if (entry) return { sessionId, entry };
+      if (entry && (this.grantVisible?.(sessionId, requester, artifactId) ?? true)) return { sessionId, entry };
     }
     return undefined;
   }

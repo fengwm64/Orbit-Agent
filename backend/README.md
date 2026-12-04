@@ -27,7 +27,8 @@ backend/
 │   ├── app/            # 工作台组合入口、配置加载
 │   ├── workspace/      # 连续会话、串行任务、SSE / HTTP 路由
 │   ├── agent/          # create-session.ts 会话、events.ts 事件呈现
-│   ├── tasks/          # run-task.ts 单任务执行与取消
+│   ├── tasks/          # run-task.ts 执行一次 Pi turn 与响应取消
+│   ├── subagent/       # SQLite 事务账本、BullMQ Worker 与异步汇报
 │   ├── tools/          # 手机工具、等待、人工接管与任务计划
 │   ├── devices/        # 手机能力接口、动作队列与 USB 启动适配
 │   └── integrations/   # 后续 MCP 与 Skills，尚未实现

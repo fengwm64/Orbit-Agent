@@ -34,6 +34,8 @@ export class PhoneRuntimeHandle {
 
   constructor(private readonly options: PhoneRuntimeHandleOptions) {}
 
+  get initialized() { return !!this.current; }
+
   async tool(name: string, signal?: AbortSignal): Promise<ToolDefinition> {
     const runtime = await this.ready(signal);
     const tool = runtime.tools.find(candidate => candidate.name === name);

@@ -1,6 +1,10 @@
 import type { ConversationFiles, MessageAttachments } from './attachments.js';
 import { clampThinkingLevel, thinkingLevels, type ThinkingLevel } from '../agent/thinking.js';
 import { RequestStore } from '../diagnostics/request-store.js';
+import { existsSync } from 'node:fs';
+import { basename } from 'node:path';
+import { appendReportMessage, reportHistory, reportInvocation, reportPrompt, type ReportTurn } from '../subagent/report.js';
+import { synthesisToolNames, type SynthesisScope } from '../subagent/synthesis.js';
 import { randomUUID } from 'node:crypto';
 import type { AgentSession, SessionManager } from '@earendil-works/pi-coding-agent';
 import type { ConversationStore } from './conversation-store.js';
@@ -49,6 +53,8 @@ export class Workspace {
   private agent?: WorkspaceAgent;
   private controller?: AbortController;
   private job?: Promise<void>;
+  synthesisScope?: SynthesisScope;
+  private reportBaseStatus?: TaskStatus;
   private resetting = false;
   private closed = false;
   private sequence = 0;
@@ -100,7 +106,9 @@ export class Workspace {
     this.requests.restore(this.journal.filter(event => event.event === 'model_request').map(event => ({
       id: String(event.id), role: String(event.role), model: String(event.model), timestamp: event.timestamp,
     })));
-    if (options.store?.metadata.piFile) this.restoreCheckpoints(options.store.piSessionManager());
+    if (options.store && (options.store.metadata.piFile || options.store.metadata.reportTurn)) {
+      this.restoreCheckpoints(options.store.piSessionManager());
+    }
     if (options.store) this.recoverInterrupted();
     this.cachedLatestBrowserObservation = this.findLatestBrowserObservation();
     this.controlGate.subscribe(({ entry, snapshot }) => {
@@ -307,7 +315,7 @@ export class Workspace {
     return true;
   }
 
-  private publish: EventWriter = (event, fields = {}) => {
+  private publish = (event: string, fields: Record<string, unknown> = {}, taskId = this.taskId) => {
     if (event === 'model_request') fields = this.requests.add(String(fields.role), String(fields.model), fields.payload);
     // fast 模式：Pi 1.4.0 的 streamSimple 不透传 serviceTier，SDK 不会自动叠加 2x 计费倍率；
     // 这里在写事件的统一入口按 2x 校正 cost，保证 heading 与时间线用量 tab 显示真实花费。
@@ -343,7 +351,7 @@ export class Workspace {
       stateChanged = true;
     }
     if (fields.observation) fields = { ...fields, observation: this.observations.add(String(fields.toolCallId), fields.observation as VisibleObservation) };
-    let serialized = JSON.stringify({ ...fields, sequence: ++this.sequence, timestamp: new Date().toISOString(), event, taskId: this.taskId });
+    let serialized = JSON.stringify({ ...fields, sequence: ++this.sequence, timestamp: new Date().toISOString(), event, taskId });
     for (const secret of this.options.secrets ?? []) if (secret) serialized = serialized.split(secret).join('[REDACTED]');
     const entry: WorkspaceEvent = JSON.parse(serialized);
     this.options.store?.append(entry);
@@ -366,24 +374,25 @@ export class Workspace {
       store.update({
         title: fallback ? String(fields.text || (fields.attachments as MessageAttachments['items'])?.[0]?.name || '新会话').trim().slice(0, 80) : store.metadata.title,
         titleSource: fallback ? 'fallback' : store.metadata.titleSource ?? 'fallback',
-        model: this.modelId, thinkingLevel: this.thinkingLevel, fast: this.fast, status: this.status, updatedAt: entry.timestamp,
+        model: this.modelId, thinkingLevel: this.thinkingLevel, fast: this.fast,
+        status: this.reportBaseStatus ?? this.status, updatedAt: entry.timestamp,
       });
     }
     for (const listener of this.listeners) listener(entry);
     if (stateChanged) this.publish('workspace_state', this.state());
   };
 
-  submit(prompt: string, modelId = this.modelId, thinkingLevel = this.thinkingLevel, fast = this.fast, attachments?: MessageAttachments) {
-    return this.start(prompt, modelId, thinkingLevel, fast, attachments);
+  submit(prompt: string, modelId = this.modelId, thinkingLevel = this.thinkingLevel, fast = this.fast, attachments?: MessageAttachments, acceptedId?: string) {
+    return this.start(prompt, modelId, thinkingLevel, fast, attachments, undefined, acceptedId);
   }
 
-  regenerate(taskId: string, prompt: string, modelId = this.modelId, thinkingLevel = this.thinkingLevel, fast = this.fast, attachments?: MessageAttachments) {
+  regenerate(taskId: string, prompt: string, modelId = this.modelId, thinkingLevel = this.thinkingLevel, fast = this.fast, attachments?: MessageAttachments, acceptedId?: string) {
     const original = this.journal.find(event => event.event === 'user_message' && event.taskId === taskId);
     if (!original) throw new Error('这条消息已不在当前历史中，请刷新后重试。');
-    return this.start(prompt, modelId, thinkingLevel, fast, attachments, original);
+    return this.start(prompt, modelId, thinkingLevel, fast, attachments, original, acceptedId);
   }
 
-  private start(prompt: string, modelId: string, thinkingLevel: ThinkingLevel, fast: boolean, attachments?: MessageAttachments, original?: WorkspaceEvent) {
+  private start(prompt: string, modelId: string, thinkingLevel: ThinkingLevel, fast: boolean, attachments?: MessageAttachments, original?: WorkspaceEvent, acceptedId?: string) {
     if (this.closed) throw new Error('工作台正在关闭。');
     if (this.busy) throw new Error('当前任务尚未结束，请先停止或等待完成。');
     if (!prompt.trim() && !attachments?.items.length) throw new Error('请输入任务。');
@@ -398,7 +407,7 @@ export class Workspace {
     // fast 仅 GPT（supportsFast）可用：非支持模型强制关闭，防伪造请求绕过限制。
     fast = fast && modelChoice.supportsFast;
     this.fast = fast;
-    this.taskId = randomUUID();
+    this.taskId = acceptedId ?? randomUUID();
     this.startedAt = new Date().toISOString();
     this.status = !original && this.agent && this.agent.session.model?.id === modelId ? 'running' : 'preparing';
     this.options.store?.update({ model: modelId, thinkingLevel, fast, status: this.status,
@@ -414,21 +423,6 @@ export class Workspace {
       try {
         controller.signal.throwIfAborted();
         // 设备保障由 PhoneRuntimeHandle 在 phone 工具执行前按需进行，纯联网任务不触碰手机。
-        const prepare = async () => {
-          if (this.agent) return;
-          this.agent = await this.options.prepareAgent(controller.signal, modelId, this.publish, this.controlGate,
-            this.options.store?.piSessionManager(), () => this.fast ? 'fast' : undefined);
-          if (this.preferredBrowserViewport) {
-            const { width, height } = this.preferredBrowserViewport;
-            await this.agent.environments?.browser.resizeViewport(width, height, controller.signal);
-          }
-          if (this.options.store) {
-            this.options.store.savePiSession(this.agent.session.sessionManager);
-            this.restoreCheckpoints();
-          }
-          this.modelId = modelId;
-          this.publish('session_ready', { sessionId: this.agent.session.sessionId, model: this.modelId });
-        };
         if (original) {
           const discarded = this.journal.filter(event => event.sequence >= original.sequence);
           // 准备失败的任务还没有 Pi 消息；从之后第一个真正提交过的任务回退即可。
@@ -458,7 +452,7 @@ export class Workspace {
           this.publish('history_rewound', { beforeSequence: original.sequence, replacedTaskId: original.taskId });
           this.publish('user_message', message);
         }
-        await prepare();
+        await this.prepareSession(controller, modelId);
         const agent = this.agent;
         if (!agent) throw new Error('会话准备失败，请重试。');
         if (agent.session.model?.id !== modelId) {
@@ -469,6 +463,7 @@ export class Workspace {
           this.publish('model_changed', { model: modelId, sessionId: agent.session.sessionId });
         }
         controller.signal.throwIfAborted();
+        this.options.store?.savePiSession(agent.session.sessionManager, true);
         agent.beginTask?.();
         agent.session.setThinkingLevel(thinkingLevel, { persist: false });
         this.thinkingLevel = thinkingLevel;
@@ -504,8 +499,15 @@ export class Workspace {
         this.pendingQuestion = undefined;
         this.job = undefined;
         this.controller = undefined;
-        this.options.store?.update({ activeTask: undefined, resumeLeafId: undefined, status: this.status,
-          leafId: this.agent?.session.sessionManager.getLeafId() ?? this.options.store.metadata.leafId ?? null });
+        const store = this.options.store;
+        if (store) {
+          const manager = this.agent?.session.sessionManager;
+          const file = manager?.getSessionFile();
+          if (file && existsSync(file)) store.savePiSession(manager!);
+          else if (file && store.metadata.piFile === basename(file)) store.update({ piFile: undefined, leafId: null });
+          store.update({ activeTask: undefined, resumeLeafId: undefined, status: this.status,
+            leafId: store.metadata.piFile ? manager?.getLeafId() ?? store.metadata.leafId ?? null : null });
+        }
         this.publish('workspace_state', this.state());
       }
     });
@@ -513,8 +515,128 @@ export class Workspace {
     return this.taskId;
   }
 
+  private async prepareSession(controller: AbortController, modelId: string) {
+    if (this.agent) return;
+    this.agent = await this.options.prepareAgent(controller.signal, modelId, this.publish, this.controlGate,
+      this.options.store?.piSessionManager(), () => this.fast ? 'fast' : undefined);
+    if (this.preferredBrowserViewport) {
+      const { width, height } = this.preferredBrowserViewport;
+      await this.agent.environments?.browser.resizeViewport(width, height, controller.signal);
+    }
+    this.restoreCheckpoints();
+    this.modelId = modelId;
+    this.publish('session_ready', { sessionId: this.agent.session.sessionId, model: this.modelId });
+  }
+
+  originLeafId() {
+    const store = this.options.store;
+    if (this.agent) return this.agent.session.sessionManager.getLeafId();
+    return store?.metadata.resumeLeafId !== undefined ? store.metadata.resumeLeafId : store?.metadata.leafId ?? null;
+  }
+
+  async report(select: (manager: SessionManager) => ReportTurn | undefined, lifecycle: {
+    onStopped(): void;
+    onFailed(): void;
+  }) {
+    if (this.busy || this.closed) return;
+    const controller = new AbortController();
+    const previous = { taskId: this.taskId, startedAt: this.startedAt, status: this.status };
+    this.reportBaseStatus = previous.status;
+    this.controller = controller;
+    this.stopReport = lifecycle.onStopped;
+    this.job = Promise.resolve().then(async () => {
+      let turn: ReportTurn | undefined;
+      try {
+        await this.prepareSession(controller, this.modelId);
+        controller.signal.throwIfAborted();
+        const agent = this.agent!;
+        const { session } = agent;
+        const manager = session.sessionManager;
+        turn = select(manager);
+        if (!turn) return;
+        const history = reportHistory(manager, turn.batchId);
+        if (history.reported) {
+          turn.onReported();
+          return;
+        }
+        this.taskId = turn.batchId;
+        this.startedAt = new Date().toISOString();
+        this.status = 'running';
+        const prompt = reportPrompt(turn.tasks);
+        turn.onInjecting();
+        const piFile = manager.getSessionFile();
+        if (piFile) this.options.store?.update({ reportTurn: { batchId: turn.batchId, piFile: basename(piFile) } });
+        if (!history.injected) {
+          await appendReportMessage(session, turn.batchId, prompt);
+          this.publish('harness_context', {
+            kind: 'subagent_report_wake', title: '子任务汇报', summary: `${turn.tasks.length} 个子任务`,
+            text: prompt, meta: { batchId: turn.batchId, taskIds: turn.tasks.map(task => task.taskId) },
+          });
+        }
+        const activeTools = session.getActiveToolNames();
+        this.synthesisScope = { conversationId: this.summary().id,
+          artifactIds: new Set(turn.tasks.flatMap(task => task.artifacts.filter(artifact => artifact.grantedToParent).map(artifact => artifact.artifactId))) };
+        try {
+          session.setActiveToolsByName(synthesisToolNames(activeTools));
+          agent.beginTask?.();
+          session.setThinkingLevel(this.thinkingLevel, { persist: false });
+          this.publish('workspace_state', this.state());
+          await runTask(session, reportInvocation(turn.batchId), controller.signal,
+            (event, fields) => {
+              if (event === 'turn_start') {
+                const file = manager.getSessionFile();
+                if (!file || existsSync(file)) turn!.onInjected();
+              }
+              this.publish(event, fields);
+            }, { streamText: true });
+          turn.onInjected();
+          if (!reportHistory(manager, turn.batchId).reported) throw new Error('汇报 turn 没有完成回复。');
+          this.saveReportLeaf();
+          turn.onReported();
+        } finally {
+          this.synthesisScope = undefined;
+          session.setActiveToolsByName(activeTools);
+        }
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          lifecycle.onFailed();
+          throw error;
+        }
+      } finally {
+        try { if (turn) this.saveReportLeaf(); }
+        finally {
+          this.taskId = previous.taskId;
+          this.startedAt = previous.startedAt;
+          this.status = previous.status;
+          this.reportBaseStatus = undefined;
+          this.stopReport = undefined;
+          this.controller = undefined;
+          this.job = undefined;
+          this.publish('workspace_state', this.state());
+        }
+      }
+    });
+    this.publish('workspace_state', this.state());
+    await this.job;
+  }
+
+  private saveReportLeaf() {
+    const store = this.options.store;
+    const manager = this.agent?.session.sessionManager;
+    if (!store || !manager) return;
+    store.savePiSession(manager);
+    store.update({ leafId: manager.getLeafId(), resumeLeafId: undefined, reportTurn: undefined });
+  }
+
+  rejectQueuedTurn(taskId: string, error: unknown) {
+    this.publish('task_failed', { message: error instanceof Error ? error.message : String(error) }, taskId);
+  }
+
+  private stopReport?: () => void;
+
   cancel() {
     if (!this.controller) return false;
+    if (!this.closed) this.stopReport?.();
     this.status = 'cancelling';
     this.controller.abort(new Error('用户停止了任务。'));
     this.publish('workspace_state', this.state());
@@ -580,7 +702,7 @@ export class Workspace {
     this.closed = true;
     this.cancel();
     this.controlGate.dispose();
-    await this.job;
+    await this.job?.catch(() => {}); // 汇报失败由 SessionRegistry 报告。
     await this.phoneControl?.catch(() => {});
     await this.agent?.dispose();
     await this.options.files?.close(purgeFiles);

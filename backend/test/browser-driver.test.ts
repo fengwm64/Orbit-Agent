@@ -1188,9 +1188,9 @@ test('工作台 HTTP 租约、实时画面、历史 PNG 与接管等待状态端
   const otherId = other.summary().id;
   const acquireOtherPhone = await post(`/api/conversations/${encodeURIComponent(otherId)}/environments/phone/control/acquire`);
   assert.equal(acquireOtherPhone.status, 200);
-  // 物理手机跨会话独占：另一会话持有控制租约时，当前会话无法抢占控制权或启动任务。
+  // 物理手机跨会话独占：另一会话持有控制租约时，当前会话无法抢占控制权或使用手机。
   assert.equal((await contact('phone', 'acquire')).status, 409);
-  assert.throws(() => registry.submit(workspace.summary().id, '跨会话冲突'), /手机正在由另一个会话使用/);
+  await assert.rejects(registry.runAgentPhone(workspace.summary().id, async () => {}), /手机正在由另一个会话使用/);
   assert.equal((await post(`/api/conversations/${encodeURIComponent(otherId)}/environments/phone/control/release`)).status, 200);
   assert.equal((await contact('phone', 'acquire')).status, 200);
   const runningPhone = latch();
@@ -1198,7 +1198,7 @@ test('工作台 HTTP 租约、实时画面、历史 PNG 与接管等待状态端
   const manual = registry.controlPhone(workspace, async () => { runningPhone.resolve(); await finishPhone.promise; });
   await runningPhone.promise;
   try {
-    assert.throws(() => registry.submit(otherId, '并发任务'), /手机正在由另一个会话使用/);
+    await assert.rejects(registry.runAgentPhone(otherId, async () => {}), /手机正在由另一个会话使用/);
     await assert.rejects(registry.controlPhone(other, async () => {}), /手机正在由另一个会话使用/);
     const releasing = workspace.releaseEnvironmentControl('phone');
     assert.equal(workspace.controlGate.owner('phone'), 'user');
@@ -1460,9 +1460,10 @@ test('drawer changes during Steel session creation apply before the first operat
   await driver.dispose();
 });
 
-test('P1-1 隔离：被新会话顶掉的旧驱动不能通过共享 CDP 调整新会话的浏览器窗口', async t => {
+test('Steel 保护持有中的浏览器，空闲交接后旧驱动无法调整新窗口', async t => {
   let activeId = '';
   const resizedBy: string[] = [];
+  let heldByA = true;
   const steel = await mockSteel({
     sessions: () => (activeId ? [{ id: activeId, status: 'live' }] : []),
     create: res => {
@@ -1481,7 +1482,7 @@ test('P1-1 隔离：被新会话顶掉的旧驱动不能通过共享 CDP 调整�
   t.after(steel.close);
 
   const driverA = new BrowserDriver({
-    ...driverOptions, baseUrl: steel.baseUrl,
+    ...driverOptions, baseUrl: steel.baseUrl, holdSession: () => heldByA,
     async resizeWindow(_url, _token, size) { resizedBy.push('A'); return size; },
   });
   const driverB = new BrowserDriver({
@@ -1489,9 +1490,12 @@ test('P1-1 隔离：被新会话顶掉的旧驱动不能通过共享 CDP 调整�
     async resizeWindow(_url, _token, size) { resizedBy.push('B'); return size; },
   });
 
-  await driverA.ensure();
-  await driverB.ensure();
-  // A 已被 B 顶掉：A 发起 resize 时应立即清理旧绑定且不触碰 B 的窗口
+  const sessionA = await driverA.ensure();
+  await assert.rejects(driverB.ensure(), /浏览器正在由另一个任务/);
+  assert.equal(activeId, sessionA);
+  heldByA = false;
+  assert.notEqual(await driverB.ensure(), sessionA);
+  // 交接后的旧驱动不能触碰 B 的当前窗口。
   assert.equal(await driverA.resizeViewport(390, 700), undefined);
   assert.equal(driverA.hasActiveSession(), false);
   assert.deepEqual(resizedBy, []);

@@ -15,15 +15,15 @@ macOS 双击项目根目录 `Orbit-Workspace.command`，或执行：
 ./Orbit-Workspace.command --serial <设备序列号>
 ```
 
-地址固定为 `http://127.0.0.1:4331`，只监听本机。脚本不启动第二个实例、不递增端口、不启动 Vite 开发服务器；`--restart` 先检查全局任务，再只停止本项目旧进程并在同端口重启。命令行后台运行必须加 `--background`。
+地址固定为 `http://127.0.0.1:4331`，只监听本机。`--restart` 通过本机 `POST /api/shutdown` 检查主会话和后台子任务。忙碌时接口返回 409，空闲时在同一次检查中停止接收新任务，再关闭旧实例。脚本随后在同一端口启动。命令行后台运行必须加 `--background`。
 
 需要 backend 与 frontend 依赖、Node >=22.19、已授权 USB 手机，以及正在运行的 Orbit Phone 电脑连接和无障碍服务。视频使用 WebCodecs H.264，推荐 Chrome/Edge。
 
-模型读取 `backend/.env` 的 `API_KEY`、`BASE_URL`、`DEFAULT_MODEL`。端口、浏览器、手机地址、请求超时、缓存容量、`dataDir` 和 `titleGeneration` 集中在 `backend/ui.config.toml`。语音识别等 DeepSeek 服务的 key 只从 `.env` 的 `DEEPSEEK_API_KEY` 读取，由后端注入；`ui.config.toml` 被 git 跟踪，不放任何密钥。联网搜索/抓取（`web_search`/`web_fetch`）的端点、超时、并发与预算集中在 `backend/harness.config.toml` 的 `web` 段。设备连接按需保障：纯联网任务不要求手机在线，首次 phone 工具执行时才建立连接，且每次 phone 工具执行前都验证可用。标题生成默认使用 `deepseek-flash`，提示词、超时、token 上限、标题长度和思考强度均在配置中声明；首条消息先产生截断兜底标题，再通过一次无工具的小模型请求生成标题，手动标题不会被自动覆盖。
+模型读取 `backend/.env` 的 `API_KEY`、`BASE_URL`、`DEFAULT_MODEL`，异步任务队列读取同文件的 `REDIS_URL`。端口、浏览器、手机地址、请求超时、缓存容量、`dataDir` 和 `titleGeneration` 集中在 `backend/ui.config.toml`。语音识别等 DeepSeek 服务的 key 只从 `.env` 的 `DEEPSEEK_API_KEY` 读取，由后端注入；`ui.config.toml` 被 git 跟踪，不放任何密钥。联网搜索/抓取（`web_search`/`web_fetch`）的端点、超时、并发与预算集中在 `backend/harness.config.toml` 的 `web` 段。设备连接按需保障：纯联网任务不要求手机在线，首次 phone 工具执行时才建立连接，且每次 phone 工具执行前都验证可用。标题生成默认使用 `deepseek-flash`，提示词、超时、token 上限、标题长度和思考强度均在配置中声明；首条消息先产生截断兜底标题，再通过一次无工具的小模型请求生成标题，手动标题不会被自动覆盖。
 
 ## 会话与持久化
 
-每个 conversation 对应一个独立 Pi `SessionManager` JSONL 会话树。新建会话不会清空旧会话；已有空会话时优先复用，避免反复创建空白记录。会话支持手动重命名和确认后删除，运行中的会话禁止删除，删除最后一个会话时自动补一个空会话。A 运行时允许查看 B 和起草，但全局执行槽拒绝并行提交。
+每个 conversation 对应一个独立 Pi `SessionManager` JSONL 会话树。新建会话不会清空旧会话；已有空会话时优先复用，避免反复创建空白记录。会话支持手动重命名和确认后删除，运行中的会话禁止删除，删除最后一个会话时自动补一个空会话。不同主会话可以同时运行。同一会话内的用户消息与后台汇报串行执行，已受理的用户消息优先。手机工具与人工手机接管跨会话独占物理设备。单实例 Steel 浏览器由使用它的任务或人工接管会话持有，空闲浏览器会话可先收尾再交接。
 
 `dataDir` 下每个会话保存：
 
@@ -39,6 +39,16 @@ macOS 双击项目根目录 `Orbit-Workspace.command`，或执行：
 
 附件元数据写入 `user_message.attachments[]`，二进制独立保存在 ArtifactStore。发送带附件的消息时，附件清单文本拼接进模型 prompt、内联图片随请求发送，同时发布 `harness_context` 事件（`kind: attachments`）留存注入的确切清单与图片双轨报告（内联/跳过及原因），执行时间线以「附件上下文注入」节点展示。用 `taskId` 将成功的 `tool_execution_end`（`tool === "artifact_deliver"`）关联到回复，卡片读取 `result.artifactId, name, mimeType, bytes, title?, summary?, isImage, previewable`。工件内容 URL 按当前会话和工件 ID 组成。历史重生成会同步回退交付事件，已存档文件仍在工件列表中。
 
+## 异步子任务
+
+主代理通过 `task_create` 派发独立工作，使用 `task_status` 查询状态，使用 `task_cancel` 取消。每个子任务使用独立 Pi 会话、环境和联网预算。默认开放联网、Computer 和 Browser。REST 可以显式指定手机能力，受同一个物理设备占用规则约束。子代理的 Pi 历史和 SQLite 事务账本保存在 `[subagent].sqlitePath` 所在目录，BullMQ 负责执行通知，任务和投递状态以 SQLite 为准。
+
+工作台通过系统 Perl 的 `flock` 在账本目录取得实例锁，再打开 SQLite 并恢复任务。进程退出时由内核释放锁。子任务的终态及授权工件清单在同一个 SQLite 事务内提交，父会话从提交时起可读取整批工件。
+
+后台汇报按同一会话合批，可原样交付该批次工件。用户停止的批次记录为 `paused_by_user`。失败批次按 `[subagent]` 配置退避重试，耗尽后记录为 `report_failed`。崩溃恢复使用 Pi 会话里的批次标记识别已注入或已回复的汇报。
+
+SSE 发布 `async_task_created`、`async_task_updated` 和 `async_task_report_started`。REST 与 SSE 共用账本中的任务 `version` 和 `cancelRequested`。REST 会话快照包含全局 `cursor`，用以续接快照之后的事件。会话摘要的 `runningSubagentCount` 包括排队、执行和收尾中的子任务。
+
 ## 页面行为
 
 - 左栏按日期分组显示会话标题和真实状态；桌面左右栏可拖拽和折叠，中小屏使用抽屉或对话/手机视图。
@@ -51,17 +61,20 @@ macOS 双击项目根目录 `Orbit-Workspace.command`，或执行：
 
 ## HTTP 接口
 
-- `GET /api/bootstrap`：serverId、cursor、会话摘要、模型能力、全局活动任务与工具 Schema 目录（名称、标签、描述、参数 schema）。
+- `GET /api/bootstrap`：serverId、cursor、会话摘要、模型能力与工具 Schema 目录（名称、标签、描述、参数 schema）。
 - `POST /api/conversations`：新建空会话，已有空会话时复用。
 - `PATCH /api/conversations/:id`：手动重命名。
 - `DELETE /api/conversations/:id`：确认后停止接收上传，中止接收中的请求并等待在途写入结束。删除会话数据、工件原件和相关授权，并尽力清理当前绑定的 Computer 沙盒，返回替代会话 ID。
-- `GET /api/conversations/:id`：状态与活动分支完整事件。
+- `GET /api/conversations/:id`：状态、活动分支完整事件与 `asyncTasks`。
 - `POST /api/conversations/:id/uploads` 以原始字节上传单个文件，`X-File-Name` 为 `encodeURIComponent(file.name)`，`Content-Type` 为文件 MIME。201 返回 `artifactId, name, safeName, mimeType, bytes, sha256, isImage, previewable, contentUrl`。Computer 同步成功附 `sandboxPath`，失败附 `sandboxSyncError`，原件仍可下载。超过 64 MiB 返回 413，并发上传达到配置上限时返回 429。
 - `POST /api/conversations/:id/messages` 接受 `{prompt?, attachments?: string[]}` 及模型设置。正文和附件至少有一项。附件 ID 必须归本会话所有或已被授权，未知或未授权返回 404。
 - `POST /api/conversations/:id/messages/:taskId/regenerate` 使用相同消息格式。省略 `attachments` 时沿用原消息附件，显式传空数组可清除附件。
 - `GET /api/conversations/:id/artifacts` 返回 `{artifacts: [...]}`，每项包含元数据、来源和当前活动分支中的 `delivered` 状态。
 - `GET /api/conversations/:id/artifacts/:artifactId/content` 以流式响应下载。加 `?inline=1` 可预览服务端按扩展名确认的类型，光栅图还须通过文件头检查。`maxBytes` 为可选的正整数字节上限，文本预览取前 128 KiB 加一个字节以判断截断。
-- `POST /api/conversations/:id/cancel`。
+- `GET /api/conversations/:id/tasks` 返回 `{ tasks }`，`GET /api/conversations/:id/tasks/:taskId` 返回 `{ task }`。
+- `POST /api/conversations/:id/tasks` 接受必填的 `instruction` 与可选的 `title`、`capabilities`、`model`，返回 201 `{ task }`。
+- `POST /api/conversations/:id/tasks/:taskId/cancel` 返回 `{ task, outcome }`。
+- `POST /api/conversations/:id/cancel` 停止当前主会话 turn。
 - `POST /api/conversations/:id/questions/:toolCallId/answer`。
 - `GET /api/conversations/:id/observations/:observationId`。
 - `GET /api/conversations/:id/model-requests[/:requestId]`。
@@ -81,7 +94,7 @@ npm --prefix frontend run build
 npm --prefix phone-runtime/host test
 ```
 
-后端测试使用临时数据目录与假模型上游，覆盖跨重启上下文隔离、重生成后的分支恢复、中断幂等恢复、全局串行、观察持久化、SSE 背压和跨站拒绝。前端测试覆盖事件投影、SSE 合并、Markdown 安全和视频协议。视觉验收通过固定 4331 服务与 Playwright 执行，截图保存在 `traces/workspace-visual/`。
+后端测试使用临时数据目录与假模型上游，覆盖跨重启上下文隔离、重生成后的分支恢复、中断幂等恢复、多主会话并发、观察持久化、SSE 背压和跨站拒绝。前端测试覆盖事件投影、SSE 合并、Markdown 安全和视频协议。视觉验收通过固定 4331 服务与 Playwright 执行，截图保存在 `traces/workspace-visual/`。
 
 ### 个人文件资料库与会话引用
 

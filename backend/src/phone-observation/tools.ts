@@ -47,7 +47,8 @@ export interface LazyPhoneRuntime {
  * 懒加载代理：声明与真实工具一致，首次执行才建立设备连接。
  * 真实工具内部仍走 withObservationPolicy，代理不再包装观察，避免双重后观察。
  */
-export function createDeferredPhoneTools(handle: LazyPhoneRuntime, controlGate?: EnvironmentControlGate): ToolDefinition[] {
+export function createDeferredPhoneTools(handle: LazyPhoneRuntime, controlGate?: EnvironmentControlGate,
+  runPhone?: <T>(operation: () => Promise<T>) => Promise<T>): ToolDefinition[] {
   return deferredMetadata.map((metadata): ToolDefinition => ({
     ...metadata,
     executionMode: 'sequential',
@@ -76,7 +77,8 @@ export function createDeferredPhoneTools(handle: LazyPhoneRuntime, controlGate?:
           return tool.execute(requestId, params, signal, update, context);
         });
       };
-      return controlGate ? controlGate.runForAgent('phone', signal, run) : run();
+      const execute = (tookOver: boolean) => runPhone ? runPhone(async () => run(tookOver)) : run(tookOver);
+      return controlGate ? controlGate.runForAgent('phone', signal, execute) : execute(false);
     },
   }));
 }

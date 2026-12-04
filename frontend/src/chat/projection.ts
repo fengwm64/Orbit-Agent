@@ -24,6 +24,9 @@ export const toolLabels: Record<string, string> = {
   phone_list_apps: '查看可用应用',
   task_plan: '创建任务计划',
   task_progress: '更新任务进度',
+  task_create: '创建后台任务',
+  task_status: '查看后台任务',
+  task_cancel: '取消后台任务',
   browser_observe: '观察网页',
   browser_act: '操作网页',
   computer_bash: '运行命令',
@@ -113,6 +116,12 @@ export function describeArgs(tool: string, value: unknown) {
   if (tool === 'agent_wait') return `等待 ${args.durationSeconds} 秒 · ${text(args.reason)}`;
   if (tool === 'task_plan') return text(args.objective);
   if (tool === 'task_progress') return `${text(args.stepId)} · ${args.status === 'blocked' ? '受阻' : '完成'}`;
+  if (tool === 'task_create') {
+    const label = text(args.title) || text(args.instruction).replace(/\s+/g, ' ').trim();
+    return label ? (label.length > 64 ? `${label.slice(0, 64)}…` : label) : '启动后台任务';
+  }
+  if (tool === 'task_status') return text(args.taskId) ? `查询 ${text(args.taskId)}` : '查看全部后台任务';
+  if (tool === 'task_cancel') return text(args.taskId) ? `取消 ${text(args.taskId)}` : '取消后台任务';
   if (tool === 'ask_human') return `求助人类 · ${text(args.question)}`;
   if (tool === 'web_search') return `搜索「${text(args.query)}」`;
   if (tool === 'web_fetch') return `读取 ${text(args.url)}`;
@@ -174,6 +183,28 @@ export function describeResult(event: WorkspaceEvent) {
     if (title && host) return `${title} · ${host}`;
     if (title || host) return title || host;
   }
+  if (event.tool === 'task_create' && !event.isError) {
+    const task = record(result.task);
+    const title = text(task.title) || text(result.title);
+    const id = text(task.taskId) || text(result.taskId);
+    if (title) return `已创建「${title}」`;
+    if (id) return `已创建 ${id}`;
+  }
+  if (event.tool === 'task_status' && !event.isError) {
+    if (Array.isArray(result.tasks)) return `${result.tasks.length} 个后台任务`;
+    const task = record(result.task);
+    const title = text(task.title) || text(result.title) || text(task.taskId) || text(result.taskId);
+    const status = text(task.status) || text(result.status);
+    if (title && status) return `${title} · ${status}`;
+    if (status) return status;
+  }
+  if (event.tool === 'task_cancel' && !event.isError) {
+    const outcome = text(result.outcome);
+    if (outcome === 'cancelled') return '已取消';
+    if (outcome === 'cancel_requested') return '已请求取消';
+    if (outcome === 'already_finalizing') return '任务正在收尾中';
+    if (outcome === 'already_terminal') return '任务已结束';
+  }
   if (event.tool === 'artifact_save' && !event.isError) {
     const name = text(result.name) || text(record(result.artifact).name);
     if (name) return `已保存 ${name}`;
@@ -221,6 +252,7 @@ export interface TaskReply {
   taskState?: { objective: string; steps: TaskStep[] };
   deliveredArtifacts?: ConversationFile[];
   environments?: EnvironmentSessionSummary[];
+  wake?: { kind: string; title: string; summary?: string };
   note?: string; durationMs?: number;
 }
 export type ConversationItem = { type: 'user'; attachments?: ConversationFile[]; key: string; taskId: string; text: string; timestamp: string } | { type: 'reply'; reply: TaskReply };
@@ -445,6 +477,14 @@ export function projectEvents(events: WorkspaceEvent[]): Projection {
     }
     const taskId = text(event.taskId, currentTaskId || 'unassigned');
     if (event.event === 'task_started') reply(taskId, event.timestamp);
+    if (event.event === 'harness_context' && event.kind === 'subagent_report_wake' && taskId !== 'unassigned') {
+      const value = reply(taskId, event.timestamp);
+      value.wake = {
+        kind: 'subagent_report_wake',
+        title: text(event.title, '后台任务汇报唤醒'),
+        summary: text(event.summary) || undefined,
+      };
+    }
     if (event.event === 'assistant_delta' || event.event === 'assistant_message') {
       const value = reply(taskId, event.timestamp);
       const key = `${taskId}-${text(event.messageId)}`;

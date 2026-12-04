@@ -3,6 +3,7 @@ import { basename, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { SessionManager } from '@earendil-works/pi-coding-agent';
 import { backendDirectory } from '../app/config.js';
+import { reportHistory } from '../subagent/report.js';
 import type { TaskStatus, WorkspaceEvent } from './workspace.js';
 
 export interface ActiveConversationTask {
@@ -26,9 +27,10 @@ export interface ConversationMetadata {
   leafId?: string | null;
   resumeLeafId?: string | null;
   activeTask?: ActiveConversationTask;
+  reportTurn?: { batchId: string; piFile: string };
 }
 
-export interface ConversationSnapshot {
+interface StoredConversationSnapshot {
   metadata: ConversationMetadata;
   events: WorkspaceEvent[];
   sequence: number;
@@ -77,7 +79,7 @@ export class ConversationStore {
     return directory;
   }
 
-  snapshot(): ConversationSnapshot {
+  snapshot(): StoredConversationSnapshot {
     const raw = existsSync(this.eventsPath)
       ? readFileSync(this.eventsPath, 'utf8').split('\n').filter(Boolean).map((line, index) => {
         try { return JSON.parse(line) as WorkspaceEvent; }
@@ -107,8 +109,24 @@ export class ConversationStore {
 
   piSessionManager() {
     const directory = this.ensure('pi');
+    const report = this.metadata.reportTurn;
+    if (report) {
+      const reportFile = join(directory, report.piFile);
+      if (existsSync(reportFile)) {
+        const manager = SessionManager.open(reportFile, directory, backendDirectory);
+        if (reportHistory(manager, report.batchId).injected) {
+          this.update({ piFile: report.piFile, leafId: manager.getLeafId(), resumeLeafId: undefined, reportTurn: undefined });
+          return manager;
+        }
+      }
+      this.update({ reportTurn: undefined });
+    }
     if (!this.metadata.piFile) return SessionManager.create(backendDirectory, directory, { id: this.id });
     const file = join(directory, this.metadata.piFile);
+    if (!existsSync(file) && this.metadata.activeTask?.recoveryLeafId === null && !this.metadata.leafId) {
+      this.update({ piFile: undefined });
+      return SessionManager.create(backendDirectory, directory, { id: this.id });
+    }
     if (!existsSync(file)) throw new Error(`Pi 会话文件不存在：${file}`);
     const manager = SessionManager.open(file, directory, backendDirectory);
     const leaf = this.metadata.resumeLeafId !== undefined ? this.metadata.resumeLeafId : this.metadata.leafId;
@@ -117,9 +135,9 @@ export class ConversationStore {
     return manager;
   }
 
-  savePiSession(manager: SessionManager) {
+  savePiSession(manager: SessionManager, planned = false) {
     const file = manager.getSessionFile();
-    if (file) this.update({ piFile: basename(file) });
+    if (file && (planned || existsSync(file))) this.update({ piFile: basename(file) });
   }
 
   delete() { rmSync(this.directory, { recursive: true, force: false }); }

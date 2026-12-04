@@ -93,8 +93,12 @@ open_browser() {
 state_summary() {
   curl -sS "$URL/api/bootstrap" | node -e '
     let s=""; process.stdin.on("data", d => s += d).on("end", () => {
-      try { const j = JSON.parse(s); console.log(`会话：${j.conversations.length} · 运行中任务：${Boolean(j.activeTask)}`); }
-      catch { console.log("状态接口暂无响应"); }
+      try {
+        const j = JSON.parse(s);
+        const busySessions = (j.conversations || []).filter(c => Boolean(c.busy)).length;
+        const subagents = (j.conversations || []).reduce((sum, c) => sum + (Number(c.runningSubagentCount) || 0), 0);
+        console.log(`会话：${j.conversations.length} · 运行中主会话：${busySessions} · 后台子任务：${subagents}`);
+      } catch { console.log("状态接口暂无响应"); }
     });
   ' || true
 }
@@ -148,26 +152,41 @@ if [[ -n "$pid" ]]; then
     exit 0
   fi
 
-  # 重载：持久化会话已落盘；先确认全局无任务，再只停止本项目进程。
-  state=$(curl -sS "$URL/api/bootstrap" 2>/dev/null || true)
-  if print -r -- "$state" | grep -q '"activeTask":{'; then
-    print -r -- "当前有运行中的任务，按约定不能重载；请先停止任务。" >&2
+  # 重载：调用服务端原子停机入口（先冻住新任务受理并检查主会话与子任务均空闲，再优雅关闭）。
+  # 连接失败、状态异常或未返回 { ok: true } 一律安全中止，禁止盲发 SIGTERM。
+  if ! shutdown_out=$(curl -sS -w '\n%{http_code}' -X POST "$URL/api/shutdown" 2>/dev/null); then
+    print -r -- "无法连接旧实例停机接口（$URL/api/shutdown），已安全中止重载。" >&2
     exit 1
   fi
-  parent=$(ps -o ppid= -p "$pid" | tr -d ' ')
-  kill "$pid" 2>/dev/null || true
-  if [[ -n "$parent" ]] && ps -p "$parent" -o command= 2>/dev/null | grep -q 'npm run ui'; then
-    kill "$parent" 2>/dev/null || true
+  shutdown_code="${shutdown_out##*$'\n'}"
+  shutdown_body="${shutdown_out%$'\n'*}"
+  if [[ "$shutdown_code" == "409" ]]; then
+    shutdown_msg=$(print -r -- "$shutdown_body" | node -e '
+      let s=""; process.stdin.on("data", d => s += d).on("end", () => {
+        try { const j = JSON.parse(s); process.stdout.write(j.message || "当前有运行中的主会话或后台子任务，不能重载。"); }
+        catch { process.stdout.write("当前有运行中的主会话或后台子任务，不能重载。"); }
+      });
+    ')
+    print -r -- "$shutdown_msg" >&2
+    exit 1
+  elif [[ "$shutdown_code" != "200" ]] || ! print -r -- "$shutdown_body" | node -e '
+    let s=""; process.stdin.on("data", d => s += d).on("end", () => {
+      try { const j = JSON.parse(s); process.exit(j && j.ok === true ? 0 : 1); }
+      catch { process.exit(1); }
+    });
+  '; then
+    print -r -- "旧实例停机接口返回异常（HTTP ${shutdown_code:-无响应}），已安全中止重载。" >&2
+    exit 1
   fi
-  for _ in {1..20}; do
-    if [[ -z "$(listener_pid)" ]]; then break; fi
+  for _ in {1..60}; do
+    if [[ -z "$(listener_pid)" ]] && ! kill -0 "$pid" 2>/dev/null; then break; fi
     sleep 0.5
   done
-  if [[ -n "$(listener_pid)" ]]; then
-    print -r -- "旧实例未释放端口 $PORT，已中止重载。" >&2
+  if [[ -n "$(listener_pid)" ]] || kill -0 "$pid" 2>/dev/null; then
+    print -r -- "旧实例（PID $pid）未在超时内完全退出并释放排他锁，已中止重载。" >&2
     exit 1
   fi
-  print -r -- "旧实例已停止，将在同一端口 $PORT 重启。"
+  print -r -- "旧实例已完全退出并释放排他锁，将在同一端口 $PORT 重启。"
 fi
 
 typeset -a ui_args

@@ -125,9 +125,9 @@ export class ViewportChangedError extends Error {
 
 /** 单实例 Steel 跨驱动生命周期互斥与最新活跃会话追踪（按 origin 隔离）：
  *  Steel 根路径 CDP WebSocket 跨会话复用同一地址，必须持锁校验当前会话归属再发窗口调整，
- *  防止已被新会话 B 顶掉的旧驱动 A 修改 B 的浏览器窗口尺寸。 */
+ *  会话交接时先核对资源持有情况，再释放空闲旧会话。 */
 const steelInstanceLocks = new Map<string, Promise<void>>();
-const activeSteelSessionByOrigin = new Map<string, string>();
+const activeSteelSessionByOrigin = new Map<string, { sessionId: string; driver: BrowserDriver }>();
 
 async function withSteelLock<T>(baseUrl: string, fn: () => Promise<T>): Promise<T> {
   const key = new URL(baseUrl).origin;
@@ -167,6 +167,7 @@ export interface BrowserDriverOptions extends SteelClientOptions {
   stagingDir?: string;
   /** 测试注入：登录态导出落盘的目录；生产用 CONTEXT_STAGING_DIR。 */
   contextDir?: string;
+  holdSession?(): boolean;
   /** 跨会话登录态保持（导出 /context 并在下一次建会话注入）。默认关。 */
   persistContext?: boolean;
   /** 空闲会话自动释放（毫秒）：无 browser 工具调用超过该时长后主动收尾并懒重建；0 = 不自动释放。 */
@@ -369,7 +370,12 @@ export class BrowserDriver {
     this.executionTimeoutMs = options.executionTimeoutMs ?? options.requestTimeoutMs ?? DEFAULT_EXECUTION_TIMEOUT_MS;
   }
 
-  hasActiveSession(): boolean { return Boolean(this.sessionId && !this.closed); }
+  hasActiveSession(): boolean { return Boolean(this.sessionId && !this.closed && !this.finalize); }
+
+  private holdsSession() {
+    return !!(this.creating || this.finalize || this.inFlight || this.agentOperations.size ||
+      this.liveOperation || this.pendingUserControl || this.options.holdSession?.());
+  }
 
   get viewportSize(): SteelViewport { return { ...(this.preferredViewport ?? this.viewport) }; }
 
@@ -398,6 +404,10 @@ export class BrowserDriver {
    */
   async ensure(): Promise<string> {
     if (this.closed) throw new SteelDriverError('browser_unavailable', '浏览器驱动已关闭（dispose 后不能再绑定会话）。');
+    if (this.finalize) {
+      await this.finalize;
+      if (this.closed) throw new SteelDriverError('browser_unavailable', '浏览器驱动已关闭（dispose 后不能再绑定会话）。');
+    }
     if (this.sessionId && this.idleExpired && this.inFlight === 0 && !this.liveOperation) await this.finalizeSession();
     if (this.sessionId) return this.sessionId;
     this.creating ??= this.createSession().finally(() => { this.creating = undefined; });
@@ -410,13 +420,18 @@ export class BrowserDriver {
    * 导致旧会话额外打开的标签页、cookie/storage 与 /files 全部残留进新会话。
    * 仅检查 sessions[0]（activeSession），忽略 pastSessions 里的历史幽灵行。
    */
-  private async releaseStaleActiveSession(): Promise<void> {
+  private async releaseStaleActiveSession(origin: string): Promise<void> {
+    const owner = activeSteelSessionByOrigin.get(origin);
+    if (owner && owner.driver !== this && owner.driver.sessionId === owner.sessionId) {
+      if (owner.driver.holdsSession()) {
+        throw new SteelDriverError('browser_unavailable', '浏览器正在由另一个任务或人工接管会话使用。');
+      }
+      await owner.driver.finalizeSession();
+    }
     const [active] = await this.client.listSessions();
     if (!active || active.status !== 'live' || !active.id) return;
     console.log(`[browser] 建会话前释放残留活跃会话 ${active.id}，确保干净浏览器实例。`);
-    await this.client.releaseSession(active.id).catch(error => {
-      console.warn(`[browser] 释放残留会话 ${active.id} 失败（将继续建新会话）：${error instanceof Error ? error.message : String(error)}`);
-    });
+    await this.client.releaseSession(active.id);
   }
 
   private async createSession(): Promise<string> {
@@ -426,7 +441,7 @@ export class BrowserDriver {
     }) : undefined;
     const origin = new URL(this.options.baseUrl).origin;
     return withSteelLock(this.options.baseUrl, async () => {
-      await this.releaseStaleActiveSession();
+      await this.releaseStaleActiveSession(origin);
       if (this.closed) {
         throw new SteelDriverError('browser_unavailable', '浏览器驱动已关闭（dispose 后不能再绑定会话）。');
       }
@@ -452,7 +467,7 @@ export class BrowserDriver {
       this.sessionId = session.id;
       this.viewportRevision += 1;
       this.lastAgentScreenshotRevision = undefined;
-      activeSteelSessionByOrigin.set(origin, session.id);
+      activeSteelSessionByOrigin.set(origin, { sessionId: session.id, driver: this });
       this.lastActivityAt = Date.now();
       return session.id;
     });
@@ -728,7 +743,7 @@ export class BrowserDriver {
           signal?.throwIfAborted();
           if (this.sessionId !== sessionId || this.closed) return undefined;
           const tracked = activeSteelSessionByOrigin.get(origin);
-          if (tracked && tracked !== sessionId) {
+          if (tracked && tracked.sessionId !== sessionId) {
             this.clearBinding();
             return undefined;
           }
@@ -1254,7 +1269,7 @@ export class BrowserDriver {
         }
         await this.client.releaseSession(sessionId).catch(() => { /* 同上 */ });
         const origin = new URL(this.options.baseUrl).origin;
-        if (activeSteelSessionByOrigin.get(origin) === sessionId) activeSteelSessionByOrigin.delete(origin);
+        if (activeSteelSessionByOrigin.get(origin)?.sessionId === sessionId) activeSteelSessionByOrigin.delete(origin);
       }
       this.resetBinding();
     })();

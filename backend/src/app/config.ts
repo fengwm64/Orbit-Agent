@@ -37,3 +37,12 @@ function required(name: string): string {
   if (!value) throw new Error(`缺少环境变量 ${name}，请在 backend/.env 或系统环境变量中配置。`);
   return value;
 }
+
+export function loadRedisUrl(): string {
+  const value = required('REDIS_URL');
+  let url: URL;
+  try { url = new URL(value); }
+  catch { throw new Error('REDIS_URL 必须是合法的 Redis 地址。'); }
+  if (!['redis:', 'rediss:'].includes(url.protocol) || !url.hostname) throw new Error('REDIS_URL 必须使用 redis:// 或 rediss://。');
+  return value;
+}

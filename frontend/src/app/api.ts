@@ -1,4 +1,7 @@
 import type {
+  AsyncTaskCancelOutcome,
+  AsyncTaskCapability,
+  AsyncTaskSummary,
   Bootstrap,
   ConversationFile,
   ConversationSnapshot,
@@ -83,6 +86,14 @@ export const api = {
   cancel: (id: string) => post(`/api/conversations/${encodeURIComponent(id)}/cancel`),
   answer: (id: string, toolCallId: string, answer: string) =>
     post(`/api/conversations/${encodeURIComponent(id)}/questions/${encodeURIComponent(toolCallId)}/answer`, { answer }),
+  listTasks: (id: string) =>
+    request<{ tasks: AsyncTaskSummary[] }>(`/api/conversations/${encodeURIComponent(id)}/tasks`),
+  getTask: (id: string, taskId: string) =>
+    request<{ task: AsyncTaskSummary }>(`/api/conversations/${encodeURIComponent(id)}/tasks/${encodeURIComponent(taskId)}`),
+  createTask: (id: string, body: { title?: string; instruction: string; capabilities?: AsyncTaskCapability[]; model?: string }) =>
+    post<{ task: AsyncTaskSummary }>(`/api/conversations/${encodeURIComponent(id)}/tasks`, body),
+  cancelTask: (id: string, taskId: string) =>
+    post<{ task: AsyncTaskSummary; outcome: AsyncTaskCancelOutcome }>(`/api/conversations/${encodeURIComponent(id)}/tasks/${encodeURIComponent(taskId)}/cancel`),
   asr: (audio: Blob) => request<{ text: string }>('/api/asr', { method: 'POST', headers: { 'Content-Type': 'audio/wav' }, body: audio }),
   observationImageUrl,
   getEnvironmentControl: (conversationId: string) =>

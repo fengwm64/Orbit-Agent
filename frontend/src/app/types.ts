@@ -41,11 +41,92 @@ export function defaultThinkingLevel(supported: readonly ThinkingLevel[]): Think
   if (supported.length === 2 && supported.includes('off')) return supported.find(level => level !== 'off')!;
   return supported[Math.floor((supported.length - 1) / 2)];
 }
-export interface ActiveTask { conversationId: string; taskId: string }
+export type AsyncTaskStatus =
+  | 'anchor_pending'
+  | 'enqueue_pending'
+  | 'queued'
+  | 'running'
+  | 'waiting_human'
+  | 'waiting_takeover'
+  | 'waiting_resource'
+  | 'finalizing'
+  | 'completed'
+  | 'failed'
+  | 'cancelled'
+  | 'interrupted';
+
+export type AsyncTaskCapability = 'web' | 'computer' | 'browser' | 'phone';
+
+export type AsyncTaskCancelOutcome =
+  | 'cancelled'
+  | 'cancel_requested'
+  | 'already_finalizing'
+  | 'already_terminal';
+
+export interface AsyncTaskArtifactRef {
+  artifactId: string;
+  name: string;
+  mimeType: string;
+  bytes: number;
+  contentUrl?: string;
+  grantedToParent: boolean;
+}
+
+export interface AsyncTaskSummary {
+  taskId: string;
+  conversationId: string;
+  title: string;
+  instruction: string;
+  runSeq: number;
+  version?: number;
+  status: AsyncTaskStatus;
+  cancelRequested?: boolean;
+  capabilities: AsyncTaskCapability[];
+  model?: string;
+  createdAt: string;
+  updatedAt: string;
+  startedAt?: string;
+  finishedAt?: string;
+  progress?: string;
+  summary?: string;
+  error?: string;
+  artifacts: AsyncTaskArtifactRef[];
+  deliveryState?:
+    | 'none'
+    | 'pending'
+    | 'injecting'
+    | 'injected'
+    | 'reported'
+    | 'paused_by_user'
+    | 'report_failed'
+    | 'deferred_archived'
+    | 'orphaned_branch';
+}
+
+const TERMINAL_ASYNC_TASK_STATUSES: ReadonlySet<AsyncTaskStatus> = new Set([
+  'completed',
+  'failed',
+  'cancelled',
+  'interrupted',
+]);
+
+export function isTerminalAsyncTaskStatus(status: AsyncTaskStatus): boolean {
+  return TERMINAL_ASYNC_TASK_STATUSES.has(status);
+}
+
+export function isActiveAsyncTaskStatus(status: AsyncTaskStatus): boolean {
+  return !TERMINAL_ASYNC_TASK_STATUSES.has(status);
+}
+
+export function isCancelableAsyncTaskStatus(status: AsyncTaskStatus): boolean {
+  return !TERMINAL_ASYNC_TASK_STATUSES.has(status) && status !== 'finalizing';
+}
+
 export interface ConversationSummary {
   id: string; title: string; createdAt: string; updatedAt: string;
   model: string; status: string; busy: boolean; taskId?: string;
   titleSource?: 'new' | 'fallback' | 'generated' | 'manual';
+  runningSubagentCount?: number;
 }
 export interface FileMetadata {
   name: string;
@@ -77,7 +158,7 @@ export interface WorkspaceEvent {
   [key: string]: unknown;
 }
 export interface GlobalWorkspaceEvent extends WorkspaceEvent {
-  cursor: number; conversationId: string; summary: ConversationSummary; activeTask?: ActiveTask; replacementId?: string;
+  cursor: number; conversationId: string; summary: ConversationSummary; replacementId?: string;
 }
 export interface WorkspaceState {
   workspaceId: string; conversationId: string; serverId: string;
@@ -94,18 +175,19 @@ export interface WorkspaceState {
   };
   environmentControl?: EnvironmentControlSnapshot;
   capabilities: { observations: boolean; modelSelection: boolean; messageEditing: boolean };
-  activeTask?: ActiveTask;
 }
 export interface ConversationSnapshot extends WorkspaceState {
+  cursor?: number;
   conversation: ConversationSummary;
   events: WorkspaceEvent[];
+  asyncTasks?: AsyncTaskSummary[];
 }
 export interface ToolMetadata {
   name: string; label: string; description: string; parameters: Record<string, unknown>;
 }
 export interface Bootstrap {
   serverId: string; cursor: number; conversations: ConversationSummary[];
-  activeTask?: ActiveTask; models: ModelChoice[]; titleMaxLength?: number;
+  models: ModelChoice[]; titleMaxLength?: number;
   capabilities: WorkspaceState['capabilities'];
   /** 后端声明的工具目录，供时间线 Schema 标签页展示。 */
   tools: ToolMetadata[];
@@ -115,6 +197,7 @@ export interface Bootstrap {
 export interface ConversationData {
   snapshot: ConversationSnapshot;
   events: WorkspaceEvent[];
+  asyncTasks: AsyncTaskSummary[];
   latest: number;
 }
 export interface ObservationReference {

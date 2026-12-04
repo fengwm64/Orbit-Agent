@@ -452,11 +452,15 @@ export function buildTrace(events: WorkspaceEvent[], reply: TaskReply, userTs?: 
     if (event.taskId !== reply.taskId) continue;
     if (event.event !== 'harness_context') continue;
     const start = Math.max(0, parseOr(event.timestamp, origin) - origin);
-    const title = typeof event.title === 'string' ? event.title : 'Harness 注入';
+    const kind = typeof event.kind === 'string' ? event.kind : undefined;
+    const title = typeof event.title === 'string'
+      ? event.title
+      : kind === 'subagent_report_wake' ? '后台任务汇报唤醒' : 'Harness 注入';
     const summary = typeof event.summary === 'string' ? event.summary : '';
-    addItem(`harness-${event.sequence}`, summary ? `${title} · ${summary}` : title, 'harness', start, COLORS.state, {
+    const color = kind === 'subagent_report_wake' ? COLORS.human : COLORS.state;
+    addItem(`harness-${event.sequence}`, summary ? `${title} · ${summary}` : title, 'harness', start, color, {
       label: title,
-      ...(typeof event.kind === 'string' ? { harnessKind: event.kind } : {}),
+      ...(kind ? { harnessKind: kind } : {}),
       note: typeof event.note === 'string' ? event.note : undefined,
       text: typeof event.text === 'string' ? event.text : undefined,
       meta: event.meta,

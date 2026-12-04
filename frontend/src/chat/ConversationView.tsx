@@ -1,7 +1,7 @@
 import { ConversationFiles } from './ConversationFiles';
 import type { ConversationFile } from '../app/types';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowDown, Check, ChevronDown, ChevronRight, Copy, Pencil } from 'lucide-react';
+import { ArrowDown, Check, ChevronDown, ChevronRight, Copy, Layers, Pencil } from 'lucide-react';
 import {
   buildReplyBlocks,
   duration,
@@ -239,7 +239,18 @@ function AssistantReply({
 
   return <article className={`chat-message assistant-reply ${reply.state}`}>
     <MessageTimestamp timestamp={reply.timestamp} />
-    <div className="message-heading"><OrbitMark size={22} thinking={reply.state === 'running'} /><strong>Orbit</strong><span className="agent-badge">AGENT</span><ReplyMetrics reply={reply} /></div>
+    <div className="message-heading">
+      <OrbitMark size={22} thinking={reply.state === 'running'} />
+      <strong>Orbit</strong>
+      <span className="agent-badge">AGENT</span>
+      {reply.wake?.kind === 'subagent_report_wake' && (
+        <span className="reply-wake-badge" title={reply.wake.summary || reply.wake.title}>
+          <Layers size={11} />
+          <span>{reply.wake.title}</span>
+        </span>
+      )}
+      <ReplyMetrics reply={reply} />
+    </div>
     <div className="assistant-content">
       {blocks.map(block => {
         if (block.kind === 'text') {

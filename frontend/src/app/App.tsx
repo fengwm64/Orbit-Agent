@@ -13,6 +13,7 @@ import { ConversationList } from '../chat/ConversationList';
 import { ConversationView } from '../chat/ConversationView';
 import { Composer, type ComposerRequest } from '../chat/Composer';
 import { AskPanelView, findPendingAsk } from '../chat/AskPanel';
+import { AsyncTaskPanel } from '../chat/AsyncTaskPanel';
 import { TaskDock } from '../chat/TaskDock';
 import { TraceDock, HEIGHT_DEFAULT } from '../chat/TraceDock';
 import { TraceSidebar } from '../chat/TraceSidebar';
@@ -311,12 +312,18 @@ export default function App() {
                 });
               }}
             />
+            <AsyncTaskPanel
+              conversationId={selectedId}
+              tasks={data.asyncTasks}
+              onCreateTask={body => workspaceStore.createAsyncTask(selectedId, body)}
+              onCancelTask={taskId => workspaceStore.cancelAsyncTask(selectedId, taskId)}
+            />
             {taskReply && <TaskDock key={taskReply.taskId} reply={taskReply} />}
             {pendingAsk && <AskPanelView card={pendingAsk} onAnswer={(callId, answer) => workspaceStore.answer(callId, answer)} />}
             <Composer onOpenLibrary={select => {
               mentionSelection.current = { conversationId: selectedId, draft: currentDraft.current, select };
               setActiveNav('library');
-            }} attachmentDraftRef={currentDraft} conversationId={selectedId} state={state} activeTask={workspace.activeTask}
+            }} attachmentDraftRef={currentDraft} conversationId={selectedId} state={state}
               voiceEnabled={workspace.asrEnabled}
               onPromptRequestConsumed={() => setPromptRequest(undefined)} onEditRequestConsumed={() => setEditRequest(undefined)}
               promptRequest={promptRequest} editRequest={editRequest} />

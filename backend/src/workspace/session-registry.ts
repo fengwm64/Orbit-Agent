@@ -1,3 +1,9 @@
+import { TurnCoordinator } from './turn-coordinator.js';
+import type { SubagentService } from '../subagent/service.js';
+import { taskSummary, type DeliveryBatch } from '../subagent/ledger.js';
+import { reportHistory, type ReportTurn } from '../subagent/report.js';
+import { defaultCapabilities, type AsyncTaskCapability, type AsyncTaskSummary } from '../subagent/types.js';
+import type { AsyncTaskActions } from '../tools/async-tasks.js';
 import { ArtifactStore } from '../artifacts/store.js';
 import type { ComputerDriver } from '../computer/driver.js';
 import { ConversationFiles, type MessageAttachments } from './attachments.js';
@@ -11,19 +17,35 @@ import { ConversationStore } from './conversation-store.js';
 import type { TitleGenerator } from './title-generator.js';
 import { EnvironmentControlConflict, Workspace, type WorkspaceAgent, type WorkspaceEvent } from './workspace.js';
 
+const supportedCapabilities: readonly AsyncTaskCapability[] = [...defaultCapabilities, 'phone'];
+
+export class AsyncTaskInputError extends Error {}
+export class WorkspaceClosingError extends Error {
+  constructor() { super('工作台正在关闭。'); }
+}
+
 export interface ConversationSummary {
   id: string; title: string; createdAt: string; updatedAt: string;
   model: string; status: string; busy: boolean; taskId?: string;
+  runningSubagentCount?: number;
   titleSource?: 'new' | 'fallback' | 'generated' | 'manual';
 }
+export type ConversationSnapshot = ReturnType<Workspace['state']> & {
+  serverId: string;
+  cursor: number;
+  conversation: ConversationSummary;
+  events: WorkspaceEvent[];
+  asyncTasks: AsyncTaskSummary[];
+};
+
 export interface GlobalWorkspaceEvent extends WorkspaceEvent {
   cursor: number;
   conversationId: string;
   summary: ConversationSummary;
-  activeTask?: { conversationId: string; taskId: string };
   replacementId?: string;
 }
 interface RegistryOptions {
+  subagents?: SubagentService;
   artifactStore?: ArtifactStore;
   createComputer?(sessionId: string): ComputerDriver;
   root: string;
@@ -40,7 +62,7 @@ interface RegistryOptions {
   prepareAgent(workspace: Workspace, signal: AbortSignal, modelId: string, write: EventWriter, sessionManager: SessionManager | undefined, serviceTier: (() => 'fast' | undefined) | undefined, controlGate: EnvironmentControlGate): Promise<WorkspaceAgent>;
 }
 
-/** 会话注册、持久化加载、标题任务与全局唯一任务执行槽。 */
+/** 会话注册、持久化加载、标题与会话内 turn 调度。 */
 export class SessionRegistry {
   readonly artifacts: ArtifactStore;
   readonly serverId = randomUUID();
@@ -53,7 +75,9 @@ export class SessionRegistry {
   private cursor = 0;
   private evictedThrough = 0;
   private phoneControl?: { conversationId: string; count: number };
-  private activeTask?: { conversationId: string; taskId: string };
+  private phoneTurn?: string;
+  private readonly coordinators = new Map<string, TurnCoordinator>();
+  private readonly reportWakeups = new Map<string, { timer?: ReturnType<typeof setTimeout> }>();
   private readonly phoneDevice?: { serial?: string; generation: number };
   private closing = false;
 
@@ -68,14 +92,15 @@ export class SessionRegistry {
     this.phoneDevice = options.phoneDevice;
   }
 
-  get busy() { return !!this.activeTask; }
-  get active() { return this.activeTask ? { ...this.activeTask } : undefined; }
+  get busy() { return [...this.coordinators.values()].some(turns => turns.busy); }
+  get isClosing() { return this.closing; }
+  get subagents() { return this.options.subagents; }
   get phoneSerial() { return this.phoneDevice?.serial; }
   /** 切换当前使用的手机设备；投屏、agent 任务与手动控制随即全部跟随。代次递增使运行时丢弃旧 ADB 绑定。
    *  任务运行中拒绝切换：检查与代次/serial 变更在同一个同步调用里完成，杜绝探测期间的 TOCTOU。 */
   setPhoneDevice(serial?: string) {
-    if (this.activeTask) throw new Error('任务运行中，请先停止再切换设备。');
-    if (this.phoneControl) throw new Error('手机控制进行中，请稍后再切换设备。');
+    if (this.busy || this.phoneTurn) throw new Error('任务运行中，请先停止再切换设备。');
+    if (this.phoneControl || this.otherLeaseHolder(undefined, 'phone')) throw new Error('手机控制进行中，请稍后再切换设备。');
     if (this.phoneDevice) {
       this.phoneDevice.serial = serial;
       this.phoneDevice.generation++;
@@ -92,10 +117,66 @@ export class SessionRegistry {
   list(): ConversationSummary[] {
     return [...this.stores.values()].map(store => {
       const loaded = this.workspaces.get(store.id);
-      return loaded?.summary() ?? { id: store.id, title: store.metadata.title, createdAt: store.metadata.createdAt,
+      return this.withTaskCount(loaded?.summary() ?? { id: store.id, title: store.metadata.title, createdAt: store.metadata.createdAt,
         updatedAt: store.metadata.updatedAt, model: store.metadata.model, status: store.metadata.status, busy: false,
-        titleSource: store.metadata.titleSource };
+        titleSource: store.metadata.titleSource });
     }).sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
+  }
+
+  private withTaskCount(summary: ConversationSummary): ConversationSummary {
+    return this.subagents ? { ...summary, runningSubagentCount: this.subagents.ledger.countActive(summary.id) } : summary;
+  }
+
+  async startSubagents() {
+    await this.subagents?.start({
+      change: (event, task) => {
+        if (this.stores.has(task.conversationId) && !this.deleting.has(task.conversationId)) {
+          this.emit(task.conversationId, { sequence: 0, timestamp: new Date().toISOString(), event, task });
+        }
+      },
+      wake: id => this.wakeReport(id),
+    });
+  }
+
+  createAsyncTask(id: string, input: Record<string, unknown>) {
+    if (this.closing) throw new WorkspaceClosingError();
+    const workspace = this.get(id);
+    if (!workspace) throw new Error('会话不存在。');
+    const service = this.subagents;
+    if (!service) throw new Error('异步子任务服务未配置。');
+    const { title, instruction, capabilities, model } = input;
+    if (Object.keys(input).some(key => !['title', 'instruction', 'capabilities', 'model'].includes(key))) {
+      throw new AsyncTaskInputError('子任务请求包含未知字段。');
+    }
+    if (typeof instruction !== 'string' || !instruction.trim()) throw new AsyncTaskInputError('instruction 必须为非空文本。');
+    if (title !== undefined && (typeof title !== 'string' || !title.trim())) throw new AsyncTaskInputError('title 必须为非空文本。');
+    if (model !== undefined && !this.models().some(choice => choice.id === model)) throw new AsyncTaskInputError('请选择项目已配置的模型。');
+    if (capabilities !== undefined && (!Array.isArray(capabilities) ||
+      capabilities.some(capability => !supportedCapabilities.includes(capability)) || new Set(capabilities).size !== capabilities.length)) {
+      throw new AsyncTaskInputError('capabilities 支持不重复的 web、computer、browser 和 phone。');
+    }
+    return service.create(id, { title: typeof title === 'string' ? title.trim() : Array.from(instruction.trim().replace(/\s+/g, ' ')).slice(0, 80).join(''),
+      instruction: instruction.trim(), capabilities: capabilities ?? [...defaultCapabilities], model: typeof model === 'string' ? model : workspace.summary().model,
+      originLeafId: workspace.originLeafId() });
+  }
+
+  asyncTaskActions(id: string): AsyncTaskActions | undefined {
+    const service = this.subagents;
+    if (!service) return;
+    return {
+      create: input => this.createAsyncTask(id, input),
+      status: taskId => {
+        if (!taskId) return { tasks: service.list(id) };
+        const run = service.get(id, taskId);
+        if (!run) throw new Error('子任务不存在。');
+        return { task: taskSummary(run) };
+      },
+      cancel: (taskId, reason) => {
+        const result = service.cancel(id, taskId, reason);
+        if (!result) throw new Error('子任务不存在。');
+        return result;
+      },
+    };
   }
 
   has(id: string) { return this.stores.has(id); }
@@ -119,30 +200,35 @@ export class SessionRegistry {
         this.options.prepareAgent(workspace, signal, modelId, write, sessionManager, serviceTier, controlGate),
     });
     this.workspaces.set(id, workspace);
+    const turns = new TurnCoordinator(workspace, () => this.tryReport(id));
+    this.coordinators.set(id, turns);
     workspace.subscribe(event => {
-      if (!workspace.busy && this.activeTask?.conversationId === id && this.activeTask.taskId === workspace.state().taskId) {
-        this.activeTask = undefined;
-      }
+      if (!workspace.busy) this.releaseAgentPhone(id);
       this.emit(id, event);
       if (event.event === 'user_message') this.startTitleJob(id);
+      if (event.event === 'workspace_state' && !workspace.busy) queueMicrotask(() => turns.drain());
     });
     return workspace;
   }
 
   create() {
-    if (this.closing) throw new Error('工作台正在关闭。');
+    if (this.closing) throw new WorkspaceClosingError();
     for (const summary of this.list()) {
-      if (this.deleting.has(summary.id) || summary.busy) continue;
+      if (this.deleting.has(summary.id) || summary.busy || this.subagents?.ledger.list(summary.id).length) continue;
       const store = this.stores.get(summary.id)!;
       if (store.metadata.piFile || store.metadata.activeTask) continue;
       const workspace = this.get(summary.id)!;
       if (!workspace.eventsAfter(0).some(event => event.event === 'user_message')) return { workspace, created: false };
     }
+    return { workspace: this.createWorkspace(), created: true };
+  }
+
+  private createWorkspace() {
     const store = ConversationStore.create(this.options.root, this.options.model, this.defaultThinking());
     this.stores.set(store.id, store);
     const workspace = this.get(store.id)!;
     this.emit(store.id, { sequence: 0, timestamp: new Date().toISOString(), event: 'conversation_created' });
-    return { workspace, created: true };
+    return workspace;
   }
 
   rename(id: string, value: string) {
@@ -163,24 +249,28 @@ export class SessionRegistry {
     await this.options.ensureDevice?.(signal);
   }
 
-  private otherLeaseHolder(id: string, kind: ControllableEnvironment) {
+  private otherLeaseHolder(id: string | undefined, kind: ControllableEnvironment) {
     for (const [otherId, workspace] of this.workspaces) {
       if (otherId !== id && workspace.controlGate.owner(kind) === 'user') return otherId;
     }
     return undefined;
   }
 
+  browserInUse(id: string) {
+    const workspace = this.workspaces.get(id);
+    // 子任务驱动在该 run 结束时释放，因此活着的子任务驱动持续持有资源。
+    return !this.stores.has(id) || !!(workspace?.busy || workspace?.controlGate.isUserControlling('browser'));
+  }
+
   async acquireEnvironmentControl(id: string, kind: ControllableEnvironment) {
     const workspace = this.get(id);
     if (!workspace) return undefined;
     if (kind === 'phone') {
-      if ((this.activeTask && this.activeTask.conversationId !== id) ||
+      if ((this.phoneTurn && this.phoneTurn !== id) ||
           (this.phoneControl && this.phoneControl.conversationId !== id) ||
           this.otherLeaseHolder(id, 'phone')) {
         throw new EnvironmentControlConflict('手机正在由另一个会话使用。');
       }
-    } else if ((this.activeTask && this.activeTask.conversationId !== id) || this.otherLeaseHolder(id, 'browser')) {
-      throw new EnvironmentControlConflict('浏览器正在由另一个会话使用。');
     }
     return workspace.acquireEnvironmentControl(kind);
   }
@@ -199,8 +289,8 @@ export class SessionRegistry {
 
   async controlPhone<T>(workspace: Workspace, operation: () => Promise<T>): Promise<T> {
     const id = workspace.summary().id;
-    if ((this.activeTask && this.activeTask.conversationId !== id) ||
-        (this.phoneControl && this.phoneControl.conversationId !== id)) {
+    if ((this.phoneTurn && this.phoneTurn !== id) ||
+        (this.phoneControl && this.phoneControl.conversationId !== id) || this.otherLeaseHolder(id, 'phone')) {
       throw new EnvironmentControlConflict('手机正在由另一个会话使用。');
     }
     // 手机是全局物理设备。跨会话拒绝并发，同会话由工作台串行派发。
@@ -212,11 +302,23 @@ export class SessionRegistry {
     }
   }
 
+  async runAgentPhone<T>(id: string, operation: () => Promise<T>): Promise<T> {
+    if ((this.phoneTurn && this.phoneTurn !== id) || this.phoneControl || this.otherLeaseHolder(id, 'phone')) {
+      throw new EnvironmentControlConflict('手机正在由另一个会话使用。');
+    }
+    this.phoneTurn = id;
+    return operation();
+  }
+
+  releaseAgentPhone(id: string) {
+    if (this.phoneTurn === id) this.phoneTurn = undefined;
+  }
+
   async delete(id: string) {
     const store = this.stores.get(id);
     if (!store) return undefined;
     if (this.closing || this.deleting.has(id)) throw new Error('会话正在删除，请稍后重试。');
-    if (this.activeTask?.conversationId === id || this.workspaces.get(id)?.busy) throw new Error('任务运行中，请先停止再删除会话。');
+    if (this.coordinators.get(id)?.busy || this.subagents?.ledger.countActive(id)) throw new Error('任务运行中，请先停止再删除会话。');
     this.deleting.add(id);
     const summary = this.list().find(item => item.id === id)!;
     try {
@@ -225,59 +327,138 @@ export class SessionRegistry {
       const job = this.titleJobs.get(id);
       job?.controller.abort();
       if (job) await job.promise;
-      if (workspace) { await workspace.close(true); this.workspaces.delete(id); }
+      if (workspace) {
+        this.coordinators.get(id)?.close();
+        this.coordinators.delete(id);
+        await workspace.close(true);
+        this.workspaces.delete(id);
+      }
       await this.artifacts.deleteSession(id);
       store.delete();
       this.stores.delete(id);
-      const replacementId = this.stores.size ? this.list()[0].id : this.create().workspace.summary().id;
+      const replacementId = this.stores.size ? this.list()[0].id : this.createWorkspace().summary().id;
       this.emit(id, { sequence: 0, timestamp: new Date().toISOString(), event: 'conversation_deleted', replacementId }, summary);
       return replacementId;
     } finally { this.deleting.delete(id); }
   }
 
   bootstrap() {
-    return { serverId: this.serverId, cursor: this.cursor, conversations: this.list(), activeTask: this.active,
+    return { serverId: this.serverId, cursor: this.cursor, conversations: this.list(),
       models: this.models(), titleMaxLength: this.options.maxTitleLength ?? 80,
       capabilities: { observations: true, modelSelection: !!this.options.models, messageEditing: true } };
   }
 
-  snapshot(id: string) {
+  snapshot(id: string): ConversationSnapshot | undefined {
     const workspace = this.get(id);
     if (!workspace) return undefined;
-    return { ...workspace.state(), serverId: this.serverId, activeTask: this.active,
-      conversation: workspace.summary(), events: workspace.eventsAfter(0) };
+    return { ...workspace.state(), serverId: this.serverId, cursor: this.cursor,
+      conversation: this.withTaskCount(workspace.summary()), events: workspace.eventsAfter(0),
+      asyncTasks: this.subagents?.list(id) ?? [] };
+  }
+
+  reserveInput(id: string) {
+    if (this.closing) throw new WorkspaceClosingError();
+    return this.coordinators.get(id)?.reserveInput();
   }
 
   submit(id: string, prompt: string, model?: string, thinking?: ThinkingLevel, fast?: boolean, attachments?: MessageAttachments) {
-    return this.start(id, workspace => workspace.submit(prompt, model, thinking, fast, attachments));
+    return this.start(id, (workspace, acceptedId) => workspace.submit(prompt, model, thinking, fast, attachments, acceptedId));
   }
 
   regenerate(id: string, taskId: string, prompt: string, model?: string, thinking?: ThinkingLevel, fast?: boolean, attachments?: MessageAttachments) {
-    return this.start(id, workspace => workspace.regenerate(taskId, prompt, model, thinking, fast, attachments));
+    return this.start(id, (workspace, acceptedId) => workspace.regenerate(taskId, prompt, model, thinking, fast, attachments, acceptedId));
   }
 
-  private start(id: string, start: (workspace: Workspace) => string) {
-    if (this.closing) throw new Error('工作台正在关闭。');
-    if (this.activeTask) throw new Error(`会话 ${this.activeTask.conversationId} 的任务尚未结束。`);
-    if ((this.phoneControl && this.phoneControl.conversationId !== id) || this.otherLeaseHolder(id, 'phone')) {
-      throw new EnvironmentControlConflict('手机正在由另一个会话使用。');
-    }
-    if (this.otherLeaseHolder(id, 'browser')) {
-      throw new EnvironmentControlConflict('浏览器正在由另一个会话使用。');
-    }
+  private start(id: string, start: (workspace: Workspace, acceptedId: string) => void) {
+    if (this.closing) throw new WorkspaceClosingError();
     const workspace = this.get(id);
-    if (!workspace) return undefined;
-    const taskId = start(workspace);
-    this.activeTask = { conversationId: id, taskId };
-    this.emit(id, { sequence: 0, timestamp: new Date().toISOString(), event: 'active_task_changed', taskId });
-    return taskId;
+    if (workspace) return this.coordinators.get(id)!.submit(acceptedId => start(workspace, acceptedId));
   }
 
-  cancel(id: string) {
-    if (this.activeTask && this.activeTask.conversationId !== id) throw new Error('只能停止当前运行会话的任务。');
+  cancel(id: string) { return this.get(id)?.cancel(); }
+
+  private wakeReport(id: string) {
+    if (this.closing || this.reportWakeups.has(id)) return;
+    const service = this.subagents!;
+    const deliveries = service.ledger.deliveries(id);
+    if (!deliveries.length) return;
     const workspace = this.get(id);
-    if (!workspace) return undefined;
-    return workspace.cancel();
+    if (!workspace) {
+      if (this.deleting.has(id)) return;
+      for (const batch of deliveries) {
+        service.setDeliveryState(batch.batchId, batch.state, 'deferred_archived', batch.runKeys);
+      }
+      return;
+    }
+    const wakeup: { timer?: ReturnType<typeof setTimeout> } = {};
+    this.reportWakeups.set(id, wakeup);
+    if (!this.coordinators.get(id)!.busy) {
+      wakeup.timer = setTimeout(() => {
+        wakeup.timer = undefined;
+        this.tryReport(id);
+      }, service.reportCoalesceMs);
+      wakeup.timer.unref();
+    }
+  }
+
+  private tryReport(id: string) {
+    const wakeup = this.reportWakeups.get(id);
+    const workspace = this.get(id);
+    if (this.closing || !wakeup || wakeup.timer || !workspace || this.coordinators.get(id)!.busy) return;
+    this.reportWakeups.delete(id);
+    const service = this.subagents!;
+    let batches: DeliveryBatch[] = [];
+    for (const batch of service.ledger.deliveries(id)) {
+      if (batch.state !== 'pending' || batch.attempts) {
+        if (!batches.length) batches.push(batch);
+        break;
+      }
+      batches.push(batch);
+    }
+    if (!batches.length) return;
+    void workspace.report(manager => {
+      const branch = new Set(manager.getBranch().map(entry => entry.id));
+      const selected: DeliveryBatch[] = [];
+      for (const batch of batches) {
+        const history = reportHistory(manager, batch.batchId);
+        if (history.reported) {
+          service.setDeliveryState(batch.batchId, batch.state, 'reported', batch.runKeys);
+          continue;
+        }
+        const runs = batch.runKeys.map(key => service.ledger.get(key));
+        if (!history.injected && (runs.some(run => run.originLeafId && !branch.has(run.originLeafId)) ||
+            history.discarded)) {
+          service.setDeliveryState(batch.batchId, batch.state, 'orphaned_branch', batch.runKeys);
+          continue;
+        }
+        selected.push(batch);
+      }
+      batches = selected;
+      if (!selected.length) return;
+      const batch = service.ledger.coalesce(selected);
+      batches = [batch];
+      const tasks = batch.runKeys.map(key => taskSummary(service.ledger.get(key)));
+      const update = (from: DeliveryBatch['state'], to: DeliveryBatch['state']) =>
+        service.setDeliveryState(batch.batchId, from, to, batch.runKeys);
+      return {
+        batchId: batch.batchId, tasks,
+        onInjecting: () => {
+          update('pending', 'injecting');
+          this.emit(id, { sequence: 0, timestamp: new Date().toISOString(), event: 'async_task_report_started',
+            batchId: batch.batchId, taskIds: batch.taskIds });
+        },
+        onInjected: () => update('injecting', 'injected'),
+        onReported: () => {
+          update('injected', 'reported');
+          update('injecting', 'reported');
+        },
+      } satisfies ReportTurn;
+    }, {
+      onStopped: () => { for (const batch of batches) service.stopReport(batch); },
+      onFailed: () => { for (const batch of batches) service.failReport(batch); },
+    }).catch(error => {
+      if (!this.closing) console.warn(`[subagent] 会话 ${id} 汇报失败：${error instanceof Error ? error.message : String(error)}`);
+    }).finally(() => this.wakeReport(id));
   }
 
   private startTitleJob(id: string) {
@@ -315,19 +496,38 @@ export class SessionRegistry {
 
   private emit(conversationId: string, event: WorkspaceEvent, summaryOverride?: ConversationSummary) {
     const workspace = this.workspaces.get(conversationId);
-    const summary = summaryOverride ?? workspace?.summary() ?? this.list().find(item => item.id === conversationId)!;
-    const entry: GlobalWorkspaceEvent = { ...event, cursor: ++this.cursor, conversationId, summary, activeTask: this.active };
+    const summary = summaryOverride ?? (workspace ? this.withTaskCount(workspace.summary()) : this.list().find(item => item.id === conversationId)!);
+    const entry: GlobalWorkspaceEvent = { ...event, cursor: ++this.cursor, conversationId, summary };
     this.journal.push(entry);
     if (this.journal.length > this.options.eventRetention) this.evictedThrough = this.journal.shift()!.cursor;
     for (const listener of this.listeners) listener(entry);
   }
 
-  async close() {
+  beginShutdown() {
+    if (this.closing || this.busy || this.subagents?.ledger.hasActive()) return false;
+    this.freezeAdmissions();
+    return true;
+  }
+
+  freezeAdmissions() {
     this.closing = true;
+  }
+
+  async close() {
+    this.freezeAdmissions();
+    for (const wakeup of this.reportWakeups.values()) clearTimeout(wakeup.timer);
+    this.reportWakeups.clear();
+    for (const turns of this.coordinators.values()) turns.close();
     const jobs = [...this.titleJobs.values()];
     for (const job of jobs) job.controller.abort();
     await Promise.all(jobs.map(job => job.promise));
-    for (const workspace of this.workspaces.values()) await workspace.close();
-    this.listeners.clear();
+    try {
+      const closed = await Promise.allSettled([...this.workspaces.values()].map(workspace => workspace.close()));
+      const errors = closed.flatMap(result => result.status === 'rejected' ? [result.reason] : []);
+      if (errors.length) throw new AggregateError(errors, '部分工作台会话关闭失败。');
+    } finally {
+      this.listeners.clear();
+      await this.subagents?.close();
+    }
   }
 }

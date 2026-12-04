@@ -267,6 +267,26 @@ describe('buildTrace', () => {
     expect(injection?.meta).toMatchObject({ files: 2, inlineImages: 1 });
   });
 
+  it('harness_context 支持 subagent_report_wake 自动汇报唤醒标记', () => {
+    const events: WorkspaceEvent[] = [
+      { sequence: 1, event: 'task_started', taskId: 'task-1', timestamp: '2026-01-01T00:00:00.000Z' },
+      { sequence: 2, event: 'harness_context', taskId: 'task-1', timestamp: '2026-01-01T00:00:01.000Z',
+        kind: 'subagent_report_wake', summary: '2 个后台任务待汇总',
+        text: '后台子任务已完成，请向用户汇报结果。',
+        meta: { batchId: 'b-1', taskIds: ['sub-1', 'sub-2'] } },
+    ];
+    const model = buildTrace(events, reply(), '2026-01-01T00:00:00.000Z');
+    const item = model.items.find(entry => entry.id === 'harness-2');
+    expect(item?.name).toBe('后台任务汇报唤醒 · 2 个后台任务待汇总');
+    expect(model.entries.get('harness-2')).toMatchObject({
+      kind: 'harness',
+      harnessKind: 'subagent_report_wake',
+      label: '后台任务汇报唤醒',
+      text: '后台子任务已完成，请向用户汇报结果。',
+      meta: { batchId: 'b-1', taskIds: ['sub-1', 'sub-2'] },
+    });
+  });
+
   it('model_input 的投影摘要挂到对应模型条目；无变化时不挂', () => {
     const events: WorkspaceEvent[] = [
       { sequence: 1, event: 'user_message', taskId: 'task-1', timestamp: '2026-01-01T00:00:00.000Z', text: '多步任务' },

@@ -4,10 +4,11 @@ import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { SessionRegistry } from '../src/workspace/session-registry.js';
 import { ConversationStore } from '../src/workspace/conversation-store.js';
 import { createOrbitSession } from '../src/agent/create-session.js';
+import { reportHistory } from '../src/subagent/report.js';
 import { echoTool } from './echo-tool.js';
 
 async function upstream() {
@@ -78,7 +79,7 @@ test('持久化会话跨重启恢复独立 Pi 上下文，重生成后继续沿�
   assert.doesNotMatch(finalInput, /第一轮原文|B 会话独立口令/);
 });
 
-test('异常中断只恢复一次且不自动调用模型，跨会话任务保持全局串行', { timeout: 5000 }, async t => {
+test('异常中断只恢复一次且不自动调用模型，恢复后可以在不同会话并行提交', { timeout: 5000 }, async t => {
   const root = await mkdtemp(join(tmpdir(), 'orbit-recovery-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const store = ConversationStore.create(root, 'test', 'medium');
@@ -100,8 +101,38 @@ test('异常中断只恢复一次且不自动调用模型，跨会话任务保�
   const waiting = new SessionRegistry({ root, model: 'test', eventRetention: 100, observationRetention: 2,
     prepareAgent: async (_workspace, signal) => { signal.throwIfAborted(); await new Promise<void>((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true })); throw new Error('取消'); } });
   const other = waiting.create().workspace.summary().id;
-  waiting.submit(store.id, '占用执行槽');
-  assert.throws(() => waiting.submit(other, '不能并行'), /尚未结束/);
+  assert(waiting.submit(store.id, '会话一'));
+  assert(waiting.submit(other, '会话二'));
+  assert(waiting.get(store.id)!.busy && waiting.get(other)!.busy);
   await waiting.close();
   await reopened.close();
+});
+
+test('汇报 turn 崩溃恢复后清空旧 resumeLeafId，二次打开 Pi 会话不回退分支', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'orbit-report-recovery-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const store = ConversationStore.create(root, 'test', 'medium');
+  const manager = store.piSessionManager();
+  const oldLeaf = manager.appendMessage({
+    role: 'user',
+    content: '旧分支起点',
+    timestamp: Date.now(),
+  });
+  const piFile = basename(manager.getSessionFile()!);
+  const batchId = 'batch-recover-1';
+  manager.appendCustomMessageEntry('orbit_subagent_report', '子任务结果摘要', false, { batchId });
+  store.update({
+    piFile,
+    leafId: oldLeaf,
+    resumeLeafId: oldLeaf,
+    reportTurn: { batchId, piFile },
+  });
+
+  const first = store.piSessionManager();
+  assert.deepEqual(reportHistory(first, batchId), { injected: true, reported: false, discarded: false });
+  assert.equal(store.metadata.resumeLeafId, undefined);
+  assert.equal(store.metadata.reportTurn, undefined);
+
+  const second = store.piSessionManager();
+  assert.deepEqual(reportHistory(second, batchId), { injected: true, reported: false, discarded: false });
 });

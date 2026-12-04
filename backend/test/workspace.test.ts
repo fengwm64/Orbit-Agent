@@ -27,6 +27,59 @@ function settled(workspace: Workspace) {
   });
 }
 
+test('停机拒绝忙碌主会话，并在响应发完之前冻结新消息和新会话', { timeout: 10000 }, async t => {
+  const root = await mkdtemp(join(tmpdir(), 'orbit-shutdown-'));
+  const config: UiConfig = { host: '127.0.0.1', port: 0, browserApplication: '', phoneAddress: 'http://127.0.0.1:8765',
+    phoneDevicePort: 8765, phoneRequestTimeoutMs: 1000, eventRetention: 30, observationRetention: 2,
+    heartbeatMs: 1000, maxRequestBytes: 2000 };
+  const registry = new SessionRegistry({ ...config, root, model: 'test', async prepareAgent(_workspace, signal) {
+    signal.throwIfAborted();
+    return new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true }));
+  } });
+  let shutdownResponseFinished = false;
+  const app = createWorkspaceServer(registry, config, {
+    libraryRoot: join(root, 'library'),
+    onShutdown() { shutdownResponseFinished = true; },
+  });
+  t.after(async () => { await app.close(); await rm(root, { recursive: true, force: true }); });
+  app.server.listen(0, config.host);
+  await once(app.server, 'listening');
+  const address = app.server.address();
+  assert(address && typeof address !== 'string');
+  const base = `http://${config.host}:${address.port}`;
+  const post = (path: string, body?: object) => fetch(base + path, { method: 'POST',
+    ...(body && { body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } }) });
+  const csrf = await fetch(base + '/api/shutdown', { method: 'POST', headers: { Origin: 'https://example.com' } });
+  assert.equal(csrf.status, 403);
+  const created = await post('/api/conversations');
+  const snapshot = await created.json();
+  const id = snapshot.conversation.id;
+  const path = '/api/conversations/' + id;
+  assert.equal(snapshot.cursor, registry.bootstrap().cursor);
+  const workspace = registry.get(id)!;
+  const done = settled(workspace);
+  assert.equal((await post(path + '/messages', { prompt: '运行中' })).status, 202);
+  assert((await (await fetch(base + path)).json()).cursor > snapshot.cursor);
+  const busy = await post('/api/shutdown');
+  assert.equal(busy.status, 409);
+  assert.deepEqual(await busy.json(), { message: '当前有运行中的主会话或后台子任务，请先停止再重载。' });
+  assert.equal(registry.isClosing, false);
+  assert.equal((await post(path + '/cancel')).status, 202);
+  await done;
+  app.server.prependOnceListener('request', (_request, response) => {
+    response.once('finish', () => assert.equal(registry.isClosing, true));
+  });
+  const stopped = await post('/api/shutdown');
+  assert.equal(stopped.status, 200);
+  assert.deepEqual(await stopped.json(), { ok: true });
+  assert.equal(shutdownResponseFinished, true);
+  assert.equal((await post(path + '/messages', { prompt: '冻结后' })).status, 409);
+  assert.equal((await post(path + '/tasks', { instruction: '冻结后' })).status, 409);
+  assert.equal((await post('/api/conversations')).status, 409);
+  await app.close();
+  assert.equal(app.server.listening, false);
+});
+
 test('工作台复用真实 Pi 会话、串行拒绝重复任务；错误/取消后可继续，新会话才清空上下文', { timeout: 15000 }, async () => {
   const bodies: any[] = [];
   let mode = 'complete';
@@ -131,7 +184,7 @@ test('浏览器接管结束后自动唤醒挂起的 ask_human 并发布 harness_
   } finally { await workspace.close(); }
 });
 
-test('HTTP 多会话工作台提供页面与可续接 SSE，拒绝外站操作、并行发送和非法任务', { timeout: 5000 }, async t => {
+test('HTTP 多会话工作台提供页面与可续接 SSE，拒绝外站操作和非法任务', { timeout: 5000 }, async t => {
   const root = await mkdtemp(join(tmpdir(), 'orbit-http-'));
   const registry = new SessionRegistry({ root, model: 'test', eventRetention: 50, observationRetention: 2,
     prepareAgent: async (_workspace, signal) => { await new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true })); throw new Error(); },
@@ -158,9 +211,7 @@ test('HTTP 多会话工作台提供页面与可续接 SSE，拒绝外站操作�
   assert.equal((await post(`${messages}/missing/regenerate`, { prompt: '替换' })).status, 409);
   assert.equal((await post(messages, { prompt: 'x'.repeat(2000) })).status, 413);
   assert.equal((await post(messages, { prompt: '任务' })).status, 202);
-  assert.equal((await post(messages, { prompt: '重复任务' })).status, 409);
   const taskId = workspace.state().taskId;
-  assert.equal((await post(`${messages}/${taskId}/regenerate`, { prompt: '运行中编辑' })).status, 409);
   const initial = registry.eventsAfter(0);
   const abort = new AbortController();
   const stream = await fetch(base + '/api/events', { headers: { 'Last-Event-ID': String(initial[0].cursor) }, signal: abort.signal });
