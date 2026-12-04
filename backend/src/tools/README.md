@@ -14,7 +14,7 @@ catalog.ts 不是第二处工具声明：它只按注册顺序把各 tools/*.ts 
 
 phone_tap 与 phone_drag 都使用当前观察的截图像素坐标；拖拽由后端按观察的 imageToScreen 转换为设备 RPC 所需的整屏比例。phone_scroll 只接受方向与可见内容比例，条件 Schema 分别限制纵向 0.1–0.9、横向 0.1–0.8，由设备按内容区生成手势并消除 fling。详见 [拖拽说明](../../../phone-runtime/docs/drag.md) 与 [滚动说明](../../../phone-runtime/docs/scroll.md)。
 
-`task_plan` 在多步任务开始时接收目标与有序步骤（`id`、`title`），最后一步核验用户目标。`task_progress` 每次只接收当前 `stepId`、`done` 或 `blocked`，以及一条短 `evidence`。Harness 管理进度。完成时推进下一步，受阻时停在原步骤，恢复后可用同一 ID 报告完成。模型收到简短回执，工作台从 `details.summary` 读取完整快照。新用户任务开始时清空执行中的计划。
+`task_plan` 在多步任务开始时接收目标与有序步骤（`id`、`title`，可选 `status`、`evidence`），最后一步核验用户目标。创建或重规划可记录已有进度。连续的已核验前置步骤可标为 `done`，首个未完成步骤可标为 `blocked` 或进入 `in_progress`，后续步骤保持 `pending`。`task_progress` 每次只接收当前 `stepId`、`done` 或 `blocked`，以及一条短 `evidence`。Harness 管理进度。完成时推进下一步，受阻时停在原步骤，恢复后可用同一 ID 报告完成。模型收到简短回执，工作台从 `details.summary` 读取完整快照。新用户任务开始时清空执行中的计划。
 
 `agent_wait` 以可取消的异步计时器挂起本轮。等待期间不调用模型或操作手机，到时由 Pi 继续；若本会话已使用手机，唤醒结果附带一次新观察（纯联网任务不因此建立设备连接）。时长上限来自 `backend/harness.config.toml`。工作台通过 `tool_execution_update` 显示预计唤醒时间与等待说明。计时不跨进程持久化。
 

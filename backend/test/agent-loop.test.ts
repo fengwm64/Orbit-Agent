@@ -109,7 +109,11 @@ test('Pi 执行工具并将真实结果送入下一轮模型请求', { timeout: 
 test('任务计划与进度经过 Pi 工具循环，完整快照只供宿主使用', { timeout: 10000 }, async () => {
   const requests: { input: { type: string; output?: string }[] }[] = [];
   const calls = [
-    ['task_plan', { objective: '整理图标', steps: [{ id: 'move', title: '移动图标' }, { id: 'verify', title: '核验文件夹' }] }],
+    ['task_plan', { objective: '整理图标', steps: [
+      { id: 'locate', title: '找到目标图标', status: 'done', evidence: '截图中已确认图标' },
+      { id: 'move', title: '移动图标', status: 'in_progress' },
+      { id: 'verify', title: '核验文件夹', status: 'pending' },
+    ] }],
     ['task_progress', { stepId: 'move', status: 'done', evidence: '图标已移动' }],
   ] as const;
   const results: unknown[] = [];
@@ -133,10 +137,11 @@ test('任务计划与进度经过 Pi 工具循环，完整快照只供宿主使�
     assert.equal(task.toolCalls, 2);
     assert.equal(task.toolErrors, 0);
     assert.deepEqual(requests[2].input.filter(item => item.type === 'function_call_output').map(item => item.output),
-      ['计划已建立（2 步）。当前：移动图标（move）', '步骤已完成：移动图标\n下一步：核验文件夹（verify）']);
+      ['计划已建立（3 步）。当前：移动图标（move）', '步骤已完成：移动图标\n下一步：核验文件夹（verify）']);
     assert.equal(JSON.stringify(requests).includes('task_snapshot'), false);
     assert.deepEqual(results[1], {
       kind: 'task_snapshot', revision: 2, objective: '整理图标', steps: [
+        { id: 'locate', title: '找到目标图标', status: 'done', evidence: '截图中已确认图标' },
         { id: 'move', title: '移动图标', status: 'done', evidence: '图标已移动' },
         { id: 'verify', title: '核验文件夹', status: 'in_progress' },
       ],
@@ -430,7 +435,7 @@ test('Schema 校验失败时，模型下一轮收到的结果与 tool_execution_
       name: 'task_plan',
       arguments: JSON.stringify({
         objective: '测试校验裁剪',
-        steps: [{ id: 's1', title: '步骤1', status: 'in_progress' }, { id: 's2', title: '步骤2' }],
+        steps: [{ id: 's1', title: '步骤1', status: 'unknown' }, { id: 's2', title: '步骤2' }],
       }),
     } : {
       type: 'message', id: 'msg_bad_plan_done', role: 'assistant', status: 'completed',

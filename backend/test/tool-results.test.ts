@@ -63,6 +63,7 @@ test('受阻停留当前步骤，核验后推进，历史快照保持独立', ()
   assert.match(plan.content[0].text, /当前：移动图标（move）/);
   assert.doesNotMatch(plan.content[0].text, /核验文件夹内容/);
   assert.throws(() => tracker.plan('重复 ID', [steps[0], steps[0]]), /唯一/);
+  assert.throws(() => tracker.plan('顺序错误', [steps[0], { ...steps[1], status: 'done' }]), /当前步骤/);
   assert.throws(() => tracker.progress('verify', 'done', '核验'), /当前步骤/);
   const blocked = tracker.progress('move', 'blocked', '列表未加载');
   assert.deepEqual(blocked.details.summary.steps.map(step => step.status), ['blocked', 'pending']);
@@ -78,4 +79,14 @@ test('受阻停留当前步骤，核验后推进，历史快照保持独立', ()
   assert.throws(() => tracker.progress('verify', 'done', '再次核验'), /计划已完成/);
   tracker.reset();
   assert.throws(() => tracker.progress('verify', 'done', '旧计划'), /请先/);
+});
+
+test('新计划可带入受阻状态，也可记录已经全部核验的步骤', () => {
+  const tracker = new TaskTracker();
+  const blocked = tracker.plan('整理图标', [{ ...steps[0], status: 'blocked', evidence: '列表未加载' }, steps[1]]);
+  assert.match(blocked.content[0].text, /当前受阻：移动图标（move）/);
+  assert.equal(blocked.details.summary.steps[0].evidence, '列表未加载');
+  const completed = tracker.plan('整理图标', steps.map(step => ({ ...step, status: 'done' })));
+  assert.match(completed.content[0].text, /全部步骤已记录为完成/);
+  assert.throws(() => tracker.progress('verify', 'done', '再次核验'), /计划已完成/);
 });
