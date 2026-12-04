@@ -814,11 +814,8 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 .composer { width: min(100%, var(--chat-width)); margin: 0 auto; border: 1px solid var(--line-strong); border-radius: 26px; background: var(--surface); box-shadow: 0 3px 14px #00000006, 0 1px 2px #00000004; display: flex; flex-direction: column; }
 .composer:focus-within { border-color: var(--faint); box-shadow: 0 0 0 3px light-dark(#17171708, #ffffff12), 0 3px 14px #00000006; }
 .composer.editing { border-color: var(--faint); }
-.composer-row { display: flex; align-items: center; gap: 8px; padding: 6px 7px 6px 16px; min-height: 46px; }
-.composer textarea { flex: 1; min-width: 0; min-height: 26px; max-height: 120px; padding: 4px 0; resize: none; border: 0; outline: 0; background: transparent; color: var(--ink); font-size: 13px; line-height: 1.6; overflow-y: auto; }
-.composer-row:has(textarea) { flex-wrap: wrap; padding: 13px 12px 9px; }
-.composer-row textarea { flex: 1 0 100%; order: -1; min-height: 36px; padding-inline: 5px; font-size: 15px; }
-.composer-tools { margin-left: auto; }
+.composer-row { display: flex; align-items: center; gap: 8px; padding: 7px 8px; min-height: 50px; }
+.composer textarea { flex: 1; min-width: 0; min-height: 32px; max-height: 120px; padding: 4px 0; resize: none; border: 0; outline: 0; background: transparent; color: var(--ink); font-size: 15px; line-height: 1.6; overflow-y: auto; }
 .composer textarea::placeholder { color: var(--muted); }
 .composer-tools { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 .select-wrap { position: relative; display: flex; align-items: center; }
@@ -1328,9 +1325,11 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
   .user-attachments, .user-bubble { max-width: 94%; }
   .composer-area { padding: 8px 9px 7px; }
   .task-dock, .async-task-panel, .async-task-notices { width: min(100% - 18px, var(--chat-width)); }
-  .composer-pill.model-pill { max-width: 120px; }
-  /* 窄屏：选择器相对胶囊居中并限宽，避免锚定右缘时越出屏幕被裁剪 */
-  .picker { right: auto; left: 50%; translate: -50% 0; width: min(268px, calc(100vw - 32px)); }
+  .composer-row { position: relative; gap: 5px; }
+  .composer-tools { gap: 3px; }
+  .composer-tools .select-wrap { position: static; }
+  .composer-pill.model-pill { max-width: 104px; padding-inline: 7px; }
+  .picker { right: 6px; width: min(268px, calc(100% - 12px)); }
   .async-cap-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tool-outcome { display: none; }
   /* 窄屏收起态空间不足：保留摘要文字，隐藏 mini 瀑布预览，避免撑出横向滚动。 */
@@ -1338,6 +1337,9 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
   .drawer-content .sidebar-brand .icon-button { display: none; }
   .drawer-close { display: grid; }
   .observation-view { height: 100%; }
+}
+@media (max-width: 430px) {
+  .composer-pill.model-pill .pill-label { display: none; }
 }
 
 /* Raw model request viewer */

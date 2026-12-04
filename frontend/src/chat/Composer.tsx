@@ -326,6 +326,11 @@ export function Composer({ onOpenLibrary, attachmentDraftRef, conversationId, st
             <ArrowUp size={17} strokeWidth={2} />
           </button>
         </> : <>
+          <IconButton label="上传文件" disabled={submitting} onClick={() => fileInput.current?.click()}><Plus size={18} /></IconButton>
+          <input hidden ref={fileInput} type="file" multiple onChange={event => {
+            if (event.target.files) fileDraft.add(event.target.files);
+            event.target.value = '';
+          }} />
           <LibraryPrompt onOpenLibrary={onOpenLibrary} key={conversationId + ':' + (editing?.id ?? '')} inputRef={textarea} value={draft}
             placeholder="让 Orbit 帮你操作手机…"
             readOnly={submitting && !!editing} submitting={submitting} onChange={setDraft} onSubmit={() => void submit()}
@@ -333,11 +338,6 @@ export function Composer({ onOpenLibrary, attachmentDraftRef, conversationId, st
               if (!fileDraft.addLibrary(file)) setError('待发送附件中已有「' + file.name + '」');
               else setError('');
             }} />
-          <IconButton label="上传文件" disabled={submitting} onClick={() => fileInput.current?.click()}><Plus size={18} /></IconButton>
-          <input hidden ref={fileInput} type="file" multiple onChange={event => {
-            if (event.target.files) fileDraft.add(event.target.files);
-            event.target.value = '';
-          }} />
           <div className="composer-tools">
             <div className="select-wrap" ref={pickerRef}>
               <button type="button" className="composer-pill model-pill" disabled={busy || submitting}
