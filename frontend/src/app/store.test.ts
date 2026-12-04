@@ -1,6 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
-import { applyEvent, initialData, upsertAsyncTask, WorkspaceStore } from './store';
-import type { AsyncTaskSummary, ConversationSnapshot, GlobalWorkspaceEvent } from './types';
+import { applyEvent, initialData, upsertAsyncTask, upsertAsyncTaskCommand, WorkspaceStore } from './store';
+import type {
+  AsyncTaskCommand,
+  AsyncTaskEvent,
+  AsyncTaskGroupSummary,
+  AsyncTaskSummary,
+  ConversationSnapshot,
+  GlobalWorkspaceEvent,
+} from './types';
 
 const summary = { id: 'a', title: 'A', createdAt: 'now', updatedAt: 'now', model: 'model', status: 'running', busy: true };
 const snapshot = {
@@ -494,7 +501,7 @@ describe('异步子任务状态、SSE 事件与恢复', () => {
       });
 
       // 2) 取消请求在途，期间先收到同毫秒的 SSE v3 (completed + reported)
-      const cancelling = store.cancelAsyncTask('a', 'sub-same-ms');
+      const cancelling = store.cancelAsyncTask('a', 'sub-same-ms', 1);
       const sseReportedV3 = makeAsyncTask({
         taskId: 'sub-same-ms',
         status: 'completed',
@@ -555,7 +562,7 @@ describe('异步子任务状态、SSE 事件与恢复', () => {
       task: makeAsyncTask({ taskId: 'sub-cancel', status: 'running', version: 2 }),
     })));
     try {
-      const result = await store.cancelAsyncTask('a', 'sub-cancel');
+      const result = await store.cancelAsyncTask('a', 'sub-cancel', 1);
       expect(result.task.cancelRequested).toBe(true);
       expect(internal.state.data.a.asyncTasks[0].cancelRequested).toBe(true);
       expect(internal.state.data.a.asyncTasks[0].version).toBe(2);
@@ -656,7 +663,7 @@ describe('异步子任务状态、SSE 事件与恢复', () => {
       const loading = store.load('a', true);
       // 快照在途期间，用户经 REST 创建 sub-new 并取消 sub-existing
       await store.createAsyncTask('a', { instruction: '新建后台调研' });
-      await store.cancelAsyncTask('a', 'sub-existing');
+      await store.cancelAsyncTask('a', 'sub-existing', 1);
 
       // 较早采样的旧快照随后返回
       resolveSnapshot(Response.json({
@@ -900,6 +907,299 @@ describe('异步子任务状态、SSE 事件与恢复', () => {
       expect(internal.state.conversations.b).toBeUndefined();
       expect(internal.state.data.b).toBeUndefined();
       expect(internal.state.selectedId).toBe('a');
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it('[M2] loadTaskDetail 在途缓冲 async_task_event 与 async_task_command_updated 按 cursor/sequence 合并且不回退命令状态', async () => {
+    const store = new WorkspaceStore();
+    const internal = store as any;
+    const task = makeAsyncTask({ taskId: 'sub-m2', status: 'running', version: 1 });
+    internal.state = {
+      ready: true, connection: 'online', titleMaxLength: 80, selectedId: 'a',
+      conversations: { a: { ...summary, runningSubagentCount: 1, unreadSubagentCount: 0 } },
+      data: { a: initialData({ ...snapshot, asyncTasks: [task] }) },
+      taskDetails: {},
+      tools: [],
+    };
+
+    const makeCmd = (overrides: Partial<AsyncTaskCommand> = {}): AsyncTaskCommand => ({
+      msgId: 'cmd-1',
+      taskId: 'sub-m2',
+      runSeq: 1,
+      seq: 1,
+      type: 'steer',
+      source: 'user',
+      text: '重点分析价格策略',
+      state: 'accepted',
+      createdAt: '2026-12-04T10:01:00.000Z',
+      updatedAt: '2026-12-04T10:01:00.000Z',
+      ...overrides,
+    });
+    const makeTaskEv = (sequence: number, eventName: string, extra: Record<string, unknown> = {}): AsyncTaskEvent => ({
+      sequence,
+      timestamp: `2026-12-04T10:01:0${sequence}.000Z`,
+      event: eventName,
+      taskId: 'sub-m2',
+      runSeq: 1,
+      ...extra,
+    });
+
+    let resolveDetail!: (value: Response) => void;
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(resolve => { resolveDetail = resolve; })));
+    try {
+      const loading = store.loadTaskDetail('a', 'sub-m2');
+
+      // 加载详情在途：收到流式增量事件（seq 3, cursor 52）与命令推进事件（applied, cursor 53）以及过期的旧命令事件（accepted, cursor 48）
+      internal.receive(live(0, 'async_task_event', {
+        cursor: 52,
+        taskId: 'sub-m2',
+        runSeq: 1,
+        taskEvent: makeTaskEv(3, 'assistant_delta', { messageId: 'm1', delta: '第三段增量' }),
+      }));
+      internal.receive(live(0, 'async_task_command_updated', {
+        cursor: 53,
+        taskId: 'sub-m2',
+        runSeq: 1,
+        command: makeCmd({ state: 'applied', updatedAt: '2026-12-04T10:01:05.000Z' }),
+      }));
+      internal.receive(live(0, 'async_task_command_updated', {
+        cursor: 48,
+        taskId: 'sub-m2',
+        runSeq: 1,
+        command: makeCmd({ state: 'accepted', updatedAt: '2026-12-04T10:01:00.000Z' }),
+      }));
+
+      // 详情快照停留在 cursor 50（事件仅到 seq 2，命令停留在 queued_in_sdk）
+      resolveDetail(Response.json({
+        cursor: 50,
+        task,
+        events: [
+          makeTaskEv(1, 'task_started'),
+          makeTaskEv(2, 'assistant_delta', { messageId: 'm1', delta: '前两段' }),
+        ],
+        commands: [
+          makeCmd({ state: 'queued_in_sdk', updatedAt: '2026-12-04T10:01:02.000Z' }),
+        ],
+      }));
+      await loading;
+
+      const detail = internal.state.taskDetails['sub-m2'];
+      expect(detail.loaded).toBe(true);
+      expect(detail.latestSequence).toBe(3);
+      expect(detail.events.map((e: AsyncTaskEvent) => e.sequence)).toEqual([1, 2, 3]);
+      expect(detail.commands).toHaveLength(1);
+      expect(detail.commands[0].state).toBe('applied');
+
+      // 之后若收到乱序的旧命令回执（queued_in_sdk）或重复 sequence 事件，不得回退或重复
+      internal.receive(live(0, 'async_task_command_updated', {
+        cursor: 54,
+        taskId: 'sub-m2',
+        runSeq: 1,
+        command: makeCmd({ state: 'queued_in_sdk', updatedAt: '2026-12-04T10:01:01.000Z' }),
+      }));
+      internal.receive(live(0, 'async_task_event', {
+        cursor: 55,
+        taskId: 'sub-m2',
+        runSeq: 1,
+        taskEvent: makeTaskEv(3, 'assistant_delta', { messageId: 'm1', delta: '重复的 seq 3' }),
+      }));
+      expect(internal.state.taskDetails['sub-m2'].commands[0].state).toBe('applied');
+      expect(internal.state.taskDetails['sub-m2'].events).toHaveLength(3);
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it('[M2] upsertAsyncTaskCommand 保持状态单调前进（accepted -> queued_in_sdk -> applied | unapplied）', () => {
+    const base: AsyncTaskCommand = {
+      msgId: 'c1', taskId: 'sub-1', runSeq: 1, seq: 1, type: 'steer', source: 'user',
+      text: '纠偏', state: 'accepted', createdAt: '2026-12-04T10:00:00Z', updatedAt: '2026-12-04T10:00:00Z',
+    };
+    let list = upsertAsyncTaskCommand([], base);
+    list = upsertAsyncTaskCommand(list, { ...base, state: 'queued_in_sdk', updatedAt: '2026-12-04T10:00:01Z' });
+    expect(list[0].state).toBe('queued_in_sdk');
+    // 不回退到 accepted
+    list = upsertAsyncTaskCommand(list, { ...base, state: 'accepted', updatedAt: '2026-12-04T10:00:02Z' });
+    expect(list[0].state).toBe('queued_in_sdk');
+    // 推进到 unapplied
+    list = upsertAsyncTaskCommand(list, { ...base, state: 'unapplied', unappliedReason: '任务结束', updatedAt: '2026-12-04T10:00:03Z' });
+    expect(list[0].state).toBe('unapplied');
+    expect(list[0].unappliedReason).toBe('任务结束');
+    // 不回退到 queued_in_sdk
+    list = upsertAsyncTaskCommand(list, { ...base, state: 'queued_in_sdk', updatedAt: '2026-12-04T10:00:04Z' });
+    expect(list[0].state).toBe('unapplied');
+  });
+
+  it('[M2] async_task_group_updated 单调更新任务组，且 markAsyncTaskRead 同步消除卡片与侧栏 unreadSubagentCount', async () => {
+    const store = new WorkspaceStore();
+    const internal = store as any;
+    const unreadTask = makeAsyncTask({
+      taskId: 'sub-unread',
+      status: 'completed',
+      version: 2,
+      unread: true,
+      groupId: 'grp-1',
+    });
+    const openGroup: AsyncTaskGroupSummary = {
+      groupId: 'grp-1',
+      conversationId: 'a',
+      title: '多渠道比价',
+      state: 'open',
+      members: [{ taskId: 'sub-unread', runSeq: 1 }],
+      createdAt: '2026-12-04T10:00:00.000Z',
+      updatedAt: '2026-12-04T10:00:00.000Z',
+    };
+    const data = initialData({ ...snapshot, asyncTasks: [unreadTask], taskGroups: [openGroup] });
+    internal.state = {
+      ready: true, connection: 'online', titleMaxLength: 80, selectedId: 'a',
+      conversations: { a: data.snapshot.conversation },
+      data: { a: data },
+      taskDetails: {},
+      tools: [],
+    };
+
+    expect(internal.state.conversations.a.unreadSubagentCount).toBe(1);
+    expect(internal.state.data.a.snapshot.conversation.unreadSubagentCount).toBe(1);
+
+    // 组状态单调推进 open -> sealed -> batched，旧状态 open 不回滚
+    internal.receive(live(0, 'async_task_group_updated', {
+      cursor: 60,
+      group: { ...openGroup, state: 'sealed', updatedAt: '2026-12-04T10:01:00.000Z' },
+    }));
+    expect(internal.state.data.a.taskGroups[0].state).toBe('sealed');
+    internal.receive(live(0, 'async_task_group_updated', {
+      cursor: 61,
+      group: { ...openGroup, state: 'open', updatedAt: '2026-12-04T10:00:30.000Z' },
+    }));
+    expect(internal.state.data.a.taskGroups[0].state).toBe('sealed');
+
+    // markAsyncTaskRead 消除未读并联动侧栏 unreadSubagentCount -> 0
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      expect(url).toBe('/api/conversations/a/tasks/sub-unread/read');
+      expect(init?.method).toBe('POST');
+      return Response.json({
+        task: { ...unreadTask, version: 3, unread: false, userReadAt: '2026-12-04T10:05:00.000Z' },
+      });
+    }));
+    try {
+      await store.markAsyncTaskRead('a', 'sub-unread', 1);
+      expect(internal.state.data.a.asyncTasks[0].unread).toBe(false);
+      expect(internal.state.data.a.asyncTasks[0].userReadAt).toBe('2026-12-04T10:05:00.000Z');
+      expect(internal.state.conversations.a.unreadSubagentCount).toBe(0);
+      expect(internal.state.data.a.snapshot.conversation.unreadSubagentCount).toBe(0);
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it('[M2] sendTaskCommand 遇到 409 task_already_finished 返回结构化结果并更新本地终态任务，resumeAsyncTask 推进代次', async () => {
+    const store = new WorkspaceStore();
+    const internal = store as any;
+    const runningTask = makeAsyncTask({ taskId: 'sub-race', status: 'running', version: 1, runSeq: 1 });
+    const finishedTask = makeAsyncTask({ taskId: 'sub-race', status: 'completed', version: 2, runSeq: 1, unread: true });
+    const resumedTask = makeAsyncTask({ taskId: 'sub-race', status: 'queued', version: 3, runSeq: 2, unread: false });
+
+    const data = initialData({ ...snapshot, asyncTasks: [runningTask] });
+    internal.state = {
+      ready: true, connection: 'online', titleMaxLength: 80, selectedId: 'a',
+      conversations: { a: data.snapshot.conversation },
+      data: { a: data },
+      taskDetails: {},
+      tools: [],
+    };
+
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (url === '/api/conversations/a/tasks/sub-race/commands') {
+        return new Response(JSON.stringify({
+          accepted: false,
+          reason: 'task_already_finished',
+          message: '任务已结束，无法接收补充指令',
+          task: finishedTask,
+        }), { status: 409, headers: { 'Content-Type': 'application/json' } });
+      }
+      if (url === '/api/conversations/a/tasks/sub-race/resume') {
+        return Response.json({ task: resumedTask });
+      }
+      throw new Error('unexpected ' + url);
+    }));
+    try {
+      const result = await store.sendTaskCommand('a', 'sub-race', { type: 'steer', text: '补充导出表格' });
+      expect(result.accepted).toBe(false);
+      if (!result.accepted) {
+        expect(result.reason).toBe('task_already_finished');
+        expect(result.message).toBe('任务已结束，无法接收补充指令');
+      }
+      expect(internal.state.data.a.asyncTasks[0].status).toBe('completed');
+      expect(internal.state.conversations.a.unreadSubagentCount).toBe(1);
+
+      const resumed = await store.resumeAsyncTask('a', 'sub-race', { instruction: '补充导出表格' });
+      expect(resumed.runSeq).toBe(2);
+      expect(internal.state.data.a.asyncTasks[0].runSeq).toBe(2);
+      expect(internal.state.conversations.a.runningSubagentCount).toBe(1);
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it('[P2-1 & P2-2] 重连快照的新任务组进度不被旧缓存覆盖，且缺少/不匹配 unreadToken 的迟到已读不清除终态未读', async () => {
+    const store = new WorkspaceStore();
+    const internal = store as any;
+    const staleGroup = {
+      groupId: 'grp-1',
+      conversationId: 'a',
+      title: '论文组',
+      state: 'sealed' as const,
+      version: 2,
+      members: [
+        { taskId: 'sub-1', runSeq: 1, status: 'running' as const },
+        { taskId: 'sub-2', runSeq: 1, status: 'running' as const },
+      ],
+      createdAt: '2026-12-04T00:00:00.000Z',
+      updatedAt: '2026-12-04T00:01:00.000Z',
+    };
+    const fresherGroup = {
+      ...staleGroup,
+      version: 3,
+      members: [
+        { taskId: 'sub-1', runSeq: 1, status: 'completed' as const },
+        { taskId: 'sub-2', runSeq: 1, status: 'running' as const },
+      ],
+    };
+    const terminalTask = makeAsyncTask({
+      taskId: 'sub-1',
+      runSeq: 1,
+      version: 3,
+      status: 'completed',
+      unread: true,
+      unreadToken: 'terminal:2026-12-04T00:02:00.000Z',
+    });
+    internal.state = {
+      ready: true, connection: 'online', serverId: 's', titleMaxLength: 80, selectedId: 'a',
+      conversations: { a: { ...summary, unreadSubagentCount: 1 } },
+      data: { a: initialData({ ...snapshot, cursor: 5, asyncTasks: [terminalTask], taskGroups: [staleGroup] }) },
+      tools: [],
+    };
+
+    vi.stubGlobal('fetch', vi.fn(async (input: string) => {
+      if (input === '/api/conversations/a') {
+        return Response.json({
+          ...snapshot,
+          cursor: 10,
+          asyncTasks: [terminalTask],
+          taskGroups: [fresherGroup],
+        });
+      }
+      if (input === '/api/conversations/a/tasks/sub-1/read') {
+        // 模拟迟到已读响应不带有效 token 或带旧 question token（同 version）
+        return Response.json({
+          task: { ...terminalTask, unread: false, unreadToken: 'question:old-q' },
+        });
+      }
+      throw new Error(`unexpected fetch: ${input}`);
+    }));
+    try {
+      await store.load('a', true);
+      expect(internal.state.data.a.taskGroups[0].members[0].status).toBe('completed');
+      expect(internal.state.data.a.taskGroups[0].version).toBe(3);
+
+      // 迟到旧 token 的已读回执（同 version）绝不清除终态未读
+      await store.markAsyncTaskRead('a', 'sub-1', 1, 'question:old-q');
+      expect(internal.state.data.a.asyncTasks[0].unread).toBe(true);
+      expect(internal.state.conversations.a.unreadSubagentCount).toBe(1);
     } finally { vi.unstubAllGlobals(); }
   });
 });

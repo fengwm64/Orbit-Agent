@@ -4,6 +4,7 @@ import { RequestStore } from '../diagnostics/request-store.js';
 import { existsSync } from 'node:fs';
 import { basename } from 'node:path';
 import { appendReportMessage, reportHistory, reportInvocation, reportPrompt, type ReportTurn } from '../subagent/report.js';
+import { reportDeliverMarkdownMetadata } from '../tools/report-deliver-markdown.js';
 import { synthesisToolNames, type SynthesisScope } from '../subagent/synthesis.js';
 import { randomUUID } from 'node:crypto';
 import type { AgentSession, SessionManager } from '@earendil-works/pi-coding-agent';
@@ -534,6 +535,34 @@ export class Workspace {
     return store?.metadata.resumeLeafId !== undefined ? store.metadata.resumeLeafId : store?.metadata.leafId ?? null;
   }
 
+  private publishReportEvent(event: string, fields: Record<string, unknown> | undefined, batchId: string) {
+    if (event === 'assistant_message' && Array.isArray(fields?.content)) {
+      fields = { ...fields, content: fields.content.map(part => {
+        if (part.type !== 'toolCall' || part.name !== reportDeliverMarkdownMetadata.name) return part;
+        const { fileName, title, summary } = part.arguments ?? {};
+        return { type: part.type, id: part.id, name: part.name, arguments: { fileName, title, summary } };
+      }) };
+    }
+    if (fields?.tool === reportDeliverMarkdownMetadata.name) {
+      if (event === 'tool_execution_start') {
+        const { fileName, title, summary } = (fields.args ?? {}) as Record<string, unknown>;
+        fields = { ...fields, args: { fileName, title, summary } };
+      }
+      if (event === 'tool_execution_end' && !fields.isError) {
+        const delivery = fields.result as { artifactId?: string; name?: string } | undefined;
+        if (delivery?.artifactId) {
+          const delivered = this.journal.some(entry => entry.taskId === batchId && entry.event === 'tool_execution_end' &&
+            entry.tool === reportDeliverMarkdownMetadata.name && !entry.isError &&
+            (entry.result as { artifactId?: string } | undefined)?.artifactId === delivery.artifactId);
+          fields = delivered
+            ? { ...fields, result: { name: delivery.name, existingArtifactId: delivery.artifactId, duplicate: true } }
+            : { ...fields, details: { delivery } };
+        }
+      }
+    }
+    this.publish(event, fields);
+  }
+
   async report(select: (manager: SessionManager) => ReportTurn | undefined, lifecycle: {
     onStopped(): void;
     onFailed(): void;
@@ -574,10 +603,11 @@ export class Workspace {
           });
         }
         const activeTools = session.getActiveToolNames();
-        this.synthesisScope = { conversationId: this.summary().id,
+        this.synthesisScope = { conversationId: this.summary().id, batchId: turn.batchId,
           artifactIds: new Set(turn.tasks.flatMap(task => task.artifacts.filter(artifact => artifact.grantedToParent).map(artifact => artifact.artifactId))) };
         try {
-          session.setActiveToolsByName(synthesisToolNames(activeTools));
+          const markdown = session.getAllTools().find(tool => tool.name === reportDeliverMarkdownMetadata.name);
+          session.setActiveToolsByName(synthesisToolNames(markdown ? [...activeTools, markdown.name] : activeTools));
           agent.beginTask?.();
           session.setThinkingLevel(this.thinkingLevel, { persist: false });
           this.publish('workspace_state', this.state());
@@ -587,7 +617,7 @@ export class Workspace {
                 const file = manager.getSessionFile();
                 if (!file || existsSync(file)) turn!.onInjected();
               }
-              this.publish(event, fields);
+              this.publishReportEvent(event, fields, turn!.batchId);
             }, { streamText: true });
           turn.onInjected();
           if (!reportHistory(manager, turn.batchId).reported) throw new Error('汇报 turn 没有完成回复。');

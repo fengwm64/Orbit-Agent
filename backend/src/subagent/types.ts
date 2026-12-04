@@ -42,12 +42,22 @@ export interface AsyncTaskSummary {
   summary?: string;
   error?: string;
   artifacts: AsyncTaskArtifactRef[];
+  groupId?: string;
+  waitingQuestion?: AsyncTaskWaitingQuestion;
+  userReadAt?: string;
+  unread?: boolean;
+  unreadToken?: string;
   deliveryState?: 'none' | DeliveryState | 'paused_by_user' | 'report_failed';
 }
 
 export type TerminalStatus = Extract<AsyncTaskStatus, 'completed' | 'failed' | 'interrupted' | 'cancelled'>;
 export type DeliveryState = 'pending' | 'injecting' | 'injected' | 'reported' | 'deferred_archived' | 'orphaned_branch';
-export type CancelOutcome = 'cancelled' | 'cancel_requested' | 'already_finalizing' | 'already_terminal';
+export type CancelOutcome = 'cancelled' | 'cancel_requested' | 'already_finalizing' | 'already_terminal' | 'run_seq_mismatch';
+export interface TaskResumeRejection {
+  reason: 'run_seq_mismatch' | 'task_not_terminal';
+  message: string;
+  task: AsyncTaskSummary;
+}
 export type RunKey = Pick<AsyncTaskSummary, 'taskId' | 'runSeq'>;
 
 export interface TaskInput {
@@ -56,7 +66,59 @@ export interface TaskInput {
   capabilities: AsyncTaskCapability[];
   model: string;
   originLeafId: string | null;
+  groupId?: string;
 }
 
 export const defaultCapabilities = ['web', 'computer', 'browser'] as const;
 export const jobIdFor = ({ taskId, runSeq }: RunKey) => `task-${taskId}-${runSeq}`;
+export const isRunSeq = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
+
+export type AsyncTaskCommandType = 'steer' | 'follow_up' | 'ask_human_reply';
+export type AsyncTaskCommandSource = 'main_agent' | 'user';
+export type AsyncTaskCommandState = 'accepted' | 'queued_in_sdk' | 'applied' | 'unapplied';
+
+export interface AsyncTaskCommand extends RunKey {
+  msgId: string;
+  seq: number;
+  type: AsyncTaskCommandType;
+  source: AsyncTaskCommandSource;
+  text: string;
+  questionId?: string;
+  state: AsyncTaskCommandState;
+  unappliedReason?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AsyncTaskWaitingQuestion {
+  questionId: string;
+  toolCallId: string;
+  text: string;
+  options?: string[];
+  askedAt: string;
+}
+
+export type AsyncTaskGroupState = 'open' | 'sealed' | 'batched';
+export interface AsyncTaskGroupMember extends RunKey {
+  status?: AsyncTaskStatus;
+  title?: string;
+}
+export interface AsyncTaskGroupSummary {
+  groupId: string;
+  conversationId: string;
+  title?: string;
+  state: AsyncTaskGroupState;
+  version: number;
+  members: AsyncTaskGroupMember[];
+  batchId?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AsyncTaskEvent extends RunKey {
+  sequence: number;
+  timestamp: string;
+  event: string;
+  [key: string]: unknown;
+}

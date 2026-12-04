@@ -16,6 +16,7 @@ export interface ArtifactManifestEntry {
   imageSignatureChecked?: boolean;
   libraryFileId?: string;
   source?: 'user_upload' | 'browser_download' | 'computer_file' | 'phone_observation';
+  report?: { batchId: string; safeName: string };
   environment: ArtifactEnvironment;
   bytes: number;
   sha256: string;

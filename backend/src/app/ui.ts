@@ -68,7 +68,7 @@ try {
       });
       const artifacts = new ArtifactStore();
       const agentOptions = { ...ui, web, phoneDevice, ensureDevice, environments, artifacts };
-      const subagents = new SubagentService({ policy, connection: { url: loadRedisUrl() }, artifacts,
+      const subagents = new SubagentService({ policy, connection: { url: loadRedisUrl() }, artifacts, secrets: [config.apiKey, deepseekApiKey],
         execute: createSubagentExecutor(config, agentOptions, policy.sqlitePath, {
           run: (id, operation) => registry.runAgentPhone(id, operation),
           release: id => registry.releaseAgentPhone(id),

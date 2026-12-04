@@ -220,6 +220,16 @@ describe('conversation projection', () => {
     expect(describeArgs('artifact_deliver', { artifactId: 'art-1', title: '交付标题' })).toBe('交付标题');
     expect(describeArgs('artifact_deliver', { browserDownload: 'down.zip' })).toBe('down.zip');
     expect(describeArgs('artifact_deliver', { artifactId: 'art-1' })).toBe('art-1');
+
+    // M2 新增工具标签与参数摘要
+    for (const name of ['task_send', 'task_resume', 'task_group', 'report_deliver_markdown']) {
+      expect(toolLabels[name]).toBeTruthy();
+      expect(toolLabels[name]).not.toBe(name);
+    }
+    expect(describeArgs('task_send', { taskId: 'sub-1', type: 'steer', text: '补充价格表' })).toBe('实时纠偏 · sub-1 · 「补充价格表」');
+    expect(describeArgs('task_resume', { taskId: 'sub-1', instruction: '继续对比欧美区' })).toBe('sub-1 · 继续对比欧美区');
+    expect(describeArgs('task_group', { action: 'seal', title: '比价组' })).toBe('封口等待汇聚 · 比价组');
+    expect(describeArgs('report_deliver_markdown', { title: '竞品分析报告.md' })).toBe('竞品分析报告.md');
   });
 
   it('buildReplyBlocks 按时间顺序切分交错的 thinking/tool → text → tool → final text 与块级环境气泡', () => {
@@ -310,4 +320,46 @@ it('关联用户附件与对应任务成功交付的文件，同时保留失败�
   expect(items[2]).toMatchObject({ reply: { taskId: 'task-2', segments: [{ tool: { status: 'error' } }] } });
   expect(items[2].type === 'reply' && items[2].reply.deliveredArtifacts).toBeUndefined();
   expect(projectEvents([...events, event(4, 'history_rewound', { beforeSequence: 2 })]).items).toHaveLength(1);
+});
+
+it('[P1-4] 同批重复交付同一 artifactId 时（含 report_deliver_markdown 与 artifact_deliver）只投影一张交付卡', () => {
+  const file = {
+    artifactId: 'art-md-1',
+    name: 'survey.md',
+    bytes: 1024,
+    mimeType: 'text/markdown',
+    isImage: false,
+    contentUrl: '/api/conversations/c1/artifacts/art-md-1/content',
+  };
+  const events: WorkspaceEvent[] = [
+    event(1, 'user_message', { text: '汇总报告', taskId: 'task-dup' }),
+    event(2, 'tool_execution_end', {
+      taskId: 'task-dup',
+      toolCallId: 'call-1',
+      tool: 'report_deliver_markdown',
+      isError: false,
+      result: { artifact: file },
+    }),
+    event(3, 'tool_execution_end', {
+      taskId: 'task-dup',
+      toolCallId: 'call-2',
+      tool: 'report_deliver_markdown',
+      isError: false,
+      result: { artifact: file, deduplicated: true },
+    }),
+    event(4, 'tool_execution_end', {
+      taskId: 'task-dup',
+      toolCallId: 'call-3',
+      tool: 'artifact_deliver',
+      isError: false,
+      result: file,
+    }),
+  ];
+  const { items } = projectEvents(events);
+  const replyItem = items.find(item => item.type === 'reply');
+  expect(replyItem?.type).toBe('reply');
+  if (replyItem?.type === 'reply') {
+    expect(replyItem.reply.deliveredArtifacts).toHaveLength(1);
+    expect(replyItem.reply.deliveredArtifacts?.[0].artifactId).toBe('art-md-1');
+  }
 });

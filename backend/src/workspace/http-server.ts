@@ -22,8 +22,9 @@ import { createSiteIconFetcher } from '../web/site-icon.js';
 import { probeFactory } from '../environment/probe.js';
 import type { EnvironmentFactory } from '../environment/types.js';
 import type { SessionRegistry } from './session-registry.js';
-import { AsyncTaskInputError, WorkspaceClosingError } from './session-registry.js';
-import { taskSummary } from '../subagent/ledger.js';
+import { AsyncTaskInputError, requiredTaskText, WorkspaceClosingError } from './session-registry.js';
+import { TaskGroupConflict, taskSummary } from '../subagent/ledger.js';
+import { isRunSeq } from '../subagent/types.js';
 import { EnvironmentControlConflict } from './workspace.js';
 import { isBrowserControlRequest, isBrowserViewportRequest } from '../browser/control.js';
 import type { TitleGenerationConfig } from './title-generator.js';
@@ -90,7 +91,7 @@ export function createWorkspaceServer(registry: SessionRegistry, config: UiConfi
       if (response.destroyed) return;
       if (!response.headersSent && !request.complete) response.setHeader('Connection', 'close');
       if (response.headersSent) response.destroy();
-      else json(response, error instanceof HttpError ? error.status : error instanceof AsyncTaskInputError ? 400 : error instanceof FileTooLarge ? 413 : error instanceof EnvironmentControlConflict || error instanceof TransferClosed || error instanceof WorkspaceClosingError ? 409 : 500, { message: error instanceof Error ? error.message : String(error) });
+      else json(response, error instanceof HttpError ? error.status : error instanceof AsyncTaskInputError ? 400 : error instanceof FileTooLarge ? 413 : error instanceof TaskGroupConflict || error instanceof EnvironmentControlConflict || error instanceof TransferClosed || error instanceof WorkspaceClosingError ? 409 : 500, { message: error instanceof Error ? error.message : String(error) });
     });
     requests.add(pending);
     void pending.finally(() => requests.delete(pending));
@@ -390,26 +391,59 @@ export function createWorkspaceServer(registry: SessionRegistry, config: UiConfi
       }
       const workspace = registry.get(id);
       if (!workspace) throw new HttpError(404, '会话不存在。');
-      const asyncTaskPath = /^tasks\/([^/]+)(\/cancel)?$/.exec(path);
-      if (path === 'tasks' || asyncTaskPath) {
+      const asyncTaskPath = /^tasks\/([^/]+)(?:\/(cancel|detail|commands|resume|read|questions\/([^/]+)\/answer))?$/.exec(path);
+      if (path === 'tasks' || path === 'task-groups' || asyncTaskPath) {
         requireSameOrigin(request, origin);
         const subagents = registry.subagents;
-        const taskId = asyncTaskPath ? decodeURIComponent(asyncTaskPath[1]) : undefined;
-        if (request.method === 'GET' && path === 'tasks') return json(response, 200, { tasks: subagents?.list(id) ?? [] });
-        if (request.method === 'GET' && taskId && !asyncTaskPath?.[2]) {
-          const run = subagents?.get(id, taskId);
-          if (!run) throw new HttpError(404, '子任务不存在。');
-          return json(response, 200, { task: taskSummary(run) });
+        const [, rawTaskId, action, rawQuestionId] = asyncTaskPath ?? [];
+        const taskId = rawTaskId && decodeURIComponent(rawTaskId);
+        if (request.method === 'GET') {
+          if (path === 'tasks') return json(response, 200, { tasks: subagents?.list(id) ?? [] });
+          if (path === 'task-groups') return json(response, 200, { groups: subagents?.ledger.groups(id) ?? [] });
+          if (taskId && (!action || action === 'detail')) {
+            const run = subagents?.get(id, taskId);
+            if (!run) throw new HttpError(404, '子任务不存在。');
+            if (action === 'detail') return json(response, 200, { cursor: registry.eventCursor, ...subagents!.detail(id, taskId) });
+            return json(response, 200, { task: taskSummary(run) });
+          }
         }
-        if (request.method === 'POST' && path === 'tasks') {
-          if (!subagents) throw new HttpError(503, '异步子任务服务未配置。');
-          const body = await readJson(request, config.maxRequestBytes);
-          return json(response, 201, { task: registry.createAsyncTask(id, body) });
-        }
-        if (request.method === 'POST' && taskId && asyncTaskPath?.[2]) {
-          const result = subagents?.cancel(id, taskId);
-          if (!result) throw new HttpError(404, '子任务不存在。');
-          return json(response, 200, result);
+        if (request.method === 'POST') {
+          if (path === 'tasks') {
+            if (!subagents) throw new HttpError(503, '异步子任务服务未配置。');
+            return json(response, 201, { task: registry.createAsyncTask(id, await readJson(request, config.maxRequestBytes)) });
+          }
+          if (taskId && action && action !== 'detail') {
+            if (!subagents?.get(id, taskId)) throw new HttpError(404, '子任务不存在。');
+            const body = await readJson(request, config.maxRequestBytes);
+            const fields = action === 'commands' ? ['type', 'text', 'runSeq'] : action === 'resume' ? ['instruction', 'capabilities', 'runSeq']
+              : action === 'cancel' ? ['runSeq'] : action === 'read' ? ['runSeq', 'token'] : ['answer'];
+            if (Object.keys(body).some(key => !fields.includes(key))) throw new AsyncTaskInputError('子任务请求包含未知字段。');
+            if (rawQuestionId) {
+              const result = subagents.answer(id, taskId, decodeURIComponent(rawQuestionId), requiredTaskText(body.answer, 'answer'))!;
+              return json(response, result.accepted ? 200 : 409, result);
+            }
+            if (action === 'read') {
+              const { token } = body;
+              if (typeof token !== 'string' || !token.trim()) throw new AsyncTaskInputError('token 必须为非空文本。');
+              const runSeq = requiredRunSeq(body.runSeq);
+              const task = subagents.markRead(id, taskId, token, runSeq);
+              if (!task) throw new HttpError(404, '子任务不存在。');
+              return json(response, 200, { task });
+            }
+            const runSeq = requiredRunSeq(body.runSeq);
+            if (action === 'commands') {
+              if (body.type !== 'steer' && body.type !== 'follow_up') throw new AsyncTaskInputError('type 支持 steer 和 follow_up。');
+              const result = subagents.send(id, taskId, body.type, requiredTaskText(body.text, 'text'), 'user', runSeq)!;
+              return json(response, result.accepted ? 202 : 409, result);
+            }
+            if (action === 'resume') {
+              const result = registry.resumeAsyncTask(id, taskId, runSeq, body.instruction, body.capabilities);
+              if (!result) throw new HttpError(404, '子任务不存在。');
+              return 'reason' in result ? json(response, 409, result) : json(response, 200, { task: result });
+            }
+            const result = subagents.cancel(id, taskId, runSeq)!;
+            return json(response, result.outcome === 'run_seq_mismatch' ? 409 : 200, result);
+          }
         }
         throw new HttpError(405, '不支持此请求方法。');
       }
@@ -450,7 +484,7 @@ export function createWorkspaceServer(registry: SessionRegistry, config: UiConfi
         requireSameOrigin(request, origin);
         const delivered = new Set(workspace.eventsAfter(0).flatMap(event => {
           const result = event.result as { artifactId?: string } | undefined;
-          return event.event === 'tool_execution_end' && event.tool === 'artifact_deliver' &&
+          return event.event === 'tool_execution_end' && (event.tool === 'artifact_deliver' || event.tool === 'report_deliver_markdown') &&
             !event.isError && result?.artifactId ? [result.artifactId] : [];
         }));
         const entries = await registry.artifacts.list({ sessionId: id });
@@ -751,6 +785,11 @@ async function readBytes(request: IncomingMessage, limit: number, signal?: Abort
   return Buffer.concat(chunks);
 }
 class HttpError extends Error { constructor(readonly status: number, message: string) { super(message); } }
+
+function requiredRunSeq(value: unknown) {
+  if (!isRunSeq(value)) throw new AsyncTaskInputError('runSeq 必须为正整数。');
+  return value;
+}
 async function readJson(request: IncomingMessage, limit: number, signal?: AbortSignal): Promise<Record<string, unknown>> {
   const data = await readBytes(request, limit, signal, '任务内容过长。');
   try { const value = JSON.parse(data.toString('utf8')); if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error(); return value as Record<string, unknown>; }

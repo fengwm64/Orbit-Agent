@@ -9,7 +9,12 @@ export interface AskHumanRequest {
 }
 
 /** ask_human 的回答通道：挂起直到人类回答；signal 中止（用户停止任务）时 reject。 */
-export type AskHumanChannel = (request: AskHumanRequest, signal?: AbortSignal) => Promise<{ answer: string }>;
+export interface AskHumanAnswer {
+  answer: string;
+  msgId?: string;
+}
+
+export type AskHumanChannel = (request: AskHumanRequest, signal?: AbortSignal) => Promise<AskHumanAnswer>;
 
 const askHumanParameters = Type.Object({
   question: Type.String({ minLength: 1, description: '直接展示给用户的问题，写清当前进展、卡点和需要用户决定或完成的事。' }),
@@ -33,9 +38,10 @@ export function createAskHumanTool(askHuman: AskHumanChannel): ToolDefinition<ty
       signal?.throwIfAborted();
       const asking = { kind: 'ask_human', phase: 'asking', question, ...(options ? { options } : {}), askedAt: new Date().toISOString() };
       onUpdate?.({ content: [{ type: 'text', text: '等待用户回答。' }], details: { summary: asking } });
-      const { answer } = await askHuman({ toolCallId, question, options }, signal);
+      const { answer, msgId } = await askHuman({ toolCallId, question, options }, signal);
+      signal?.throwIfAborted();
       const summary = { kind: 'ask_human', phase: 'answered', question, ...(options ? { options } : {}), answer, answeredAt: new Date().toISOString() };
-      return { content: [{ type: 'text', text: `用户回答：${answer}` }], details: { summary } };
+      return { content: [{ type: 'text', text: `用户回答：${answer}` }], details: { summary, ...(msgId ? { msgId } : {}) } };
     },
   };
 }

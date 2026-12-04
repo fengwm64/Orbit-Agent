@@ -89,12 +89,23 @@ export function ConversationList({ conversations, selectedId, maxTitleLength, on
           <h2>{label}</h2>
         {groups[label].map(conversation => {
           const runningSubagents = conversation.runningSubagentCount ?? 0;
+          const unreadSubagents = conversation.unreadSubagentCount ?? 0;
           const blockReason = deleteBlockedReason(conversation);
           const deleteDisabled = Boolean(blockReason);
           return <div key={conversation.id} className={`history-item ${selectedId === conversation.id ? 'selected' : ''} ${conversation.busy ? 'is-busy' : ''}`} onClick={() => onSelect(conversation.id)}>
             <button type="button" className="history-select" aria-current={selectedId === conversation.id ? 'page' : undefined}>
               <span className="history-title">{conversation.title}</span>
               <span className="history-indicators">
+                {unreadSubagents > 0 && (
+                  <span
+                    className="history-unread-badge"
+                    title={`${unreadSubagents} 个后台任务有未读更新`}
+                    aria-label={`${unreadSubagents} 个后台任务未读`}
+                  >
+                    <span className="history-unread-dot" aria-hidden="true" />
+                    <span>{unreadSubagents}</span>
+                  </span>
+                )}
                 {runningSubagents > 0 && (
                   <span
                     className="history-subagent-badge"

@@ -171,6 +171,9 @@ test('Pi 请求分别发送系统策略和工作台目录中的工具声明', { 
       create: () => { throw new Error('schema only'); },
       status: () => ({ tasks: [] }),
       cancel: () => { throw new Error('schema only'); },
+      send: () => { throw new Error('schema only'); },
+      resume: () => { throw new Error('schema only'); },
+      group: () => { throw new Error('schema only'); },
     }),
   ];
   await withAgent(async (request, response) => {

@@ -3,11 +3,29 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { DatabaseSync } from 'node:sqlite';
+import { SideChatDeltaRedactor } from '../src/subagent/events.js';
 import { TaskLedger, taskSummary } from '../src/subagent/ledger.js';
 import { guardSynthesisTool, synthesisToolNames, type SynthesisScope } from '../src/subagent/synthesis.js';
 import { Type } from 'typebox';
 
 const input = { model: 'test', title: '标题', instruction: '执行工作', capabilities: [], originLeafId: null };
+
+test('流式脱敏保留尾部并继续屏蔽已识别的长编码数据', () => {
+  const secret = '测试密钥-' + '中'.repeat(300) + '-结尾';
+  const image = 'data:image/png;base64,' + 'V'.repeat(1200);
+  const encoding = 'A'.repeat(1300);
+  const input = `前文 ${'普通文本 '.repeat(100)}${secret} 😀 ${image} 和 ${encoding} 结束`;
+  const expected = `前文 ${'普通文本 '.repeat(100)}[REDACTED] 😀 [图片] 和 [长编码数据] 结束`;
+  for (const chunkSize of [1, 13, 180, 255, 256, 500, input.length]) {
+    const redactor = new SideChatDeltaRedactor([secret]);
+    let result = '';
+    for (let i = 0; i < input.length; i += chunkSize) result += redactor.push(input.slice(i, i + chunkSize));
+    assert(result.startsWith('前文 '));
+    assert.equal(result + redactor.flush(), expected);
+    assert.equal(redactor.push('下条消息') + redactor.flush(), '下条消息');
+  }
+});
 
 test('同一毫秒的进度、取消、终态和汇报迁移使用严格递增的版本', t => {
   t.mock.timers.enable({ apis: ['Date'], now: 10000 });
@@ -127,7 +145,7 @@ test('取消与 finalizing 在账本上线性化，终态及待汇报回执一�
 });
 
 test('自动汇报工具从入口拦截写操作、沙盒路径、浏览器下载和越权工件', async () => {
-  let scope: SynthesisScope | undefined = { conversationId: 'parent', artifactIds: new Set(['allowed']) };
+  let scope: SynthesisScope | undefined = { conversationId: 'parent', batchId: 'batch', artifactIds: new Set(['allowed']) };
   let calls = 0;
   const wrap = (name: string, conversationId = 'parent') => guardSynthesisTool({
     name, label: name, description: name, parameters: Type.Object({}),
@@ -148,4 +166,137 @@ test('自动汇报工具从入口拦截写操作、沙盒路径、浏览器下�
   scope = undefined;
   await execute('computer_bash', {});
   assert.equal(calls, 2);
+});
+
+test('命令状态、问答裁决、已读和续跑均限定在原代次', t => {
+  const ledger = new TaskLedger(':memory:');
+  t.after(() => ledger.close());
+  const run = ledger.create('parent', input);
+  assert(ledger.claim(run, 'core'));
+  assert.equal(ledger.resume('parent', run.taskId, input, run.runSeq), undefined);
+  const question = { questionId: 'q1', toolCallId: 'call1', text: '确认？', askedAt: run.createdAt };
+  assert(ledger.ask(run, question));
+  assert.equal(ledger.countUnread('parent'), 1);
+  const questionToken = taskSummary(ledger.get(run)).unreadToken;
+  assert.equal(questionToken, 'question:1:q1');
+  assert(ledger.markRead(run, questionToken));
+  assert.equal(ledger.countUnread('parent'), 0);
+  const steer = ledger.acceptCommand(run, 'steer', 'main_agent', '补充')!;
+  const follow = ledger.acceptCommand(run, 'follow_up', 'user', '进一步')!;
+  assert.equal(ledger.get(run).waitingQuestion?.questionId, question.questionId);
+  assert.deepEqual([steer.seq, follow.seq], [1, 2]);
+  assert(ledger.advanceCommand(steer.msgId, 'accepted', 'queued_in_sdk'));
+  assert(ledger.advanceCommand(steer.msgId, 'queued_in_sdk', 'applied'));
+  const answer = ledger.answer(run, question.questionId, '确认');
+  assert.equal(answer?.state, 'queued_in_sdk');
+  assert.equal(answer?.seq, 3);
+  assert.equal(ledger.answer(run, question.questionId, '迟到'), undefined);
+  assert.equal(ledger.get(run).status, 'running');
+  assert(ledger.ask(run, { ...question, questionId: 'q2' }));
+  ledger.requestCancel(run, '用户取消');
+  assert.equal(ledger.answer(run, 'q2', '迟到'), undefined);
+  assert(ledger.beginFinalizing(run, 'core', { status: 'completed' }));
+  assert.equal(ledger.acceptCommand(run, 'follow_up', 'user', '迟到'), undefined);
+  assert(ledger.finishFinalizing(run, []));
+  const terminalToken = taskSummary(ledger.get(run)).unreadToken;
+  assert.equal(terminalToken, `terminal:1:${ledger.get(run).finishedAt}`);
+  assert.equal(ledger.markRead(run), false);
+  assert.equal(ledger.markRead(run, ''), false);
+  assert.equal(ledger.markRead(run, ` ${terminalToken}`), false);
+  assert.equal(ledger.markRead(run, questionToken), false);
+  assert.equal(ledger.get(run).userReadAt, undefined);
+  assert.equal(ledger.countUnread('parent'), 1);
+  const version = ledger.get(run).version;
+  const next = ledger.resume('parent', run.taskId, { ...input, instruction: '续跑' }, 1)!;
+  assert.equal(next.jobId, `task-${run.taskId}-2`);
+  assert.equal(next.version, version + 1);
+  assert.equal(ledger.get(run).instruction, input.instruction);
+  assert.equal(ledger.countUnread('parent'), 0);
+  assert.deepEqual(ledger.commands(run.taskId, 2), []);
+  assert.deepEqual(ledger.commands(run.taskId, 1).map(command => command.state), ['applied', 'unapplied', 'unapplied']);
+  ledger.requestCancel(next, '取消第二代');
+  assert.equal(ledger.resume('parent', run.taskId, input, 1), undefined);
+  assert.equal(ledger.markRead(run, terminalToken), false);
+  assert.equal(ledger.find('parent', run.taskId).runSeq, 2);
+});
+
+test('封组和末个成员结算都会原子生成唯一的固定代次批次', t => {
+  t.mock.timers.enable({ apis: ['Date'], now: 10000 });
+  const ledger = new TaskLedger(':memory:');
+  t.after(() => ledger.close());
+  for (const sealFirst of [false, true]) {
+    const conversationId = String(sealFirst);
+    const group = ledger.openGroup(conversationId, '并行研究');
+    const a = ledger.create(conversationId, { ...input, groupId: group.groupId });
+    const b = ledger.create(conversationId, { ...input, groupId: group.groupId });
+    const afterJoin = ledger.group(conversationId, group.groupId);
+    assert.equal(group.version, 1);
+    assert.equal(afterJoin.version, group.version + 2);
+    assert(afterJoin.updatedAt > group.updatedAt);
+    assert.throws(() => ledger.create('other', { ...input, groupId: group.groupId }), /不存在或已封组/);
+    ledger.requestCancel(a, '取消排队');
+    const afterCancel = ledger.group(conversationId, group.groupId);
+    assert.equal(afterCancel.version, afterJoin.version + 1);
+    assert(afterCancel.updatedAt > afterJoin.updatedAt);
+    assert.equal(ledger.get(a).deliveryState, 'none');
+    assert.equal(ledger.deliveries(conversationId).length, 0);
+    if (sealFirst) {
+      assert.equal(ledger.sealGroup(conversationId, group.groupId)?.state, 'sealed');
+      assert.throws(() => ledger.create(conversationId, { ...input, groupId: group.groupId }), /不存在或已封组/);
+      assert.equal(ledger.deliveries(conversationId).length, 0);
+    }
+    ledger.requestCancel(b, '取消排队');
+    const batched = ledger.sealGroup(conversationId, group.groupId)!;
+    assert.equal(batched.state, 'batched');
+    assert.equal(batched.version, afterCancel.version + 3);
+    assert(batched.updatedAt > afterCancel.updatedAt);
+    assert.deepEqual(ledger.sealGroup(conversationId, group.groupId), batched);
+    const [batch, extra] = ledger.deliveries(conversationId);
+    assert.equal(extra, undefined);
+    assert.equal(batch.batchId, batched.batchId);
+    assert.deepEqual(batch.runKeys, [a, b].map(({ taskId, runSeq }) => ({ taskId, runSeq })));
+    const next = ledger.resume(conversationId, a.taskId, input, a.runSeq)!;
+    assert.equal(next.groupId, undefined);
+    assert.deepEqual(ledger.group(conversationId, group.groupId).members,
+      [a, b].map(({ taskId, runSeq, title }) => ({ taskId, runSeq, title, status: 'cancelled' })));
+    assert.equal(ledger.get(a).deliveryState, 'pending');
+  }
+});
+
+test('M1 账本自动迁移，旧指令、能力、分支和投递仍属于第一代', t => {
+  const root = mkdtempSync(join(tmpdir(), 'orbit-ledger-m1-'));
+  const path = join(root, 'ledger.sqlite');
+  const old = new DatabaseSync(path);
+  old.exec(`
+    CREATE TABLE tasks(task_id TEXT PRIMARY KEY, conversation_id TEXT, title TEXT, instruction TEXT,
+      capabilities TEXT, model TEXT, origin_leaf_id TEXT, created_at TEXT, updated_at TEXT, version INTEGER);
+    CREATE TABLE session_deliveries(batch_id TEXT PRIMARY KEY, conversation_id TEXT, task_ids_json TEXT,
+      run_keys_json TEXT, state TEXT, created_at TEXT, updated_at TEXT, outcome TEXT, attempts INTEGER, next_retry_at INTEGER);
+    CREATE TABLE task_runs(task_id TEXT REFERENCES tasks(task_id), run_seq INTEGER, job_id TEXT, status TEXT,
+      claimed_at TEXT, claimed_by_core_id TEXT, cancel_requested INTEGER DEFAULT 0, progress TEXT, summary TEXT,
+      error TEXT, artifacts_json TEXT DEFAULT '[]', started_at TEXT, finished_at TEXT, updated_at TEXT, final_status TEXT,
+      final_summary TEXT, final_error TEXT, batch_id TEXT REFERENCES session_deliveries(batch_id), PRIMARY KEY(task_id, run_seq));
+    CREATE TABLE task_groups(group_id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL, title TEXT,
+      state TEXT NOT NULL, batch_id TEXT REFERENCES session_deliveries(batch_id), created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+    INSERT INTO task_groups VALUES ('old-group', 'parent', '旧任务组', 'open', NULL,
+      '2025-01-01T00:00:00.000Z', '2025-01-01T00:00:00.000Z');
+    INSERT INTO tasks VALUES ('legacy', 'parent', 'M1', '旧指令', '["web"]', 'test', 'old-leaf', '0', '1', 7);
+    INSERT INTO session_deliveries VALUES ('legacy-batch', 'parent', '["legacy"]',
+      '[{"taskId":"legacy","runSeq":1}]', 'reported', '0', '1', NULL, 0, NULL);
+    INSERT INTO task_runs(task_id, run_seq, job_id, status, summary, updated_at, finished_at, batch_id)
+      VALUES ('legacy', 1, 'task-legacy-1', 'completed', '旧结果', '1', '1', 'legacy-batch');
+  `);
+  old.close();
+  const ledger = new TaskLedger(path);
+  t.after(() => { ledger.close(); rmSync(root, { recursive: true, force: true }); });
+  const run = ledger.find('parent', 'legacy')!;
+  assert.equal(ledger.group('parent', 'old-group').version, 1);
+  assert.deepEqual([run.instruction, run.originLeafId, run.version, run.deliveryState], ['旧指令', 'old-leaf', 7, 'reported']);
+  assert.equal(ledger.countUnread('parent'), 1);
+  const next = ledger.resume('parent', run.taskId, { instruction: '新指令', originLeafId: null }, run.runSeq)!;
+  assert.equal(next.runSeq, 2);
+  assert.deepEqual(next.capabilities, ['web']);
+  assert.equal(next.originLeafId, null);
+  assert.equal(ledger.get(run).instruction, '旧指令');
+  assert.equal(ledger.get(run).deliveryState, 'reported');
 });

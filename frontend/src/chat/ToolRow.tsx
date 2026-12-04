@@ -5,6 +5,8 @@ import {
   Clock3,
   CornerDownLeft,
   Download,
+  FileText,
+  FolderKanban,
   Globe,
   HelpCircle,
   Keyboard,
@@ -13,8 +15,10 @@ import {
   MousePointer2,
   MousePointerClick,
   MoveVertical,
+  RotateCw,
   ScanEye,
   Search,
+  Send,
   Smartphone,
   Upload,
   Wrench,
@@ -33,6 +37,7 @@ function ToolIcon({ tool }: { tool: string }) {
   if (tool === 'browser_act') return <MousePointerClick size={13} />;
   if (tool === 'artifact_save') return <Download size={13} />;
   if (tool === 'artifact_use') return <Upload size={13} />;
+  if (tool === 'report_deliver_markdown') return <FileText size={13} />;
   if (tool === 'agent_wait') return <Clock3 size={13} />;
   if (tool === 'ask_human') return <HelpCircle size={13} />;
   if (tool === 'web_search') return <Search size={13} />;
@@ -40,6 +45,9 @@ function ToolIcon({ tool }: { tool: string }) {
   if (tool === 'task_plan' || tool === 'task_progress') return <ListChecks size={13} />;
   if (tool === 'task_create' || tool === 'task_status') return <Layers size={13} />;
   if (tool === 'task_cancel') return <Ban size={13} />;
+  if (tool === 'task_send') return <Send size={13} />;
+  if (tool === 'task_resume') return <RotateCw size={13} />;
+  if (tool === 'task_group') return <FolderKanban size={13} />;
   return <Wrench size={12} />;
 }
 const outcome = { running: '', waiting: '等待中', done: '', error: '需恢复', interrupted: '已中断' };

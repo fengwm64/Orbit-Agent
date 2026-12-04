@@ -14,6 +14,7 @@ import { ConversationView } from '../chat/ConversationView';
 import { Composer, type ComposerRequest } from '../chat/Composer';
 import { AskPanelView, findPendingAsk } from '../chat/AskPanel';
 import { AsyncTaskPanel } from '../chat/AsyncTaskPanel';
+import { AsyncTaskSideChat } from '../chat/AsyncTaskSideChat';
 import { TaskDock } from '../chat/TaskDock';
 import { TraceDock, HEIGHT_DEFAULT } from '../chat/TraceDock';
 import { TraceSidebar } from '../chat/TraceSidebar';
@@ -45,6 +46,7 @@ export default function App() {
   const [rightCollapsed, setRightCollapsed] = useState(true);
   const [rightRequest, setRightRequest] = useState<RightPanelRequest & { conversationId?: string }>();
   const [liveGesture, setLiveGesture] = useState<LiveGesture>();
+  const [sideChatTaskId, setSideChatTaskId] = useState<string>();
   const [trace, setTrace] = useState<{ open: boolean; detail?: TraceEntry; selectedId?: string; fullscreen: boolean; height: number; labelWidth: number }>(() => {
     // 从地址栏还原时间线视图状态；selectedId 是 URL 的真源，detail 在 traceModel 就绪后解析。
     const url = readTraceUrl(location.search);
@@ -75,6 +77,7 @@ export default function App() {
     setEditRequest(undefined);
     setPromptRequest(undefined);
     setLiveGesture(undefined);
+    setSideChatTaskId(undefined);
     const previous = lastSelectedRef.current;
     lastSelectedRef.current = selectedId;
     if (previous === undefined || previous === selectedId) return; // 首次选中：保留 URL 还原状态
@@ -237,6 +240,37 @@ export default function App() {
     navigate('home');
   };
 
+  const sideChatTask = useMemo(
+    () => (sideChatTaskId && data ? data.asyncTasks.find(item => item.taskId === sideChatTaskId) : undefined),
+    [sideChatTaskId, data],
+  );
+  const handleCloseSideChat = useCallback(() => setSideChatTaskId(undefined), []);
+  const handleLoadTaskDetail = useCallback(
+    (taskId: string) => (selectedId ? workspaceStore.loadTaskDetail(selectedId, taskId) : Promise.resolve(undefined)),
+    [selectedId],
+  );
+  const handleMarkTaskRead = useCallback(
+    (taskId: string, runSeq?: number, token?: string) => (selectedId ? workspaceStore.markAsyncTaskRead(selectedId, taskId, runSeq, token) : Promise.resolve(undefined)),
+    [selectedId],
+  );
+  const handleCancelAsyncTask = useCallback(
+    (taskId: string, runSeq: number) => workspaceStore.cancelAsyncTask(selectedId!, taskId, runSeq),
+    [selectedId],
+  );
+  const handleSendTaskCommand = useCallback(
+    (taskId: string, body: { type: 'steer' | 'follow_up'; text: string; runSeq?: number }) => workspaceStore.sendTaskCommand(selectedId!, taskId, body),
+    [selectedId],
+  );
+  const handleAnswerTaskQuestion = useCallback(
+    (taskId: string, questionId: string, answer: string) => workspaceStore.answerTaskQuestion(selectedId!, taskId, questionId, answer),
+    [selectedId],
+  );
+  const handleResumeAsyncTask = useCallback(
+    (taskId: string, body: { instruction: string; runSeq?: number; capabilities?: ('web' | 'computer' | 'browser' | 'phone')[] }) =>
+      workspaceStore.resumeAsyncTask(selectedId!, taskId, body),
+    [selectedId],
+  );
+
   if (!workspace.ready) return <div className="app-loading"><Brand /><span className="loading-spinner" /><p>正在连接你的个人工作台…</p></div>;
   return <div className="app-shell">
     {(workspace.error || actionError) && <div className="global-notice" role="alert"><AlertCircle size={15} /><span>{actionError || workspace.error}</span>
@@ -315,8 +349,12 @@ export default function App() {
             <AsyncTaskPanel
               conversationId={selectedId}
               tasks={data.asyncTasks}
+              taskGroups={data.taskGroups}
+              activeTaskId={sideChatTaskId}
               onCreateTask={body => workspaceStore.createAsyncTask(selectedId, body)}
-              onCancelTask={taskId => workspaceStore.cancelAsyncTask(selectedId, taskId)}
+              onCancelTask={(taskId, runSeq) => workspaceStore.cancelAsyncTask(selectedId, taskId, runSeq)}
+              onOpenTask={task => setSideChatTaskId(task.taskId)}
+              onMarkTaskRead={handleMarkTaskRead}
             />
             {taskReply && <TaskDock key={taskReply.taskId} reply={taskReply} />}
             {pendingAsk && <AskPanelView card={pendingAsk} onAnswer={(callId, answer) => workspaceStore.answer(callId, answer)} />}
@@ -339,5 +377,19 @@ export default function App() {
             onLabelWidth={width => setTrace(value => ({ ...value, labelWidth: width }))} />}
           </>) : <div className="conversation-loading"><span className="loading-spinner" /><p>正在读取会话…</p></div>}
       </main>} />
+    {selectedId && sideChatTask && (
+      <AsyncTaskSideChat
+        conversationId={selectedId}
+        task={sideChatTask}
+        detail={workspace.taskDetails?.[sideChatTask.taskId]}
+        onClose={handleCloseSideChat}
+        onLoadDetail={handleLoadTaskDetail}
+        onMarkRead={handleMarkTaskRead}
+        onCancelTask={handleCancelAsyncTask}
+        onSendCommand={handleSendTaskCommand}
+        onAnswerQuestion={handleAnswerTaskQuestion}
+        onResumeTask={handleResumeAsyncTask}
+      />
+    )}
   </div>;
 }

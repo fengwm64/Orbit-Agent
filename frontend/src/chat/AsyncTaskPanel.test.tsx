@@ -182,7 +182,7 @@ describe('AsyncTaskPanel', () => {
 
     await user.click(cancelBtn);
     expect(onCancelTask).toHaveBeenCalledTimes(1);
-    expect(onCancelTask).toHaveBeenCalledWith('sub-running');
+    expect(onCancelTask).toHaveBeenCalledWith('sub-running', 1);
     expect(screen.getByText('正在取消')).toBeInTheDocument();
     expect(cancelBtn).toBeDisabled();
 
@@ -230,7 +230,7 @@ describe('AsyncTaskPanel', () => {
     const activeBtn = screen.getByRole('button', { name: '取消任务 抓取财报' });
     expect(activeBtn).toBeEnabled();
     await user.click(activeBtn);
-    expect(onCancelTask).toHaveBeenCalledWith('sub-active');
+    expect(onCancelTask).toHaveBeenCalledWith('sub-active', 1);
     await waitFor(() => expect(activeBtn).toBeDisabled());
     expect(screen.getAllByText('正在取消')).toHaveLength(2);
   });
@@ -252,5 +252,158 @@ describe('AsyncTaskPanel', () => {
 
     expect(screen.getByText('汇报已暂停')).toBeInTheDocument();
     expect(screen.getByText('汇报失败')).toBeInTheDocument();
+  });
+
+  it('[M2] 展示任务组汇聚进度（建组中 / 等待齐备 X/Y / 已汇总）、未读红点与标为已读，以及 waiting_human 侧聊引导', async () => {
+    const user = userEvent.setup();
+    const onOpenTask = vi.fn();
+    const onMarkTaskRead = vi.fn().mockResolvedValue(undefined);
+    const tasks: AsyncTaskSummary[] = [
+      makeTask({
+        taskId: 'sub-ask',
+        title: '核验账号权限',
+        status: 'waiting_human',
+        unread: true,
+        groupId: 'grp-sealed',
+        waitingQuestion: {
+          questionId: 'q-1',
+          toolCallId: 'tc-1',
+          text: '是否允许导出敏感字段？',
+          askedAt: '2026-12-04T10:02:00.000Z',
+        },
+      }),
+      makeTask({
+        taskId: 'sub-done',
+        title: '拉取销量数据',
+        status: 'completed',
+        unread: true,
+        groupId: 'grp-sealed',
+        summary: '拉取完成',
+      }),
+      makeTask({
+        taskId: 'sub-batch',
+        title: '生成图表',
+        status: 'completed',
+        unread: false,
+        groupId: 'grp-batched',
+      }),
+    ];
+    const taskGroups = [
+      {
+        groupId: 'grp-open',
+        conversationId: 'conv-1',
+        title: '扩展调研组',
+        state: 'open' as const,
+        members: [],
+        createdAt: '2026-12-04T10:03:00.000Z',
+        updatedAt: '2026-12-04T10:03:00.000Z',
+      },
+      {
+        groupId: 'grp-sealed',
+        conversationId: 'conv-1',
+        title: '数据核验组',
+        state: 'sealed' as const,
+        members: [{ taskId: 'sub-ask', runSeq: 1 }, { taskId: 'sub-done', runSeq: 1 }],
+        createdAt: '2026-12-04T10:01:00.000Z',
+        updatedAt: '2026-12-04T10:02:00.000Z',
+      },
+      {
+        groupId: 'grp-batched',
+        conversationId: 'conv-1',
+        title: '图表汇总组',
+        state: 'batched' as const,
+        members: [{ taskId: 'sub-batch', runSeq: 1 }],
+        createdAt: '2026-12-04T10:00:00.000Z',
+        updatedAt: '2026-12-04T10:01:00.000Z',
+      },
+    ];
+
+    render(
+      <AsyncTaskPanel
+        conversationId="conv-1"
+        tasks={tasks}
+        taskGroups={taskGroups}
+        onCreateTask={vi.fn()}
+        onCancelTask={vi.fn()}
+        onOpenTask={onOpenTask}
+        onMarkTaskRead={onMarkTaskRead}
+      />,
+    );
+
+    // 头部未读计数与组汇聚进度条
+    expect(screen.getByLabelText('2 个未读后台任务')).toHaveTextContent('2 未读');
+    const strip = screen.getByLabelText('任务组汇聚进度');
+    expect(within(strip).getByText('建组中')).toBeInTheDocument();
+    expect(within(strip).getByText('等待齐备 1/2')).toBeInTheDocument();
+    expect(within(strip).getByText('已汇总')).toBeInTheDocument();
+
+    // 卡片红点、等待回答标注及进入侧聊引导
+    expect(screen.getAllByLabelText('未读')).toHaveLength(2);
+    expect(screen.getByText('等待回答')).toBeInTheDocument();
+    expect(screen.getByText(/是否允许导出敏感字段/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '进入侧聊回应' }));
+    expect(onOpenTask).toHaveBeenCalledWith(tasks[0]);
+
+    // 终态未读卡片可单独标为已读
+    await user.click(screen.getByRole('button', { name: '标为已读 拉取销量数据' }));
+    await waitFor(() => expect(onMarkTaskRead).toHaveBeenCalledWith('sub-done', 1, undefined));
+  });
+
+  it('[P1-5 & P2-2] 任务组按固定 (taskId, runSeq) 计算进度且 run #2 续跑不误贴旧组标签、不残留旧取消态', async () => {
+    const user = userEvent.setup();
+    const onCancelTask = vi.fn().mockResolvedValue({
+      outcome: 'cancel_requested',
+      task: makeTask({ taskId: 'sub-1', runSeq: 1, status: 'running', cancelRequested: true }),
+    });
+    const group = {
+      groupId: 'grp-1',
+      conversationId: 'conv-1',
+      title: '双论文调研组',
+      state: 'sealed' as const,
+      members: [
+        { taskId: 'sub-1', runSeq: 1, status: 'completed' as const, title: 'Infra 论文' },
+        { taskId: 'sub-2', runSeq: 1, status: 'running' as const, title: '通信论文' },
+      ],
+      createdAt: '2026-12-04T10:00:00.000Z',
+      updatedAt: '2026-12-04T10:01:00.000Z',
+    };
+
+    const { rerender } = render(
+      <AsyncTaskPanel
+        conversationId="conv-1"
+        tasks={[
+          makeTask({ taskId: 'sub-1', runSeq: 1, title: 'Infra 论文', status: 'running', groupId: 'grp-1' }),
+          makeTask({ taskId: 'sub-2', runSeq: 1, title: '通信论文', status: 'running', groupId: 'grp-1' }),
+        ]}
+        taskGroups={[group]}
+        onCreateTask={vi.fn()}
+        onCancelTask={onCancelTask}
+      />,
+    );
+
+    // 在 run #1 点击取消
+    await user.click(screen.getByRole('button', { name: '取消任务 Infra 论文' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: '取消任务 Infra 论文' })).toBeDisabled());
+
+    // sub-1 续跑到 run #2 运行中：任务组进度仍基于成员 run #1 的 completed（等待齐备 1/2），且 run #2 卡片可取消、不误贴旧组标签
+    rerender(
+      <AsyncTaskPanel
+        conversationId="conv-1"
+        tasks={[
+          makeTask({ taskId: 'sub-1', runSeq: 2, title: 'Infra 论文', status: 'running', cancelRequested: false, groupId: 'grp-1' }),
+          makeTask({ taskId: 'sub-2', runSeq: 1, title: '通信论文', status: 'running', groupId: 'grp-1' }),
+        ]}
+        taskGroups={[group]}
+        onCreateTask={vi.fn()}
+        onCancelTask={onCancelTask}
+      />,
+    );
+
+    const strip = screen.getByLabelText('任务组汇聚进度');
+    expect(within(strip).getByText('等待齐备 1/2')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '取消任务 Infra 论文' })).toBeEnabled();
+    // 仅有 sub-2 (run #1) 的卡片带组标签，sub-1 (run #2) 不再误贴 run #1 的组标签
+    expect(screen.getAllByTitle('属于任务组：双论文调研组')).toHaveLength(1);
   });
 });

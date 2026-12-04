@@ -1,12 +1,13 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
-import { ChevronDown, Layers, Paperclip, Plus, X } from 'lucide-react';
+import { Check, ChevronDown, CircleHelp, FolderKanban, Layers, MessageSquare, Paperclip, Plus, X } from 'lucide-react';
 import {
   isActiveAsyncTaskStatus,
   isCancelableAsyncTaskStatus,
   isTerminalAsyncTaskStatus,
   type AsyncTaskCancelOutcome,
   type AsyncTaskCapability,
+  type AsyncTaskGroupSummary,
   type AsyncTaskStatus,
   type AsyncTaskSummary,
 } from '../app/types';
@@ -31,7 +32,7 @@ const STATUS_META: Record<
   enqueue_pending: { label: '排队中', tone: 'queued' },
   queued: { label: '排队中', tone: 'queued' },
   running: { label: '运行中', tone: 'running' },
-  waiting_human: { label: '等待中', tone: 'waiting' },
+  waiting_human: { label: '等待回答', tone: 'waiting' },
   waiting_takeover: { label: '等待接管', tone: 'waiting' },
   waiting_resource: { label: '等待资源', tone: 'waiting' },
   finalizing: { label: '收尾中', tone: 'finalizing' },
@@ -65,12 +66,44 @@ export interface CreateAsyncTaskInput {
 export interface AsyncTaskPanelProps {
   conversationId: string;
   tasks: AsyncTaskSummary[];
+  taskGroups?: AsyncTaskGroupSummary[];
+  activeTaskId?: string;
   onCreateTask(body: CreateAsyncTaskInput): Promise<AsyncTaskSummary>;
-  onCancelTask(taskId: string): Promise<{ task: AsyncTaskSummary; outcome: AsyncTaskCancelOutcome }>;
+  onCancelTask(taskId: string, runSeq: number): Promise<{ task: AsyncTaskSummary; outcome: AsyncTaskCancelOutcome; message?: string }>;
+  onOpenTask?(task: AsyncTaskSummary): void;
+  onMarkTaskRead?(taskId: string, runSeq?: number, token?: string): Promise<unknown>;
 }
 
-/** 主会话内可折叠的后台异步任务面板，提供任务状态概览、新建、取消与工件直达。 */
-export function AsyncTaskPanel({ conversationId, tasks, onCreateTask, onCancelTask }: AsyncTaskPanelProps) {
+const taskRunKey = (taskId: string, runSeq: number) => `${taskId}:${runSeq}`;
+
+function formatGroupState(
+  group: AsyncTaskGroupSummary,
+  taskMap: ReadonlyMap<string, AsyncTaskSummary>,
+): { label: string; tone: 'open' | 'sealed' | 'batched' } {
+  if (group.state === 'open') return { label: '建组中', tone: 'open' };
+  if (group.state === 'batched') return { label: '已汇总', tone: 'batched' };
+  const total = group.members.length;
+  const completed = group.members.filter(member => {
+    if (member.status !== undefined) return isTerminalAsyncTaskStatus(member.status);
+    const task = taskMap.get(member.taskId);
+    if (!task) return false;
+    if (task.runSeq > member.runSeq) return true;
+    return task.runSeq === member.runSeq && isTerminalAsyncTaskStatus(task.status);
+  }).length;
+  return { label: `等待齐备 ${completed}/${total}`, tone: 'sealed' };
+}
+
+/** 主会话内可折叠的后台异步任务面板，提供任务状态概览、任务组汇聚进度、未读提示、新建、取消、侧聊入口与工件直达。 */
+export function AsyncTaskPanel({
+  conversationId,
+  tasks,
+  taskGroups = [],
+  activeTaskId,
+  onCreateTask,
+  onCancelTask,
+  onOpenTask,
+  onMarkTaskRead,
+}: AsyncTaskPanelProps) {
   const [open, setOpen] = useState(tasks.length > 0);
   const [createOpen, setCreateOpen] = useState(false);
   const [instruction, setInstruction] = useState('');
@@ -81,8 +114,11 @@ export function AsyncTaskPanel({ conversationId, tasks, onCreateTask, onCancelTa
   const [panelError, setPanelError] = useState('');
   const [cancellingIds, setCancellingIds] = useState<Set<string>>(() => new Set());
   const [cancelRequestedIds, setCancelRequestedIds] = useState<Set<string>>(() => new Set());
+  const [markingReadIds, setMarkingReadIds] = useState<Set<string>>(() => new Set());
   const previousCount = useRef(tasks.length);
   const previousConversation = useRef(conversationId);
+  const latestTaskRunsRef = useRef<Map<string, number>>(new Map());
+  latestTaskRunsRef.current = new Map(tasks.map(task => [task.taskId, task.runSeq]));
 
   useEffect(() => {
     if (previousConversation.current !== conversationId) {
@@ -93,6 +129,7 @@ export function AsyncTaskPanel({ conversationId, tasks, onCreateTask, onCancelTa
       setPanelError('');
       setCancellingIds(new Set());
       setCancelRequestedIds(new Set());
+      setMarkingReadIds(new Set());
       return;
     }
     if (previousCount.current === 0 && tasks.length > 0) {
@@ -103,7 +140,19 @@ export function AsyncTaskPanel({ conversationId, tasks, onCreateTask, onCancelTa
     previousCount.current = tasks.length;
   }, [conversationId, tasks.length, open]);
 
+  const taskMap = useMemo(() => new Map(tasks.map(task => [task.taskId, task])), [tasks]);
+  const groupByRunKey = useMemo(() => {
+    const map = new Map<string, AsyncTaskGroupSummary>();
+    for (const group of taskGroups) {
+      for (const member of group.members) {
+        map.set(taskRunKey(member.taskId, member.runSeq), group);
+      }
+    }
+    return map;
+  }, [taskGroups]);
+
   const activeCount = tasks.filter(task => isActiveAsyncTaskStatus(task.status)).length;
+  const unreadCount = tasks.filter(task => task.unread === true).length;
   const hasTasks = tasks.length > 0;
   const headerText = !hasTasks
     ? '后台任务'
@@ -162,20 +211,57 @@ export function AsyncTaskPanel({ conversationId, tasks, onCreateTask, onCancelTa
   };
 
   const handleCancel = async (task: AsyncTaskSummary) => {
-    if (cancellingIds.has(task.taskId) || task.cancelRequested === true || cancelRequestedIds.has(task.taskId)) return;
+    const targetConversation = conversationId;
+    const targetRunSeq = task.runSeq;
+    const key = taskRunKey(task.taskId, targetRunSeq);
+    if (cancellingIds.has(key) || task.cancelRequested === true || cancelRequestedIds.has(key)) return;
     setPanelError('');
-    setCancellingIds(current => new Set(current).add(task.taskId));
+    setCancellingIds(current => new Set(current).add(key));
     try {
-      const result = await onCancelTask(task.taskId);
-      if (result?.outcome === 'cancel_requested' && !isTerminalAsyncTaskStatus(result.task.status)) {
-        setCancelRequestedIds(current => new Set(current).add(task.taskId));
+      const result = await onCancelTask(task.taskId, targetRunSeq);
+      if (
+        result?.outcome === 'cancel_requested'
+        && result.task.runSeq === targetRunSeq
+        && !isTerminalAsyncTaskStatus(result.task.status)
+      ) {
+        setCancelRequestedIds(current => new Set(current).add(key));
       }
     } catch (reason) {
-      setPanelError(reason instanceof Error ? reason.message : String(reason));
+      if (
+        previousConversation.current === targetConversation
+        && latestTaskRunsRef.current.get(task.taskId) === targetRunSeq
+      ) {
+        setPanelError(reason instanceof Error ? reason.message : String(reason));
+      }
     } finally {
       setCancellingIds(current => {
         const next = new Set(current);
-        next.delete(task.taskId);
+        next.delete(key);
+        return next;
+      });
+    }
+  };
+
+  const handleMarkRead = async (task: AsyncTaskSummary) => {
+    const targetConversation = conversationId;
+    const targetRunSeq = task.runSeq;
+    const key = taskRunKey(task.taskId, targetRunSeq);
+    if (!onMarkTaskRead || markingReadIds.has(key)) return;
+    setPanelError('');
+    setMarkingReadIds(current => new Set(current).add(key));
+    try {
+      await onMarkTaskRead(task.taskId, targetRunSeq, task.unreadToken);
+    } catch (reason) {
+      if (
+        previousConversation.current === targetConversation
+        && latestTaskRunsRef.current.get(task.taskId) === targetRunSeq
+      ) {
+        setPanelError(reason instanceof Error ? reason.message : String(reason));
+      }
+    } finally {
+      setMarkingReadIds(current => {
+        const next = new Set(current);
+        next.delete(key);
         return next;
       });
     }
@@ -183,7 +269,7 @@ export function AsyncTaskPanel({ conversationId, tasks, onCreateTask, onCancelTa
 
   return <>
     <section
-      className={`async-task-panel${hasTasks ? '' : ' is-empty'}${activeCount > 0 ? ' has-running' : ''}`}
+      className={`async-task-panel${hasTasks ? '' : ' is-empty'}${activeCount > 0 ? ' has-running' : ''}${unreadCount > 0 ? ' has-unread' : ''}`}
       data-open={hasTasks && open}
       aria-label="后台异步任务"
     >
@@ -197,6 +283,11 @@ export function AsyncTaskPanel({ conversationId, tasks, onCreateTask, onCancelTa
           >
             <Layers size={13} className="async-task-icon" />
             <span className="async-task-summary-text">{headerText}</span>
+            {unreadCount > 0 && (
+              <span className="async-panel-unread-badge" aria-label={`${unreadCount} 个未读后台任务`}>
+                {unreadCount} 未读
+              </span>
+            )}
             <ChevronDown size={13} className="async-task-chevron" />
           </button>
         ) : (
@@ -223,15 +314,32 @@ export function AsyncTaskPanel({ conversationId, tasks, onCreateTask, onCancelTa
       {hasTasks && (
         <div className="async-task-body-wrap" aria-hidden={!open} inert={!open || undefined}>
           <div className="async-task-body">
+            {taskGroups.length > 0 && (
+              <div className="async-group-strip" aria-label="任务组汇聚进度">
+                {taskGroups.map(group => {
+                  const stateMeta = formatGroupState(group, taskMap);
+                  const groupTitle = group.title || '任务组';
+                  return (
+                    <div key={group.groupId} className={`async-group-chip state-${stateMeta.tone}`}>
+                      <FolderKanban size={11} className="async-group-icon" />
+                      <span className="async-group-title" title={groupTitle}>{groupTitle}</span>
+                      <span className={`async-group-state state-${stateMeta.tone}`}>{stateMeta.label}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
             <ul className="async-task-list">
               {tasks.map(task => {
+                const runKey = taskRunKey(task.taskId, task.runSeq);
                 const statusMeta = STATUS_META[task.status];
                 const terminal = isTerminalAsyncTaskStatus(task.status);
                 const cancelable = isCancelableAsyncTaskStatus(task.status);
                 const cancelling = !terminal && (
                   task.cancelRequested === true
-                  || cancellingIds.has(task.taskId)
-                  || cancelRequestedIds.has(task.taskId)
+                  || cancellingIds.has(runKey)
+                  || cancelRequestedIds.has(runKey)
                 );
                 const badgeLabel = cancelling ? '正在取消' : statusMeta.label;
                 const badgeTone = cancelling ? 'waiting' : statusMeta.tone;
@@ -240,16 +348,59 @@ export function AsyncTaskPanel({ conversationId, tasks, onCreateTask, onCancelTa
                   : undefined;
                 const grantedArtifacts = task.artifacts.filter(artifact => artifact.grantedToParent);
                 const displayTitle = task.title || task.instruction;
+                const taskGroup = groupByRunKey.get(runKey);
+                const unread = task.unread === true;
+                const markingRead = markingReadIds.has(runKey);
+                const waitingHuman = task.status === 'waiting_human';
+                const selected = activeTaskId === task.taskId;
 
                 return (
-                  <li key={task.taskId} className={`async-task-card tone-${badgeTone}`}>
+                  <li
+                    key={task.taskId}
+                    className={`async-task-card tone-${badgeTone}${unread ? ' is-unread' : ''}${selected ? ' is-selected' : ''}${waitingHuman ? ' is-waiting-human' : ''}`}
+                  >
                     <div className="async-task-card-top">
                       <div className="async-task-card-heading">
-                        <span className="async-task-card-title" title={displayTitle}>{displayTitle}</span>
+                        {unread && <span className="async-unread-dot" aria-label="未读" title="有未读更新" />}
+                        {onOpenTask ? (
+                          <button
+                            type="button"
+                            className="async-task-card-title-btn"
+                            title={displayTitle}
+                            onClick={() => onOpenTask(task)}
+                          >
+                            {displayTitle}
+                          </button>
+                        ) : (
+                          <span className="async-task-card-title" title={displayTitle}>{displayTitle}</span>
+                        )}
                         {task.runSeq > 1 && <span className="async-task-seq">run #{task.runSeq}</span>}
                       </div>
                       <div className="async-task-card-actions">
                         <span className={`async-status-badge tone-${badgeTone}`}>{badgeLabel}</span>
+                        {onOpenTask && (
+                          <button
+                            type="button"
+                            className="async-sidechat-btn"
+                            aria-label={`打开侧聊 ${displayTitle}`}
+                            onClick={() => onOpenTask(task)}
+                          >
+                            <MessageSquare size={11} />
+                            <span>{waitingHuman ? '去回答' : '侧聊'}</span>
+                          </button>
+                        )}
+                        {terminal && unread && onMarkTaskRead && (
+                          <button
+                            type="button"
+                            className="async-mark-read-btn"
+                            aria-label={`标为已读 ${displayTitle}`}
+                            disabled={markingRead}
+                            onClick={() => void handleMarkRead(task)}
+                          >
+                            <Check size={11} />
+                            <span>标为已读</span>
+                          </button>
+                        )}
                         {cancelable && (
                           <button
                             type="button"
@@ -264,8 +415,14 @@ export function AsyncTaskPanel({ conversationId, tasks, onCreateTask, onCancelTa
                       </div>
                     </div>
 
-                    {(task.capabilities.length > 0 || delivery) && (
+                    {(task.capabilities.length > 0 || delivery || taskGroup) && (
                       <div className="async-task-card-meta">
+                        {taskGroup && (
+                          <span className="async-task-group-tag" title={`属于任务组：${taskGroup.title || taskGroup.groupId}`}>
+                            <FolderKanban size={10} />
+                            <span>{taskGroup.title || '任务组'}</span>
+                          </span>
+                        )}
                         {task.capabilities.map(cap => (
                           <span key={cap} className="async-cap-tag">{CAPABILITY_LABELS[cap] ?? cap}</span>
                         ))}
@@ -275,7 +432,27 @@ export function AsyncTaskPanel({ conversationId, tasks, onCreateTask, onCancelTa
                       </div>
                     )}
 
-                    {!terminal && task.progress && (
+                    {waitingHuman && (
+                      <div className="async-task-waiting-callout">
+                        <CircleHelp size={12} className="async-waiting-icon" />
+                        <span className="async-waiting-copy">
+                          {task.waitingQuestion?.text
+                            ? `等待回答：${task.waitingQuestion.text}`
+                            : '子任务正在等待你的回答，点击进入侧聊回应。'}
+                        </span>
+                        {onOpenTask && (
+                          <button
+                            type="button"
+                            className="async-waiting-link"
+                            onClick={() => onOpenTask(task)}
+                          >
+                            进入侧聊回应
+                          </button>
+                        )}
+                      </div>
+                    )}
+
+                    {!terminal && !waitingHuman && task.progress && (
                       <p className="async-task-progress">{task.progress}</p>
                     )}
 

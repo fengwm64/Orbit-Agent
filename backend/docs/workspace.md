@@ -41,13 +41,17 @@ macOS 双击项目根目录 `Orbit-Workspace.command`，或执行：
 
 ## 异步子任务
 
-主代理通过 `task_create` 派发独立工作，使用 `task_status` 查询状态，使用 `task_cancel` 取消。每个子任务使用独立 Pi 会话、环境和联网预算。默认开放联网、Computer 和 Browser。REST 可以显式指定手机能力，受同一个物理设备占用规则约束。子代理的 Pi 历史和 SQLite 事务账本保存在 `[subagent].sqlitePath` 所在目录，BullMQ 负责执行通知，任务和投递状态以 SQLite 为准。
+主代理通过 `task_create` 派发独立工作，使用 `task_status` 查询状态，使用 `task_cancel` 取消。每个子任务使用独立 Pi 会话、环境和联网预算。默认开放联网、Computer 和 Browser。REST 可以显式指定手机能力，受同一个物理设备占用规则约束。`task_resume` 为已结束的任务创建新代次并复用原 Pi 历史。
+
+Pi 历史、SQLite 账本和侧聊 JSONL 保存在 `[subagent].sqlitePath` 所在目录。BullMQ 通知执行，Redis Stream 唤醒已登记的命令。Stream 写端关闭离线队列，重连与周期对账从 SQLite 补派，Stream 从最后一次写入起一小时后过期。普通命令和 `ask_human` 回答在 Pi JSONL 中出现带对应 `msgId` 的完整条目后才记为 `applied`。回答与取消按当前代次和问题 ID 裁决。
+
+命令和续跑的 REST 请求及 `task_send`、`task_resume` 可指定预期的 `runSeq`。代次冲突时 REST 返回 409 和当前任务。续跑在 SQLite 事务内核对最新代次已终结后创建下一代。待答与终态任务各自携带 `unreadToken`，附带 token 的已读请求仅标记仍匹配的当前代次和未读事件。
 
 工作台通过系统 Perl 的 `flock` 在账本目录取得实例锁，再打开 SQLite 并恢复任务。进程退出时由内核释放锁。子任务的终态及授权工件清单在同一个 SQLite 事务内提交，父会话从提交时起可读取整批工件。
 
-后台汇报按同一会话合批，可原样交付该批次工件。用户停止的批次记录为 `paused_by_user`。失败批次按 `[subagent]` 配置退避重试，耗尽后记录为 `report_failed`。崩溃恢复使用 Pi 会话里的批次标记识别已注入或已回复的汇报。
+主代理通过 `task_group` 开组、封组。任务组成员固定到派发时的代次，状态和标题随组返回。封组后等固定成员全部结束，生成一次全员汇报。普通子任务按同一会话合批。自动汇报可交付该批次已授权的工件，也可通过 `report_deliver_markdown` 合成 Markdown 文件。同批同名文件复用首次交付的工件，交付事件保留 `report_deliver_markdown` 工具名且同一工件只登记一次交付。用户停止的批次记录为 `paused_by_user`。失败批次按 `[subagent]` 配置退避重试，耗尽后记录为 `report_failed`。崩溃恢复使用 Pi 会话里的批次标记识别已注入或已回复的汇报。
 
-SSE 发布 `async_task_created`、`async_task_updated` 和 `async_task_report_started`。REST 与 SSE 共用账本中的任务 `version` 和 `cancelRequested`。REST 会话快照包含全局 `cursor`，用以续接快照之后的事件。会话摘要的 `runningSubagentCount` 包括排队、执行和收尾中的子任务。
+REST 会话快照附带子任务、任务组和全局 `cursor`。子任务详情附带侧聊事件、命令及全局游标，可从该游标续接 SSE 的 `async_task_event`、`async_task_command_updated`、`async_task_group_updated` 和任务状态更新。REST 与 SSE 共用账本中的任务 `version`。会话摘要中的 `runningSubagentCount` 包括排队、执行和收尾中的子任务，`unreadSubagentCount` 统计最新代次里尚未读的终态与待回答子任务。
 
 ## 页面行为
 
@@ -72,8 +76,13 @@ SSE 发布 `async_task_created`、`async_task_updated` 和 `async_task_report_st
 - `GET /api/conversations/:id/artifacts` 返回 `{artifacts: [...]}`，每项包含元数据、来源和当前活动分支中的 `delivered` 状态。
 - `GET /api/conversations/:id/artifacts/:artifactId/content` 以流式响应下载。加 `?inline=1` 可预览服务端按扩展名确认的类型，光栅图还须通过文件头检查。`maxBytes` 为可选的正整数字节上限，文本预览取前 128 KiB 加一个字节以判断截断。
 - `GET /api/conversations/:id/tasks` 返回 `{ tasks }`，`GET /api/conversations/:id/tasks/:taskId` 返回 `{ task }`。
-- `POST /api/conversations/:id/tasks` 接受必填的 `instruction` 与可选的 `title`、`capabilities`、`model`，返回 201 `{ task }`。
-- `POST /api/conversations/:id/tasks/:taskId/cancel` 返回 `{ task, outcome }`。
+- `POST /api/conversations/:id/tasks` 接受必填的 `instruction` 与可选的 `title`、`capabilities`、`model`、`groupId`，返回 201 `{ task }`。
+- `POST /api/conversations/:id/tasks/:taskId/commands` 接受 `{ runSeq, type, text }`。受理时返回 202。代次已变化或当前代次已停止接收命令时返回 409，`reason` 分别为 `run_seq_mismatch` 或 `task_already_finished`。
+- `POST /api/conversations/:id/tasks/:taskId/resume` 接受 `{ runSeq, instruction, capabilities? }`，返回新代次的 `{ task }`。代次已变化或当前代次尚未终结时返回 409，`reason` 分别为 `run_seq_mismatch` 或 `task_not_terminal`。
+- `POST /api/conversations/:id/tasks/:taskId/cancel` 接受 `{ runSeq }`，返回 `{ task, outcome }`。代次已变化时返回 409，`outcome` 为 `run_seq_mismatch`。这三个操作均要求正整数 `runSeq`。
+- `POST /api/conversations/:id/tasks/:taskId/read` 接受 `{ runSeq?, token }`。只有与当前代次的 `task.unreadToken` 严格相等的非空 `token` 才会清除未读状态。
+- `GET /api/conversations/:id/tasks/:taskId/detail` 返回任务、历史事件、命令及 SSE 游标。每个代次的终态事件可从 SQLite 账本恢复。
+- `GET /api/conversations/:id/task-groups` 返回 `{ groups }`。组的 `version` 随成员加入、成员状态变更、封组和建批递增，更新通过 `async_task_group_updated` 推送。
 - `POST /api/conversations/:id/cancel` 停止当前主会话 turn。
 - `POST /api/conversations/:id/questions/:toolCallId/answer`。
 - `GET /api/conversations/:id/observations/:observationId`。

@@ -27,6 +27,10 @@ export const toolLabels: Record<string, string> = {
   task_create: '创建后台任务',
   task_status: '查看后台任务',
   task_cancel: '取消后台任务',
+  task_send: '向后台任务发指令',
+  task_resume: '续跑后台任务',
+  task_group: '管理任务组',
+  report_deliver_markdown: '交付 Markdown 报告',
   browser_observe: '观察网页',
   browser_act: '操作网页',
   computer_bash: '运行命令',
@@ -122,6 +126,34 @@ export function describeArgs(tool: string, value: unknown) {
   }
   if (tool === 'task_status') return text(args.taskId) ? `查询 ${text(args.taskId)}` : '查看全部后台任务';
   if (tool === 'task_cancel') return text(args.taskId) ? `取消 ${text(args.taskId)}` : '取消后台任务';
+  if (tool === 'task_send') {
+    const mode = args.type === 'follow_up' ? '顺延补充' : args.type === 'steer' ? '实时纠偏' : text(args.type);
+    const target = text(args.taskId);
+    const body = text(args.text).replace(/\s+/g, ' ').trim();
+    const excerptBody = body.length > 48 ? `${body.slice(0, 48)}…` : body;
+    return [mode, target, excerptBody ? `「${excerptBody}」` : ''].filter(Boolean).join(' · ') || '发送补充指令';
+  }
+  if (tool === 'task_resume') {
+    const target = text(args.taskId);
+    const body = text(args.instruction).replace(/\s+/g, ' ').trim();
+    const excerptBody = body.length > 48 ? `${body.slice(0, 48)}…` : body;
+    return [target, excerptBody].filter(Boolean).join(' · ') || '续跑后台任务';
+  }
+  if (tool === 'task_group') {
+    const actionMap: Record<string, string> = {
+      create: '创建任务组',
+      add: '添加成员',
+      seal: '封口等待汇聚',
+      status: '查看状态',
+      list: '列出任务组',
+    };
+    const action = actionMap[text(args.action)] ?? text(args.action);
+    const label = text(args.title) || text(args.groupId);
+    return [action, label].filter(Boolean).join(' · ') || '管理任务组';
+  }
+  if (tool === 'report_deliver_markdown') {
+    return text(args.title) || text(args.fileName) || text(args.path) || '交付 Markdown 报告';
+  }
   if (tool === 'ask_human') return `求助人类 · ${text(args.question)}`;
   if (tool === 'web_search') return `搜索「${text(args.query)}」`;
   if (tool === 'web_fetch') return `读取 ${text(args.url)}`;
@@ -204,6 +236,41 @@ export function describeResult(event: WorkspaceEvent) {
     if (outcome === 'cancel_requested') return '已请求取消';
     if (outcome === 'already_finalizing') return '任务正在收尾中';
     if (outcome === 'already_terminal') return '任务已结束';
+  }
+  if (event.tool === 'task_send' && !event.isError) {
+    if (result.accepted === false) {
+      return result.reason === 'task_already_finished' ? '任务已结束，未送达' : text(result.message, '未送达');
+    }
+    const command = record(result.command);
+    const stateLabels: Record<string, string> = {
+      accepted: '已受理',
+      queued_in_sdk: '已排入',
+      applied: '已纳入上下文',
+      unapplied: '未应用',
+    };
+    const state = stateLabels[text(command.state) || text(result.state)];
+    if (state) return state;
+  }
+  if (event.tool === 'task_resume' && !event.isError) {
+    const task = record(result.task);
+    const title = text(task.title) || text(result.title) || text(task.taskId) || text(result.taskId);
+    const runSeq = Number(task.runSeq ?? result.runSeq);
+    if (title && Number.isFinite(runSeq) && runSeq > 0) return `已续跑「${title}」· run #${runSeq}`;
+    if (Number.isFinite(runSeq) && runSeq > 0) return `已续跑 run #${runSeq}`;
+    if (title) return `已续跑「${title}」`;
+  }
+  if (event.tool === 'task_group' && !event.isError) {
+    if (Array.isArray(result.groups)) return `${result.groups.length} 个任务组`;
+    const group = record(result.group);
+    const title = text(group.title) || text(group.groupId) || text(result.groupId);
+    const stateLabels: Record<string, string> = { open: '建组中', sealed: '等待齐备', batched: '已汇总' };
+    const state = stateLabels[text(group.state) || text(result.state)];
+    const summaryText = [title, state].filter(Boolean).join(' · ');
+    if (summaryText) return summaryText;
+  }
+  if (event.tool === 'report_deliver_markdown' && !event.isError) {
+    const name = text(result.name) || text(result.fileName) || text(result.title) || text(record(result.artifact).name);
+    if (name) return `已交付 ${name}`;
   }
   if (event.tool === 'artifact_save' && !event.isError) {
     const name = text(result.name) || text(record(result.artifact).name);
@@ -541,7 +608,24 @@ export function projectEvents(events: WorkspaceEvent[]): Projection {
         if (tap) { tap.status = event.isError ? 'error' : 'ok'; tap.detail = card.summary; }
       }
       if (!event.isError && event.tool === 'artifact_deliver' && isConversationFile(event.result)) {
-        (value.deliveredArtifacts ??= []).push(event.result);
+        const delivered = event.result;
+        const list = (value.deliveredArtifacts ??= []);
+        if (!list.some(item => item.artifactId === delivered.artifactId)) {
+          list.push(delivered);
+        }
+      }
+      if (!event.isError && event.tool === 'report_deliver_markdown') {
+        const file = isConversationFile(event.result)
+          ? event.result
+          : isConversationFile(record(event.result).artifact)
+            ? (record(event.result).artifact as ConversationFile)
+            : undefined;
+        if (file) {
+          const list = (value.deliveredArtifacts ??= []);
+          if (!list.some(item => item.artifactId === file.artifactId)) {
+            list.push(file);
+          }
+        }
       }
       if (!event.isError && event.tool === 'web_search' && Array.isArray(record(event.result).results)) {
         for (const item of record(event.result).results as Record<string, unknown>[]) {

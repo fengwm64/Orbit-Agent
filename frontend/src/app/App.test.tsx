@@ -17,7 +17,7 @@ it('引用资料后恢复原输入框，首条消息抵达时保留焦点和待�
   };
   const workspace: ReturnType<typeof useWorkspace> = {
     ready: true, connection: 'online', selectedId: conversation.id, conversations: { session: conversation },
-    data: { session: initialData(snapshot) }, titleMaxLength: 80, tools: [],
+    data: { session: initialData(snapshot) }, taskDetails: {}, titleMaxLength: 80, tools: [],
   };
   vi.mocked(useWorkspace).mockReturnValue(workspace);
   vi.spyOn(workspaceStore, 'start').mockResolvedValue();
@@ -64,6 +64,7 @@ it('多主会话并发：A 会话运行中时，B 会话输入框仍可用且能
     ready: true, connection: 'online', selectedId: 'b',
     conversations: { a: convA, b: convB },
     data: { a: initialData(snapA), b: initialData(snapB) },
+    taskDetails: {},
     titleMaxLength: 80, tools: [],
   });
   vi.spyOn(workspaceStore, 'start').mockResolvedValue();

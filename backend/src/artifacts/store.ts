@@ -33,7 +33,7 @@ const deleting = new Set<string>();
 
 class CorruptManifest extends Error {}
 
-type ArtifactOrigin = Pick<ArtifactManifestEntry, 'environment' | 'source' | 'libraryFileId'>;
+type ArtifactOrigin = Pick<ArtifactManifestEntry, 'environment' | 'source' | 'libraryFileId' | 'report'>;
 
 export class ArtifactStore {
   private grantVisible?: (owner: string, requester: string, artifactId: string) => boolean;
@@ -56,6 +56,12 @@ export class ArtifactStore {
     const sessionDir = this.sessionDir(scope.sessionId);
     if (deleting.has(resolve(sessionDir))) throw new Error('会话正在删除。');
     return this.withWrite(scope.sessionId, async () => {
+      if (meta.report) {
+        const { batchId, safeName } = meta.report;
+        const existing = (await this.readManifest(scope.sessionId)).artifacts.find(entry =>
+          entry.report?.batchId === batchId && entry.report.safeName === safeName);
+        if (existing) return existing;
+      }
       await mkdir(sessionDir, { recursive: true });
       const artifactId = randomUUID();
       const path = join(sessionDir, artifactId);

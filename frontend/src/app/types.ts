@@ -61,7 +61,89 @@ export type AsyncTaskCancelOutcome =
   | 'cancelled'
   | 'cancel_requested'
   | 'already_finalizing'
-  | 'already_terminal';
+  | 'already_terminal'
+  | 'run_seq_mismatch';
+
+export type AsyncTaskCommandType = 'steer' | 'follow_up' | 'ask_human_reply';
+export type AsyncTaskCommandSource = 'main_agent' | 'user';
+export type AsyncTaskCommandState = 'accepted' | 'queued_in_sdk' | 'applied' | 'unapplied';
+
+export interface AsyncTaskCommand {
+  msgId: string;
+  taskId: string;
+  runSeq: number;
+  seq: number;
+  type: AsyncTaskCommandType;
+  source: AsyncTaskCommandSource;
+  text: string;
+  questionId?: string;
+  state: AsyncTaskCommandState;
+  unappliedReason?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AsyncTaskWaitingQuestion {
+  questionId: string;
+  toolCallId: string;
+  text: string;
+  options?: string[];
+  askedAt: string;
+}
+
+export type AsyncTaskGroupState = 'open' | 'sealed' | 'batched';
+export interface AsyncTaskGroupMember {
+  taskId: string;
+  runSeq: number;
+  status?: AsyncTaskStatus;
+  title?: string;
+}
+export interface AsyncTaskGroupSummary {
+  groupId: string;
+  conversationId: string;
+  title?: string;
+  state: AsyncTaskGroupState;
+  version?: number;
+  members: AsyncTaskGroupMember[];
+  batchId?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AsyncTaskEvent {
+  sequence: number;
+  timestamp: string;
+  event: string;
+  taskId: string;
+  runSeq: number;
+  [key: string]: unknown;
+}
+
+export interface AsyncTaskDetailResponse {
+  cursor: number;
+  task: AsyncTaskSummary;
+  events: AsyncTaskEvent[];
+  commands: AsyncTaskCommand[];
+}
+
+export type SendTaskCommandResult =
+  | { accepted: true; command: AsyncTaskCommand; task: AsyncTaskSummary }
+  | { accepted: false; reason: 'task_already_finished' | 'run_seq_mismatch' | string; message: string; task: AsyncTaskSummary };
+
+export type AnswerTaskQuestionResult =
+  | { accepted: true; command: AsyncTaskCommand; task: AsyncTaskSummary }
+  | { accepted: false; reason: 'question_settled' | string; message: string; task: AsyncTaskSummary };
+
+export interface AsyncTaskDetailState {
+  taskId: string;
+  conversationId: string;
+  events: AsyncTaskEvent[];
+  commands: AsyncTaskCommand[];
+  latestSequence: number;
+  loading?: boolean;
+  loaded?: boolean;
+  error?: string;
+}
 
 export interface AsyncTaskArtifactRef {
   artifactId: string;
@@ -91,6 +173,11 @@ export interface AsyncTaskSummary {
   summary?: string;
   error?: string;
   artifacts: AsyncTaskArtifactRef[];
+  groupId?: string;
+  waitingQuestion?: AsyncTaskWaitingQuestion;
+  userReadAt?: string;
+  unread?: boolean;
+  unreadToken?: string;
   deliveryState?:
     | 'none'
     | 'pending'
@@ -127,6 +214,7 @@ export interface ConversationSummary {
   model: string; status: string; busy: boolean; taskId?: string;
   titleSource?: 'new' | 'fallback' | 'generated' | 'manual';
   runningSubagentCount?: number;
+  unreadSubagentCount?: number;
 }
 export interface FileMetadata {
   name: string;
@@ -181,6 +269,7 @@ export interface ConversationSnapshot extends WorkspaceState {
   conversation: ConversationSummary;
   events: WorkspaceEvent[];
   asyncTasks?: AsyncTaskSummary[];
+  taskGroups?: AsyncTaskGroupSummary[];
 }
 export interface ToolMetadata {
   name: string; label: string; description: string; parameters: Record<string, unknown>;
@@ -198,6 +287,7 @@ export interface ConversationData {
   snapshot: ConversationSnapshot;
   events: WorkspaceEvent[];
   asyncTasks: AsyncTaskSummary[];
+  taskGroups: AsyncTaskGroupSummary[];
   latest: number;
 }
 export interface ObservationReference {

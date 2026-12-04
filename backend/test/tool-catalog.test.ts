@@ -12,7 +12,38 @@ import { createBrowserTools } from '../src/browser/tools.js';
 import { ArtifactStore } from '../src/artifacts/store.js';
 import { createArtifactTools } from '../src/tools/artifacts.js';
 import { createAsyncTaskTools } from '../src/tools/async-tasks.js';
+import { Value } from 'typebox/value';
 import { stubWeb } from './web-fixtures.js';
+
+const asyncTools = createAsyncTaskTools({
+  create: () => { throw new Error('catalog only'); },
+  status: () => ({ tasks: [] }),
+  cancel: () => { throw new Error('catalog only'); },
+  send: () => { throw new Error('catalog only'); },
+  resume: () => { throw new Error('catalog only'); },
+  group: () => { throw new Error('catalog only'); },
+});
+
+test('定向修改子任务的工具要求正整数代次', () => {
+  const inputs = {
+    task_cancel: {},
+    task_resume: { instruction: '继续执行' },
+    task_send: { mode: 'steer', text: '补充指令' },
+  };
+  for (const [name, fields] of Object.entries(inputs)) {
+    const { parameters, prepareArguments } = asyncTools.find(tool => tool.name === name)!;
+    const params = { taskId: 'task-a', ...fields };
+    assert.equal(Value.Check(parameters, params), false);
+    assert.throws(() => prepareArguments!(params), /runSeq/);
+    for (const runSeq of [0, -1, 1.5, '1', true, Number.MAX_SAFE_INTEGER + 1]) {
+      const invalid = { ...params, runSeq };
+      assert.equal(Value.Check(parameters, invalid), false);
+      assert.throws(() => prepareArguments!(invalid), /runSeq/);
+    }
+    assert.equal(Value.Check(parameters, { ...params, runSeq: 1 }), true);
+    assert.deepEqual(prepareArguments!({ ...params, runSeq: 1 }), { ...params, runSeq: 1 });
+  }
+});
 
 /** catalog 是 UI 投影：名称、顺序和四项元数据必须与真实注册的工具一致，避免两处漂移。 */
 test('toolCatalog 与注册工具的名称、顺序和元数据一致', () => {
@@ -32,11 +63,7 @@ test('toolCatalog 与注册工具的名称、顺序和元数据一致', () => {
       phoneScreenshot: async () => undefined,
     }),
     ...new TaskTracker().tools(),
-    ...createAsyncTaskTools({
-      create: () => { throw new Error('catalog only'); },
-      status: () => ({ tasks: [] }),
-      cancel: () => { throw new Error('catalog only'); },
-    }),
+    ...asyncTools,
   ];
   const catalog = toolCatalog();
   assert.deepEqual(catalog.map(tool => tool.name), registered.map(tool => tool.name));

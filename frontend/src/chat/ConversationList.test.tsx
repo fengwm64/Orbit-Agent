@@ -92,4 +92,26 @@ describe('会话操作', () => {
     await user.click(screen.getByRole('button', { name: '永久删除' }));
     expect(callbacks.onDelete).not.toHaveBeenCalled();
   });
+
+  it('[M2] 展示 unreadSubagentCount 红点徽标并与 runningSubagentCount 协调排布', () => {
+    const list: ConversationSummary[] = [
+      {
+        id: 'u1', title: '有未读且运行中', createdAt: '2026-12-04T08:00:00Z', updatedAt: '2026-12-04T10:00:00Z',
+        model: 'model', status: 'idle', busy: false, runningSubagentCount: 1, unreadSubagentCount: 2,
+      },
+      {
+        id: 'u2', title: '仅未读', createdAt: '2026-12-04T08:00:00Z', updatedAt: '2026-12-04T09:50:00Z',
+        model: 'model', status: 'completed', busy: false, runningSubagentCount: 0, unreadSubagentCount: 1,
+      },
+      {
+        id: 'u3', title: '全部已读', createdAt: '2026-12-04T08:00:00Z', updatedAt: '2026-12-04T09:40:00Z',
+        model: 'model', status: 'completed', busy: false, runningSubagentCount: 0, unreadSubagentCount: 0,
+      },
+    ];
+    render(<ConversationList {...props()} conversations={list} selectedId="u1" />);
+    expect(screen.getByLabelText('2 个后台任务未读')).toHaveTextContent('2');
+    expect(screen.getByLabelText('1 个后台任务运行中')).toHaveTextContent('1');
+    expect(screen.getByLabelText('1 个后台任务未读')).toHaveTextContent('1');
+    expect(screen.queryByLabelText('0 个后台任务未读')).not.toBeInTheDocument();
+  });
 });

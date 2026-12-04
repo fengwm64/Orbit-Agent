@@ -1,8 +1,8 @@
 import { TurnCoordinator } from './turn-coordinator.js';
 import type { SubagentService } from '../subagent/service.js';
-import { taskSummary, type DeliveryBatch } from '../subagent/ledger.js';
+import { TaskGroupConflict, taskSummary, type DeliveryBatch } from '../subagent/ledger.js';
 import { reportHistory, type ReportTurn } from '../subagent/report.js';
-import { defaultCapabilities, type AsyncTaskCapability, type AsyncTaskSummary } from '../subagent/types.js';
+import { defaultCapabilities, type AsyncTaskCapability, type AsyncTaskGroupSummary, type AsyncTaskSummary } from '../subagent/types.js';
 import type { AsyncTaskActions } from '../tools/async-tasks.js';
 import { ArtifactStore } from '../artifacts/store.js';
 import type { ComputerDriver } from '../computer/driver.js';
@@ -17,6 +17,20 @@ import { ConversationStore } from './conversation-store.js';
 import type { TitleGenerator } from './title-generator.js';
 import { EnvironmentControlConflict, Workspace, type WorkspaceAgent, type WorkspaceEvent } from './workspace.js';
 
+export function asyncTaskCapabilities(value: unknown): AsyncTaskCapability[] | undefined {
+  if (value === undefined) return;
+  if (!Array.isArray(value) || value.some(capability => !supportedCapabilities.includes(capability)) ||
+      new Set(value).size !== value.length) {
+    throw new AsyncTaskInputError('capabilities 支持不重复的 web、computer、browser 和 phone。');
+  }
+  return value;
+}
+
+export function requiredTaskText(value: unknown, name: string) {
+  if (typeof value !== 'string' || !value.trim()) throw new AsyncTaskInputError(`${name} 必须为非空文本。`);
+  return value.trim();
+}
+
 const supportedCapabilities: readonly AsyncTaskCapability[] = [...defaultCapabilities, 'phone'];
 
 export class AsyncTaskInputError extends Error {}
@@ -28,6 +42,7 @@ export interface ConversationSummary {
   id: string; title: string; createdAt: string; updatedAt: string;
   model: string; status: string; busy: boolean; taskId?: string;
   runningSubagentCount?: number;
+  unreadSubagentCount?: number;
   titleSource?: 'new' | 'fallback' | 'generated' | 'manual';
 }
 export type ConversationSnapshot = ReturnType<Workspace['state']> & {
@@ -36,6 +51,7 @@ export type ConversationSnapshot = ReturnType<Workspace['state']> & {
   conversation: ConversationSummary;
   events: WorkspaceEvent[];
   asyncTasks: AsyncTaskSummary[];
+  taskGroups: AsyncTaskGroupSummary[];
 };
 
 export interface GlobalWorkspaceEvent extends WorkspaceEvent {
@@ -124,16 +140,22 @@ export class SessionRegistry {
   }
 
   private withTaskCount(summary: ConversationSummary): ConversationSummary {
-    return this.subagents ? { ...summary, runningSubagentCount: this.subagents.ledger.countActive(summary.id) } : summary;
+    const ledger = this.subagents?.ledger;
+    return ledger ? { ...summary, runningSubagentCount: ledger.countActive(summary.id),
+      unreadSubagentCount: ledger.countUnread(summary.id) } : summary;
   }
 
   async startSubagents() {
+    const emit = (conversationId: string, event: string, fields: Record<string, unknown>) => {
+      if (this.stores.has(conversationId) && !this.deleting.has(conversationId)) {
+        this.emit(conversationId, { sequence: 0, timestamp: new Date().toISOString(), event, ...fields });
+      }
+    };
     await this.subagents?.start({
-      change: (event, task) => {
-        if (this.stores.has(task.conversationId) && !this.deleting.has(task.conversationId)) {
-          this.emit(task.conversationId, { sequence: 0, timestamp: new Date().toISOString(), event, task });
-        }
-      },
+      change: (event, task) => emit(task.conversationId, event, { task }),
+      event: (id, taskEvent) => emit(id, 'async_task_event', { taskId: taskEvent.taskId, runSeq: taskEvent.runSeq, taskEvent }),
+      command: (id, command) => emit(id, 'async_task_command_updated', { taskId: command.taskId, runSeq: command.runSeq, command }),
+      group: group => emit(group.conversationId, 'async_task_group_updated', { group }),
       wake: id => this.wakeReport(id),
     });
   }
@@ -144,19 +166,16 @@ export class SessionRegistry {
     if (!workspace) throw new Error('会话不存在。');
     const service = this.subagents;
     if (!service) throw new Error('异步子任务服务未配置。');
-    const { title, instruction, capabilities, model } = input;
-    if (Object.keys(input).some(key => !['title', 'instruction', 'capabilities', 'model'].includes(key))) {
+    const { title, capabilities, model, groupId } = input;
+    if (Object.keys(input).some(key => !['title', 'instruction', 'capabilities', 'model', 'groupId'].includes(key))) {
       throw new AsyncTaskInputError('子任务请求包含未知字段。');
     }
-    if (typeof instruction !== 'string' || !instruction.trim()) throw new AsyncTaskInputError('instruction 必须为非空文本。');
+    const instruction = requiredTaskText(input.instruction, 'instruction');
+    const group = groupId === undefined ? undefined : requiredTaskText(groupId, 'groupId');
     if (title !== undefined && (typeof title !== 'string' || !title.trim())) throw new AsyncTaskInputError('title 必须为非空文本。');
     if (model !== undefined && !this.models().some(choice => choice.id === model)) throw new AsyncTaskInputError('请选择项目已配置的模型。');
-    if (capabilities !== undefined && (!Array.isArray(capabilities) ||
-      capabilities.some(capability => !supportedCapabilities.includes(capability)) || new Set(capabilities).size !== capabilities.length)) {
-      throw new AsyncTaskInputError('capabilities 支持不重复的 web、computer、browser 和 phone。');
-    }
     return service.create(id, { title: typeof title === 'string' ? title.trim() : Array.from(instruction.trim().replace(/\s+/g, ' ')).slice(0, 80).join(''),
-      instruction: instruction.trim(), capabilities: capabilities ?? [...defaultCapabilities], model: typeof model === 'string' ? model : workspace.summary().model,
+      instruction, groupId: group, capabilities: asyncTaskCapabilities(capabilities) ?? [...defaultCapabilities], model: typeof model === 'string' ? model : workspace.summary().model,
       originLeafId: workspace.originLeafId() });
   }
 
@@ -171,13 +190,43 @@ export class SessionRegistry {
         if (!run) throw new Error('子任务不存在。');
         return { task: taskSummary(run) };
       },
-      cancel: (taskId, reason) => {
-        const result = service.cancel(id, taskId, reason);
+      send: (taskId, mode, text, runSeq) => {
+        const response = service.send(id, taskId, mode, requiredTaskText(text, 'text'), 'main_agent', runSeq);
+        if (!response) throw new Error('子任务不存在。');
+        return response;
+      },
+      resume: (taskId, instruction, runSeq) => {
+        const task = this.resumeAsyncTask(id, taskId, runSeq, instruction);
+        if (!task) throw new Error('子任务不存在。');
+        return task;
+      },
+      group: ({ action, groupId, title }) => {
+        if (this.closing) throw new WorkspaceClosingError();
+        if (action === 'open') {
+          if (groupId !== undefined) throw new AsyncTaskInputError('打开任务组时只能指定 title。');
+          return service.openGroup(id, title === undefined ? undefined : requiredTaskText(title, 'title'));
+        }
+        if (title !== undefined) throw new AsyncTaskInputError('封组时只能指定 groupId。');
+        const group = service.sealGroup(id, requiredTaskText(groupId, 'groupId'));
+        if (!group) throw new TaskGroupConflict('任务组不存在。');
+        return group;
+      },
+      cancel: (taskId, runSeq, reason) => {
+        const result = service.cancel(id, taskId, runSeq, reason);
         if (!result) throw new Error('子任务不存在。');
         return result;
       },
     };
   }
+
+  resumeAsyncTask(id: string, taskId: string, runSeq: number, instruction: unknown, capabilities?: unknown) {
+    if (this.closing) throw new WorkspaceClosingError();
+    const workspace = this.get(id);
+    if (workspace) return this.subagents?.resume(id, taskId, runSeq, requiredTaskText(instruction, 'instruction'),
+      workspace.originLeafId(), asyncTaskCapabilities(capabilities));
+  }
+
+  get eventCursor() { return this.cursor; }
 
   has(id: string) { return this.stores.has(id); }
 
@@ -353,7 +402,7 @@ export class SessionRegistry {
     if (!workspace) return undefined;
     return { ...workspace.state(), serverId: this.serverId, cursor: this.cursor,
       conversation: this.withTaskCount(workspace.summary()), events: workspace.eventsAfter(0),
-      asyncTasks: this.subagents?.list(id) ?? [] };
+      asyncTasks: this.subagents?.list(id) ?? [], taskGroups: this.subagents?.ledger.groups(id) ?? [] };
   }
 
   reserveInput(id: string) {
@@ -409,7 +458,7 @@ export class SessionRegistry {
     const service = this.subagents!;
     let batches: DeliveryBatch[] = [];
     for (const batch of service.ledger.deliveries(id)) {
-      if (batch.state !== 'pending' || batch.attempts) {
+      if (batch.groupId || batch.state !== 'pending' || batch.attempts) {
         if (!batches.length) batches.push(batch);
         break;
       }
