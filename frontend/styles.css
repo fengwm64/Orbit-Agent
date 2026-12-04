@@ -237,7 +237,6 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 .conversation-stage.is-empty { overflow-y: auto; }
 .is-empty .message-stream { display: none; }
 .is-empty .composer-dock { margin-block: auto; padding-block: 16px; }
-.is-empty .composer-area { background: transparent; }
 .welcome, .suggestions { animation: appear var(--enter); }
 .is-empty .composer { animation: fade-in var(--enter); }
 .conversation-stage:not(.is-empty) .composer {
@@ -810,7 +809,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 .suggestions button { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 20px; background: var(--surface); color: var(--text); font-size: 10px; box-shadow: var(--shadow-sm); }
 .suggestions button:hover { border-color: var(--line-strong); background: var(--surface-subtle); }
 .suggestions svg { color: var(--faint); }
-.composer-area { padding: 8px 24px 9px; background: linear-gradient(to bottom, color-mix(in srgb, var(--page) 93%, transparent), var(--page) 25%); flex-shrink: 0; }
+.composer-area { padding: 8px 24px 9px; flex-shrink: 0; }
 
 .composer { width: min(100%, var(--chat-width)); margin: 0 auto; border: 1px solid var(--line-strong); border-radius: 26px; background: var(--surface); box-shadow: 0 3px 14px #00000006, 0 1px 2px #00000004; display: flex; flex-direction: column; }
 .composer:focus-within { border-color: var(--faint); box-shadow: 0 0 0 3px light-dark(#17171708, #ffffff12), 0 3px 14px #00000006; }
