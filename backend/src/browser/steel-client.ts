@@ -1,3 +1,4 @@
+import type { ResourceArbiter } from '../environment/resource-arbiter.js';
 /**
  * Steel Browser（L6，pve1 VM130 orbit-steel）的薄 fetch 封装——BrowserDriver
  * 的唯一 HTTP 出口。不引入 steel-sdk（PoC 判定：鉴权头需 hack、files.deleteAll
@@ -14,7 +15,7 @@
 
 /** 可恢复的浏览器级失败：工具层映射为 isError + 指引文本，不终止任务（phone_unavailable 同风格）。 */
 export class SteelDriverError extends Error {
-  constructor(readonly code: 'browser_unavailable', message: string) {
+  constructor(readonly code: 'browser_unavailable', message: string, readonly httpStatus?: number) {
     super(message);
     this.name = 'SteelDriverError';
   }
@@ -128,6 +129,7 @@ export interface SteelClientOptions {
   token: string;
   /** 测试注入的 HTTP 实现；生产用全局 fetch。 */
   fetchFn?: typeof fetch;
+  arbiter?: ResourceArbiter;
   /** 单次往返上限（毫秒）；默认 90s——Commands 单 execution 60s 硬顶 + 余量。 */
   requestTimeoutMs?: number;
 }
@@ -137,6 +139,7 @@ const REQUEST_TIMEOUT_MS = 90_000;
 export class SteelClient {
   private readonly fetchFn: typeof fetch;
   private readonly requestTimeoutMs: number;
+  private readonly executions = new Map<string, (confirmed: boolean) => void>();
 
   constructor(private readonly options: SteelClientOptions) {
     this.fetchFn = options.fetchFn ?? globalThis.fetch;
@@ -148,17 +151,25 @@ export class SteelClient {
   async createSession(viewport: SteelViewport, options?: { sessionContext?: BrowserContext; signal?: AbortSignal }): Promise<SteelSession> {
     const body: Record<string, unknown> = { dimensions: { width: viewport.width, height: viewport.height } };
     if (options?.sessionContext) body.sessionContext = options.sessionContext;
-    return this.postJson('/v1/sessions', body, options?.signal) as Promise<SteelSession>;
+    return this.mutation(undefined, options?.signal,
+      () => this.postJson('/v1/sessions', body, options?.signal) as Promise<SteelSession>, session => !!session.id);
   }
 
   async releaseSession(sessionId: string, signal?: AbortSignal): Promise<void> {
-    await this.postJson(`/v1/sessions/${encodeURIComponent(sessionId)}/release`, {}, signal);
+    try {
+      await this.mutation(sessionId, signal, () => this.postJson(`/v1/sessions/${encodeURIComponent(sessionId)}/release`, {}, signal), () => true, true);
+    } catch (error) {
+      if (error instanceof SessionEndedError) this.options.arbiter?.confirmBrowserRelease(sessionId);
+      throw error;
+    }
+    this.options.arbiter?.confirmBrowserRelease(sessionId);
   }
 
   /** 健康检查与终态核验（e2e 用）；响应外层是 {"sessions":[...]}。 */
   async listSessions(signal?: AbortSignal): Promise<SteelSession[]> {
     const data = await this.getJson('/v1/sessions', signal) as { sessions?: SteelSession[] };
-    return data.sessions ?? [];
+    if (!Array.isArray(data.sessions)) throw new SteelDriverError('browser_unavailable', 'Steel 未返回会话列表。');
+    return data.sessions;
   }
 
   // ── 页面动作与观察（Commands API） ──────────────────────────────────────────
@@ -172,19 +183,75 @@ export class SteelClient {
    */
   async commands(sessionId: string, commands: Record<string, unknown>[], options?: CommandsOptions & { signal?: AbortSignal }): Promise<SteelCommandsResponse> {
     const { after, idempotencyKey, signal } = options ?? {};
-    return this.postJson(`/v1/sessions/${encodeURIComponent(sessionId)}/commands`, after ? { commands, after } : { commands }, signal, {
-      'Idempotency-Key': idempotencyKey ?? crypto.randomUUID(),
-    }) as Promise<SteelCommandsResponse>;
+    const token = idempotencyKey ?? crypto.randomUUID();
+    const settle = this.options.arbiter?.beginRequest('browser', Date.now() + this.requestTimeoutMs,
+      { requestToken: token, sessionId, signal });
+    try {
+      const response = await this.postJson(`/v1/sessions/${encodeURIComponent(sessionId)}/commands`,
+        after ? { commands, after } : { commands }, signal, { 'Idempotency-Key': token }) as SteelCommandsResponse;
+      const id = response.id || response.execution?.id;
+      if (settle && response.state === 'running' && id) {
+        settle.identify(id);
+        this.executions.set(id, settle);
+      }
+      else settle?.(this.terminal(response));
+      return response;
+    } catch (error) {
+      settle?.(this.rejected(error));
+      throw error;
+    }
   }
 
   /** 轮询仍在运行中的 execution（服务端最多等待 20 秒返回当前态）。 */
   async getExecution(sessionId: string, executionId: string, signal?: AbortSignal): Promise<SteelCommandsResponse> {
-    return this.getJson(`/v1/sessions/${encodeURIComponent(sessionId)}/commands/executions/${encodeURIComponent(executionId)}`, signal) as Promise<SteelCommandsResponse>;
+    try {
+      const response = await this.getJson(`/v1/sessions/${encodeURIComponent(sessionId)}/commands/executions/${encodeURIComponent(executionId)}`, signal) as SteelCommandsResponse;
+      if (this.terminal(response)) this.finishExecution(executionId, true);
+      return response;
+    } catch (error) {
+      if (error instanceof SessionEndedError) this.finishExecution(executionId, true);
+      throw error;
+    }
   }
 
   /** 取消运行中的 execution；已完成的 execution 会原样返回记录。 */
   async cancelExecution(sessionId: string, executionId: string, signal?: AbortSignal): Promise<SteelCommandsResponse> {
-    return this.postJson(`/v1/sessions/${encodeURIComponent(sessionId)}/commands/executions/${encodeURIComponent(executionId)}/cancel`, {}, signal) as Promise<SteelCommandsResponse>;
+    try {
+      const response = await this.postJson(`/v1/sessions/${encodeURIComponent(sessionId)}/commands/executions/${encodeURIComponent(executionId)}/cancel`, {}, signal) as SteelCommandsResponse;
+      if (this.terminal(response)) this.finishExecution(executionId, true);
+      return response;
+    } catch (error) {
+      if (error instanceof SessionEndedError) this.finishExecution(executionId, true);
+      throw error;
+    }
+  }
+
+  finishExecution(id: string, confirmed: boolean) {
+    this.executions.get(id)?.(confirmed);
+    this.executions.delete(id);
+  }
+
+  private terminal(response: SteelCommandsResponse) {
+    return ['completed', 'failed', 'cancelled', 'timeout', 'stopped'].includes(response.state);
+  }
+
+  private rejected(error: unknown) {
+    return error instanceof SessionEndedError || error instanceof InvalidAfterTokenError ||
+      (error instanceof SteelRequestRejected && error.status < 500) ||
+      (error instanceof SteelDriverError && error.httpStatus !== undefined && error.httpStatus < 500);
+  }
+
+  private async mutation<T>(sessionId: string | undefined, signal: AbortSignal | undefined,
+    execute: () => Promise<T>, confirmed = (_: T) => true, release = false) {
+    const settle = this.options.arbiter?.beginRequest('browser', Date.now() + this.requestTimeoutMs, { sessionId, signal, release });
+    try {
+      const result = await execute();
+      settle?.(confirmed(result));
+      return result;
+    } catch (error) {
+      settle?.(this.rejected(error));
+      throw error;
+    }
   }
 
   // ── 文件（REST /files） ────────────────────────────────────────────────────
@@ -210,11 +277,12 @@ export class SteelClient {
     const form = new FormData();
     form.append('path', name);
     form.append('file', new Blob([new Uint8Array(data)]), name);
-    const response = await this.roundTrip(`/v1/sessions/${encodeURIComponent(sessionId)}/files`, {
-      method: 'POST',
-      body: form,
-    }, signal);
-    return JSON.parse(new TextDecoder().decode(await response.bytes())) as SteelFileInfo;
+    return this.mutation(sessionId, signal, async () => {
+      const response = await this.roundTrip(`/v1/sessions/${encodeURIComponent(sessionId)}/files`, {
+        method: 'POST', body: form,
+      }, signal);
+      return JSON.parse(new TextDecoder().decode(await response.bytes())) as SteelFileInfo;
+    });
   }
 
   // ── 登录态导出导入（GET /context + create sessionContext 注入） ────────────
@@ -300,11 +368,11 @@ export function classifySteelError(status: number, body: SteelErrorBody): Error 
   }
   if (status === 401) {
     return new SteelDriverError('browser_unavailable',
-      `浏览器沙盒鉴权失败（401）：${body.message}。请检查 backend/.env 的 STEEL_API_TOKEN。`);
+      `浏览器沙盒鉴权失败（401）：${body.message}。请检查 backend/.env 的 STEEL_API_TOKEN。`, status);
   }
   if (status === 429) {
     return new SteelDriverError('browser_unavailable',
-      `浏览器沙盒繁忙（429 ${body.code}）：${body.message}。可稍后重试。`);
+      `浏览器沙盒繁忙（429 ${body.code}）：${body.message}。可稍后重试。`, status);
   }
   if (status >= 500) {
     return new SteelDriverError('browser_unavailable', `浏览器沙盒暂时不可用（${body.code}）：${body.message}`);

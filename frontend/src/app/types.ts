@@ -91,6 +91,46 @@ export interface AsyncTaskWaitingQuestion {
   askedAt: string;
 }
 
+export type ExclusiveResourceKind = 'phone' | 'browser';
+
+export interface AsyncTaskWaitingResource {
+  resources: ExclusiveResourceKind[];
+  reason: string;
+  fenced?: boolean;
+  fencedUntil?: string;
+  queuedAt: string;
+}
+
+export interface ExclusiveResourceFenceState {
+  resource: ExclusiveResourceKind;
+  fenced: boolean;
+  reason?: string;
+  fencedUntil?: string;
+  owner?: { kind: 'main' | 'subagent' | 'user_takeover'; id: string; runSeq?: number };
+}
+
+export interface DeferredReportBatch {
+  batchId: string;
+  conversationId: string;
+  reason: 'deferred_archived' | 'orphaned_branch' | 'cross_branch';
+  taskIds: string[];
+  titles: string[];
+  groupId?: string;
+  createdAt: string;
+}
+
+export type DeliveryState =
+  | 'none'
+  | 'pending'
+  | 'injecting'
+  | 'injected'
+  | 'reported'
+  | 'paused_by_user'
+  | 'report_failed'
+  | 'deferred_archived'
+  | 'orphaned_branch'
+  | 'cross_branch';
+
 export type AsyncTaskGroupState = 'open' | 'sealed' | 'batched';
 export interface AsyncTaskGroupMember {
   taskId: string;
@@ -106,6 +146,8 @@ export interface AsyncTaskGroupSummary {
   version?: number;
   members: AsyncTaskGroupMember[];
   batchId?: string;
+  crossBranch?: boolean;
+  deliveryState?: DeliveryState;
   createdAt: string;
   updatedAt: string;
 }
@@ -175,19 +217,14 @@ export interface AsyncTaskSummary {
   artifacts: AsyncTaskArtifactRef[];
   groupId?: string;
   waitingQuestion?: AsyncTaskWaitingQuestion;
+  waitingResource?: AsyncTaskWaitingResource;
+  waitDeadlineAt?: string;
+  branchEligible?: boolean;
+  deliveryBatchId?: string;
   userReadAt?: string;
   unread?: boolean;
   unreadToken?: string;
-  deliveryState?:
-    | 'none'
-    | 'pending'
-    | 'injecting'
-    | 'injected'
-    | 'reported'
-    | 'paused_by_user'
-    | 'report_failed'
-    | 'deferred_archived'
-    | 'orphaned_branch';
+  deliveryState?: DeliveryState;
 }
 
 const TERMINAL_ASYNC_TASK_STATUSES: ReadonlySet<AsyncTaskStatus> = new Set([
@@ -215,6 +252,9 @@ export interface ConversationSummary {
   titleSource?: 'new' | 'fallback' | 'generated' | 'manual';
   runningSubagentCount?: number;
   unreadSubagentCount?: number;
+  archived?: boolean;
+  archivedAt?: string;
+  deferredReportCount?: number;
 }
 export interface FileMetadata {
   name: string;
@@ -270,6 +310,8 @@ export interface ConversationSnapshot extends WorkspaceState {
   events: WorkspaceEvent[];
   asyncTasks?: AsyncTaskSummary[];
   taskGroups?: AsyncTaskGroupSummary[];
+  deferredBatches: DeferredReportBatch[];
+  resourceFences: ExclusiveResourceFenceState[];
 }
 export interface ToolMetadata {
   name: string; label: string; description: string; parameters: Record<string, unknown>;
@@ -282,13 +324,18 @@ export interface Bootstrap {
   tools: ToolMetadata[];
   /** 服务端是否配置了语音识别（DeepSeek ASR 代理）。 */
   asr?: boolean;
+  resourceFences?: ExclusiveResourceFenceState[];
 }
 export interface ConversationData {
   snapshot: ConversationSnapshot;
   events: WorkspaceEvent[];
   asyncTasks: AsyncTaskSummary[];
   taskGroups: AsyncTaskGroupSummary[];
+  deferredBatches: DeferredReportBatch[];
+  resourceFences: ExclusiveResourceFenceState[];
   latest: number;
+  syncing?: boolean;
+  syncError?: string;
 }
 export interface ObservationReference {
   id: string; observationId: string; capturedAt: string;

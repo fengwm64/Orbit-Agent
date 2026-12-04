@@ -199,15 +199,18 @@ async function formatEvalValue(
 export function createBrowserTools(
   driver: BrowserDriver,
   controlGate?: EnvironmentControlGate,
-  options?: { spillEvalValue?: EvalSpillHandler; capturePreview?: PreviewCaptureHandler },
+  options?: { spillEvalValue?: EvalSpillHandler; capturePreview?: PreviewCaptureHandler;
+    runBrowser?<T>(signal: AbortSignal | undefined, operation: () => Promise<T>): Promise<T> },
 ): ToolDefinition[] {
+  const runBrowser = <T>(signal: AbortSignal | undefined, operation: () => Promise<T>) =>
+    options?.runBrowser ? options.runBrowser(signal, operation) : operation();
   const actPolicy = { maxCommands: driver.batchLimit };
 
   const observe: ToolDefinition<ReturnType<typeof browserObserveMetadata>['parameters']> = {
     ...browserObserveMetadata(), executionMode: 'sequential',
     async execute(_id, _params, signal) {
       try {
-        const observe = () => driver.observe(signal);
+        const observe = () => runBrowser(signal, () => driver.observe(signal));
         return observationContent(await (controlGate ? controlGate.runForAgent('browser', signal, observe) : observe()));
       } catch (error) {
         signal?.throwIfAborted();
@@ -237,7 +240,7 @@ export function createBrowserTools(
       }
       try {
         const steelCommands = translateCommandsForSteel(commands);
-        const execute = (tookOver = false) => tookOver ? undefined : driver.act(steelCommands, signal, { observe });
+        const execute = (tookOver = false) => tookOver ? undefined : runBrowser(signal, () => driver.act(steelCommands, signal, { observe }));
         const resultAfterControl = await (controlGate ? controlGate.runForAgent('browser', signal, execute) : execute());
         if (!resultAfterControl) {
           return { isError: true,
@@ -303,7 +306,9 @@ export function createBrowserTools(
         if (observe !== 'none' && !observation.screenshot && !hasDialogPending && !hasDownloadSucceeded
             && observation.url && observation.url !== 'about:blank'
             && options?.capturePreview && hasPreviewCommand) {
-          previewScreenshot = await options.capturePreview(signal).catch(() => undefined);
+          previewScreenshot = await (controlGate
+            ? controlGate.runForAgent('browser', signal, () => runBrowser(signal, () => options.capturePreview!(signal)))
+            : runBrowser(signal, () => options.capturePreview!(signal))).catch(() => undefined);
         }
         return { ...result,
           // Part 0 保存命令回执，Part 1 的大快照可在水位线投影时被占位。

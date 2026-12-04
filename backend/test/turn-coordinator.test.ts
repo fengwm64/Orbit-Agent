@@ -32,17 +32,21 @@ test('主会话并发运行，各自串行派发已受理的用户输入，并�
   assert.deepEqual(calls, [first, second]);
   assert(registry.get(first)!.busy);
   assert(registry.get(second)!.busy);
-  await registry.runAgentPhone(first, async () => {});
-  await assert.rejects(registry.runAgentPhone(second, async () => assert.fail('不能同时使用手机')), /另一个会话/);
-  await assert.rejects(registry.acquireEnvironmentControl(second, 'phone'), /另一个会话/);
+  await registry.acquireEnvironmentControl(first, 'phone');
+  const blocked = new AbortController();
+  const nextPhone = registry.runAgentExclusive(second, 'phone', blocked.signal, async () => assert.fail('不能同时使用手机'));
+  blocked.abort(new Error('测试取消等待'));
+  await assert.rejects(nextPhone, /测试取消等待/);
+  await assert.rejects(registry.acquireEnvironmentControl(second, 'phone'), /user_takeover/);
   assert.throws(() => registry.setPhoneDevice('另一个设备'), /任务运行中/);
+  await registry.releaseEnvironmentControl(first, 'phone');
 
   releases.get(first)!();
   await setImmediate();
   assert.deepEqual(calls, [first, second, first]);
   assert.equal(registry.get(first)!.state().taskId, queued);
   assert(registry.get(second)!.busy);
-  await registry.runAgentPhone(second, async () => {});
+  await registry.runAgentExclusive(second, 'phone', undefined, async () => {});
   releases.get(second)!();
   releases.get(first)!();
   await setImmediate();

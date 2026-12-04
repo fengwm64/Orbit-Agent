@@ -18,6 +18,7 @@ import { ArtifactStore } from '../artifacts/store.js';
 import { loadSteelToken } from '../app/config.js';
 import { EnvironmentManager } from '../environment/manager.js';
 import { probeEndpoint } from '../environment/probe.js';
+import type { ResourceArbiter, ResourceOwner } from '../environment/resource-arbiter.js';
 import type { EnvironmentControlGate } from '../environment/control-gate.js';
 import type { EnvironmentFactory } from '../environment/types.js';
 import { TaskTracker } from '../tools/task-state.js';
@@ -36,7 +37,7 @@ import type { SessionManager } from '@earendil-works/pi-coding-agent';
 export function defaultFactories(options: {
   phoneAddress: string; phoneRequestTimeoutMs: number;
   phoneDevice: DeviceIdentity;
-  browserInUse?(id: string): boolean;
+  arbiter?: ResourceArbiter;
   ensureDevice(signal: AbortSignal | undefined, options?: { serial?: string }): Promise<void>;
 }): { computer: EnvironmentFactory<ComputerDriver>; browser: EnvironmentFactory<BrowserDriver>; phone: EnvironmentFactory<PhoneRuntimeHandle> } {
   const gatewayHealth = `${harnessConfig.computer.gatewayUrl}/health`;
@@ -69,7 +70,7 @@ export function defaultFactories(options: {
           viewport: harnessConfig.browser.viewport,
           maxCommandsPerBatch: harnessConfig.browser.maxCommandsPerBatch,
           contextDir: join(CONTEXT_STAGING_DIR, id),
-          holdSession: options.browserInUse && (() => options.browserInUse!(id)),
+          arbiter: options.arbiter,
           autoSnapshotMaxChars: harnessConfig.browser.autoSnapshotMaxChars,
           ...(harnessConfig.browser.persistContext !== undefined ? { persistContext: harnessConfig.browser.persistContext } : {}),
           ...(harnessConfig.browser.idleTtlMs !== undefined ? { idleTtlMs: harnessConfig.browser.idleTtlMs } : {}),
@@ -98,7 +99,7 @@ export function defaultFactories(options: {
       },
       create: () => {
         const handle = new PhoneRuntimeHandle({
-          phoneAddress: options.phoneAddress, phoneRequestTimeoutMs: options.phoneRequestTimeoutMs,
+          arbiter: options.arbiter, phoneAddress: options.phoneAddress, phoneRequestTimeoutMs: options.phoneRequestTimeoutMs,
           identity: () => ({ serial: options.phoneDevice.serial, generation: options.phoneDevice.generation }),
           ensureDevice: (deviceSignal, deviceOptions) => options.ensureDevice(deviceSignal, deviceOptions),
         });
@@ -123,7 +124,10 @@ export async function prepareWorkspaceAgent(config: AppConfig, options: {
   artifacts?: ArtifactStore;
   asyncTasks?: AsyncTaskActions;
   synthesisScope?: () => SynthesisScope | undefined;
-  runPhone?: <T>(operation: () => Promise<T>) => Promise<T>;
+  runPhone?: <T>(signal: AbortSignal | undefined, operation: () => Promise<T>) => Promise<T>;
+  runBrowser?: <T>(signal: AbortSignal | undefined, operation: () => Promise<T>) => Promise<T>;
+  arbiter?: ResourceArbiter;
+  resourceOwner?: ResourceOwner;
   subagent?: { capabilities: readonly AsyncTaskCapability[] };
   controlGate?: EnvironmentControlGate;
   /** 当前设备的可变持有者：serial 可切换，generation 随切换递增。 */
@@ -151,7 +155,16 @@ export async function prepareWorkspaceAgent(config: AppConfig, options: {
     }) } : computer,
     options.environments?.browser ?? defaults.browser,
     options.environments?.phone ?? defaults.phone,
+    async (browser, dispose) => {
+      const session = browser.activeSessionId;
+      if (session && options.arbiter && options.resourceOwner) {
+        await options.arbiter.cleanupBrowser(options.resourceOwner, session,
+          dispose, async () => { await browser.abandon(); await dispose(); });
+      } else await dispose();
+    },
   ).handle(sessionId);
+  const runBrowser = <T>(signal: AbortSignal | undefined, operation: () => Promise<T>) =>
+    options.runBrowser ? options.runBrowser(signal, operation) : operation();
   let evalSpillSeq = 0;
   const allows = (capability: AsyncTaskCapability) => !options.subagent || options.subagent.capabilities.includes(capability);
   const artifacts = files?.store ?? options.artifacts ?? new ArtifactStore();
@@ -160,13 +173,14 @@ export async function prepareWorkspaceAgent(config: AppConfig, options: {
       observeAfter: options.subagent ? undefined : async signal => {
         if (options.controlGate?.isUserControlling('phone') || !env.phone.initialized) return undefined;
         const observe = () => env.phone.observeIfInitialized(signal);
-        return options.runPhone ? options.runPhone(observe) : observe();
+        return options.runPhone ? options.runPhone(signal, observe) : observe();
       },
       askHuman: options.askHuman, web: options.web, budget,
     }),
     ...(allows('phone') ? createDeferredPhoneTools(env.phone, options.controlGate, options.runPhone) : []),
     ...(allows('computer') ? createComputerTools(env.computer) : []),
     ...(allows('browser') ? createBrowserTools(env.browser, options.controlGate, {
+      runBrowser,
       spillEvalValue: allows('computer') ? async (content, ext, signal) => {
         const sandboxPath = `${GUEST_WORKSPACE}/.browser-eval/eval-${++evalSpillSeq}.${ext}`;
         await env.computer.writeFileBytes(sandboxPath, Buffer.from(content, 'utf8'), signal);
@@ -186,7 +200,9 @@ export async function prepareWorkspaceAgent(config: AppConfig, options: {
       browser: env.browser,
       computer: env.computer,
       phoneScreenshot: env.phone.screenshotIfInitialized,
-      runBrowser: options.controlGate && ((signal, operation) => options.controlGate!.runForAgent('browser', signal, operation)),
+      runBrowser: (signal, operation) => options.controlGate
+        ? options.controlGate.runForAgent('browser', signal, () => runBrowser(signal, operation))
+        : runBrowser(signal, operation),
       allows,
     }),
     ...tracker.tools(),
@@ -216,8 +232,7 @@ export async function prepareWorkspaceAgent(config: AppConfig, options: {
     beginTask() { tracker.reset(); budget.resetTask(); env.beginTask(); },
     async dispose() {
       unsubscribe();
-      await env.dispose();
-      await dispose();
+      try { await env.dispose(); } finally { await dispose(); }
     },
   });
 }

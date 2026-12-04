@@ -18,6 +18,7 @@ export class EnvironmentManager {
     private readonly computer: EnvironmentFactory<ComputerDriver>,
     private readonly browser: EnvironmentFactory<BrowserDriver>,
     private readonly phone: EnvironmentFactory<PhoneRuntimeHandle>,
+    private readonly disposeBrowser?: (driver: BrowserDriver, dispose: () => Promise<void>) => Promise<void>,
   ) {}
 
   /** 每会话幂等：同 sessionId 返回同一 handle，驱动实例不重复构造。 */
@@ -27,6 +28,7 @@ export class EnvironmentManager {
     const computer = this.computer.create(sessionId);
     const browser = this.browser.create(sessionId);
     const phone = this.phone.create(sessionId);
+    const disposeBrowser = this.disposeBrowser;
     const aggregate: AggregateEnvironment = {
       environments: [computer, browser, phone],
       handle: {
@@ -38,7 +40,9 @@ export class EnvironmentManager {
           // phone 是 no-op（物理资源）；computer/browser 各自吞错，收尾互不阻塞。
           for (const environment of aggregate.environments) {
             if (environment.kind === 'phone') continue;
-            await environment.dispose().catch(() => {});
+            const dispose = () => environment.dispose();
+            if (environment.kind === 'browser' && disposeBrowser) await disposeBrowser(browser.driver, dispose).catch(() => {});
+            else await dispose().catch(() => {});
           }
         },
       },

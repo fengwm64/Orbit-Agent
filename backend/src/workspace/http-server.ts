@@ -22,8 +22,10 @@ import { createSiteIconFetcher } from '../web/site-icon.js';
 import { probeFactory } from '../environment/probe.js';
 import type { EnvironmentFactory } from '../environment/types.js';
 import type { SessionRegistry } from './session-registry.js';
-import { AsyncTaskInputError, requiredTaskText, WorkspaceClosingError } from './session-registry.js';
-import { TaskGroupConflict, taskSummary } from '../subagent/ledger.js';
+import { AsyncTaskInputError, ConversationArchiveConflict, requiredTaskText, WorkspaceClosingError } from './session-registry.js';
+import { TaskGroupConflict } from '../subagent/ledger.js';
+import { ResourceConflict } from '../environment/resource-arbiter.js';
+import { phoneTarget, trackPhoneAction } from '../environment/remote-resource-checks.js';
 import { isRunSeq } from '../subagent/types.js';
 import { EnvironmentControlConflict } from './workspace.js';
 import { isBrowserControlRequest, isBrowserViewportRequest } from '../browser/control.js';
@@ -91,7 +93,7 @@ export function createWorkspaceServer(registry: SessionRegistry, config: UiConfi
       if (response.destroyed) return;
       if (!response.headersSent && !request.complete) response.setHeader('Connection', 'close');
       if (response.headersSent) response.destroy();
-      else json(response, error instanceof HttpError ? error.status : error instanceof AsyncTaskInputError ? 400 : error instanceof FileTooLarge ? 413 : error instanceof TaskGroupConflict || error instanceof EnvironmentControlConflict || error instanceof TransferClosed || error instanceof WorkspaceClosingError ? 409 : 500, { message: error instanceof Error ? error.message : String(error) });
+      else json(response, error instanceof HttpError ? error.status : error instanceof AsyncTaskInputError ? 400 : error instanceof FileTooLarge ? 413 : error instanceof ResourceConflict || error instanceof ConversationArchiveConflict || error instanceof TaskGroupConflict || error instanceof EnvironmentControlConflict || error instanceof TransferClosed || error instanceof WorkspaceClosingError ? 409 : 500, { message: error instanceof Error ? error.message : String(error) });
     });
     requests.add(pending);
     void pending.finally(() => requests.delete(pending));
@@ -158,20 +160,23 @@ export function createWorkspaceServer(registry: SessionRegistry, config: UiConfi
       const signal = AbortSignal.timeout(30000);
       try {
         const requestId = randomUUID();
-        let result: { status: string; error?: { code: string; message: string } };
+        const target = phoneTarget(config.phoneAddress, config.phoneRequestTimeoutMs, selected ?? resolvedSerial, base);
+        const track = async (operation: () => ReturnType<PhoneClient['tap']>) =>
+          trackPhoneAction(registry.arbiter, requestId, config.phoneRequestTimeoutMs, signal, operation, await target(signal));
+        let result: Awaited<ReturnType<PhoneClient['tap']>>;
         if (body.action === 'tap') {
-          result = await client.tap({ requestId, x: Number(body.x), y: Number(body.y), kind: 'tap', direct: true }, signal);
+          result = await track(() => client.tap({ requestId, x: Number(body.x), y: Number(body.y), kind: 'tap', direct: true }, signal));
         } else if (body.action === 'swipe') {
-          result = await client.swipe({ requestId,
+          result = await track(() => client.swipe({ requestId,
             startX: Number(body.startX), startY: Number(body.startY), endX: Number(body.endX), endY: Number(body.endY),
-            durationMs: Math.min(1500, Math.max(100, Math.round(Number(body.durationMs) || 400))), direct: true }, signal);
+            durationMs: Math.min(1500, Math.max(100, Math.round(Number(body.durationMs) || 400))), direct: true }, signal));
         } else if (body.action === 'key') {
-          result = await client.key({ requestId, key: String(body.key) as never, direct: true }, signal);
+          result = await track(() => client.key({ requestId, key: String(body.key) as never, direct: true }, signal));
         } else if (body.action === 'text') {
           const text = typeof body.text === 'string' ? body.text : '';
           if (!text.trim() || text.length > 500) throw new HttpError(400, '输入文本需为 1-500 个字符。');
           const mode = body.mode === 'replace' ? 'replace' : 'insert';
-          result = await client.inputText({ requestId, text, mode, direct: true }, signal);
+          result = await track(() => client.inputText({ requestId, text, mode, direct: true }, signal));
         } else throw new HttpError(400, '不支持的控制动作。');
         return json(response, 200, { status: result.status, error: result.error });
       } catch (error) {
@@ -212,6 +217,15 @@ export function createWorkspaceServer(registry: SessionRegistry, config: UiConfi
     if (url.pathname === '/api/bootstrap' && request.method === 'GET') return json(response, 200, { ...registry.bootstrap(), asr: Boolean(config.asr), tools: toolCatalog() });
     // L4 M3：统一健康探测面——并行探测三环境服务端点（网关/Steel/手机 RPC）。
     // 静态探测不经会话：单环境失败只进该条目的 unavailable，API 永不 5xx，其余环境照常返回。
+    if (url.pathname === '/api/environments/arbitration' && request.method === 'GET') {
+      requireSameOrigin(request, origin);
+      return json(response, 200, registry.arbitrationSnapshot());
+    }
+    const resetFence = /^\/api\/environments\/(phone|browser)\/reset-fence$/.exec(url.pathname);
+    if (resetFence && request.method === 'POST') {
+      requireSameOrigin(request, origin);
+      return json(response, 200, await registry.resetFence(resetFence[1] === 'phone' ? 'phone' : 'browser'));
+    }
     if (url.pathname === '/api/environments' && request.method === 'GET') {
       requireSameOrigin(request, origin);
       const environments = options.environments;
@@ -391,6 +405,21 @@ export function createWorkspaceServer(registry: SessionRegistry, config: UiConfi
       }
       const workspace = registry.get(id);
       if (!workspace) throw new HttpError(404, '会话不存在。');
+      if (request.method === 'POST') {
+        if (path === 'archive' || path === 'unarchive') {
+          requireSameOrigin(request, origin);
+          const conversation = registry.setArchived(id, path === 'archive');
+          if (path === 'archive') return json(response, 200, { cursor: registry.eventCursor, conversation });
+          return json(response, 200, { cursor: registry.eventCursor, conversation, deferredBatches: registry.deferredBatches(id) });
+        }
+        const importing = /^deliveries\/([^/]+)\/import$/.exec(path);
+        if (importing) {
+          requireSameOrigin(request, origin);
+          const accepted = await registry.importDelivery(id, decodeURIComponent(importing[1]));
+          if (!accepted) throw new HttpError(404, '汇报批次不存在。');
+          return json(response, 200, accepted);
+        }
+      }
       const asyncTaskPath = /^tasks\/([^/]+)(?:\/(cancel|detail|commands|resume|read|questions\/([^/]+)\/answer))?$/.exec(path);
       if (path === 'tasks' || path === 'task-groups' || asyncTaskPath) {
         requireSameOrigin(request, origin);
@@ -404,7 +433,7 @@ export function createWorkspaceServer(registry: SessionRegistry, config: UiConfi
             const run = subagents?.get(id, taskId);
             if (!run) throw new HttpError(404, '子任务不存在。');
             if (action === 'detail') return json(response, 200, { cursor: registry.eventCursor, ...subagents!.detail(id, taskId) });
-            return json(response, 200, { task: taskSummary(run) });
+            return json(response, 200, { task: subagents!.summary(run) });
           }
         }
         if (request.method === 'POST') {
@@ -413,8 +442,11 @@ export function createWorkspaceServer(registry: SessionRegistry, config: UiConfi
             return json(response, 201, { task: registry.createAsyncTask(id, await readJson(request, config.maxRequestBytes)) });
           }
           if (taskId && action && action !== 'detail') {
+            const writesTaskChat = action === 'commands' || !!rawQuestionId;
+            if (writesTaskChat) registry.assertTaskChatWritable(id);
             if (!subagents?.get(id, taskId)) throw new HttpError(404, '子任务不存在。');
             const body = await readJson(request, config.maxRequestBytes);
+            if (writesTaskChat) registry.assertTaskChatWritable(id);
             const fields = action === 'commands' ? ['type', 'text', 'runSeq'] : action === 'resume' ? ['instruction', 'capabilities', 'runSeq']
               : action === 'cancel' ? ['runSeq'] : action === 'read' ? ['runSeq', 'token'] : ['answer'];
             if (Object.keys(body).some(key => !fields.includes(key))) throw new AsyncTaskInputError('子任务请求包含未知字段。');
@@ -512,27 +544,30 @@ export function createWorkspaceServer(registry: SessionRegistry, config: UiConfi
         requireSameOrigin(request, origin);
         const kind = environmentControl[1] === 'browser' ? 'browser' : 'phone';
         const snapshot = environmentControl[2] === 'acquire' ? await registry.acquireEnvironmentControl(id, kind)
-          : await workspace.releaseEnvironmentControl(kind);
+          : await registry.releaseEnvironmentControl(id, kind);
         return json(response, 200, snapshot);
       }
       if (path === 'browser/viewport' && request.method === 'POST') {
         requireSameOrigin(request, origin);
         const body = await readJson(request, config.maxRequestBytes);
         if (!isBrowserViewportRequest(body)) throw new HttpError(400, '浏览器视口尺寸无效。');
-        return json(response, 200, await workspace.resizeBrowserViewport(body, responseSignal(response)));
+        const signal = responseSignal(response);
+        return json(response, 200, await registry.runBrowserView(id, signal, () => workspace.resizeBrowserViewport(body, signal)));
       }
       if (path === 'browser/control' && request.method === 'POST') {
         requireSameOrigin(request, origin);
         const body = await readJson(request, config.maxRequestBytes);
         if (!isBrowserControlRequest(body)) throw new HttpError(400, '浏览器控制动作或参数无效。');
-        return json(response, 200, await workspace.controlBrowser(body, responseSignal(response)));
+        const signal = responseSignal(response);
+        return json(response, 200, await registry.controlBrowser(id, () => workspace.controlBrowser(body, signal)));
       }
       if (request.method === 'GET') {
         if (path === 'environments/control' || path === 'browser/state' || path === 'browser/frame') {
           requireSameOrigin(request, origin);
           if (path === 'environments/control') return json(response, 200, workspace.controlGate.snapshot());
           if (path === 'browser/state') return json(response, 200, workspace.browserLiveState());
-          return json(response, 200, await workspace.browserLiveFrame(responseSignal(response)));
+          const signal = responseSignal(response);
+          return json(response, 200, await registry.runBrowserView(id, signal, () => workspace.browserLiveFrame(signal)));
         }
         const image = /^observations\/([^/]+)\/image$/.exec(path);
         if (image) {

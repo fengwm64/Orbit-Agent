@@ -3,7 +3,7 @@ import type { Workspace } from './workspace.js';
 
 /** 已受理的用户输入先排队，后台汇报只占用空闲的主会话。 */
 export class TurnCoordinator {
-  private readonly userTurns: { id: string; start(id: string): void }[] = [];
+  private readonly userTurns: { id: string; start(id: string): void; close?(): void }[] = [];
   private preparingInputs = 0;
   private closed = false;
 
@@ -26,13 +26,24 @@ export class TurnCoordinator {
     return id;
   }
 
+  atIdle<T>(operation: () => T): Promise<T> {
+    return new Promise((resolve, reject) => {
+      const close = () => reject(new Error('工作台正在关闭。'));
+      if (this.closed) return close();
+      this.userTurns.push({ id: randomUUID(), start: () => {
+        try { resolve(operation()); } catch (error) { reject(error); }
+      }, close });
+      this.drain();
+    });
+  }
+
   drain() {
     if (this.closed || this.workspace.busy) return;
     while (this.userTurns.length) {
       const { id, start } = this.userTurns.shift()!;
       try {
         start(id);
-        return;
+        if (this.workspace.busy) return;
       } catch (error) { this.workspace.rejectQueuedTurn(id, error); }
     }
     if (!this.preparingInputs) this.onIdle();
@@ -40,6 +51,9 @@ export class TurnCoordinator {
 
   close() {
     this.closed = true;
-    for (const { id } of this.userTurns.splice(0)) this.workspace.rejectQueuedTurn(id, new Error('工作台正在关闭。'));
+    for (const { id, close } of this.userTurns.splice(0)) {
+      if (close) close();
+      else this.workspace.rejectQueuedTurn(id, new Error('工作台正在关闭。'));
+    }
   }
 }

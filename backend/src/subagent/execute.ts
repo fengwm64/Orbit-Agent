@@ -34,17 +34,16 @@ export function persistedCommandIds(sqlitePath: string, taskId: string) {
 }
 
 export function createSubagentExecutor(config: AppConfig, options: Parameters<typeof prepareWorkspaceAgent>[1],
-  sqlitePath: string, phone?: {
-    run<T>(id: string, operation: () => Promise<T>): Promise<T>;
-    release(id: string): void;
-  }) {
+  sqlitePath: string) {
   return async (run: TaskRun, signal: AbortSignal, progress: (text: string) => void,
     onDispose: (dispose: () => Promise<void>) => void, interaction: SubagentInteraction) => {
     const file = sessionPath(sqlitePath, run.taskId);
     const manager = SessionManager.open(file, dirname(file), backendDirectory);
     const agent = await prepareWorkspaceAgent({ ...config, modelId: run.model ?? config.modelId }, {
       ...options, sessionId: run.taskId, subagent: { capabilities: run.capabilities }, askHuman: interaction.askHuman,
-      runPhone: phone ? operation => phone.run(run.taskId, operation) : undefined,
+      resourceOwner: { kind: 'subagent', id: run.taskId, runSeq: run.runSeq },
+      runPhone: (toolSignal, operation) => interaction.runExclusive('phone', toolSignal, operation),
+      runBrowser: (toolSignal, operation) => interaction.runExclusive('browser', toolSignal, operation),
     }, signal, undefined, manager);
     const { session } = agent;
     const { text: cleanText } = interaction;
@@ -105,7 +104,7 @@ export function createSubagentExecutor(config: AppConfig, options: Parameters<ty
     const abort = () => { void session.abort(); };
     onDispose(async () => {
       unsubscribe();
-      try { await agent.dispose(); } finally { phone?.release(run.taskId); }
+      await agent.dispose();
     });
     interaction.attach({
       streaming: () => session.isStreaming,

@@ -37,7 +37,7 @@
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { resizeWindow, type ResizeWindowOptions } from './cdp-window.js';
+import { WINDOW_REQUEST_TIMEOUT_MS, resizeWindow, type ResizeWindowOptions } from './cdp-window.js';
 import { browserControlCommands, clampBrowserViewport, liveScreenshot, type BrowserControlRequest } from './control.js';
 import {
   SteelClient,
@@ -402,7 +402,7 @@ export class BrowserDriver {
    * 时先收尾再懒重建（P1-1：在飞操作期间不释放，避免正在执行的浏览器动作
    * 被 release 打成 410）。
    */
-  async ensure(): Promise<string> {
+  async ensure(signal?: AbortSignal): Promise<string> {
     if (this.closed) throw new SteelDriverError('browser_unavailable', '浏览器驱动已关闭（dispose 后不能再绑定会话）。');
     if (this.finalize) {
       await this.finalize;
@@ -410,7 +410,7 @@ export class BrowserDriver {
     }
     if (this.sessionId && this.idleExpired && this.inFlight === 0 && !this.liveOperation) await this.finalizeSession();
     if (this.sessionId) return this.sessionId;
-    this.creating ??= this.createSession().finally(() => { this.creating = undefined; });
+    this.creating ??= this.createSession(signal).finally(() => { this.creating = undefined; });
     return this.creating;
   }
 
@@ -434,27 +434,29 @@ export class BrowserDriver {
     await this.client.releaseSession(active.id);
   }
 
-  private async createSession(): Promise<string> {
+  private async createSession(signal?: AbortSignal): Promise<string> {
     const savedContext = this.persistContext ? await this.loadSavedContext().catch(error => {
       console.error(`[browser] 读取已保存登录态失败，本次会话不注入：${error instanceof Error ? error.message : String(error)}`);
       return undefined;
     }) : undefined;
     const origin = new URL(this.options.baseUrl).origin;
     return withSteelLock(this.options.baseUrl, async () => {
+      signal?.throwIfAborted();
       await this.releaseStaleActiveSession(origin);
+      signal?.throwIfAborted();
       if (this.closed) {
         throw new SteelDriverError('browser_unavailable', '浏览器驱动已关闭（dispose 后不能再绑定会话）。');
       }
       let target = this.preferredViewport;
       let bounds = target ? { width: target.width, height: target.height + this.chromeHeight } : this.viewport;
-      const session = await this.client.createSession(bounds, { sessionContext: savedContext });
+      const session = await this.client.createSession(bounds, { sessionContext: savedContext, signal });
       const address = session.websocketUrl ?? this.options.baseUrl.replace(/^http/, 'ws');
       try {
         // A drawer resize can arrive while the create request is in flight and still sees no binding.
         while (!this.closed && this.preferredViewport && this.preferredViewport !== target) {
           target = this.preferredViewport;
           bounds = { width: target.width, height: target.height + this.chromeHeight };
-          const applied = await (this.options.resizeWindow ?? resizeWindow)(address, this.options.token, bounds);
+          const applied = await this.resizeWindowTracked(session.id, address, bounds, signal);
           if (applied) bounds = applied;
         }
         if (this.closed) throw new SteelDriverError('browser_unavailable', '浏览器驱动已关闭（dispose 后不能再绑定会话）。');
@@ -494,15 +496,15 @@ export class BrowserDriver {
    * ComputerDriver 同构：两个在飞调用先后收到 410 时，第一个已换绑到 B，
    * 第二个的迟到 410 无条件清空会把 B 变成孤儿——仅当绑定仍是失败会话才换绑。
    */
-  private withSession<T>(operation: (sessionId: string) => Promise<T>): Promise<T> {
+  private withSession<T>(signal: AbortSignal | undefined, operation: (sessionId: string) => Promise<T>): Promise<T> {
     const live = this.liveOperation;
-    const pending = live ? live.then(() => this.runAgentOperation(operation)) : this.runAgentOperation(operation);
+    const pending = live ? live.then(() => this.runAgentOperation(signal, operation)) : this.runAgentOperation(signal, operation);
     this.agentOperations.add(pending);
     return pending.finally(() => this.agentOperations.delete(pending));
   }
 
-  private async runAgentOperation<T>(operation: (sessionId: string) => Promise<T>): Promise<T> {
-    const sessionId = await this.ensure();
+  private async runAgentOperation<T>(signal: AbortSignal | undefined, operation: (sessionId: string) => Promise<T>): Promise<T> {
+    const sessionId = await this.ensure(signal);
     // P1-1：操作期间计入在飞，空闲释放（其他并发 ensure）不得在此期间
     // release 会话；计数含换绑重试段，避免重试前恰好越过 TTL 边界被释放。
     this.enterInFlight();
@@ -518,7 +520,7 @@ export class BrowserDriver {
         if (this.sessionId === sessionId) {
           this.clearBinding();
         }
-        const fresh = await this.ensure();
+        const fresh = await this.ensure(signal);
         const result = await operation(fresh);
         this.lastActivityAt = Date.now();
         return result;
@@ -532,7 +534,7 @@ export class BrowserDriver {
 
   /** snapshot interactive + screenshot PNG base64，全程走 Commands（不碰 quick action）。 */
   async observe(signal?: AbortSignal): Promise<BrowserObservation> {
-    return this.withSession(async sessionId => {
+    return this.withSession(signal, async sessionId => {
       const target = this.selectedUserTab ? { tab: this.selectedUserTab } : {};
       let response = await this.runCommands(sessionId, [
         { command: 'snapshot', interactive: true, ...target },
@@ -583,7 +585,7 @@ export class BrowserDriver {
     if (commands.length > this.maxCommands) {
       throw new SteelDriverError('browser_unavailable', `单批命令不能超过 ${this.maxCommands} 条（收到 ${commands.length} 条）。`);
     }
-    return this.withSession(async sessionId => {
+    return this.withSession(signal, async sessionId => {
       if (this.lastAgentScreenshotRevision !== undefined
           && this.lastAgentScreenshotRevision !== this.viewportRevision
           && hasCoordinateCommand(commands)) {
@@ -722,6 +724,20 @@ export class BrowserDriver {
     return meta;
   }
 
+  private async resizeWindowTracked(sessionId: string, address: string, bounds: SteelViewport,
+    signal?: AbortSignal, preferredUrl?: string) {
+    const settle = this.options.arbiter?.beginRequest('browser', Date.now() + WINDOW_REQUEST_TIMEOUT_MS, { sessionId, signal });
+    try {
+      const resize = this.options.resizeWindow ?? resizeWindow;
+      const result = await resize(address, this.options.token, bounds, { signal, preferredUrl });
+      settle?.(true);
+      return result;
+    } catch (error) {
+      settle?.(error instanceof SessionEndedError);
+      throw error;
+    }
+  }
+
   async resizeViewport(width: number, height: number, signal?: AbortSignal): Promise<BrowserObservation | undefined> {
     signal?.throwIfAborted();
     const target = clampBrowserViewport(width, height);
@@ -756,12 +772,7 @@ export class BrowserDriver {
           const tab = this.liveTab;
           const preferredUrl = this.lastObservation?.url
             ?? this.cachedTabs.find(entry => entry.tab === tab)?.url;
-          const applied = await (this.options.resizeWindow ?? resizeWindow)(
-            address,
-            this.options.token,
-            requestedBounds,
-            { signal, preferredUrl },
-          );
+          const applied = await this.resizeWindowTracked(sessionId, address, requestedBounds, signal, preferredUrl);
           const actualBounds = applied ?? requestedBounds;
           this.viewportRevision += 1;
           this.initialBounds = undefined;
@@ -1126,7 +1137,9 @@ export class BrowserDriver {
       this.lastAfter = undefined;
       response = await this.client.commands(sessionId, commands, { signal });
     }
-    response = await this.settleExecution(sessionId, response, signal);
+    const executionId = response.id || response.execution?.id;
+    try { response = await this.settleExecution(sessionId, response, signal); }
+    finally { if (executionId) this.client.finishExecution(executionId, false); }
     if (response.stopped?.code !== 'session_ended') {
       if (response.next) this.lastAfter = response.next;
       if (response.epoch !== undefined) {
@@ -1146,7 +1159,7 @@ export class BrowserDriver {
    * upload/files 里按名引用。
    */
   async uploadFile(name: string, data: Uint8Array, signal?: AbortSignal): Promise<SteelFileInfo> {
-    const sessionId = await this.ensure();
+    const sessionId = await this.ensure(signal);
     return this.client.filesUpload(sessionId, name, data, signal);
   }
 
@@ -1158,7 +1171,7 @@ export class BrowserDriver {
    */
   async collectDownloads(downloadNames: string[], signal?: AbortSignal): Promise<{ downloads: BrowserDownload[]; failed: BrowserDownloadFailure[] }> {
     if (downloadNames.length === 0) return { downloads: [], failed: [] };
-    const sessionId = await this.ensure();
+    const sessionId = await this.ensure(signal);
     const result = await this.pickupFiles(sessionId, downloadNames, signal);
     if (result.downloads.length > 0) {
       const merged = new Map(this.lastDownloads.map(item => [item.file, item]));
@@ -1284,6 +1297,14 @@ export class BrowserDriver {
    * 收尾前等在飞工具操作清零并等 ensure 落定（settleEnsure / create 后
    * closed 检查），在飞操作不被 410 打断、不留孤儿会话。
    */
+  get activeSessionId() { return this.sessionId; }
+
+  async abandon() {
+    this.closed = true;
+    await this.waitForInFlight();
+    this.resetBinding();
+  }
+
   async dispose(): Promise<void> {
     this.closed = true;
     await this.liveOperation;

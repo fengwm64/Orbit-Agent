@@ -69,7 +69,11 @@ maxTotalImageBytes = 10485760
 maxImages = 4
 
 [subagent]
-workerConcurrency = 4
+maxActiveRunning = 4
+maxWaitingTasks = 6
+askHumanTimeoutMs = 1800000
+takeoverTimeoutMs = 900000
+fenceSafetyMarginMs = 15000
 lockDurationMs = 30000
 reportCoalesceMs = 300
 reportMaxAttempts = 3

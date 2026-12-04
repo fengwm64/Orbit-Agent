@@ -4,6 +4,7 @@ import { request as httpsRequest } from 'node:https';
 import type { Duplex } from 'node:stream';
 import { SessionEndedError, type SteelViewport } from './steel-client.js';
 
+export const WINDOW_REQUEST_TIMEOUT_MS = 10_000;
 const MAX_MESSAGE = 8 * 1024 * 1024;
 const CLOSE_HANDSHAKE_TIMEOUT_MS = 500;
 const guid = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
@@ -138,7 +139,7 @@ export async function resizeWindow(
   signalOrOptions?: AbortSignal | ResizeWindowOptions,
 ): Promise<SteelViewport> {
   const options = signalOrOptions instanceof AbortSignal ? { signal: signalOrOptions } : (signalOrOptions ?? {});
-  const timeout = AbortSignal.timeout(10_000);
+  const timeout = AbortSignal.timeout(WINDOW_REQUEST_TIMEOUT_MS);
   const deadline = options.signal ? AbortSignal.any([timeout, options.signal]) : timeout;
   const socket = await connect(address, token, deadline);
   const abort = () => socket.destroy();

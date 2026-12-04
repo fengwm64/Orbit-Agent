@@ -1,13 +1,14 @@
 import { dirname, resolve } from 'node:path';
 import { acquireWorkspaceLock } from './instance-lock.js';
 import { ArtifactStore } from '../artifacts/store.js';
+import { adbPhoneFenceCheck, browserRemoteCheck } from '../environment/remote-resource-checks.js';
 import { SubagentService } from '../subagent/service.js';
 import { createSubagentExecutor } from '../subagent/execute.js';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { execFile } from 'node:child_process';
 import { parsePort, resolveDevice, forwardPhone, ensureAccessibility } from '@orbit/phone-host/transport';
-import { backendDirectory, loadConfig, loadDeepSeekApiKey, loadRedisUrl } from './config.js';
+import { backendDirectory, loadConfig, loadDeepSeekApiKey, loadRedisUrl, loadSteelToken } from './config.js';
 import { harnessConfig } from './harness-config.js';
 import { loadUiConfig, uiConfigUrl } from './ui-config.js';
 import { createDeepSeekWeb } from '../web/deepseek-web.js';
@@ -62,17 +63,21 @@ try {
       // L4 M3：三环境工厂（含静态 probe 配置）构造一次——既供各会话装配（environments 注入），
       // 也作为 GET /api/environments 的探测配置传给 http-server（不可变配置对象，跨请求共享安全）。
       let registry: SessionRegistry;
+      const artifacts = new ArtifactStore();
+      const subagents = new SubagentService({ policy, connection: { url: loadRedisUrl() }, artifacts, secrets: [config.apiKey, deepseekApiKey],
+        remoteChecks: {
+          browser: browserRemoteCheck(() => ({ baseUrl: harnessConfig.browser.baseUrl, token: loadSteelToken() }), policy.fenceSafetyMarginMs),
+          phone: adbPhoneFenceCheck(ui.phoneAddress, ui.phoneDevicePort, ui.phoneRequestTimeoutMs, () => phoneDevice.serial,
+            policy.fenceSafetyMarginMs),
+        },
+        execute: (...args) => executeSubagent(...args),
+      });
       const environments = defaultFactories({
         phoneAddress: ui.phoneAddress, phoneRequestTimeoutMs: ui.phoneRequestTimeoutMs,
-        phoneDevice, ensureDevice, browserInUse: (id): boolean => registry.browserInUse(id),
+        phoneDevice, ensureDevice, arbiter: subagents.arbiter,
       });
-      const artifacts = new ArtifactStore();
-      const agentOptions = { ...ui, web, phoneDevice, ensureDevice, environments, artifacts };
-      const subagents = new SubagentService({ policy, connection: { url: loadRedisUrl() }, artifacts, secrets: [config.apiKey, deepseekApiKey],
-        execute: createSubagentExecutor(config, agentOptions, policy.sqlitePath, {
-          run: (id, operation) => registry.runAgentPhone(id, operation),
-          release: id => registry.releaseAgentPhone(id),
-        }) });
+      const agentOptions = { ...ui, web, phoneDevice, ensureDevice, environments, artifacts, arbiter: subagents.arbiter };
+      const executeSubagent = createSubagentExecutor(config, agentOptions, policy.sqlitePath);
       close = () => subagents.close();
       registry = new SessionRegistry({ subagents, artifactStore: artifacts,
         root: fileURLToPath(new URL(ui.dataDir ?? './.data/workbench/', uiConfigUrl)),
@@ -83,7 +88,9 @@ try {
           { ...agentOptions, askHuman: workspace.askHuman, files: workspace.files, controlGate,
             asyncTasks: registry.asyncTaskActions(workspace.summary().id),
             synthesisScope: () => workspace.synthesisScope,
-            runPhone: operation => registry.runAgentPhone(workspace.summary().id, operation) },
+            resourceOwner: { kind: 'main', id: workspace.summary().id },
+            runPhone: (toolSignal, operation) => registry.runAgentExclusive(workspace.summary().id, 'phone', toolSignal, operation),
+            runBrowser: (toolSignal, operation) => registry.runAgentExclusive(workspace.summary().id, 'browser', toolSignal, operation) },
           signal, write, sessionManager, serviceTier) });
       close = () => registry.close();
       let stop!: () => void;

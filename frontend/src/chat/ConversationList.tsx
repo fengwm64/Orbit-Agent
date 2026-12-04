@@ -1,7 +1,24 @@
 import { useRef, useState, type FormEvent } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
-import { AlertCircle, CheckCircle2, CircleDashed, Clock3, MessageSquare, MoreHorizontal, PanelLeftClose, Pencil, Plus, Square, Trash2, X } from 'lucide-react';
+import {
+  AlertCircle,
+  Archive,
+  ArchiveRestore,
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  CircleDashed,
+  Clock3,
+  MessageSquare,
+  MoreHorizontal,
+  PanelLeftClose,
+  Pencil,
+  Plus,
+  Square,
+  Trash2,
+  X,
+} from 'lucide-react';
 import type { ConversationSummary } from '../app/types';
 import { Brand } from '../components/Brand';
 import { Button, IconButton } from '../components/Button';
@@ -31,21 +48,37 @@ function day(value: string) {
   const difference = Math.round((start - target) / 86400000);
   return difference === 0 ? '今天' : difference === 1 ? '昨天' : '更早';
 }
-export function ConversationList({ conversations, selectedId, maxTitleLength, onSelect, onCreate, onCollapse, onRename, onDelete }: {
+export function ConversationList({
+  conversations,
+  selectedId,
+  maxTitleLength,
+  onSelect,
+  onCreate,
+  onCollapse,
+  onRename,
+  onDelete,
+  onArchive,
+  onUnarchive,
+}: {
   conversations: ConversationSummary[]; selectedId?: string; maxTitleLength: number;
   onSelect(id: string): void; onCreate(): void; onCollapse(): void;
   onRename(id: string, title: string): Promise<void>; onDelete(id: string): Promise<void>;
+  onArchive?(id: string): Promise<void>; onUnarchive?(id: string): Promise<void>;
 }) {
   const [renaming, setRenaming] = useState<ConversationSummary>();
   const [deletingId, setDeletingId] = useState<string>();
   const [title, setTitle] = useState('');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
+  const [archivedOpen, setArchivedOpen] = useState(false);
+  const [archivingIds, setArchivingIds] = useState<Set<string>>(() => new Set());
   const conversationsRef = useRef(conversations);
   conversationsRef.current = conversations;
   const deleting = deletingId ? conversations.find(item => item.id === deletingId) : undefined;
   const deletingBlockReason = deleting ? deleteBlockedReason(deleting) : undefined;
-  const groups = conversations.reduce<Record<string, ConversationSummary[]>>((result, conversation) => {
+  const activeConversations = conversations.filter(item => !item.archived);
+  const archivedConversations = conversations.filter(item => item.archived === true);
+  const groups = activeConversations.reduce<Record<string, ConversationSummary[]>>((result, conversation) => {
     (result[day(conversation.updatedAt)] ??= []).push(conversation); return result;
   }, {});
   const openRename = (conversation: ConversationSummary) => { setTitle(conversation.title); setError(''); setRenaming(conversation); };
@@ -54,6 +87,23 @@ export function ConversationList({ conversations, selectedId, maxTitleLength, on
     if (deleteBlockedReason(latest)) return;
     setError('');
     setDeletingId(latest.id);
+  };
+  const handleArchiveToggle = async (conversation: ConversationSummary) => {
+    if (archivingIds.has(conversation.id)) return;
+    const action = conversation.archived ? onUnarchive : onArchive;
+    if (!action) return;
+    setArchivingIds(current => new Set(current).add(conversation.id));
+    try {
+      await action(conversation.id);
+    } catch {
+      // 错误由父层统一提示，避免未捕获拒绝。
+    } finally {
+      setArchivingIds(current => {
+        const next = new Set(current);
+        next.delete(conversation.id);
+        return next;
+      });
+    }
   };
   const close = () => { if (pending) return; setRenaming(undefined); setDeletingId(undefined); setError(''); };
   const rename = async (event: FormEvent) => {
@@ -78,60 +128,122 @@ export function ConversationList({ conversations, selectedId, maxTitleLength, on
     catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); }
     finally { setPending(false); }
   };
+
+  const renderConversationItem = (conversation: ConversationSummary) => {
+    const runningSubagents = conversation.runningSubagentCount ?? 0;
+    const unreadSubagents = conversation.unreadSubagentCount ?? 0;
+    const deferredReports = conversation.archived ? (conversation.deferredReportCount ?? 0) : 0;
+    const blockReason = deleteBlockedReason(conversation);
+    const deleteDisabled = Boolean(blockReason);
+    const archivePending = archivingIds.has(conversation.id);
+    return <div
+      key={conversation.id}
+      className={`history-item ${selectedId === conversation.id ? 'selected' : ''} ${conversation.busy ? 'is-busy' : ''} ${conversation.archived ? 'is-archived' : ''}`}
+      onClick={() => onSelect(conversation.id)}
+    >
+      <button type="button" className="history-select" aria-current={selectedId === conversation.id ? 'page' : undefined}>
+        <span className="history-title">{conversation.title}</span>
+        <span className="history-indicators">
+          {deferredReports > 0 && (
+            <span
+              className="history-deferred-badge"
+              title={`归档期间有 ${deferredReports} 个后台子任务已完成`}
+              aria-label={`归档期间有 ${deferredReports} 个已完成子任务`}
+            >
+              <span>+{deferredReports}</span>
+            </span>
+          )}
+          {unreadSubagents > 0 && (
+            <span
+              className="history-unread-badge"
+              title={`${unreadSubagents} 个后台任务有未读更新`}
+              aria-label={`${unreadSubagents} 个后台任务未读`}
+            >
+              <span className="history-unread-dot" aria-hidden="true" />
+              <span>{unreadSubagents}</span>
+            </span>
+          )}
+          {runningSubagents > 0 && (
+            <span
+              className="history-subagent-badge"
+              title={`${runningSubagents} 个后台任务运行中`}
+              aria-label={`${runningSubagents} 个后台任务运行中`}
+            >
+              <span className="history-subagent-dot" aria-hidden="true" />
+              <span>{runningSubagents}</span>
+            </span>
+          )}
+          {statusIcon(conversation)}
+        </span>
+      </button>
+      <div className="history-actions" onClick={event => event.stopPropagation()}>
+        <DropdownMenu.Root>
+          <DropdownMenu.Trigger asChild><IconButton label={`打开「${conversation.title}」操作菜单`}><MoreHorizontal size={17} /></IconButton></DropdownMenu.Trigger>
+          <DropdownMenu.Portal><DropdownMenu.Content className="history-menu" side="right" align="start" sideOffset={6} collisionPadding={8}>
+            <DropdownMenu.Item className="history-menu-item" onSelect={() => openRename(conversation)}><Pencil size={14} /><span>重命名</span></DropdownMenu.Item>
+            {conversation.archived && onUnarchive && (
+              <DropdownMenu.Item
+                className="history-menu-item"
+                disabled={archivePending}
+                onSelect={() => { if (!archivePending) void handleArchiveToggle(conversation); }}
+              >
+                <ArchiveRestore size={14} />
+                <span>取消归档</span>
+              </DropdownMenu.Item>
+            )}
+            {!conversation.archived && onArchive && (
+              <DropdownMenu.Item
+                className="history-menu-item"
+                disabled={archivePending}
+                onSelect={() => { if (!archivePending) void handleArchiveToggle(conversation); }}
+              >
+                <Archive size={14} />
+                <span>归档</span>
+              </DropdownMenu.Item>
+            )}
+            <DropdownMenu.Item className="history-menu-item danger" disabled={deleteDisabled} title={blockReason} onSelect={() => { if (!deleteDisabled) openDelete(conversation); }}><Trash2 size={14} /><span>删除</span></DropdownMenu.Item>
+            {blockReason && <div className="history-menu-hint">{blockReason}</div>}
+          </DropdownMenu.Content></DropdownMenu.Portal>
+        </DropdownMenu.Root>
+      </div>
+    </div>;
+  };
+
   return <>
     <aside className="history-sidebar" aria-label="会话历史">
       <div className="sidebar-brand"><Brand /><IconButton label="折叠会话栏" onClick={onCollapse}><PanelLeftClose size={17} /></IconButton></div>
       <div className="new-chat-wrap"><Button variant="primary" className="new-chat" onClick={onCreate}><Plus size={16} />新建会话<span>⌘ K</span></Button></div>
-      <div className="history-heading"><span>会话</span><span>{conversations.length}</span></div>
+      <div className="history-heading"><span>会话</span><span>{activeConversations.length}</span></div>
       <nav className="history-list">
         {conversations.length === 0 && <div className="history-empty"><MessageSquare size={22} /><p>还没有会话</p></div>}
+        {conversations.length > 0 && activeConversations.length === 0 && (
+          <div className="history-empty history-empty-compact"><p>暂无活跃会话</p></div>
+        )}
         {['今天', '昨天', '更早'].filter(label => groups[label]).map(label => <section key={label} className="history-group">
           <h2>{label}</h2>
-        {groups[label].map(conversation => {
-          const runningSubagents = conversation.runningSubagentCount ?? 0;
-          const unreadSubagents = conversation.unreadSubagentCount ?? 0;
-          const blockReason = deleteBlockedReason(conversation);
-          const deleteDisabled = Boolean(blockReason);
-          return <div key={conversation.id} className={`history-item ${selectedId === conversation.id ? 'selected' : ''} ${conversation.busy ? 'is-busy' : ''}`} onClick={() => onSelect(conversation.id)}>
-            <button type="button" className="history-select" aria-current={selectedId === conversation.id ? 'page' : undefined}>
-              <span className="history-title">{conversation.title}</span>
-              <span className="history-indicators">
-                {unreadSubagents > 0 && (
-                  <span
-                    className="history-unread-badge"
-                    title={`${unreadSubagents} 个后台任务有未读更新`}
-                    aria-label={`${unreadSubagents} 个后台任务未读`}
-                  >
-                    <span className="history-unread-dot" aria-hidden="true" />
-                    <span>{unreadSubagents}</span>
-                  </span>
-                )}
-                {runningSubagents > 0 && (
-                  <span
-                    className="history-subagent-badge"
-                    title={`${runningSubagents} 个后台任务运行中`}
-                    aria-label={`${runningSubagents} 个后台任务运行中`}
-                  >
-                    <span className="history-subagent-dot" aria-hidden="true" />
-                    <span>{runningSubagents}</span>
-                  </span>
-                )}
-                {statusIcon(conversation)}
-              </span>
-            </button>
-            <div className="history-actions" onClick={event => event.stopPropagation()}>
-              <DropdownMenu.Root>
-                <DropdownMenu.Trigger asChild><IconButton label={`打开「${conversation.title}」操作菜单`}><MoreHorizontal size={17} /></IconButton></DropdownMenu.Trigger>
-                <DropdownMenu.Portal><DropdownMenu.Content className="history-menu" side="right" align="start" sideOffset={6} collisionPadding={8}>
-                  <DropdownMenu.Item className="history-menu-item" onSelect={() => openRename(conversation)}><Pencil size={14} /><span>重命名</span></DropdownMenu.Item>
-                  <DropdownMenu.Item className="history-menu-item danger" disabled={deleteDisabled} title={blockReason} onSelect={() => { if (!deleteDisabled) openDelete(conversation); }}><Trash2 size={14} /><span>删除</span></DropdownMenu.Item>
-                  {blockReason && <div className="history-menu-hint">{blockReason}</div>}
-                </DropdownMenu.Content></DropdownMenu.Portal>
-              </DropdownMenu.Root>
-            </div>
-          </div>;
-        })}
+          {groups[label].map(renderConversationItem)}
         </section>)}
+        {archivedConversations.length > 0 && (
+          <section className="history-archived-section" aria-label="已归档会话">
+            <button
+              type="button"
+              className="history-archived-toggle"
+              aria-expanded={archivedOpen}
+              onClick={() => setArchivedOpen(value => !value)}
+            >
+              <span className="history-archived-chevron">
+                {archivedOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+              </span>
+              <Archive size={12} className="history-archived-icon" />
+              <span>已归档（{archivedConversations.length}）</span>
+            </button>
+            {archivedOpen && (
+              <div className="history-archived-list">
+                {archivedConversations.map(renderConversationItem)}
+              </div>
+            )}
+          </section>
+        )}
       </nav>
     </aside>
 

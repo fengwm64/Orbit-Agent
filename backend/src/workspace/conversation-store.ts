@@ -19,6 +19,8 @@ export interface ConversationMetadata {
   titleSource?: 'new' | 'fallback' | 'generated' | 'manual';
   createdAt: string;
   updatedAt: string;
+  archived?: boolean;
+  archivedAt?: string;
   model: string;
   thinkingLevel: string;
   fast?: boolean;

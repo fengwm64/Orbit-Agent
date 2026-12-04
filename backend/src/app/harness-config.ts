@@ -53,7 +53,11 @@ export interface WebPolicy {
 }
 
 export interface SubagentPolicy {
-  workerConcurrency: number;
+  maxActiveRunning: number;
+  maxWaitingTasks: number;
+  askHumanTimeoutMs: number;
+  takeoverTimeoutMs: number;
+  fenceSafetyMarginMs: number;
   lockDurationMs: number;
   reportCoalesceMs: number;
   reportMaxAttempts: number;
@@ -137,9 +141,20 @@ if (autoSnapshotMaxChars < 1000) throw new Error('harness.config.toml 的 browse
 const queueName = configString(raw.subagent?.queueName, 'subagent.queueName');
 if (!/^[a-zA-Z0-9_-]+$/.test(queueName)) throw new Error('subagent.queueName 仅支持字母、数字、下划线和连字符。');
 
+const maxActiveRunning = positiveInteger(raw.subagent?.maxActiveRunning, 'subagent.maxActiveRunning');
+const maxWaitingTasks = positiveInteger(raw.subagent?.maxWaitingTasks, 'subagent.maxWaitingTasks');
+if (!Number.isSafeInteger(maxActiveRunning + maxWaitingTasks)) {
+  throw new Error('subagent.maxActiveRunning 与 subagent.maxWaitingTasks 之和超过并发上限。');
+}
+const maxTimerMs = 2 ** 31 - 1;
+
 export const harnessConfig = {
   subagent: {
-    workerConcurrency: positiveInteger(raw.subagent?.workerConcurrency, 'subagent.workerConcurrency'),
+    maxActiveRunning,
+    maxWaitingTasks,
+    askHumanTimeoutMs: boundedInteger(raw.subagent?.askHumanTimeoutMs, 'subagent.askHumanTimeoutMs', maxTimerMs),
+    takeoverTimeoutMs: boundedInteger(raw.subagent?.takeoverTimeoutMs, 'subagent.takeoverTimeoutMs', maxTimerMs),
+    fenceSafetyMarginMs: boundedInteger(raw.subagent?.fenceSafetyMarginMs, 'subagent.fenceSafetyMarginMs', maxTimerMs),
     lockDurationMs: positiveInteger(raw.subagent?.lockDurationMs, 'subagent.lockDurationMs'),
     reportCoalesceMs: positiveInteger(raw.subagent?.reportCoalesceMs, 'subagent.reportCoalesceMs'),
     reportMaxAttempts: positiveInteger(raw.subagent?.reportMaxAttempts, 'subagent.reportMaxAttempts'),

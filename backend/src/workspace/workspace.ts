@@ -83,7 +83,8 @@ export class Workspace {
     eventRetention: number;
     observationRetention: number;
     secrets?: string[];
-    prepareAgent(signal: AbortSignal, modelId: string, write: EventWriter, controlGate: EnvironmentControlGate, sessionManager?: SessionManager, serviceTier?: () => 'fast' | undefined): Promise<WorkspaceAgent>;
+    runBrowser?<T>(signal: AbortSignal | undefined, operation: () => Promise<T>): Promise<T>;
+  prepareAgent(signal: AbortSignal, modelId: string, write: EventWriter, controlGate: EnvironmentControlGate, sessionManager?: SessionManager, serviceTier?: () => 'fast' | undefined): Promise<WorkspaceAgent>;
     store?: ConversationStore;
     files?: ConversationFiles;
   }) {
@@ -131,25 +132,28 @@ export class Workspace {
     if (this.options.store && !this.journal.some(event => (event.observation as { id?: string } | undefined)?.id === id)) return undefined;
     return this.observations.get(id);
   }
-  async acquireEnvironmentControl(environment: ControllableEnvironment) {
+  async acquireEnvironmentControl(environment: ControllableEnvironment, waitForOwnership?: () => Promise<void>) {
     if (environment === 'phone') {
       if (this.phoneRelease) await this.phoneRelease;
       return this.controlGate.acquire(environment, { waitInFlight: async () => {
+        await waitForOwnership?.();
         await this.agent?.environments?.phone.waitForInFlight();
       } });
     }
     const browser = this.agent?.environments?.browser;
     if (!browser?.hasActiveSession()) throw new EnvironmentControlConflict(browserUnavailable);
     return this.controlGate.acquire(environment, { waitInFlight: async () => {
+      await waitForOwnership?.();
       await browser.waitForInFlight();
       if (!browser.hasActiveSession()) throw new EnvironmentControlConflict(browserUnavailable);
     } });
   }
 
-  async releaseEnvironmentControl(environment: ControllableEnvironment) {
+  async releaseEnvironmentControl(environment: ControllableEnvironment, cleanup = true) {
     if (environment === 'browser') {
       const wasControlling = this.controlGate.isUserControlling('browser');
-      await this.agent?.environments?.browser.releaseHeldInput().catch(() => {});
+      await this.agent?.environments?.browser.waitForInFlight();
+      if (wasControlling && cleanup) await this.agent?.environments?.browser.releaseHeldInput().catch(() => {});
       const snapshot = this.controlGate.release(environment);
       // 若 Agent 正处于 ask_human 挂起等待，用户结束浏览器接管并点击「完成」后立即唤醒 Agent 继续处理。
       // 唤醒回答由 Harness 生成而非用户输入，以 harness_context 事件留痕注入正文与来源。
@@ -417,8 +421,7 @@ export class Workspace {
     this.controller = new AbortController();
     const controller = this.controller;
     const message = { text: prompt.trim(), model: modelId, thinkingLevel, attachments: attachments?.items };
-    if (!original) this.publish('user_message', message);
-    // 先占用执行槽，后开始异步准备，避免两个 HTTP 请求同时进入。
+    // 先占用执行槽，再发布消息和开始异步准备。
     this.job = Promise.resolve().then(async () => {
       let started = false;
       try {
@@ -512,6 +515,7 @@ export class Workspace {
         this.publish('workspace_state', this.state());
       }
     });
+    if (!original) this.publish('user_message', message);
     this.publish('workspace_state', this.state());
     return this.taskId;
   }
@@ -522,17 +526,37 @@ export class Workspace {
       this.options.store?.piSessionManager(), () => this.fast ? 'fast' : undefined);
     if (this.preferredBrowserViewport) {
       const { width, height } = this.preferredBrowserViewport;
-      await this.agent.environments?.browser.resizeViewport(width, height, controller.signal);
+      const browser = this.agent.environments?.browser;
+      if (browser) {
+        const resize = () => browser.resizeViewport(width, height, controller.signal);
+        await (browser.hasActiveSession() && this.options.runBrowser ? this.options.runBrowser(controller.signal, resize) : resize());
+      }
     }
     this.restoreCheckpoints();
     this.modelId = modelId;
     this.publish('session_ready', { sessionId: this.agent.session.sessionId, model: this.modelId });
   }
 
+  persistedLeafId() {
+    const manager = this.agent?.session.sessionManager;
+    const file = manager?.getSessionFile();
+    return file && existsSync(file) ? manager!.getLeafId() : this.storedLeafId();
+  }
+
+  branchIds(leaf?: string) {
+    const manager = this.agent?.session.sessionManager ??
+      (this.options.store?.metadata.piFile ? this.options.store.piSessionManager() : undefined);
+    if (!manager || (leaf && !manager.getEntry(leaf))) return [];
+    return manager.getBranch(leaf).map(entry => entry.id);
+  }
+
+  private storedLeafId() {
+    const metadata = this.options.store?.metadata;
+    return metadata?.resumeLeafId !== undefined ? metadata.resumeLeafId : metadata?.leafId ?? null;
+  }
+
   originLeafId() {
-    const store = this.options.store;
-    if (this.agent) return this.agent.session.sessionManager.getLeafId();
-    return store?.metadata.resumeLeafId !== undefined ? store.metadata.resumeLeafId : store?.metadata.leafId ?? null;
+    return this.agent ? this.agent.session.sessionManager.getLeafId() : this.storedLeafId();
   }
 
   private publishReportEvent(event: string, fields: Record<string, unknown> | undefined, batchId: string) {
@@ -567,7 +591,7 @@ export class Workspace {
     onStopped(): void;
     onFailed(): void;
   }) {
-    if (this.busy || this.closed) return;
+    if (this.busy || this.closed || this.options.store?.metadata.archived) return;
     const controller = new AbortController();
     const previous = { taskId: this.taskId, startedAt: this.startedAt, status: this.status };
     this.reportBaseStatus = previous.status;

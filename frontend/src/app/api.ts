@@ -9,6 +9,9 @@ import type {
   ConversationFile,
   ConversationSnapshot,
   ConversationSummary,
+  DeferredReportBatch,
+  ExclusiveResourceFenceState,
+  ExclusiveResourceKind,
   LibraryFile,
   ModelRequest,
   ModelRequestMetadata,
@@ -103,6 +106,22 @@ export const api = {
     method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title }),
   }),
   delete: (id: string) => request<{ deletedId: string; replacementId: string }>(`/api/conversations/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  archiveConversation: (id: string) =>
+    post<{ cursor?: number; conversation: ConversationSummary }>(`/api/conversations/${encodeURIComponent(id)}/archive`),
+  unarchiveConversation: (id: string) =>
+    post<{ cursor?: number; conversation: ConversationSummary; deferredBatches: DeferredReportBatch[] }>(`/api/conversations/${encodeURIComponent(id)}/unarchive`),
+  importDeliveryBatch: (conversationId: string, batchId: string) =>
+    post<{
+      cursor?: number;
+      batchId: string;
+      accepted: true;
+      deferredBatches?: DeferredReportBatch[];
+      deferredReportCount?: number;
+    }>(`/api/conversations/${encodeURIComponent(conversationId)}/deliveries/${encodeURIComponent(batchId)}/import`),
+  getResourceArbitration: () =>
+    request<{ cursor?: number; resources: ExclusiveResourceFenceState[] }>('/api/environments/arbitration'),
+  resetResourceFence: (kind: ExclusiveResourceKind) =>
+    post<{ cursor?: number; resource: ExclusiveResourceFenceState; resources?: ExclusiveResourceFenceState[] }>(`/api/environments/${encodeURIComponent(kind)}/reset-fence`),
   send: (id: string, body: { prompt?: string; attachments?: string[]; model?: string; thinkingLevel: string; fast?: boolean }, taskId?: string) =>
     post<{ taskId: string }>(`/api/conversations/${encodeURIComponent(id)}/messages${taskId ? `/${encodeURIComponent(taskId)}/regenerate` : ''}`, body),
   cancel: (id: string) => post(`/api/conversations/${encodeURIComponent(id)}/cancel`),

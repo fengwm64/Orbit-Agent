@@ -406,4 +406,458 @@ describe('AsyncTaskPanel', () => {
     // 仅有 sub-2 (run #1) 的卡片带组标签，sub-1 (run #2) 不再误贴 run #1 的组标签
     expect(screen.getAllByTitle('属于任务组：双论文调研组')).toHaveLength(1);
   });
+
+  it('[M3] 展示 waiting_resource / fenced 安全复位确认交互、全局封锁条与 waiting_human/takeover 超时截止', async () => {
+    const user = userEvent.setup();
+    const onResetResourceFence = vi.fn().mockResolvedValue(undefined);
+    const tasks: AsyncTaskSummary[] = [
+      makeTask({
+        taskId: 'sub-fenced',
+        title: '手机下单核对',
+        status: 'waiting_resource',
+        capabilities: ['phone'],
+        waitingResource: {
+          resources: ['phone'],
+          reason: '手机独占资源处于异常隔离期',
+          fenced: true,
+          fencedUntil: '2026-12-04T18:30:00.000Z',
+          queuedAt: '2026-12-04T18:00:00.000Z',
+        },
+      }),
+      makeTask({
+        taskId: 'sub-takeover',
+        title: '人工扫码登录',
+        status: 'waiting_takeover',
+        progress: '请在浏览器完成二次验证',
+        waitDeadlineAt: '2026-12-04T18:45:00.000Z',
+      }),
+    ];
+
+    render(
+      <AsyncTaskPanel
+        conversationId="conv-1"
+        tasks={tasks}
+        resourceFences={[
+          { resource: 'browser', fenced: true, reason: '浏览器会话异常挂起', fencedUntil: '2026-12-04T19:00:00.000Z' },
+        ]}
+        onCreateTask={vi.fn()}
+        onCancelTask={vi.fn()}
+        onResetResourceFence={onResetResourceFence}
+      />,
+    );
+
+    // 全局封锁状态条与安全复位入口
+    const fenceStrip = screen.getByRole('alert', { name: '独占资源封锁状态' });
+    expect(within(fenceStrip).getByText('浏览器')).toBeInTheDocument();
+    expect(within(fenceStrip).getByText(/浏览器会话异常挂起/)).toBeInTheDocument();
+
+    // waiting_resource 卡片与全局封锁条均展示独占资源标签、隔离封锁原因与截止时间
+    expect(screen.getByText('手机')).toBeInTheDocument();
+    expect(screen.getByText('手机独占资源处于异常隔离期')).toBeInTheDocument();
+    expect(screen.getAllByText(/封锁截止：/)).toHaveLength(2);
+
+    // waiting_takeover 超时截止时间提示
+    expect(screen.getByText('请在浏览器完成二次验证')).toBeInTheDocument();
+    expect(screen.getByText(/超时截止：/)).toBeInTheDocument();
+
+    // 点击卡片「安全复位资源」需要确认，取消不触发，确认只调用一次
+    await user.click(screen.getByRole('button', { name: '安全复位资源' }));
+    const dialog = screen.getByRole('dialog', { name: '安全复位手机资源？' });
+    await user.click(within(dialog).getByRole('button', { name: '取消' }));
+    expect(onResetResourceFence).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: '安全复位资源' }));
+    const confirmDialog = screen.getByRole('dialog', { name: '安全复位手机资源？' });
+    await user.click(within(confirmDialog).getByRole('button', { name: '确认复位' }));
+    await waitFor(() => expect(onResetResourceFence).toHaveBeenCalledTimes(1));
+    expect(onResetResourceFence).toHaveBeenCalledWith('phone');
+
+    // 全局封锁条同样带确认保护并触发对应资源复位
+    await user.click(within(fenceStrip).getByRole('button', { name: '安全复位' }));
+    const browserDialog = screen.getByRole('dialog', { name: '安全复位浏览器资源？' });
+    await user.click(within(browserDialog).getByRole('button', { name: '确认复位' }));
+    await waitFor(() => expect(onResetResourceFence).toHaveBeenCalledWith('browser'));
+  });
+
+  it('[M3] 归档时禁用新建后台任务，取消归档后展示确定性完成横幅并防连点一键导入', async () => {
+    const user = userEvent.setup();
+    let resolveImport!: () => void;
+    const onImportDeliveryBatch = vi.fn(() => new Promise<void>(resolve => { resolveImport = resolve; }));
+    const deferredBatches = [
+      {
+        batchId: 'batch-arch-1',
+        conversationId: 'conv-1',
+        reason: 'deferred_archived' as const,
+        taskIds: ['sub-1', 'sub-2'],
+        titles: ['抓取行业研报', '对比季度数据'],
+        createdAt: '2026-12-04T11:00:00.000Z',
+      },
+    ];
+
+    const { rerender } = render(
+      <AsyncTaskPanel
+        conversationId="conv-1"
+        tasks={[]}
+        archived={true}
+        deferredBatches={deferredBatches}
+        onCreateTask={vi.fn()}
+        onCancelTask={vi.fn()}
+        onImportDeliveryBatch={onImportDeliveryBatch}
+      />,
+    );
+
+    // 归档态禁用「新建后台任务」，且不展示取消归档完成横幅
+    expect(screen.getByRole('button', { name: '新建后台任务' })).toBeDisabled();
+    expect(screen.queryByText(/归档期间有/)).not.toBeInTheDocument();
+
+    // 取消归档后恢复「新建后台任务」并展示确定性完成横幅
+    rerender(
+      <AsyncTaskPanel
+        conversationId="conv-1"
+        tasks={[]}
+        archived={false}
+        deferredBatches={deferredBatches}
+        onCreateTask={vi.fn()}
+        onCancelTask={vi.fn()}
+        onImportDeliveryBatch={onImportDeliveryBatch}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: '新建后台任务' })).toBeEnabled();
+    expect(screen.getByText('归档期间有 2 个子任务已完成')).toBeInTheDocument();
+    expect(screen.getByText('抓取行业研报、对比季度数据')).toBeInTheDocument();
+
+    const importBtn = screen.getByRole('button', { name: '导入并汇总到对话' });
+    await user.click(importBtn);
+    expect(onImportDeliveryBatch).toHaveBeenCalledTimes(1);
+    expect(onImportDeliveryBatch).toHaveBeenCalledWith('batch-arch-1');
+    expect(importBtn).toBeDisabled();
+
+    // 连点不会重复发起导入请求
+    await user.click(importBtn);
+    expect(onImportDeliveryBatch).toHaveBeenCalledTimes(1);
+
+    resolveImport();
+    await waitFor(() => expect(importBtn).toBeEnabled());
+  });
+
+  it('[M3] 历史分支子任务展示「来自历史分支」与「引入当前分支」，跨分支任务组标注「跨分支组」并支持就绪导入', async () => {
+    const user = userEvent.setup();
+    const onImportDeliveryBatch = vi.fn().mockResolvedValue({ batchId: 'batch-cross-1', accepted: true });
+    const tasks: AsyncTaskSummary[] = [
+      makeTask({
+        taskId: 'sub-old-branch',
+        title: '历史分支调研',
+        status: 'completed',
+        deliveryState: 'orphaned_branch',
+        branchEligible: false,
+        deliveryBatchId: 'batch-orphan-1',
+        summary: '已完成旧分支调研。',
+      }),
+      makeTask({
+        taskId: 'sub-cross',
+        title: '跨分支汇总子任务',
+        status: 'completed',
+        groupId: 'grp-cross',
+        deliveryState: 'cross_branch',
+      }),
+    ];
+    const taskGroups = [
+      {
+        groupId: 'grp-cross',
+        conversationId: 'conv-1',
+        title: '多路线对比组',
+        state: 'batched' as const,
+        crossBranch: true,
+        batchId: 'batch-cross-1',
+        members: [{ taskId: 'sub-cross', runSeq: 1, status: 'completed' as const }],
+        createdAt: '2026-12-04T10:00:00.000Z',
+        updatedAt: '2026-12-04T10:10:00.000Z',
+      },
+    ];
+    const deferredBatches = [
+      {
+        batchId: 'batch-cross-1',
+        conversationId: 'conv-1',
+        reason: 'cross_branch' as const,
+        taskIds: ['sub-cross'],
+        titles: ['跨分支汇总子任务'],
+        groupId: 'grp-cross',
+        createdAt: '2026-12-04T10:10:00.000Z',
+      },
+    ];
+
+    render(
+      <AsyncTaskPanel
+        conversationId="conv-1"
+        tasks={tasks}
+        taskGroups={taskGroups}
+        deferredBatches={deferredBatches}
+        onCreateTask={vi.fn()}
+        onCancelTask={vi.fn()}
+        onImportDeliveryBatch={onImportDeliveryBatch}
+      />,
+    );
+
+    // 历史分支徽标与引入当前分支按钮
+    expect(screen.getByText('来自历史分支')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '引入当前分支' }));
+    await waitFor(() => expect(onImportDeliveryBatch).toHaveBeenCalledWith('batch-orphan-1'));
+
+    // 跨分支任务组标注与就绪导入按钮
+    const strip = screen.getByLabelText('任务组汇聚进度');
+    expect(within(strip).getByText('跨分支组')).toBeInTheDocument();
+    await user.click(within(strip).getByRole('button', { name: '导入并汇总' }));
+    await waitFor(() => expect(onImportDeliveryBatch).toHaveBeenCalledWith('batch-cross-1'));
+  });
+
+  it('[P1-5] 直接遍历渲染三类 deferredBatches：run #1 orphaned_branch 续跑为 run #2 后仍可一键导入，且跨入口按 batchId 防连点', async () => {
+    const user = userEvent.setup();
+    let resolveOrphan!: () => void;
+    let resolveCross!: () => void;
+    const onImportDeliveryBatch = vi.fn((batchId: string) => {
+      if (batchId === 'batch-orphan-r1') {
+        return new Promise<void>(resolve => { resolveOrphan = resolve; });
+      }
+      if (batchId === 'batch-cross-1') {
+        return new Promise<void>(resolve => { resolveCross = resolve; });
+      }
+      return Promise.resolve();
+    });
+
+    // 卡片列表里 sub-1 已经续跑到 run #2（不再显示 run #1 的 orphaned_branch 卡片按钮）
+    const tasks: AsyncTaskSummary[] = [
+      makeTask({
+        taskId: 'sub-1',
+        title: '竞品调研',
+        runSeq: 2,
+        status: 'running',
+        deliveryState: 'none',
+      }),
+      makeTask({
+        taskId: 'sub-cross',
+        title: '跨分支汇总子任务',
+        runSeq: 1,
+        status: 'completed',
+        groupId: 'grp-cross',
+        deliveryState: 'cross_branch',
+      }),
+    ];
+    const taskGroups = [
+      {
+        groupId: 'grp-cross',
+        conversationId: 'conv-1',
+        title: '多路线对比组',
+        state: 'batched' as const,
+        crossBranch: true,
+        batchId: 'batch-cross-1',
+        members: [{ taskId: 'sub-cross', runSeq: 1, status: 'completed' as const }],
+        createdAt: '2026-12-04T10:00:00.000Z',
+        updatedAt: '2026-12-04T10:10:00.000Z',
+      },
+    ];
+    const deferredBatches = [
+      {
+        batchId: 'batch-arch-1',
+        conversationId: 'conv-1',
+        reason: 'deferred_archived' as const,
+        taskIds: ['sub-arch'],
+        titles: ['归档期财报整理'],
+        createdAt: '2026-12-04T10:01:00.000Z',
+      },
+      {
+        batchId: 'batch-orphan-r1',
+        conversationId: 'conv-1',
+        reason: 'orphaned_branch' as const,
+        taskIds: ['sub-1'],
+        titles: ['竞品调研（run #1）'],
+        createdAt: '2026-12-04T10:02:00.000Z',
+      },
+      {
+        batchId: 'batch-cross-1',
+        conversationId: 'conv-1',
+        reason: 'cross_branch' as const,
+        taskIds: ['sub-cross'],
+        titles: ['跨分支汇总子任务'],
+        groupId: 'grp-cross',
+        createdAt: '2026-12-04T10:03:00.000Z',
+      },
+    ];
+
+    render(
+      <AsyncTaskPanel
+        conversationId="conv-1"
+        tasks={tasks}
+        taskGroups={taskGroups}
+        deferredBatches={deferredBatches}
+        onCreateTask={vi.fn()}
+        onCancelTask={vi.fn()}
+        onImportDeliveryBatch={onImportDeliveryBatch}
+      />,
+    );
+
+    const batchStack = screen.getByLabelText('待导入的后台任务批次');
+    expect(within(batchStack).getByText('归档期间完成')).toBeInTheDocument();
+    expect(within(batchStack).getByText('历史分支结果')).toBeInTheDocument();
+    expect(within(batchStack).getByText('跨分支任务组')).toBeInTheDocument();
+    expect(within(batchStack).getByText('竞品调研（run #1）')).toBeInTheDocument();
+
+    // 1. 即使卡片仅剩 run #2，仍可通过独立批次区一键导入 run #1 的 orphaned_branch 批次且防连点
+    const orphanBtn = within(batchStack).getByRole('button', { name: '引入当前分支' });
+    await user.click(orphanBtn);
+    expect(onImportDeliveryBatch).toHaveBeenCalledTimes(1);
+    expect(onImportDeliveryBatch).toHaveBeenCalledWith('batch-orphan-r1');
+    expect(orphanBtn).toBeDisabled();
+    await user.click(orphanBtn);
+    expect(onImportDeliveryBatch).toHaveBeenCalledTimes(1);
+    resolveOrphan();
+    await waitFor(() => expect(orphanBtn).toBeEnabled());
+
+    // 2. 跨入口按 batchId 共享 importingBatchIds 防重：点顶部跨分支按钮后，任务组芯片按钮同步禁用且不可重复提交
+    const topCrossBtn = within(batchStack).getByRole('button', { name: '导入并汇总' });
+    const groupStrip = screen.getByLabelText('任务组汇聚进度');
+    const groupCrossBtn = within(groupStrip).getByRole('button', { name: '导入并汇总' });
+
+    await user.click(topCrossBtn);
+    expect(onImportDeliveryBatch).toHaveBeenCalledTimes(2);
+    expect(onImportDeliveryBatch).toHaveBeenLastCalledWith('batch-cross-1');
+    expect(topCrossBtn).toBeDisabled();
+    expect(groupCrossBtn).toBeDisabled();
+
+    await user.click(groupCrossBtn);
+    expect(onImportDeliveryBatch).toHaveBeenCalledTimes(2);
+    resolveCross();
+    await waitFor(() => expect(groupCrossBtn).toBeEnabled());
+  });
+
+  it('[P1-4] 详情重载同步中或失败时禁用全部旧批次导入按钮，失败态展示错误提示与重试按钮', async () => {
+    const user = userEvent.setup();
+    const onImportDeliveryBatch = vi.fn().mockResolvedValue(undefined);
+    const onRetrySync = vi.fn().mockResolvedValue(undefined);
+    const deferredBatches = [
+      {
+        batchId: 'batch-stale-1',
+        conversationId: 'conv-1',
+        reason: 'deferred_archived' as const,
+        taskIds: ['sub-1'],
+        titles: ['旧归档批次'],
+        createdAt: '2026-12-04T10:00:00.000Z',
+      },
+    ];
+
+    const { rerender } = render(
+      <AsyncTaskPanel
+        conversationId="conv-1"
+        tasks={[]}
+        syncing={true}
+        deferredBatches={deferredBatches}
+        onCreateTask={vi.fn()}
+        onCancelTask={vi.fn()}
+        onImportDeliveryBatch={onImportDeliveryBatch}
+        onRetrySync={onRetrySync}
+      />,
+    );
+
+    expect(screen.getByText(/正在同步最新会话详情/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '导入并汇总到对话' })).toBeDisabled();
+
+    // 重载失败：保留错误提示、继续禁用旧导入按钮并展示重试按钮
+    rerender(
+      <AsyncTaskPanel
+        conversationId="conv-1"
+        tasks={[]}
+        syncing={false}
+        syncError="网络断开"
+        deferredBatches={deferredBatches}
+        onCreateTask={vi.fn()}
+        onCancelTask={vi.fn()}
+        onImportDeliveryBatch={onImportDeliveryBatch}
+        onRetrySync={onRetrySync}
+      />,
+    );
+
+    expect(screen.getByRole('alert')).toHaveTextContent('会话详情同步失败（网络断开），已暂停旧批次导入');
+    const importBtn = screen.getByRole('button', { name: '导入并汇总到对话' });
+    expect(importBtn).toBeDisabled();
+    await user.click(importBtn);
+    expect(onImportDeliveryBatch).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: '重试同步' }));
+    expect(onRetrySync).toHaveBeenCalledTimes(1);
+  });
+
+  it('[P1-5] 读取 store/props 传入的 importingBatchIds：切至其他会话再切回后仍在途的批次保持禁用且不重复触发导入', async () => {
+    const user = userEvent.setup();
+    let resolveImport!: () => void;
+    const onImportDeliveryBatch = vi.fn(() => new Promise<void>(resolve => { resolveImport = resolve; }));
+    const batchA = {
+      batchId: 'batch-1',
+      conversationId: 'conv-a',
+      reason: 'deferred_archived' as const,
+      taskIds: ['sub-1'],
+      titles: ['会话 A 待导入任务'],
+      createdAt: '2026-12-04T10:00:00.000Z',
+    };
+
+    const { rerender } = render(
+      <AsyncTaskPanel
+        conversationId="conv-a"
+        tasks={[]}
+        deferredBatches={[batchA]}
+        importingBatchIds={[]}
+        onCreateTask={vi.fn()}
+        onCancelTask={vi.fn()}
+        onImportDeliveryBatch={onImportDeliveryBatch}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: '导入并汇总到对话' }));
+    expect(onImportDeliveryBatch).toHaveBeenCalledTimes(1);
+    expect(onImportDeliveryBatch).toHaveBeenCalledWith('batch-1');
+
+    // 切至会话 B（同时 store 中 importingBatchIds 含 batch-1）
+    rerender(
+      <AsyncTaskPanel
+        conversationId="conv-b"
+        tasks={[]}
+        deferredBatches={[]}
+        importingBatchIds={['batch-1']}
+        onCreateTask={vi.fn()}
+        onCancelTask={vi.fn()}
+        onImportDeliveryBatch={onImportDeliveryBatch}
+      />,
+    );
+
+    // 切回会话 A：按钮依然保持禁用并显示导入中，点击不触发第二次请求
+    rerender(
+      <AsyncTaskPanel
+        conversationId="conv-a"
+        tasks={[]}
+        deferredBatches={[batchA]}
+        importingBatchIds={['batch-1']}
+        onCreateTask={vi.fn()}
+        onCancelTask={vi.fn()}
+        onImportDeliveryBatch={onImportDeliveryBatch}
+      />,
+    );
+
+    const importingBtn = screen.getByRole('button', { name: '导入中…' });
+    expect(importingBtn).toBeDisabled();
+    await user.click(importingBtn);
+    expect(onImportDeliveryBatch).toHaveBeenCalledTimes(1);
+
+    resolveImport();
+    rerender(
+      <AsyncTaskPanel
+        conversationId="conv-a"
+        tasks={[]}
+        deferredBatches={[batchA]}
+        importingBatchIds={[]}
+        onCreateTask={vi.fn()}
+        onCancelTask={vi.fn()}
+        onImportDeliveryBatch={onImportDeliveryBatch}
+      />,
+    );
+    await waitFor(() => expect(screen.getByRole('button', { name: '导入并汇总到对话' })).toBeEnabled());
+  });
 });

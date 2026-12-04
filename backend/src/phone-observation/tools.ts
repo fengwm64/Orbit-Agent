@@ -48,7 +48,7 @@ export interface LazyPhoneRuntime {
  * 真实工具内部仍走 withObservationPolicy，代理不再包装观察，避免双重后观察。
  */
 export function createDeferredPhoneTools(handle: LazyPhoneRuntime, controlGate?: EnvironmentControlGate,
-  runPhone?: <T>(operation: () => Promise<T>) => Promise<T>): ToolDefinition[] {
+  runPhone?: <T>(signal: AbortSignal | undefined, operation: () => Promise<T>) => Promise<T>): ToolDefinition[] {
   return deferredMetadata.map((metadata): ToolDefinition => ({
     ...metadata,
     executionMode: 'sequential',
@@ -77,7 +77,7 @@ export function createDeferredPhoneTools(handle: LazyPhoneRuntime, controlGate?:
           return tool.execute(requestId, params, signal, update, context);
         });
       };
-      const execute = (tookOver: boolean) => runPhone ? runPhone(async () => run(tookOver)) : run(tookOver);
+      const execute = (tookOver: boolean) => runPhone ? runPhone(signal, async () => run(tookOver)) : run(tookOver);
       return controlGate ? controlGate.runForAgent('phone', signal, execute) : execute(false);
     },
   }));

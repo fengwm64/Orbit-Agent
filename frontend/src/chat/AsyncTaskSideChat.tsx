@@ -1,15 +1,22 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import * as Dialog from '@radix-ui/react-dialog';
 import {
   AlertCircle,
+  Archive,
   ChevronDown,
   ChevronRight,
   CircleHelp,
+  Clock3,
   CornerDownRight,
+  Globe,
   Layers,
   Paperclip,
   RefreshCw,
+  RotateCcw,
   RotateCw,
   Send,
+  ShieldAlert,
+  Smartphone,
   Wrench,
   X,
 } from 'lucide-react';
@@ -26,8 +33,10 @@ import {
   type AsyncTaskEvent,
   type AsyncTaskStatus,
   type AsyncTaskSummary,
+  type ExclusiveResourceKind,
   type SendTaskCommandResult,
 } from '../app/types';
+import { EXCLUSIVE_RESOURCE_LABELS, formatDeadlineTime } from './asyncTaskFormat';
 import { Button, IconButton } from '../components/Button';
 import { fileSize } from './ConversationFiles';
 import { Markdown } from './Markdown';
@@ -414,6 +423,7 @@ export interface AsyncTaskSideChatProps {
   conversationId: string;
   task: AsyncTaskSummary;
   detail?: AsyncTaskDetailState;
+  archived?: boolean;
   onClose(): void;
   onLoadDetail(taskId: string): Promise<unknown>;
   onMarkRead(taskId: string, runSeq?: number, token?: string): Promise<unknown>;
@@ -421,12 +431,14 @@ export interface AsyncTaskSideChatProps {
   onSendCommand(taskId: string, body: { type: 'steer' | 'follow_up'; text: string; runSeq?: number }): Promise<SendTaskCommandResult>;
   onAnswerQuestion(taskId: string, questionId: string, answer: string): Promise<AnswerTaskQuestionResult>;
   onResumeTask(taskId: string, body: { instruction: string; runSeq?: number; capabilities?: AsyncTaskCapability[] }): Promise<AsyncTaskSummary>;
+  onResetResourceFence?(kind: ExclusiveResourceKind): Promise<unknown>;
 }
 
 /** 后台子任务独立侧聊面板：展示分代次执行流、实时纠偏/顺延补充与送达回执、独立问答及显式续跑。 */
 export function AsyncTaskSideChat({
   task,
   detail,
+  archived = false,
   onClose,
   onLoadDetail,
   onMarkRead,
@@ -434,6 +446,7 @@ export function AsyncTaskSideChat({
   onSendCommand,
   onAnswerQuestion,
   onResumeTask,
+  onResetResourceFence,
 }: AsyncTaskSideChatProps) {
   const [mode, setMode] = useState<'steer' | 'follow_up'>('steer');
   const [inputText, setInputText] = useState('');
@@ -449,6 +462,14 @@ export function AsyncTaskSideChat({
   const [cancellingRunKey, setCancellingRunKey] = useState<string | null>(null);
   const [cancelRequestedRunKey, setCancelRequestedRunKey] = useState<string | null>(null);
   const [headerError, setHeaderError] = useState('');
+
+  const [pendingReset, setPendingReset] = useState<{
+    resource: ExclusiveResourceKind;
+    reason?: string;
+    fencedUntil?: string;
+  } | null>(null);
+  const [resetting, setResetting] = useState(false);
+  const [resetError, setResetError] = useState('');
 
   const markedReadKeyRef = useRef<string | null>(null);
   const currentRunKeyRef = useRef<string>(`${task.taskId}:${task.runSeq}`);
@@ -469,6 +490,11 @@ export function AsyncTaskSideChat({
   const badgeTone = isCancelling ? 'waiting' : statusMeta.tone;
   const displayTitle = task.title || task.instruction;
   const waitingQuestion = task.status === 'waiting_human' ? task.waitingQuestion : undefined;
+  const waitingResource = task.status === 'waiting_resource' ? task.waitingResource : undefined;
+  const waitingTakeover = task.status === 'waiting_takeover';
+  const waitDeadlineText = (task.status === 'waiting_human' || waitingTakeover)
+    ? formatDeadlineTime(task.waitDeadlineAt)
+    : undefined;
 
   useEffect(() => {
     setInputText('');
@@ -480,6 +506,8 @@ export function AsyncTaskSideChat({
     setHeaderError('');
     setCancellingRunKey(null);
     setCancelRequestedRunKey(null);
+    setPendingReset(null);
+    setResetError('');
     markedReadKeyRef.current = null;
     void Promise.resolve(onLoadDetail(task.taskId)).catch(() => {});
   }, [task.taskId, onLoadDetail]);
@@ -518,11 +546,37 @@ export function AsyncTaskSideChat({
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !event.isComposing) onClose();
+      if (event.key === 'Escape' && !event.isComposing && !pendingReset) onClose();
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
+  }, [onClose, pendingReset]);
+
+  const openResetConfirm = (resource: ExclusiveResourceKind, reason?: string, fencedUntil?: string) => {
+    if (!onResetResourceFence) return;
+    setResetError('');
+    setPendingReset({ resource, reason, fencedUntil });
+  };
+
+  const closeResetConfirm = () => {
+    if (resetting) return;
+    setPendingReset(null);
+    setResetError('');
+  };
+
+  const handleConfirmReset = async () => {
+    if (!pendingReset || !onResetResourceFence || resetting) return;
+    setResetting(true);
+    setResetError('');
+    try {
+      await onResetResourceFence(pendingReset.resource);
+      setPendingReset(null);
+    } catch (reason) {
+      setResetError(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      setResetting(false);
+    }
+  };
 
   const events = detail?.events ?? [];
   const commands = detail?.commands ?? [];
@@ -562,6 +616,7 @@ export function AsyncTaskSideChat({
   };
 
   const submitAnswer = async (value: string) => {
+    if (archived) return;
     const trimmed = value.trim();
     if (!waitingQuestion || !trimmed || submittingAnswer) return;
     setSubmittingAnswer(true);
@@ -583,10 +638,12 @@ export function AsyncTaskSideChat({
 
   const handleAnswerSubmit = (event: FormEvent) => {
     event.preventDefault();
+    if (archived) return;
     void submitAnswer(answerText);
   };
 
   const submitResume = async () => {
+    if (archived) return;
     const trimmed = inputText.trim();
     if (!trimmed || submittingCommand) return;
     setSubmittingCommand(true);
@@ -609,6 +666,7 @@ export function AsyncTaskSideChat({
   };
 
   const submitCommand = async () => {
+    if (archived) return;
     const trimmed = inputText.trim();
     if (!trimmed || submittingCommand) return;
     setSubmittingCommand(true);
@@ -658,6 +716,7 @@ export function AsyncTaskSideChat({
 
   const handleFooterSubmit = (event: FormEvent) => {
     event.preventDefault();
+    if (archived) return;
     if (isResumeMode) {
       void submitResume();
     } else {
@@ -731,6 +790,49 @@ export function AsyncTaskSideChat({
           </div>
         )}
 
+        {waitingResource && (
+          <section
+            className={`sidechat-resource-card${waitingResource.fenced ? ' is-fenced' : ''}`}
+            aria-label="等待独占资源"
+          >
+            <div className="sidechat-resource-head">
+              {waitingResource.fenced ? <ShieldAlert size={15} /> : <Clock3 size={15} />}
+              <strong>{waitingResource.fenced ? '资源隔离封锁中' : '等待独占资源'}</strong>
+              <span className="async-resource-pills">
+                {waitingResource.resources.map(res => (
+                  <span key={res} className={`async-resource-pill${waitingResource.fenced ? ' is-fenced' : ''}`}>
+                    {res === 'phone' ? <Smartphone size={10} /> : <Globe size={10} />}
+                    <span>{EXCLUSIVE_RESOURCE_LABELS[res]}</span>
+                  </span>
+                ))}
+              </span>
+            </div>
+            <p className="sidechat-resource-reason">{waitingResource.reason}</p>
+            {waitingResource.fenced && waitingResource.fencedUntil && (
+              <p className="sidechat-wait-deadline">封锁截止：{formatDeadlineTime(waitingResource.fencedUntil)}</p>
+            )}
+            {waitingResource.fenced && onResetResourceFence && waitingResource.resources.length > 0 && (
+              <div className="sidechat-resource-actions">
+                {waitingResource.resources.map(res => (
+                  <button
+                    key={res}
+                    type="button"
+                    className="async-fence-reset-btn"
+                    onClick={() => openResetConfirm(res, waitingResource.reason, waitingResource.fencedUntil)}
+                  >
+                    <RotateCcw size={11} />
+                    <span>
+                      {waitingResource.resources.length > 1
+                        ? `安全复位${EXCLUSIVE_RESOURCE_LABELS[res]}资源`
+                        : '安全复位资源'}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+
         {waitingQuestion && (
           <section className="sidechat-question-card" aria-label="子任务独立提问">
             <div className="sidechat-question-head">
@@ -738,6 +840,15 @@ export function AsyncTaskSideChat({
               <strong>子任务正在等待你的回答</strong>
             </div>
             <p className="sidechat-question-hint">此回答将直接回复当前提问，与下方普通补充指令区相互独立。</p>
+            {archived && (
+              <div className="sidechat-archived-banner" role="status">
+                <Archive size={13} />
+                <span>当前会话已归档，取消归档后可回答此提问</span>
+              </div>
+            )}
+            {waitDeadlineText && (
+              <p className="sidechat-wait-deadline">超时截止：{waitDeadlineText}</p>
+            )}
             <p className="sidechat-question-text">{waitingQuestion.text}</p>
             {!!waitingQuestion.options?.length && (
               <div className="sidechat-question-options">
@@ -746,7 +857,7 @@ export function AsyncTaskSideChat({
                     key={option}
                     type="button"
                     className="sidechat-question-option"
-                    disabled={submittingAnswer}
+                    disabled={archived || submittingAnswer}
                     onClick={() => void submitAnswer(option)}
                   >
                     {option}
@@ -761,12 +872,15 @@ export function AsyncTaskSideChat({
                 className="sidechat-question-input"
                 rows={2}
                 value={answerText}
-                disabled={submittingAnswer}
-                placeholder={waitingQuestion.options?.length ? '或输入自定义回答…' : '输入你的回答…'}
+                disabled={archived || submittingAnswer}
+                placeholder={archived
+                  ? '当前会话已归档，取消归档后可回答此提问'
+                  : (waitingQuestion.options?.length ? '或输入自定义回答…' : '输入你的回答…')}
                 onChange={event => setAnswerText(event.target.value)}
                 onKeyDown={event => {
                   if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
                     event.preventDefault();
+                    if (archived) return;
                     void submitAnswer(answerText);
                   }
                 }}
@@ -774,11 +888,34 @@ export function AsyncTaskSideChat({
               {answerNotice && <p className="sidechat-question-notice" role="status">{answerNotice}</p>}
               {answerError && <p className="sidechat-question-error" role="alert">{answerError}</p>}
               <div className="sidechat-question-actions">
-                <Button variant="primary" size="sm" type="submit" disabled={!answerText.trim() || submittingAnswer}>
+                <Button variant="primary" size="sm" type="submit" disabled={archived || !answerText.trim() || submittingAnswer}>
                   {submittingAnswer ? '提交中…' : '提交回答'}
                 </Button>
               </div>
             </form>
+          </section>
+        )}
+
+        {task.status === 'waiting_human' && !waitingQuestion && waitDeadlineText && (
+          <section className="sidechat-takeover-card" aria-label="等待回答截止">
+            <div className="sidechat-resource-head">
+              <CircleHelp size={15} />
+              <strong>子任务正在等待你的回答</strong>
+            </div>
+            <p className="sidechat-wait-deadline">超时截止：{waitDeadlineText}</p>
+          </section>
+        )}
+
+        {waitingTakeover && (
+          <section className="sidechat-takeover-card" aria-label="等待接管">
+            <div className="sidechat-resource-head">
+              <Clock3 size={15} />
+              <strong>子任务正在等待你接管操作</strong>
+            </div>
+            {task.progress && <p className="sidechat-resource-reason">{task.progress}</p>}
+            {waitDeadlineText && (
+              <p className="sidechat-wait-deadline">超时截止：{waitDeadlineText}</p>
+            )}
           </section>
         )}
 
@@ -926,6 +1063,13 @@ export function AsyncTaskSideChat({
         </div>
 
         <footer className="sidechat-footer">
+          {archived && (
+            <div className="sidechat-archived-banner" role="status">
+              <Archive size={13} />
+              <span>当前会话已归档，取消归档后可续跑或发送指令</span>
+            </div>
+          )}
+
           {finishedFallback && (
             <div className="sidechat-fallback-banner" role="status">
               <div className="sidechat-fallback-copy">
@@ -942,7 +1086,7 @@ export function AsyncTaskSideChat({
                   type="button"
                   className={`sidechat-mode-btn${mode === 'steer' ? ' active' : ''}`}
                   aria-pressed={mode === 'steer'}
-                  disabled={submittingCommand}
+                  disabled={archived || submittingCommand}
                   onClick={() => setMode('steer')}
                 >
                   steer · 实时纠偏
@@ -951,7 +1095,7 @@ export function AsyncTaskSideChat({
                   type="button"
                   className={`sidechat-mode-btn${mode === 'follow_up' ? ' active' : ''}`}
                   aria-pressed={mode === 'follow_up'}
-                  disabled={submittingCommand}
+                  disabled={archived || submittingCommand}
                   onClick={() => setMode('follow_up')}
                 >
                   follow_up · 顺延补充
@@ -964,17 +1108,20 @@ export function AsyncTaskSideChat({
                   className="sidechat-textarea"
                   rows={2}
                   value={inputText}
-                  disabled={submittingCommand}
-                  placeholder={mode === 'steer' ? '发送实时纠偏指令（将在当前步骤尽快切入）…' : '发送顺延补充指令（当前步骤完成后继续执行）…'}
+                  disabled={archived || submittingCommand}
+                  placeholder={archived
+                    ? '当前会话已归档，取消归档后可续跑或发送指令'
+                    : (mode === 'steer' ? '发送实时纠偏指令（将在当前步骤尽快切入）…' : '发送顺延补充指令（当前步骤完成后继续执行）…')}
                   onChange={event => setInputText(event.target.value)}
                   onKeyDown={event => {
                     if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
                       event.preventDefault();
+                      if (archived) return;
                       void submitCommand();
                     }
                   }}
                 />
-                <Button variant="primary" size="sm" type="submit" disabled={!inputText.trim() || submittingCommand}>
+                <Button variant="primary" size="sm" type="submit" disabled={archived || !inputText.trim() || submittingCommand}>
                   <Send size={12} />
                   <span>{submittingCommand ? '发送中…' : '发送'}</span>
                 </Button>
@@ -994,17 +1141,20 @@ export function AsyncTaskSideChat({
                   className="sidechat-textarea"
                   rows={2}
                   value={inputText}
-                  disabled={submittingCommand}
-                  placeholder={`基于已有上下文发起 run #${nextRunSeq}，输入下一步目标或补充要求…`}
+                  disabled={archived || submittingCommand}
+                  placeholder={archived
+                    ? '当前会话已归档，取消归档后可续跑或发送指令'
+                    : `基于已有上下文发起 run #${nextRunSeq}，输入下一步目标或补充要求…`}
                   onChange={event => setInputText(event.target.value)}
                   onKeyDown={event => {
                     if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
                       event.preventDefault();
+                      if (archived) return;
                       void submitResume();
                     }
                   }}
                 />
-                <Button variant="primary" size="sm" type="submit" disabled={!inputText.trim() || submittingCommand}>
+                <Button variant="primary" size="sm" type="submit" disabled={archived || !inputText.trim() || submittingCommand}>
                   <RotateCw size={12} />
                   <span>{submittingCommand ? '续跑中…' : (finishedFallback ? '基于当前上下文续跑' : '续跑任务')}</span>
                 </Button>
@@ -1014,6 +1164,39 @@ export function AsyncTaskSideChat({
           )}
         </footer>
       </aside>
+      <Dialog.Root open={pendingReset !== null} onOpenChange={next => { if (!next) closeResetConfirm(); }}>
+        <Dialog.Portal>
+          <Dialog.Overlay className="modal-overlay" />
+          <Dialog.Content className="modal-content" aria-describedby="sidechat-reset-fence-desc">
+            <Dialog.Title>
+              {pendingReset ? `安全复位${EXCLUSIVE_RESOURCE_LABELS[pendingReset.resource]}资源？` : '安全复位资源'}
+            </Dialog.Title>
+            <Dialog.Description id="sidechat-reset-fence-desc">
+              {pendingReset
+                ? `解除「${EXCLUSIVE_RESOURCE_LABELS[pendingReset.resource]}」的隔离封锁状态，允许等待中的任务重新申请该独占资源。`
+                : ''}
+            </Dialog.Description>
+            <Dialog.Close asChild>
+              <IconButton label="关闭安全复位确认" className="modal-close" disabled={resetting}>
+                <X size={16} />
+              </IconButton>
+            </Dialog.Close>
+            {pendingReset?.reason && (
+              <p className="delete-warning">封锁原因：{pendingReset.reason}</p>
+            )}
+            {pendingReset?.fencedUntil && (
+              <p className="dialog-hint">预计自动解除：{formatDeadlineTime(pendingReset.fencedUntil)}</p>
+            )}
+            {resetError && <p className="dialog-error" role="alert">{resetError}</p>}
+            <div className="modal-actions">
+              <Button variant="outline" disabled={resetting} onClick={closeResetConfirm}>取消</Button>
+              <Button variant="primary" className="danger-button" disabled={resetting} onClick={() => void handleConfirmReset()}>
+                {resetting ? '复位中…' : '确认复位'}
+              </Button>
+            </div>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
     </div>
   );
 }

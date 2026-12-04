@@ -394,4 +394,196 @@ describe('AsyncTaskSideChat', () => {
     expect(screen.getByLabelText('向子任务发送补充指令')).toBeInTheDocument();
     expect(screen.queryByText(/显式续跑/)).not.toBeInTheDocument();
   });
+
+  it('[M3] 侧聊顶部展示 waiting_resource 独占资源与 fenced 安全复位确认交互，且 Escape 先关确认框不误关侧聊', async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    const onResetResourceFence = vi.fn().mockResolvedValue(undefined);
+    const props = baseProps({
+      task: makeTask({
+        status: 'waiting_resource',
+        capabilities: ['phone'],
+        waitingResource: {
+          resources: ['phone'],
+          reason: '手机独占资源隔离封锁中，等待确认复位',
+          fenced: true,
+          fencedUntil: '2026-12-04T19:30:00.000Z',
+          queuedAt: '2026-12-04T19:00:00.000Z',
+        },
+      }),
+      onClose,
+      onResetResourceFence,
+    });
+
+    render(<AsyncTaskSideChat {...props} />);
+
+    const card = screen.getByRole('region', { name: '等待独占资源' });
+    expect(within(card).getByText('资源隔离封锁中')).toBeInTheDocument();
+    expect(within(card).getByText('手机')).toBeInTheDocument();
+    expect(within(card).getByText('手机独占资源隔离封锁中，等待确认复位')).toBeInTheDocument();
+    expect(within(card).getByText(/封锁截止：/)).toBeInTheDocument();
+
+    // 打开复位确认对话框后按 Escape 只关闭确认框，不关闭侧聊
+    await user.click(within(card).getByRole('button', { name: '安全复位资源' }));
+    expect(screen.getByRole('dialog', { name: '安全复位手机资源？' })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    expect(onClose).not.toHaveBeenCalled();
+    expect(onResetResourceFence).not.toHaveBeenCalled();
+
+    // 再次点击并确认复位
+    await user.click(within(card).getByRole('button', { name: '安全复位资源' }));
+    const confirmDialog = screen.getByRole('dialog', { name: '安全复位手机资源？' });
+    await user.click(within(confirmDialog).getByRole('button', { name: '确认复位' }));
+    await waitFor(() => expect(onResetResourceFence).toHaveBeenCalledWith('phone'));
+  });
+
+  it('[M3] 侧聊在 waiting_human 与 waiting_takeover 状态下展示清晰的超时截止时间提示', () => {
+    const { rerender } = render(
+      <AsyncTaskSideChat
+        {...baseProps({
+          task: makeTask({
+            status: 'waiting_human',
+            waitDeadlineAt: '2026-12-04T20:00:00.000Z',
+            waitingQuestion: {
+              questionId: 'q-deadline',
+              toolCallId: 'tc-1',
+              text: '是否继续执行？',
+              askedAt: '2026-12-04T19:30:00.000Z',
+            },
+          }),
+        })}
+      />,
+    );
+
+    const questionCard = screen.getByRole('region', { name: '子任务独立提问' });
+    expect(within(questionCard).getByText(/超时截止：/)).toBeInTheDocument();
+
+    rerender(
+      <AsyncTaskSideChat
+        {...baseProps({
+          task: makeTask({
+            status: 'waiting_takeover',
+            progress: '请手动完成验证码校验',
+            waitDeadlineAt: '2026-12-04T20:15:00.000Z',
+          }),
+        })}
+      />,
+    );
+
+    const takeoverCard = screen.getByRole('region', { name: '等待接管' });
+    expect(within(takeoverCard).getByText('请手动完成验证码校验')).toBeInTheDocument();
+    expect(within(takeoverCard).getByText(/超时截止：/)).toBeInTheDocument();
+  });
+
+  it('[P2-1] 会话归档后侧聊禁用续跑与补充指令提交、拦截 Enter 快捷键并展示清晰提示，无法触发 onResumeTask / onSendCommand', async () => {
+    const user = userEvent.setup();
+    const onResumeTask = vi.fn().mockResolvedValue(makeTask({ status: 'queued', runSeq: 2 }));
+    const onSendCommand = vi.fn();
+
+    // 1. 终态任务（续跑模式）在归档会话中：提示明确、输入框与按钮禁用、无法触发 onResumeTask
+    const { rerender } = render(
+      <AsyncTaskSideChat
+        {...baseProps({
+          archived: true,
+          task: makeTask({ status: 'completed', runSeq: 1, summary: '已完成' }),
+          onResumeTask,
+          onSendCommand,
+        })}
+      />,
+    );
+
+    expect(screen.getByText('当前会话已归档，取消归档后可续跑或发送指令')).toBeInTheDocument();
+    const resumeInput = screen.getByLabelText('输入续跑指令');
+    const resumeBtn = screen.getByRole('button', { name: '续跑任务' });
+    expect(resumeInput).toBeDisabled();
+    expect(resumeBtn).toBeDisabled();
+
+    // 即使直接派发键盘 Enter 或尝试提交表单也不得触发 onResumeTask
+    await user.click(resumeBtn);
+    resumeInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    resumeInput.closest('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    expect(onResumeTask).not.toHaveBeenCalled();
+
+    // 2. 运行中任务（补充指令模式）在归档会话中：同样禁用输入与按钮并拦截提交
+    rerender(
+      <AsyncTaskSideChat
+        {...baseProps({
+          archived: true,
+          task: makeTask({ status: 'running', runSeq: 1 }),
+          onResumeTask,
+          onSendCommand,
+        })}
+      />,
+    );
+
+    const cmdInput = screen.getByLabelText('向子任务发送补充指令');
+    const sendBtn = screen.getByRole('button', { name: '发送' });
+    expect(cmdInput).toBeDisabled();
+    expect(sendBtn).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'steer · 实时纠偏' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'follow_up · 顺延补充' })).toBeDisabled();
+
+    cmdInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    cmdInput.closest('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    expect(onSendCommand).not.toHaveBeenCalled();
+  });
+
+  it('[P2-1] 会话归档后同时禁用 waiting_human 独立问答卡片（选项、输入框、Enter、提交按钮）并拦截 onAnswerQuestion', async () => {
+    const user = userEvent.setup();
+    const onAnswerQuestion = vi.fn();
+    const waitingTask = makeTask({
+      status: 'waiting_human',
+      runSeq: 1,
+      waitingQuestion: {
+        questionId: 'q-arch-1',
+        toolCallId: 'tc-arch-1',
+        text: '是否继续导出完整报告？',
+        options: ['继续导出', '仅摘要'],
+        askedAt: '2026-12-04T10:10:00.000Z',
+      },
+    });
+
+    // 先在未归档状态下输入草稿，再切换为归档态，确保即使已有非空输入也无法提交
+    const { rerender } = render(
+      <AsyncTaskSideChat
+        {...baseProps({
+          archived: false,
+          task: waitingTask,
+          onAnswerQuestion,
+        })}
+      />,
+    );
+
+    const cardBefore = screen.getByRole('region', { name: '子任务独立提问' });
+    await user.type(within(cardBefore).getByLabelText('回答子任务提问'), '请导出完整版');
+
+    rerender(
+      <AsyncTaskSideChat
+        {...baseProps({
+          archived: true,
+          task: waitingTask,
+          onAnswerQuestion,
+        })}
+      />,
+    );
+
+    const card = screen.getByRole('region', { name: '子任务独立提问' });
+    expect(within(card).getByText('当前会话已归档，取消归档后可回答此提问')).toBeInTheDocument();
+
+    const opt1 = within(card).getByRole('button', { name: '继续导出' });
+    const opt2 = within(card).getByRole('button', { name: '仅摘要' });
+    const answerInput = within(card).getByLabelText('回答子任务提问');
+    const submitBtn = within(card).getByRole('button', { name: '提交回答' });
+
+    expect(opt1).toBeDisabled();
+    expect(opt2).toBeDisabled();
+    expect(answerInput).toBeDisabled();
+    expect(submitBtn).toBeDisabled();
+
+    await user.click(opt1);
+    await user.click(submitBtn);
+    answerInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    answerInput.closest('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    expect(onAnswerQuestion).not.toHaveBeenCalled();
+  });
 });

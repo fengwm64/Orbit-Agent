@@ -114,4 +114,47 @@ describe('会话操作', () => {
     expect(screen.getByLabelText('1 个后台任务未读')).toHaveTextContent('1');
     expect(screen.queryByLabelText('0 个后台任务未读')).not.toBeInTheDocument();
   });
+
+  it('[M3] 默认只展示活跃会话，底部提供可折叠「已归档（N）」分区、归档/取消归档菜单及归档期完成计数徽标', async () => {
+    const user = userEvent.setup();
+    const onArchive = vi.fn().mockResolvedValue(undefined);
+    const onUnarchive = vi.fn().mockResolvedValue(undefined);
+    const list: ConversationSummary[] = [
+      { id: 'act-1', title: '活跃对话', createdAt: '2026-12-04T08:00:00Z', updatedAt: '2026-12-04T10:00:00Z', model: 'model', status: 'idle', busy: false },
+      { id: 'arch-1', title: '已归档有汇报', createdAt: '2026-12-04T07:00:00Z', updatedAt: '2026-12-04T09:00:00Z', model: 'model', status: 'completed', busy: false, archived: true, archivedAt: '2026-12-04T09:10:00Z', deferredReportCount: 3 },
+      { id: 'arch-2', title: '已归档无汇报', createdAt: '2026-12-04T06:00:00Z', updatedAt: '2026-12-04T08:00:00Z', model: 'model', status: 'completed', busy: false, archived: true, archivedAt: '2026-12-04T08:10:00Z', deferredReportCount: 0 },
+    ];
+    render(
+      <ConversationList
+        {...props()}
+        conversations={list}
+        selectedId="act-1"
+        onArchive={onArchive}
+        onUnarchive={onUnarchive}
+      />,
+    );
+
+    // 默认只展示活跃会话，已归档分区默认折叠
+    expect(screen.getByText('活跃对话')).toBeInTheDocument();
+    expect(screen.queryByText('已归档有汇报')).not.toBeInTheDocument();
+    const archivedToggle = screen.getByRole('button', { name: '已归档（2）' });
+    expect(archivedToggle).toHaveAttribute('aria-expanded', 'false');
+
+    // 活跃会话菜单可点击「归档」
+    await user.click(screen.getByRole('button', { name: '打开「活跃对话」操作菜单' }));
+    await user.click(screen.getByRole('menuitem', { name: '归档' }));
+    expect(onArchive).toHaveBeenCalledWith('act-1');
+
+    // 展开已归档分区，验证归档期完成计数徽标与「取消归档」菜单
+    await user.click(archivedToggle);
+    expect(archivedToggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('已归档有汇报')).toBeInTheDocument();
+    expect(screen.getByText('已归档无汇报')).toBeInTheDocument();
+    expect(screen.getByLabelText('归档期间有 3 个已完成子任务')).toHaveTextContent('+3');
+    expect(screen.queryByLabelText('归档期间有 0 个已完成子任务')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '打开「已归档有汇报」操作菜单' }));
+    await user.click(screen.getByRole('menuitem', { name: '取消归档' }));
+    expect(onUnarchive).toHaveBeenCalledWith('arch-1');
+  });
 });

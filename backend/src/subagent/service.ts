@@ -1,3 +1,5 @@
+import { ResourceArbiter, type RemoteCheck, type ResourceLease } from '../environment/resource-arbiter.js';
+import { DualQuotaScheduler } from './dual-quota-scheduler.js';
 import { randomUUID } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { Queue, QueueEvents, Worker, type RedisOptions } from 'bullmq';
@@ -10,7 +12,7 @@ import type { SubagentPolicy } from '../app/harness-config.js';
 import { isTerminal, TaskLedger, taskSummary, type DeliveryBatch, type TaskRun } from './ledger.js';
 import { jobIdFor, type AsyncTaskArtifactRef, type AsyncTaskCapability, type AsyncTaskCommand, type AsyncTaskCommandSource,
   type AsyncTaskEvent, type AsyncTaskGroupSummary, type AsyncTaskWaitingQuestion, type AsyncTaskSummary, type RunKey, type TaskInput,
-  type TaskResumeRejection, type TerminalStatus } from './types.js';
+  type ExclusiveResourceKind, type TaskResumeRejection, type TerminalStatus } from './types.js';
 
 interface CommandTarget {
   streaming(): boolean;
@@ -21,6 +23,7 @@ interface CommandTarget {
 
 export interface SubagentInteraction {
   askHuman: AskHumanChannel;
+  runExclusive<T>(kind: ExclusiveResourceKind, signal: AbortSignal | undefined, operation: () => Promise<T>): Promise<T>;
   attach(target: CommandTarget): void;
   refreshApplied(): void;
   text(value: string, max?: number): string;
@@ -33,7 +36,9 @@ interface ActiveRun {
   key: RunKey;
   controller: AbortController;
   target?: CommandTarget;
-  question?: { id: string; resolve(answer: AskHumanAnswer): void };
+  question?: { id: string; resolve(answer: AskHumanAnswer): void; expire(): void };
+  lease?: ResourceLease;
+  interrupted?: string;
 }
 
 interface ServiceOptions {
@@ -42,6 +47,7 @@ interface ServiceOptions {
   prefix?: string;
   artifacts: ArtifactStore;
   secrets?: readonly string[];
+  remoteChecks?: Partial<Record<ExclusiveResourceKind, RemoteCheck>>;
   execute(run: TaskRun, signal: AbortSignal, progress: (text: string) => void,
     onDispose: (dispose: () => Promise<void>) => void, interaction: SubagentInteraction): Promise<string>;
 }
@@ -51,6 +57,8 @@ interface ServiceEvents {
   event?(conversationId: string, taskEvent: AsyncTaskEvent): void;
   command?(conversationId: string, command: AsyncTaskCommand): void;
   group?(group: AsyncTaskGroupSummary): void;
+  branchEligible?(run: TaskRun): boolean;
+  deferred?(conversationId: string): void;
   wake(conversationId: string): void;
 }
 
@@ -59,6 +67,8 @@ const staleRunMessage = '子任务代次已变化。';
 
 export class SubagentService {
   readonly ledger: TaskLedger;
+  readonly arbiter: ResourceArbiter;
+  private readonly quota: DualQuotaScheduler;
   readonly coreInstanceId = randomUUID();
   private readonly queue: Queue<RunKey>;
   private readonly queueEvents: QueueEvents;
@@ -72,11 +82,15 @@ export class SubagentService {
   private timer?: ReturnType<typeof setInterval>;
   private observer?: ServiceEvents;
   private closing?: Promise<void>;
+  private stopping = false;
   private started = false;
 
   constructor(private readonly options: ServiceOptions) {
     const { policy, prefix } = options;
     this.ledger = new TaskLedger(policy.sqlitePath);
+    this.quota = new DualQuotaScheduler(policy.maxActiveRunning, policy.maxWaitingTasks);
+    this.arbiter = new ResourceArbiter(policy.fenceSafetyMarginMs, this.ledger, options.remoteChecks);
+    this.arbiter.schedule(this.quota);
     this.taskEvents = new AsyncTaskEvents(join(dirname(policy.sqlitePath), 'events'));
     const interrupted = this.ledger.activeClaims();
     for (const run of interrupted) this.refreshApplied(run);
@@ -103,7 +117,7 @@ export class SubagentService {
     this.worker = new Worker(policy.queueName, async job => {
       if (job.id !== jobIdFor(job.data)) throw new Error('BullMQ 子任务标识不匹配。');
       await this.process(job.data);
-    }, { ...transport, autorun: false, concurrency: policy.workerConcurrency,
+    }, { ...transport, autorun: false, concurrency: policy.maxActiveRunning + policy.maxWaitingTasks,
       lockDuration: policy.lockDurationMs, maxStalledCount: 0 });
     this.queue.on('error', error => this.log(error));
     this.worker.on('error', error => this.log(error));
@@ -137,15 +151,23 @@ export class SubagentService {
   get reportCoalesceMs() { return this.options.policy.reportCoalesceMs; }
 
   create(conversationId: string, input: TaskInput) {
-    if (this.closing) throw new Error('异步子任务服务正在关闭。');
+    if (this.stopping || this.closing) throw new Error('异步子任务服务正在关闭。');
     const run = this.ledger.create(conversationId, input);
     this.emit(run, 'async_task_created');
     if (run.groupId) this.emitGroup(run.conversationId, run.groupId);
     void this.publish(run);
-    return taskSummary(run);
+    return this.summary(run);
   }
 
-  list(conversationId: string) { return this.ledger.list(conversationId).map(taskSummary); }
+  list(conversationId: string) { return this.ledger.list(conversationId).map(run => this.summary(run)); }
+  refreshBranch(conversationId: string) {
+    this.ledger.bumpBranchVersion(conversationId);
+    for (const run of this.ledger.list(conversationId)) this.emit(run);
+  }
+
+  summary(run: TaskRun) {
+    return taskSummary({ ...run, branchEligible: this.observer?.branchEligible?.(run) ?? true });
+  }
   get(conversationId: string, taskId: string) {
     return this.ledger.find(conversationId, taskId);
   }
@@ -153,7 +175,7 @@ export class SubagentService {
   detail(conversationId: string, taskId: string) {
     const run = this.get(conversationId, taskId);
     if (!run) return;
-    return { task: taskSummary(run), events: this.readHistory(taskId, this.ledger.terminalRuns(taskId)), commands: this.ledger.commands(taskId) };
+    return { task: this.summary(run), events: this.readHistory(taskId, this.ledger.terminalRuns(taskId)), commands: this.ledger.commands(taskId) };
   }
 
   private readHistory(taskId: string, terminalRuns: TaskRun[]) {
@@ -171,9 +193,9 @@ export class SubagentService {
   send(conversationId: string, taskId: string, type: 'steer' | 'follow_up', text: string, source: AsyncTaskCommandSource, runSeq: number) {
     const run = this.get(conversationId, taskId);
     if (!run) return;
-    const task = taskSummary(run);
+    const task = this.summary(run);
     if (runSeq !== run.runSeq) return { accepted: false as const, reason: 'run_seq_mismatch', message: staleRunMessage, task };
-    const command = !this.closing && this.ledger.acceptCommand(run, type, source, text);
+    const command = !this.stopping && !this.closing && this.ledger.acceptCommand(run, type, source, text);
     if (!command) return { accepted: false as const, reason: 'task_already_finished', message: '子任务已停止接收命令。', task };
     this.emitCommand(run, command);
     void this.dispatcher.wake(run.jobId);
@@ -184,9 +206,10 @@ export class SubagentService {
     const run = this.get(conversationId, taskId);
     if (!run) return;
     const waiting = this.inFlight.get(run.jobId)?.question;
-    const command = !this.closing && waiting?.id === questionId && this.ledger.answer(run, questionId, answer);
+    if (waiting?.id === questionId && run.waitDeadlineAt && Date.parse(run.waitDeadlineAt) <= Date.now()) waiting.expire();
+    const command = !this.stopping && !this.closing && waiting?.id === questionId && this.ledger.answer(run, questionId, answer, true);
     const updated = this.ledger.get(run);
-    const task = taskSummary(updated);
+    const task = this.summary(updated);
     if (!command || !waiting) return { accepted: false as const, reason: 'question_settled', message: '该问题已结算。', task };
     waiting.resolve({ answer, msgId: command.msgId });
     this.emitStatus(updated);
@@ -197,7 +220,7 @@ export class SubagentService {
 
   resume(conversationId: string, taskId: string, runSeq: number, instruction: string, originLeafId: string | null,
     capabilities?: AsyncTaskCapability[]): AsyncTaskSummary | TaskResumeRejection | undefined {
-    const run = !this.closing && this.ledger.resume(conversationId, taskId, { instruction, originLeafId, capabilities }, runSeq);
+    const run = !this.stopping && !this.closing && this.ledger.resume(conversationId, taskId, { instruction, originLeafId, capabilities }, runSeq);
     if (!run) {
       const current = this.get(conversationId, taskId);
       if (!current) return;
@@ -208,7 +231,7 @@ export class SubagentService {
     }
     this.emit(run);
     void this.publish(run);
-    return taskSummary(run);
+    return this.summary(run);
   }
 
   markRead(conversationId: string, taskId: string, token: string, runSeq: number) {
@@ -217,7 +240,7 @@ export class SubagentService {
     const run = this.get(conversationId, taskId);
     if (!run) return;
     if (this.ledger.markRead({ taskId, runSeq }, token)) this.emit(this.get(conversationId, taskId)!);
-    return taskSummary(this.get(conversationId, taskId)!);
+    return this.summary(this.get(conversationId, taskId)!);
   }
 
   openGroup(conversationId: string, title?: string) {
@@ -226,10 +249,10 @@ export class SubagentService {
     return group;
   }
 
-  sealGroup(conversationId: string, groupId: string) {
+  sealGroup(conversationId: string, groupId: string, contains?: (ancestor: string, leaf: string) => boolean) {
     const previous = this.ledger.group(conversationId, groupId);
     if (!previous) return;
-    const group = this.ledger.sealGroup(conversationId, groupId)!;
+    const group = this.ledger.sealGroup(conversationId, groupId, contains)!;
     this.notifyGroup(previous, group);
     return group;
   }
@@ -243,6 +266,9 @@ export class SubagentService {
     this.observer?.group?.(group);
     if (group.state === 'batched' && previous.state !== 'batched') {
       for (const key of group.members) this.emit(this.ledger.get(key));
+      if (group.deliveryState === 'cross_branch' || group.deliveryState === 'deferred_archived') {
+        this.observer?.deferred?.(group.conversationId);
+      }
       this.observer?.wake(group.conversationId);
     }
   }
@@ -293,6 +319,94 @@ export class SubagentService {
     }
   }
 
+  private interrupt(run: TaskRun, active: ActiveRun, reason: string) {
+    if (!this.beginFinalizing(run, { status: 'interrupted', error: reason })) return;
+    active.interrupted = reason;
+    active.controller.abort(new Error(reason));
+  }
+
+  private activeLease(run: TaskRun, signal: AbortSignal, resources: ExclusiveResourceKind[] = [],
+    blocked?: (state: AsyncTaskSummary['waitingResource'], takeover: boolean) => void) {
+    return this.arbiter.acquire({ kind: 'subagent', id: run.taskId, runSeq: run.runSeq }, resources, {
+      quota: this.quota, signal, blocked,
+    });
+  }
+
+  private async restoreAfterToolAbort(run: TaskRun, active: ActiveRun, signal: AbortSignal) {
+    if (!signal.aborted || active.controller.signal.aborted || active.lease) return;
+    if (this.ledger.clearWait(run)) this.emitStatus(this.ledger.get(run));
+    active.lease = await this.activeLease(run, active.controller.signal);
+    if (this.ledger.running(run)) this.emitStatus(this.ledger.get(run));
+  }
+
+  private async runExclusive<T>(run: TaskRun, active: ActiveRun, kind: ExclusiveResourceKind, signal: AbortSignal | undefined,
+    operation: () => Promise<T>) {
+    const execution = active.controller.signal;
+    const combined = signal ? AbortSignal.any([signal, execution]) : execution;
+    combined.throwIfAborted();
+    const other = kind === 'phone' ? 'browser' : 'phone';
+    const resources: ExclusiveResourceKind[] = run.capabilities.includes(other) ? [kind, other] : [kind];
+    if (active.lease && this.arbiter.tryUpgrade(active.lease, resources)) {
+      try {
+        combined.throwIfAborted();
+        return await operation();
+      } finally { active.lease.releaseResources(); }
+    }
+    const waiting = this.quota.tryWaiting();
+    if (!waiting) {
+      this.interrupt(run, active, 'waiting_capacity_exceeded');
+      throw execution.reason;
+    }
+    const previousLease = active.lease;
+    active.lease = undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let deadlineAt: number | undefined;
+    const ensureNotExpired = () => {
+      if (deadlineAt === undefined || Date.now() < deadlineAt) return;
+      this.interrupt(run, active, 'wait_timeout');
+      combined.throwIfAborted();
+    };
+    try {
+      const nextLease = this.activeLease(run, combined, resources, (state, takeover) => {
+        ensureNotExpired();
+        if (takeover && !timer) {
+          const timeout = this.options.policy.takeoverTimeoutMs;
+          const deadline = Date.now() + timeout;
+          if (this.ledger.waitTakeover(run, new Date(deadline).toISOString())) {
+            deadlineAt = deadline;
+            timer = setTimeout(() => this.interrupt(run, active, 'wait_timeout'), timeout);
+            this.emitStatus(this.ledger.get(run));
+          }
+        } else if (!takeover) {
+          if (timer) {
+            clearTimeout(timer);
+            timer = undefined;
+            deadlineAt = undefined;
+            this.ledger.endTakeover(run);
+          }
+          if (state && this.ledger.waitResource(run, state)) this.emitStatus(this.ledger.get(run));
+        }
+      });
+      previousLease?.release();
+      active.lease = await nextLease;
+      ensureNotExpired();
+      if (timer) this.ledger.endTakeover(run);
+      if (this.ledger.running(run)) this.emitStatus(this.ledger.get(run));
+    } catch (error) {
+      active.lease?.releaseResources();
+      clearTimeout(timer);
+      await this.restoreAfterToolAbort(run, active, combined);
+      throw error;
+    } finally {
+      clearTimeout(timer);
+      waiting();
+    }
+    try {
+      combined.throwIfAborted();
+      return await operation();
+    } finally { active.lease.releaseResources(); }
+  }
+
   private interaction(run: TaskRun, active: ActiveRun): SubagentInteraction {
     return {
       attach: target => { active.target = target; },
@@ -301,30 +415,55 @@ export class SubagentService {
       refreshApplied: () => this.refreshApplied(run),
       text: (value, max) => this.cleanText(value, max),
       deltaRedactor: () => new SideChatDeltaRedactor(this.options.secrets),
-      askHuman: ({ toolCallId, question, options }, signal) => {
+      runExclusive: (kind, signal, operation) => this.runExclusive(run, active, kind, signal, operation),
+      askHuman: async ({ toolCallId, question, options }, signal) => {
         const execution = active.controller.signal;
-        execution.throwIfAborted();
-        signal?.throwIfAborted();
-        const questionId = randomUUID();
-        const waiting: AsyncTaskWaitingQuestion = { questionId, toolCallId, text: this.cleanText(question),
-          options: options?.map(option => this.cleanText(option, 256)), askedAt: new Date().toISOString() };
-        if (!this.ledger.ask(run, waiting)) throw new Error('当前子任务不能挂起提问。');
-        return new Promise((resolve, reject) => {
-          const combined = signal ? AbortSignal.any([signal, execution]) : execution;
-          const clear = () => {
-            if (active.question?.id === questionId) active.question = undefined;
-            combined.removeEventListener('abort', abort);
-          };
-          const abort = () => {
-            clear();
-            if (this.ledger.withdrawQuestion(run, questionId)) this.emitStatus(this.ledger.get(run));
-            reject(combined.reason);
-          };
-          active.question = { id: questionId, resolve: answer => { clear(); resolve(answer); } };
-          combined.addEventListener('abort', abort, { once: true });
-          this.emitStatus(this.ledger.get(run));
-          this.write(run, 'ask_human_asked', { ...waiting });
-        });
+        const combined = signal ? AbortSignal.any([signal, execution]) : execution;
+        combined.throwIfAborted();
+        const releaseWaiting = this.quota.tryWaiting();
+        if (!releaseWaiting) {
+          this.interrupt(run, active, 'waiting_capacity_exceeded');
+          throw execution.reason;
+        }
+        try {
+          active.lease?.release();
+          active.lease = undefined;
+          const questionId = randomUUID();
+          const waiting: AsyncTaskWaitingQuestion = { questionId, toolCallId, text: this.cleanText(question),
+            options: options?.map(option => this.cleanText(option, 256)), askedAt: new Date().toISOString() };
+          const timeout = this.options.policy.askHumanTimeoutMs;
+          const deadline = new Date(Date.now() + timeout).toISOString();
+          if (!this.ledger.ask(run, waiting, deadline)) throw new Error('当前子任务不能挂起提问。');
+          const answer = await new Promise<{ value: AskHumanAnswer; lease: Promise<ResourceLease> }>((resolve, reject) => {
+            const expire = () => {
+              if (active.question?.id === questionId) this.interrupt(run, active, 'wait_timeout');
+            };
+            const timer = setTimeout(expire, timeout);
+            const clear = () => {
+              clearTimeout(timer);
+              active.question = undefined;
+              combined.removeEventListener('abort', abort);
+            };
+            const abort = () => { clear(); reject(combined.reason); };
+            active.question = { id: questionId, expire, resolve: value => {
+              clear();
+              const lease = this.activeLease(run, combined);
+              // The grant can settle in the same event-loop turn as cancellation.
+              void lease.catch(() => {});
+              resolve({ value, lease });
+            } };
+            combined.addEventListener('abort', abort, { once: true });
+            this.emitStatus(this.ledger.get(run));
+            this.write(run, 'ask_human_asked', { ...waiting });
+          });
+          active.lease = await answer.lease;
+          if (this.ledger.running(run)) this.emitStatus(this.ledger.get(run));
+          combined.throwIfAborted();
+          return answer.value;
+        } catch (error) {
+          await this.restoreAfterToolAbort(run, active, combined);
+          throw error;
+        } finally { releaseWaiting(); }
       },
     };
   }
@@ -352,7 +491,7 @@ export class SubagentService {
   }
 
   private drainStreaming(jobId?: string) {
-    if (this.closing) return;
+    if (this.stopping || this.closing) return;
     for (const id of jobId === undefined ? this.inFlight.keys() : [jobId]) {
       const active = this.inFlight.get(id);
       if (!active?.target?.streaming() || active.controller.signal.aborted) continue;
@@ -375,7 +514,7 @@ export class SubagentService {
   cancel(conversationId: string, taskId: string, runSeq: number, reason = '已请求取消子任务。') {
     const run = this.get(conversationId, taskId);
     if (!run) return undefined;
-    if (runSeq !== run.runSeq) return { outcome: 'run_seq_mismatch' as const, message: staleRunMessage, task: taskSummary(run) };
+    if (runSeq !== run.runSeq) return { outcome: 'run_seq_mismatch' as const, message: staleRunMessage, task: this.summary(run) };
     const previousGroup = run.groupId ? this.ledger.group(conversationId, run.groupId) : undefined;
     const commands = this.ledger.pendingCommands(run);
     const outcome = this.ledger.requestCancel(run, reason);
@@ -383,7 +522,9 @@ export class SubagentService {
     if (previousGroup) this.notifyGroup(previousGroup, this.ledger.group(conversationId, previousGroup.groupId));
     if (outcome === 'cancelled') {
       this.writeFinished(this.ledger.get(run));
+      this.inFlight.get(run.jobId)?.controller.abort(new Error(reason));
       void this.queue.remove(run.jobId).catch(error => this.log(error));
+      if (this.ledger.get(run).deliveryState === 'deferred_archived') this.observer?.deferred?.(conversationId);
       this.observer?.wake(conversationId);
     } else if (outcome === 'cancel_requested') {
       this.inFlight.get(run.jobId)?.controller.abort(new Error(reason));
@@ -395,9 +536,11 @@ export class SubagentService {
 
   setDeliveryState(batchId: string, from: Parameters<TaskLedger['setDeliveryState']>[1],
     to: Parameters<TaskLedger['setDeliveryState']>[2], keys: RunKey[]) {
-    if (this.ledger.setDeliveryState(batchId, from, to)) {
-      for (const key of keys) this.emit(this.ledger.get(key));
-    }
+    if (this.ledger.setDeliveryState(batchId, from, to)) this.deliveryChanged(keys);
+  }
+
+  deliveryChanged(keys: RunKey[]) {
+    for (const key of keys) this.emitStatus(this.ledger.get(key));
   }
 
   stopReport(batch: DeliveryBatch) {
@@ -414,13 +557,14 @@ export class SubagentService {
   }
 
   async reconcile() {
-    if (this.closing) return;
+    if (this.stopping || this.closing) return;
     this.reconcileJob ??= this.scan().catch(error => this.log(error)).finally(() => { this.reconcileJob = undefined; });
     await this.reconcileJob;
   }
 
   private async scan() {
     this.drainStreaming();
+    void this.arbiter.reconcile();
     for (const batch of this.ledger.deliveries()) this.observer?.wake(batch.conversationId);
     for (const run of this.ledger.claimedBy(this.coreInstanceId)) {
       if (this.inFlight.has(run.jobId)) continue;
@@ -466,13 +610,21 @@ export class SubagentService {
   }
 
   private async process(key: RunKey) {
-    if (this.closing) return;
-    const run = this.ledger.claim(key, this.coreInstanceId);
-    if (!run) return;
+    if (this.stopping || this.closing) return;
+    const queued = this.ledger.get(key);
+    if (!queued || queued.claimedAt || queued.finishedAt || this.inFlight.has(queued.jobId)) return;
     const controller = new AbortController();
     const active: ActiveRun = { key, controller };
-    this.inFlight.set(run.jobId, active);
+    this.inFlight.set(queued.jobId, active);
     try {
+      try { active.lease = await this.activeLease(queued, controller.signal); }
+      catch (error) {
+        if (controller.signal.aborted) return;
+        throw error;
+      }
+      if (controller.signal.aborted) return;
+      const run = this.ledger.claim(key, this.coreInstanceId);
+      if (!run) return;
       this.emitStatus(run);
       let dispose: (() => Promise<void>) | undefined;
       let result: { status: TerminalStatus; summary?: string; error?: string };
@@ -485,7 +637,7 @@ export class SubagentService {
       } catch (error) {
         result = { status: 'failed', error: this.cleanText(errorText(error)) };
       }
-      let finalizing = false;
+      let finalizing = !!active.interrupted;
       try {
         // The prompt can settle between acceptance and XREAD. Drain at the idle
         // boundary with native custom turns, then close admission in the same
@@ -504,14 +656,16 @@ export class SubagentService {
             result = { status: 'failed', error: this.cleanText(errorText(error)) };
           }
         }
-        finalizing = this.beginFinalizing(run, result);
+        finalizing ||= this.beginFinalizing(run, result);
       } finally {
+        active.lease?.release();
         try { await dispose?.(); } catch (error) { this.log(error); }
       }
       if (finalizing) await this.finalize(run);
     } finally {
-      this.taskEvents.release(run.taskId);
-      this.inFlight.delete(run.jobId);
+      active.lease?.release();
+      this.taskEvents.release(queued.taskId);
+      this.inFlight.delete(queued.jobId);
     }
   }
 
@@ -541,11 +695,12 @@ export class SubagentService {
       this.writeFinished(finished);
       if (previousGroup) this.notifyGroup(previousGroup, this.ledger.group(run.conversationId, previousGroup.groupId));
       this.emit(finished);
+      if (!finished.groupId && finished.deliveryState === 'deferred_archived') this.observer?.deferred?.(run.conversationId);
     }
   }
 
   private onJobSettled(jobId: string) {
-    if (this.closing) return;
+    if (this.stopping || this.closing) return;
     const run = this.ledger.findJob(jobId);
     if (run?.deliveryState === 'pending') this.observer?.wake(run.conversationId);
     else if (run && !run.finishedAt) void this.reconcile();
@@ -553,7 +708,7 @@ export class SubagentService {
 
   private emit(run: TaskRun, event: Parameters<ServiceEvents['change']>[0] = 'async_task_updated') {
     const latest = this.ledger.find(run.conversationId, run.taskId);
-    if (latest) this.observer?.change(event, taskSummary(latest));
+    if (latest) this.observer?.change(event, this.summary(latest));
   }
 
   private emitStatus(run: TaskRun) {
@@ -567,15 +722,22 @@ export class SubagentService {
     console.warn('[subagent]', url ? message.replaceAll(url, '[REDACTED]') : message);
   }
 
+  stopRuns() {
+    if (this.stopping) return;
+    this.stopping = true;
+    for (const { key, controller } of this.inFlight.values()) {
+      const run = this.ledger.get(key);
+      if (run.claimedAt) this.ledger.requestCancel(key, '工作台正在关闭。');
+      controller.abort(new Error('工作台正在关闭。'));
+    }
+  }
+
   close() {
     this.closing ??= Promise.resolve().then(async () => {
       clearInterval(this.timer);
       this.observer = undefined;
       try { await this.worker.pause(true); } catch (error) { this.log(error); }
-      for (const { key, controller } of this.inFlight.values()) {
-        this.ledger.requestCancel(key, '工作台正在关闭。');
-        controller.abort(new Error('工作台正在关闭。'));
-      }
+      this.stopRuns();
       try {
         const results = await Promise.allSettled([this.worker.close(), this.queueEvents.close(), this.dispatcher.close(), this.reconcileJob, ...this.publishing.values()]);
         for (const result of results) if (result.status === 'rejected') this.log(result.reason);
@@ -583,7 +745,7 @@ export class SubagentService {
           try { await this.finalize(run); } catch (error) { this.log(error); }
         }
       } finally {
-        try { await this.queue.close(); } finally { this.ledger.close(); }
+        try { await this.queue.close(); } finally { await this.arbiter.settleChecks(); this.ledger.close(); }
       }
     });
     return this.closing;

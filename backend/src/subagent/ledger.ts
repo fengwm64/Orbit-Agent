@@ -1,12 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
+import type { RemoteRequest } from '../environment/resource-arbiter.js';
 import { DatabaseSync } from 'node:sqlite';
 import {
   jobIdFor, type AsyncTaskArtifactRef, type AsyncTaskSummary, type CancelOutcome,
   type AsyncTaskCommand, type AsyncTaskCommandSource, type AsyncTaskCommandState,
   type AsyncTaskCommandType, type AsyncTaskGroupSummary, type AsyncTaskWaitingQuestion,
-  type DeliveryState, type RunKey, type TaskInput, type TerminalStatus,
+  type AsyncTaskWaitingResource, type DeferredReportBatch, type DeliveryState, type RunKey, type TaskInput, type TerminalStatus,
 } from './types.js';
 
 const unclaimed = "claimed_at IS NULL AND status IN ('enqueue_pending', 'queued')";
@@ -15,6 +16,7 @@ export const isTerminal = (status: AsyncTaskSummary['status']): status is Termin
 
 const terminal = "('completed', 'failed', 'cancelled', 'interrupted')";
 const executing = "('running', 'waiting_human', 'waiting_takeover', 'waiting_resource')";
+const deferred = "('deferred_archived','orphaned_branch','cross_branch')";
 const awaitingReport = "state IN ('pending', 'injecting', 'injected') AND outcome IS NULL";
 const now = () => new Date().toISOString();
 const nextGroupTime = "strftime('%Y-%m-%dT%H:%M:%fZ', updated_at, '+0.001 seconds')";
@@ -22,6 +24,7 @@ const nextGroupTime = "strftime('%Y-%m-%dT%H:%M:%fZ', updated_at, '+0.001 second
 export interface TaskRun extends AsyncTaskSummary {
   jobId: string;
   originLeafId: string | null;
+  deliveryAnchorLeafId: string | null;
   claimedAt: string | null;
   claimedByCoreId: string | null;
   cancelRequested: boolean;
@@ -35,20 +38,32 @@ export interface DeliveryBatch {
   runKeys: RunKey[];
   state: DeliveryState;
   attempts: number;
+  anchor: string | null;
+  imported: boolean;
   groupId?: string;
 }
 
+const deliveryTable = (name: string) => `CREATE TABLE IF NOT EXISTS ${name} (
+        batch_id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL, task_ids_json TEXT NOT NULL,
+        run_keys_json TEXT NOT NULL, state TEXT NOT NULL CHECK(state IN
+          ('pending','injecting','injected','reported','deferred_archived','orphaned_branch','cross_branch')),
+        created_at TEXT NOT NULL, updated_at TEXT NOT NULL, outcome TEXT CHECK(outcome IN ('paused_by_user','report_failed')),
+        attempts INTEGER NOT NULL DEFAULT 0, next_retry_at INTEGER, target_anchor TEXT, imported INTEGER NOT NULL DEFAULT 0,
+        branch_resolved INTEGER NOT NULL DEFAULT 0
+      );`;
+
 const selectRun = `SELECT t.task_id AS taskId, t.conversation_id AS conversationId, t.title,
-  r.instruction, r.capabilities, t.model, r.origin_leaf_id AS originLeafId, r.created_at AS createdAt,
+  r.instruction, r.capabilities, t.model, t.origin_leaf_id AS originLeafId, r.delivery_anchor_leaf_id AS deliveryAnchorLeafId, r.created_at AS createdAt,
   r.waiting_question_json AS waitingQuestion, r.user_read_at AS userReadAt, r.group_id AS groupId,
   r.run_seq AS runSeq, t.version, r.job_id AS jobId, r.status, r.claimed_at AS claimedAt, r.claimed_by_core_id AS claimedByCoreId,
   r.cancel_requested AS cancelRequested, r.progress, r.summary, r.error, r.artifacts_json AS artifacts,
   r.started_at AS startedAt, r.finished_at AS finishedAt, r.updated_at AS updatedAt, r.final_status AS finalStatus,
+  r.wait_deadline_at AS waitDeadlineAt, r.waiting_resource_json AS waitingResource, r.batch_id AS deliveryBatchId,
   COALESCE(d.outcome, d.state, 'none') AS deliveryState
   FROM tasks t JOIN task_runs r USING(task_id) LEFT JOIN session_deliveries d ON d.batch_id = r.batch_id`;
 
 export function taskSummary(run: TaskRun): AsyncTaskSummary {
-  const { jobId, originLeafId, claimedAt, claimedByCoreId, finalStatus, ...summary } = run;
+  const { jobId, originLeafId, deliveryAnchorLeafId, claimedAt, claimedByCoreId, finalStatus, ...summary } = run;
   const token = unreadToken(run);
   return { ...summary, ...(token ? { unreadToken: token } : {}), unread: !!token && !run.userReadAt };
 }
@@ -62,6 +77,9 @@ export class TaskGroupConflict extends Error {}
 
 export class TaskLedger {
   private readonly db: DatabaseSync;
+  private isArchived?: (id: string) => boolean;
+
+  setArchiveLookup(lookup: (id: string) => boolean) { this.isArchived = lookup; }
 
   constructor(path: string) {
     if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
@@ -70,19 +88,16 @@ export class TaskLedger {
       PRAGMA busy_timeout = 5000;
       PRAGMA journal_mode = WAL;
       PRAGMA foreign_keys = ON;
+      CREATE TABLE IF NOT EXISTS resource_requests (
+        token TEXT PRIMARY KEY, resource TEXT NOT NULL, deadline_at INTEGER NOT NULL, reason TEXT NOT NULL, session_id TEXT
+      );
       CREATE TABLE IF NOT EXISTS tasks (
         task_id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL, title TEXT NOT NULL,
         instruction TEXT NOT NULL, capabilities TEXT NOT NULL, model TEXT NOT NULL,
         origin_leaf_id TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 1
       );
       CREATE INDEX IF NOT EXISTS tasks_conversation ON tasks(conversation_id, created_at);
-      CREATE TABLE IF NOT EXISTS session_deliveries (
-        batch_id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL, task_ids_json TEXT NOT NULL,
-        run_keys_json TEXT NOT NULL, state TEXT NOT NULL CHECK(state IN
-          ('pending','injecting','injected','reported','deferred_archived','orphaned_branch')),
-        created_at TEXT NOT NULL, updated_at TEXT NOT NULL, outcome TEXT CHECK(outcome IN ('paused_by_user','report_failed')),
-        attempts INTEGER NOT NULL DEFAULT 0, next_retry_at INTEGER
-      );
+      ${deliveryTable('session_deliveries')}
       CREATE INDEX IF NOT EXISTS deliveries_pending ON session_deliveries(state, conversation_id, created_at);
       CREATE TABLE IF NOT EXISTS task_runs (
         task_id TEXT NOT NULL REFERENCES tasks(task_id), run_seq INTEGER NOT NULL,
@@ -126,10 +141,9 @@ export class TaskLedger {
       this.addColumn('task_runs', 'group_id', 'TEXT REFERENCES task_groups(group_id)');
       this.addColumn('task_runs', 'instruction', 'TEXT');
       this.addColumn('task_runs', 'capabilities', 'TEXT');
-      this.addColumn('task_runs', 'origin_leaf_id', 'TEXT');
       this.addColumn('task_runs', 'created_at', 'TEXT');
-      this.db.exec(`UPDATE task_runs SET (instruction, capabilities, origin_leaf_id, created_at) = (
-        SELECT t.instruction, t.capabilities, t.origin_leaf_id, t.created_at FROM tasks t WHERE t.task_id = task_runs.task_id
+      this.db.exec(`UPDATE task_runs SET (instruction, capabilities, created_at) = (
+        SELECT t.instruction, t.capabilities, t.created_at FROM tasks t WHERE t.task_id = task_runs.task_id
       ) WHERE instruction IS NULL`);
       this.addColumn('tasks', 'version', 'INTEGER NOT NULL DEFAULT 1');
       this.addColumn('task_groups', 'version', 'INTEGER NOT NULL DEFAULT 1');
@@ -142,12 +156,49 @@ export class TaskLedger {
       this.addColumn('session_deliveries', 'outcome', "TEXT CHECK(outcome IN ('paused_by_user','report_failed'))");
       this.addColumn('session_deliveries', 'attempts', 'INTEGER NOT NULL DEFAULT 0');
       this.addColumn('session_deliveries', 'next_retry_at', 'INTEGER');
+      const oldAnchor = this.db.prepare('PRAGMA table_info(task_runs)').all().some(column => column.name === 'origin_leaf_id');
+      if (this.addColumn('task_runs', 'delivery_anchor_leaf_id', 'TEXT')) {
+        const source = oldAnchor ? 'origin_leaf_id' : '(SELECT origin_leaf_id FROM tasks WHERE tasks.task_id = task_runs.task_id)';
+        this.db.exec(`UPDATE task_runs SET delivery_anchor_leaf_id = ${source}`);
+      }
+      if (oldAnchor) this.db.exec('ALTER TABLE task_runs DROP COLUMN origin_leaf_id');
+      this.addColumn('resource_requests', 'remote_id', 'TEXT');
+      this.addColumn('resource_requests', 'transport', 'TEXT');
+      this.addColumn('resource_requests', 'device_serial', 'TEXT');
+      this.addColumn('resource_requests', 'device_address', 'TEXT');
+      this.addColumn('task_runs', 'wait_deadline_at', 'TEXT');
+      this.addColumn('task_runs', 'waiting_resource_json', 'TEXT');
+      this.addColumn('task_groups', 'target_branch_anchor', 'TEXT');
+      this.addColumn('task_groups', 'cross_branch', 'INTEGER NOT NULL DEFAULT 0');
+      this.addColumn('task_groups', 'branch_resolved', 'INTEGER NOT NULL DEFAULT 0');
     });
+    this.migrateDeliveries();
+    this.addColumn('session_deliveries', 'branch_resolved', 'INTEGER NOT NULL DEFAULT 0');
+  }
+
+  private migrateDeliveries() {
+    const definition = this.db.prepare("SELECT sql FROM sqlite_schema WHERE name = 'session_deliveries'").get()?.sql;
+    if (String(definition).includes("'cross_branch'")) return;
+    this.db.exec('PRAGMA foreign_keys = OFF');
+    try {
+      this.transaction(() => this.db.exec(`
+        ${deliveryTable('m3_deliveries')}
+        INSERT INTO m3_deliveries (batch_id, conversation_id, task_ids_json, run_keys_json, state, created_at, updated_at,
+          outcome, attempts, next_retry_at)
+        SELECT batch_id, conversation_id, task_ids_json, run_keys_json, state, created_at, updated_at, outcome, attempts,
+          next_retry_at
+        FROM session_deliveries d;
+        DROP TABLE session_deliveries;
+        ALTER TABLE m3_deliveries RENAME TO session_deliveries;
+        CREATE INDEX deliveries_pending ON session_deliveries(state, conversation_id, created_at);
+      `));
+    } finally { this.db.exec('PRAGMA foreign_keys = ON'); }
   }
 
   private addColumn(table: string, name: string, definition: string) {
     if (!this.db.prepare(`PRAGMA table_info(${table})`).all().some(column => column.name === name)) {
       this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${definition}`);
+      return true;
     }
   }
 
@@ -165,12 +216,13 @@ export class TaskLedger {
 
   private runs(where: string, ...args: (string | number)[]): TaskRun[] {
     return this.db.prepare(`${selectRun} WHERE ${where}`).all(...args).map(row => {
-      const { capabilities, artifacts, cancelRequested, waitingQuestion, ...fields } = row;
-      for (const name of ['startedAt', 'finishedAt', 'progress', 'error', 'summary', 'groupId', 'userReadAt']) {
+      const { capabilities, artifacts, cancelRequested, waitingQuestion, waitingResource, ...fields } = row;
+      for (const name of ['startedAt', 'finishedAt', 'progress', 'error', 'summary', 'groupId', 'userReadAt', 'waitDeadlineAt', 'deliveryBatchId']) {
         if (fields[name] === null) delete fields[name];
       }
       return { ...fields, cancelRequested: cancelRequested === 1,
         ...(waitingQuestion ? { waitingQuestion: JSON.parse(String(waitingQuestion)) } : {}),
+        ...(waitingResource ? { waitingResource: JSON.parse(String(waitingResource)) } : {}),
         capabilities: JSON.parse(String(capabilities)), artifacts: JSON.parse(String(artifacts)) } as TaskRun;
     });
   }
@@ -233,9 +285,10 @@ export class TaskLedger {
 
   private insertRun(key: RunKey, input: Pick<TaskInput, 'instruction' | 'capabilities' | 'originLeafId' | 'groupId'>, time: string) {
     this.db.prepare(`INSERT INTO task_runs(task_id, run_seq, job_id, status, updated_at,
-      instruction, capabilities, origin_leaf_id, group_id, created_at) VALUES (?, ?, ?, 'enqueue_pending', ?, ?, ?, ?, ?, ?)`)
+      instruction, capabilities, group_id, created_at, delivery_anchor_leaf_id)
+      VALUES (?, ?, ?, 'enqueue_pending', ?, ?, ?, ?, ?, ?)`)
       .run(key.taskId, key.runSeq, jobIdFor(key), time, input.instruction, JSON.stringify(input.capabilities),
-        input.originLeafId, input.groupId ?? null, time);
+        input.groupId ?? null, time, input.originLeafId);
   }
 
   resume(conversationId: string, taskId: string,
@@ -313,22 +366,42 @@ export class TaskLedger {
       .run(reason, now(), key.taskId, key.runSeq);
   }
 
-  ask(key: RunKey, question: AsyncTaskWaitingQuestion) {
-    return this.transaction(() => this.update(key, "status = 'waiting_human', waiting_question_json = ?, user_read_at = NULL",
-      "status = 'running' AND cancel_requested = 0", [JSON.stringify(question)]));
+  ask(key: RunKey, question: AsyncTaskWaitingQuestion, deadline?: string) {
+    return this.transaction(() => this.update(key, "status = 'waiting_human', waiting_question_json = ?, user_read_at = NULL, wait_deadline_at = ?",
+      "status = 'running' AND cancel_requested = 0", [JSON.stringify(question), deadline ?? null]));
   }
 
-  withdrawQuestion(key: RunKey, questionId: string) {
-    return this.transaction(() => this.update(key, "status = 'running', waiting_question_json = NULL",
-      "status = 'waiting_human' AND cancel_requested = 0 AND json_extract(waiting_question_json, '$.questionId') = ?", [], [questionId]));
-  }
-
-  answer(key: RunKey, questionId: string, answer: string) {
+  answer(key: RunKey, questionId: string, answer: string, requeue = false) {
     return this.transaction(() => {
-      if (!this.update(key, "status = 'running', waiting_question_json = NULL, user_read_at = NULL",
-        "status = 'waiting_human' AND cancel_requested = 0 AND json_extract(waiting_question_json, '$.questionId') = ?", [], [questionId])) return;
+      if (!this.update(key, "status = ?, waiting_question_json = NULL, wait_deadline_at = NULL, user_read_at = NULL",
+        "status = 'waiting_human' AND cancel_requested = 0 AND json_extract(waiting_question_json, '$.questionId') = ?", [requeue ? 'waiting_human' : 'running'], [questionId])) return;
       return this.insertCommand(key, 'ask_human_reply', 'user', answer, 'queued_in_sdk', questionId);
     });
+  }
+
+  waitResource(key: RunKey, resource: AsyncTaskWaitingResource) {
+    return this.transaction(() => this.update(key, "status = 'waiting_resource', waiting_resource_json = ?",
+      "status IN ('running','waiting_resource','waiting_takeover') AND cancel_requested = 0 AND waiting_resource_json IS NOT ?", [JSON.stringify(resource)], [JSON.stringify(resource)]));
+  }
+
+  waitTakeover(key: RunKey, deadline: string) {
+    return this.transaction(() => this.update(key, "status = 'waiting_takeover', wait_deadline_at = ?, waiting_resource_json = NULL",
+      "status IN ('running','waiting_resource') AND cancel_requested = 0", [deadline]));
+  }
+
+  endTakeover(key: RunKey) {
+    return this.transaction(() => this.update(key, 'wait_deadline_at = NULL',
+      "status = 'waiting_takeover' AND wait_deadline_at IS NOT NULL AND cancel_requested = 0"));
+  }
+
+  clearWait(key: RunKey) {
+    return this.transaction(() => this.update(key, 'waiting_question_json = NULL, wait_deadline_at = NULL',
+      "status IN ('waiting_human','waiting_takeover','waiting_resource') AND cancel_requested = 0"));
+  }
+
+  running(key: RunKey) {
+    return this.transaction(() => this.update(key, "status = 'running', waiting_resource_json = NULL",
+      "status IN ('waiting_human','waiting_takeover','waiting_resource') AND wait_deadline_at IS NULL AND cancel_requested = 0"));
   }
 
   groups(conversationId: string): AsyncTaskGroupSummary[] {
@@ -341,7 +414,9 @@ export class TaskLedger {
 
   private readGroups(where: string, ...args: string[]): AsyncTaskGroupSummary[] {
     return this.db.prepare(`SELECT group_id AS groupId, conversation_id AS conversationId, title, state,
-      version, batch_id AS batchId, created_at AS createdAt, updated_at AS updatedAt FROM task_groups
+      version, batch_id AS batchId, cross_branch AS crossBranch,
+      COALESCE((SELECT COALESCE(d.outcome, d.state) FROM session_deliveries d WHERE d.batch_id = task_groups.batch_id), 'none') AS deliveryState,
+      created_at AS createdAt, updated_at AS updatedAt FROM task_groups
       WHERE ${where} ORDER BY created_at, rowid`).all(...args).map(row => {
       if (row.title === null) delete row.title;
       if (row.batchId === null) delete row.batchId;
@@ -349,7 +424,7 @@ export class TaskLedger {
         FROM task_group_members m JOIN task_runs r ON r.task_id = m.task_id AND r.run_seq = m.run_seq
         JOIN tasks t ON t.task_id = m.task_id WHERE m.group_id = ? ORDER BY m.rowid`)
         .all(String(row.groupId)).map(member => ({ ...member }));
-      return { ...row, members } as unknown as AsyncTaskGroupSummary;
+      return { ...row, crossBranch: row.crossBranch === 1, members } as unknown as AsyncTaskGroupSummary;
     });
   }
 
@@ -361,24 +436,75 @@ export class TaskLedger {
     return this.group(conversationId, groupId);
   }
 
-  sealGroup(conversationId: string, groupId: string) {
+  sealGroup(conversationId: string, groupId: string, contains = (ancestor: string, leaf: string) => ancestor === leaf) {
     return this.transaction(() => {
       const group = this.group(conversationId, groupId);
       if (!group) return;
       if (group.state === 'open') {
-        this.db.prepare(`UPDATE task_groups SET state = 'sealed', version = version + 1, updated_at = MAX(?, ${nextGroupTime})
-          WHERE group_id = ?`).run(now(), groupId);
+        this.fixGroupBranch(group, contains);
         this.batchGroup(conversationId, groupId);
       }
       return this.group(conversationId, groupId);
     });
   }
 
+  private fixGroupBranch(group: AsyncTaskGroupSummary, contains: (ancestor: string, leaf: string) => boolean) {
+    const { target, crossBranch } = this.memberBranch(group.members, contains);
+    this.db.prepare(`UPDATE task_groups SET state = CASE WHEN state = 'open' THEN 'sealed' ELSE state END,
+      target_branch_anchor = ?, cross_branch = ?, branch_resolved = 1, version = version + 1,
+      updated_at = MAX(?, ${nextGroupTime}) WHERE group_id = ?`).run(target, Number(crossBranch), now(), group.groupId);
+    if (group.batchId) {
+      this.db.prepare(`UPDATE session_deliveries SET target_anchor = ?,
+        state = CASE WHEN ? AND ${awaitingReport} THEN 'cross_branch' ELSE state END WHERE batch_id = ? AND imported = 0`)
+        .run(target, Number(crossBranch), group.batchId);
+      this.bumpDeliveryVersion(group.batchId, now());
+    }
+  }
+
+  private memberBranch(keys: RunKey[], contains: (ancestor: string, leaf: string) => boolean) {
+    const anchors = [...new Set(keys.map(key => this.get(key).deliveryAnchorLeafId))].filter(id => id !== null);
+    const target = anchors.find(leaf => anchors.every(anchor => anchor === leaf || contains(anchor, leaf))) ?? null;
+    return { target, crossBranch: anchors.length > 0 && target === null };
+  }
+
+  resolveLegacyDeliveryBranches(contains: (conversationId: string, ancestor: string, leaf: string) => boolean) {
+    this.transaction(() => {
+      const groups = this.readGroups("state <> 'open' AND branch_resolved = 0");
+      for (const group of groups) {
+        this.fixGroupBranch(group, (ancestor, leaf) => contains(group.conversationId, ancestor, leaf));
+      }
+      const batches = this.db.prepare(`SELECT batch_id, conversation_id, run_keys_json, target_anchor, state
+        FROM session_deliveries d WHERE imported = 0 AND branch_resolved = 0
+        AND NOT EXISTS (SELECT 1 FROM task_groups g WHERE g.batch_id = d.batch_id)`).all();
+      for (const batch of batches) {
+        const keys: RunKey[] = JSON.parse(String(batch.run_keys_json));
+        const { target, crossBranch } = this.memberBranch(keys,
+          (ancestor, leaf) => contains(String(batch.conversation_id), ancestor, leaf));
+        const state = crossBranch && batch.state !== 'reported' ? 'cross_branch' : batch.state;
+        if (target === batch.target_anchor && state === batch.state) {
+          this.db.prepare('UPDATE session_deliveries SET branch_resolved = 1 WHERE batch_id = ?').run(batch.batch_id);
+          continue;
+        }
+        const time = now();
+        this.db.prepare(`UPDATE session_deliveries SET target_anchor = ?, state = ?, updated_at = ?, branch_resolved = 1,
+          outcome = CASE WHEN ? = 'cross_branch' THEN NULL ELSE outcome END WHERE batch_id = ?`)
+          .run(target, state, time, state, batch.batch_id);
+        this.bumpDeliveryVersion(String(batch.batch_id), time);
+      }
+    });
+  }
+
+  bumpBranchVersion(conversationId: string) {
+    this.db.prepare('UPDATE tasks SET version = version + 1 WHERE conversation_id = ?').run(conversationId);
+  }
+
   private batchGroup(conversationId: string, groupId: string) {
     const group = this.group(conversationId, groupId);
     if (group.state !== 'sealed' || group.members.some(member => member.status === undefined || !isTerminal(member.status))) return;
     const batchId = randomUUID();
-    this.insertDelivery(batchId, conversationId, group.members);
+    const row = this.db.prepare('SELECT target_branch_anchor FROM task_groups WHERE group_id = ?').get(groupId);
+    this.insertDelivery(batchId, conversationId, group.members, row?.target_branch_anchor as string | null,
+      group.crossBranch ? 'cross_branch' : 'pending');
     for (const key of group.members) this.update(key, 'batch_id = ?', '1', [batchId]);
     this.db.prepare(`UPDATE task_groups SET state = 'batched', batch_id = ?, version = version + 1, updated_at = MAX(?, ${nextGroupTime})
       WHERE group_id = ?`)
@@ -422,7 +548,7 @@ export class TaskLedger {
         this.finish(key, 'cancelled', []);
         return 'cancelled';
       }
-      if (this.update(key, 'cancel_requested = 1, error = ?, waiting_question_json = NULL', `status IN ${executing} AND cancel_requested = 0`, [reason])
+      if (this.update(key, 'cancel_requested = 1, error = ?, waiting_question_json = NULL, wait_deadline_at = NULL', `status IN ${executing} AND cancel_requested = 0`, [reason])
           || (run.cancelRequested && !run.finishedAt)) return 'cancel_requested';
       return 'already_terminal';
     });
@@ -430,7 +556,7 @@ export class TaskLedger {
 
   beginFinalizing(key: RunKey, coreId: string, result: { status: TerminalStatus; summary?: string; error?: string }) {
     return this.transaction(() => {
-      const changed = this.update(key, `status = 'finalizing', waiting_question_json = NULL,
+      const changed = this.update(key, `status = 'finalizing', waiting_question_json = NULL, wait_deadline_at = NULL, waiting_resource_json = NULL,
       final_status = CASE WHEN cancel_requested THEN 'cancelled' ELSE ? END,
       final_summary = CASE WHEN cancel_requested THEN NULL ELSE ? END,
       final_error = CASE WHEN cancel_requested THEN error ELSE ? END`,
@@ -452,21 +578,22 @@ export class TaskLedger {
   private finish(key: RunKey, status: TerminalStatus, artifacts: AsyncTaskArtifactRef[]) {
     const run = this.get(key);
     const batchId = run.groupId ? null : randomUUID();
-    if (batchId) this.insertDelivery(batchId, run.conversationId, [key]);
+    if (batchId) this.insertDelivery(batchId, run.conversationId, [key], run.deliveryAnchorLeafId);
     this.abandonCommands(key, status);
-    this.update(key, `status = ?, finished_at = ?, artifacts_json = ?, batch_id = ?, waiting_question_json = NULL, user_read_at = NULL,
+    this.update(key, `status = ?, finished_at = ?, artifacts_json = ?, batch_id = ?, waiting_question_json = NULL, wait_deadline_at = NULL, waiting_resource_json = NULL, user_read_at = NULL,
       summary = CASE WHEN status = 'finalizing' THEN final_summary ELSE summary END,
       error = CASE WHEN status = 'finalizing' THEN final_error ELSE error END`, '1',
       [status, now(), JSON.stringify(artifacts), batchId]);
     if (run.groupId) this.batchGroup(run.conversationId, run.groupId);
   }
 
-  private insertDelivery(batchId: string, conversationId: string, keys: RunKey[]) {
+  private insertDelivery(batchId: string, conversationId: string, keys: RunKey[], anchor: string | null, state: DeliveryState = 'pending') {
+    if (state === 'pending' && this.isArchived?.(conversationId)) state = 'deferred_archived';
     const runKeys = keys.map(({ taskId, runSeq }) => ({ taskId, runSeq }));
     const time = now();
-    this.db.prepare(`INSERT INTO session_deliveries(batch_id, conversation_id, task_ids_json, run_keys_json, state, created_at, updated_at)
-      VALUES (?, ?, ?, ?, 'pending', ?, ?)`)
-      .run(batchId, conversationId, JSON.stringify(runKeys.map(key => key.taskId)), JSON.stringify(runKeys), time, time);
+    this.db.prepare(`INSERT INTO session_deliveries(batch_id, conversation_id, task_ids_json, run_keys_json, state, created_at, updated_at, target_anchor, branch_resolved)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)`)
+      .run(batchId, conversationId, JSON.stringify(runKeys.map(key => key.taskId)), JSON.stringify(runKeys), state, time, time, anchor);
   }
 
   recover(coreId: string) {
@@ -488,35 +615,35 @@ export class TaskLedger {
       : this.runs(`r.task_id = ? AND r.status IN ${terminal} ORDER BY r.run_seq`, taskId);
   }
 
-  deliveries(conversationId?: string): DeliveryBatch[] {
+  deliveries(conversationId?: string, includeRetry = false): DeliveryBatch[] {
     const select = `SELECT d.*, (SELECT group_id FROM task_groups WHERE batch_id = d.batch_id) AS group_id
       FROM session_deliveries d WHERE ${awaitingReport} AND (next_retry_at IS NULL OR next_retry_at <= ?)`;
-    const time = Date.now();
+    const time = includeRetry ? Number.MAX_SAFE_INTEGER : Date.now();
     const rows = conversationId === undefined
       ? this.db.prepare(`${select} ORDER BY d.created_at, d.rowid`).all(time)
       : this.db.prepare(`${select} AND d.conversation_id = ? ORDER BY d.created_at, d.rowid`).all(time, conversationId);
     return rows.map(row => ({
       batchId: String(row.batch_id), conversationId: String(row.conversation_id), state: row.state as DeliveryState,
-      attempts: Number(row.attempts),
+      attempts: Number(row.attempts), anchor: row.target_anchor as string | null, imported: row.imported === 1,
       groupId: typeof row.group_id === 'string' ? row.group_id : undefined,
       taskIds: JSON.parse(String(row.task_ids_json)), runKeys: JSON.parse(String(row.run_keys_json)),
     }));
   }
 
-  coalesce(batches: DeliveryBatch[]): DeliveryBatch {
+  coalesce(batches: DeliveryBatch[], anchor: string | null = batches[0].anchor): DeliveryBatch {
     const first = batches[0];
     if (batches.length === 1) return first;
     if (batches.some(batch => batch.groupId)) throw new Error('任务组批次必须独立汇报。');
     return this.transaction(() => {
       const batchId = randomUUID();
       const keys = batches.flatMap(batch => batch.runKeys);
-      this.insertDelivery(batchId, first.conversationId, keys);
+      this.insertDelivery(batchId, first.conversationId, keys, anchor);
       for (const batch of batches) {
         this.db.prepare('UPDATE task_runs SET batch_id = ? WHERE batch_id = ?').run(batchId, batch.batchId);
         this.db.prepare("DELETE FROM session_deliveries WHERE batch_id = ? AND state = 'pending'").run(batch.batchId);
       }
       this.bumpDeliveryVersion(batchId, now());
-      return { batchId, conversationId: first.conversationId, state: 'pending', attempts: 0,
+      return { batchId, conversationId: first.conversationId, state: 'pending', attempts: 0, anchor, imported: false,
         taskIds: keys.map(key => key.taskId), runKeys: keys };
     });
   }
@@ -529,6 +656,40 @@ export class TaskLedger {
         WHERE batch_id = ? AND state = ? AND outcome IS NULL`).run(to, time, batchId, from).changes;
       if (changed) this.bumpDeliveryVersion(batchId, time);
       return !!changed;
+    });
+  }
+
+  countDeferred(conversationId: string) {
+    return Number(this.db.prepare(`SELECT count(*) AS n FROM session_deliveries WHERE conversation_id = ? AND state IN ${deferred}`)
+      .get(conversationId)?.n);
+  }
+
+  deferredBatches(conversationId: string): DeferredReportBatch[] {
+    return this.db.prepare(`SELECT d.*, g.group_id FROM session_deliveries d LEFT JOIN task_groups g USING(batch_id)
+      WHERE d.conversation_id = ? AND d.state IN ${deferred} ORDER BY d.created_at, d.rowid`).all(conversationId).map(row => {
+      const keys: RunKey[] = JSON.parse(String(row.run_keys_json));
+      return { batchId: String(row.batch_id), conversationId, reason: row.state as DeferredReportBatch['reason'],
+        taskIds: keys.map(key => key.taskId), titles: keys.map(key => this.get(key).title),
+        ...(row.group_id ? { groupId: String(row.group_id) } : {}), createdAt: String(row.created_at) };
+    });
+  }
+
+  deliveryAnchor(batchId: string): string | null {
+    return this.db.prepare('SELECT target_anchor FROM session_deliveries WHERE batch_id = ?').get(batchId)?.target_anchor as string | null;
+  }
+
+  importDelivery(conversationId: string, batchId: string, anchor: string | null) {
+    return this.transaction(() => {
+      const row = this.db.prepare('SELECT run_keys_json FROM session_deliveries WHERE conversation_id = ? AND batch_id = ?')
+        .get(conversationId, batchId);
+      if (!row) return;
+      const time = now();
+      const updated = this.db.prepare(`UPDATE session_deliveries SET state = 'pending', target_anchor = ?, imported = 1,
+        attempts = 0, next_retry_at = NULL, updated_at = ? WHERE batch_id = ? AND state IN ${deferred} AND outcome IS NULL`)
+        .run(anchor, time, batchId);
+      if (!updated.changes) return false;
+      this.bumpDeliveryVersion(batchId, time);
+      return JSON.parse(String(row.run_keys_json)) as RunKey[];
     });
   }
 
@@ -558,10 +719,26 @@ export class TaskLedger {
   }
 
   private bumpDeliveryVersion(batchId: string, time: string) {
+    this.db.prepare(`UPDATE task_groups SET version = version + 1, updated_at = MAX(?, ${nextGroupTime})
+      WHERE batch_id = ?`).run(time, batchId);
     this.db.prepare('UPDATE task_runs SET updated_at = ? WHERE batch_id = ?').run(time, batchId);
     this.db.prepare(`UPDATE tasks SET updated_at = ?, version = version + 1 WHERE task_id IN
       (SELECT task_id FROM task_runs WHERE batch_id = ?)`).run(time, batchId);
   }
+
+  requests(): RemoteRequest[] {
+    return this.db.prepare(`SELECT token AS requestToken, resource, deadline_at AS deadlineAt, reason, session_id AS sessionId, remote_id AS remoteId, transport,
+      device_serial AS deviceSerial, device_address AS deviceAddress FROM resource_requests`).all() as unknown as RemoteRequest[];
+  }
+
+  writeRequest(request: RemoteRequest) {
+    this.db.prepare(`INSERT INTO resource_requests(token, resource, deadline_at, reason, session_id, remote_id, transport, device_serial, device_address)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(token) DO UPDATE SET remote_id = excluded.remote_id`)
+      .run(request.requestToken, request.resource, request.deadlineAt, request.reason, request.sessionId ?? null,
+        request.remoteId ?? null, request.transport ?? null, request.deviceSerial ?? null, request.deviceAddress ?? null);
+  }
+
+  deleteRequest(token: string) { this.db.prepare('DELETE FROM resource_requests WHERE token = ?').run(token); }
 
   close() { this.db.close(); }
 }

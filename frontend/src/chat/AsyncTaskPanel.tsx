@@ -1,6 +1,25 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
-import { Check, ChevronDown, CircleHelp, FolderKanban, Layers, MessageSquare, Paperclip, Plus, X } from 'lucide-react';
+import {
+  AlertCircle,
+  Archive,
+  Check,
+  ChevronDown,
+  CircleHelp,
+  Clock3,
+  FolderKanban,
+  GitBranch,
+  Globe,
+  Layers,
+  MessageSquare,
+  Paperclip,
+  Plus,
+  RefreshCw,
+  RotateCcw,
+  ShieldAlert,
+  Smartphone,
+  X,
+} from 'lucide-react';
 import {
   isActiveAsyncTaskStatus,
   isCancelableAsyncTaskStatus,
@@ -10,7 +29,12 @@ import {
   type AsyncTaskGroupSummary,
   type AsyncTaskStatus,
   type AsyncTaskSummary,
+  type DeferredReportBatch,
+  type DeliveryState,
+  type ExclusiveResourceFenceState,
+  type ExclusiveResourceKind,
 } from '../app/types';
+import { EXCLUSIVE_RESOURCE_LABELS, formatDeadlineTime } from './asyncTaskFormat';
 import { fileSize } from './ConversationFiles';
 import { Button, IconButton } from '../components/Button';
 
@@ -43,7 +67,7 @@ const STATUS_META: Record<
 };
 
 const DELIVERY_META: Record<
-  Exclude<NonNullable<AsyncTaskSummary['deliveryState']>, 'none'>,
+  Exclude<DeliveryState, 'none'>,
   { label: string; tone: 'pending' | 'reported' | 'muted' }
 > = {
   pending: { label: '待汇报', tone: 'pending' },
@@ -54,6 +78,40 @@ const DELIVERY_META: Record<
   report_failed: { label: '汇报失败', tone: 'muted' },
   deferred_archived: { label: '已延迟汇报', tone: 'muted' },
   orphaned_branch: { label: '分支已变更', tone: 'muted' },
+  cross_branch: { label: '跨分支待引入', tone: 'muted' },
+};
+
+const DEFERRED_BATCH_META: Record<
+  DeferredReportBatch['reason'],
+  {
+    tag: string;
+    heading: (count: number) => string;
+    actionLabel: string;
+    importingLabel: string;
+    tone: 'archived' | 'orphaned' | 'cross';
+  }
+> = {
+  deferred_archived: {
+    tag: '归档期间完成',
+    heading: count => `归档期间有 ${count} 个子任务已完成`,
+    actionLabel: '导入并汇总到对话',
+    importingLabel: '导入中…',
+    tone: 'archived',
+  },
+  orphaned_branch: {
+    tag: '历史分支结果',
+    heading: count => `历史分支有 ${count} 个子任务结果待引入`,
+    actionLabel: '引入当前分支',
+    importingLabel: '引入中…',
+    tone: 'orphaned',
+  },
+  cross_branch: {
+    tag: '跨分支任务组',
+    heading: count => `跨分支任务组有 ${count} 个子任务待汇总`,
+    actionLabel: '导入并汇总',
+    importingLabel: '导入中…',
+    tone: 'cross',
+  },
 };
 
 export interface CreateAsyncTaskInput {
@@ -67,11 +125,20 @@ export interface AsyncTaskPanelProps {
   conversationId: string;
   tasks: AsyncTaskSummary[];
   taskGroups?: AsyncTaskGroupSummary[];
+  archived?: boolean;
+  syncing?: boolean;
+  syncError?: string;
+  deferredBatches?: DeferredReportBatch[];
+  importingBatchIds?: readonly string[];
+  resourceFences?: ExclusiveResourceFenceState[];
   activeTaskId?: string;
   onCreateTask(body: CreateAsyncTaskInput): Promise<AsyncTaskSummary>;
   onCancelTask(taskId: string, runSeq: number): Promise<{ task: AsyncTaskSummary; outcome: AsyncTaskCancelOutcome; message?: string }>;
   onOpenTask?(task: AsyncTaskSummary): void;
   onMarkTaskRead?(taskId: string, runSeq?: number, token?: string): Promise<unknown>;
+  onImportDeliveryBatch?(batchId: string): Promise<unknown>;
+  onResetResourceFence?(kind: ExclusiveResourceKind): Promise<unknown>;
+  onRetrySync?(): Promise<unknown> | void;
 }
 
 const taskRunKey = (taskId: string, runSeq: number) => `${taskId}:${runSeq}`;
@@ -98,11 +165,20 @@ export function AsyncTaskPanel({
   conversationId,
   tasks,
   taskGroups = [],
+  archived = false,
+  syncing = false,
+  syncError,
+  deferredBatches = [],
+  importingBatchIds: controlledImportingBatchIds,
+  resourceFences = [],
   activeTaskId,
   onCreateTask,
   onCancelTask,
   onOpenTask,
   onMarkTaskRead,
+  onImportDeliveryBatch,
+  onResetResourceFence,
+  onRetrySync,
 }: AsyncTaskPanelProps) {
   const [open, setOpen] = useState(tasks.length > 0);
   const [createOpen, setCreateOpen] = useState(false);
@@ -115,6 +191,15 @@ export function AsyncTaskPanel({
   const [cancellingIds, setCancellingIds] = useState<Set<string>>(() => new Set());
   const [cancelRequestedIds, setCancelRequestedIds] = useState<Set<string>>(() => new Set());
   const [markingReadIds, setMarkingReadIds] = useState<Set<string>>(() => new Set());
+  const [localImportingBatchIds, setLocalImportingBatchIds] = useState<Set<string>>(() => new Set());
+  const importingBatchIdsRef = useRef<Set<string>>(new Set());
+  const [pendingReset, setPendingReset] = useState<{
+    resource: ExclusiveResourceKind;
+    reason?: string;
+    fencedUntil?: string;
+  } | null>(null);
+  const [resetting, setResetting] = useState(false);
+  const [resetError, setResetError] = useState('');
   const previousCount = useRef(tasks.length);
   const previousConversation = useRef(conversationId);
   const latestTaskRunsRef = useRef<Map<string, number>>(new Map());
@@ -130,6 +215,8 @@ export function AsyncTaskPanel({
       setCancellingIds(new Set());
       setCancelRequestedIds(new Set());
       setMarkingReadIds(new Set());
+      setPendingReset(null);
+      setResetError('');
       return;
     }
     if (previousCount.current === 0 && tasks.length > 0) {
@@ -139,6 +226,20 @@ export function AsyncTaskPanel({
     }
     previousCount.current = tasks.length;
   }, [conversationId, tasks.length, open]);
+
+  useEffect(() => {
+    if (archived && createOpen && !submitting) {
+      setCreateOpen(false);
+    }
+  }, [archived, createOpen, submitting]);
+
+  const importingBatchIds = useMemo(() => {
+    const merged = new Set(localImportingBatchIds);
+    if (controlledImportingBatchIds) {
+      for (const batchId of controlledImportingBatchIds) merged.add(batchId);
+    }
+    return merged;
+  }, [controlledImportingBatchIds, localImportingBatchIds]);
 
   const taskMap = useMemo(() => new Map(tasks.map(task => [task.taskId, task])), [tasks]);
   const groupByRunKey = useMemo(() => {
@@ -150,10 +251,22 @@ export function AsyncTaskPanel({
     }
     return map;
   }, [taskGroups]);
+  const deferredBatchById = useMemo(
+    () => new Map(deferredBatches.map(batch => [batch.batchId, batch])),
+    [deferredBatches],
+  );
+  const fencedResources = useMemo(
+    () => resourceFences.filter(item => item.fenced),
+    [resourceFences],
+  );
 
+  const importDisabledBySync = Boolean(syncing || syncError);
   const activeCount = tasks.filter(task => isActiveAsyncTaskStatus(task.status)).length;
   const unreadCount = tasks.filter(task => task.unread === true).length;
   const hasTasks = tasks.length > 0;
+  const hasTopBanner = fencedResources.length > 0
+    || Boolean(syncing || syncError)
+    || (!archived && deferredBatches.length > 0);
   const headerText = !hasTasks
     ? '后台任务'
     : activeCount > 0
@@ -161,6 +274,7 @@ export function AsyncTaskPanel({
       : `后台任务 · 共 ${tasks.length}`;
 
   const openCreate = () => {
+    if (archived) return;
     setInstruction('');
     setTitle('');
     setSelectedCaps(new Set(DEFAULT_CAPABILITIES));
@@ -267,9 +381,60 @@ export function AsyncTaskPanel({
     }
   };
 
+  const handleImportBatch = async (batchId: string) => {
+    const targetConversation = conversationId;
+    if (
+      !onImportDeliveryBatch
+      || archived
+      || importDisabledBySync
+      || importingBatchIdsRef.current.has(batchId)
+      || controlledImportingBatchIds?.includes(batchId)
+    ) return;
+    setPanelError('');
+    const inFlightSet = importingBatchIdsRef.current;
+    inFlightSet.add(batchId);
+    setLocalImportingBatchIds(new Set(inFlightSet));
+    try {
+      await onImportDeliveryBatch(batchId);
+    } catch (reason) {
+      if (previousConversation.current === targetConversation) {
+        setPanelError(reason instanceof Error ? reason.message : String(reason));
+      }
+    } finally {
+      inFlightSet.delete(batchId);
+      setLocalImportingBatchIds(new Set(inFlightSet));
+    }
+  };
+
+  const openResetConfirm = (resource: ExclusiveResourceKind, reason?: string, fencedUntil?: string) => {
+    if (!onResetResourceFence) return;
+    setResetError('');
+    setPendingReset({ resource, reason, fencedUntil });
+  };
+
+  const closeResetConfirm = () => {
+    if (resetting) return;
+    setPendingReset(null);
+    setResetError('');
+  };
+
+  const handleConfirmReset = async () => {
+    if (!pendingReset || !onResetResourceFence || resetting) return;
+    setResetting(true);
+    setResetError('');
+    try {
+      await onResetResourceFence(pendingReset.resource);
+      setPendingReset(null);
+    } catch (reason) {
+      setResetError(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      setResetting(false);
+    }
+  };
+
   return <>
     <section
-      className={`async-task-panel${hasTasks ? '' : ' is-empty'}${activeCount > 0 ? ' has-running' : ''}${unreadCount > 0 ? ' has-unread' : ''}`}
+      className={`async-task-panel${hasTasks || hasTopBanner ? '' : ' is-empty'}${activeCount > 0 ? ' has-running' : ''}${unreadCount > 0 ? ' has-unread' : ''}`}
       data-open={hasTasks && open}
       aria-label="后台异步任务"
     >
@@ -296,11 +461,117 @@ export function AsyncTaskPanel({
             <span>后台任务</span>
           </div>
         )}
-        <button type="button" className="async-task-new-btn" onClick={openCreate}>
+        <button
+          type="button"
+          className="async-task-new-btn"
+          disabled={archived}
+          title={archived ? '此会话已归档：暂停新建后台任务' : undefined}
+          onClick={openCreate}
+        >
           <Plus size={12} />
           <span>新建后台任务</span>
         </button>
       </div>
+
+      {fencedResources.length > 0 && (
+        <div className="async-fence-strip" role="alert" aria-label="独占资源封锁状态">
+          {fencedResources.map(item => {
+            const resourceLabel = EXCLUSIVE_RESOURCE_LABELS[item.resource];
+            const deadlineText = formatDeadlineTime(item.fencedUntil);
+            return (
+              <div key={item.resource} className="async-fence-row">
+                <ShieldAlert size={13} className="async-fence-icon" />
+                <span className="async-resource-pill is-fenced">
+                  {item.resource === 'phone' ? <Smartphone size={10} /> : <Globe size={10} />}
+                  <span>{resourceLabel}</span>
+                </span>
+                <span className="async-fence-copy">
+                  <strong>资源隔离封锁中</strong>
+                  {item.reason ? `：${item.reason}` : ''}
+                  {deadlineText ? `（封锁截止：${deadlineText}）` : ''}
+                </span>
+                {onResetResourceFence && (
+                  <button
+                    type="button"
+                    className="async-fence-reset-btn"
+                    onClick={() => openResetConfirm(item.resource, item.reason, item.fencedUntil)}
+                  >
+                    <RotateCcw size={11} />
+                    <span>{fencedResources.length > 1 ? `安全复位${resourceLabel}` : '安全复位'}</span>
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {syncing && (
+        <div className="async-sync-banner" role="status">
+          <RefreshCw size={12} className="async-sync-icon is-spinning" />
+          <span className="async-sync-copy">正在同步最新会话详情，同步完成后可导入批次…</span>
+        </div>
+      )}
+
+      {syncError && !syncing && (
+        <div className="async-sync-banner is-error" role="alert">
+          <AlertCircle size={12} className="async-sync-icon" />
+          <span className="async-sync-copy">会话详情同步失败（{syncError}），已暂停旧批次导入</span>
+          {onRetrySync && (
+            <button
+              type="button"
+              className="async-sync-retry-btn"
+              onClick={() => void onRetrySync()}
+            >
+              <RefreshCw size={11} />
+              <span>重试同步</span>
+            </button>
+          )}
+        </div>
+      )}
+
+      {!archived && deferredBatches.length > 0 && (
+        <div className="async-deferred-banner-stack" aria-label="待导入的后台任务批次">
+          {deferredBatches.map(batch => {
+            const meta = DEFERRED_BATCH_META[batch.reason];
+            const count = batch.taskIds.length || batch.titles.length;
+            const previewTitles = batch.titles.slice(0, 3).join('、');
+            const moreCount = batch.titles.length > 3 ? batch.titles.length - 3 : 0;
+            const importing = importingBatchIds.has(batch.batchId);
+            const BatchIcon = batch.reason === 'deferred_archived'
+              ? Archive
+              : batch.reason === 'orphaned_branch'
+                ? GitBranch
+                : FolderKanban;
+            return (
+              <div key={batch.batchId} className={`async-deferred-banner tone-${meta.tone}`} role="status">
+                <BatchIcon size={13} className="async-deferred-icon" />
+                <div className="async-deferred-copy">
+                  <div className="async-deferred-head">
+                    <span className={`async-deferred-tag tone-${meta.tone}`}>{meta.tag}</span>
+                    <strong className="async-deferred-title">{meta.heading(count)}</strong>
+                  </div>
+                  {previewTitles && (
+                    <span className="async-deferred-preview">
+                      {previewTitles}{moreCount > 0 ? ` 等 ${batch.titles.length} 项` : ''}
+                    </span>
+                  )}
+                </div>
+                {onImportDeliveryBatch && (
+                  <button
+                    type="button"
+                    className="async-deferred-import-btn"
+                    disabled={importing || importDisabledBySync}
+                    onClick={() => void handleImportBatch(batch.batchId)}
+                  >
+                    {importing ? meta.importingLabel : meta.actionLabel}
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
 
       {panelError && (
         <div className="async-task-panel-error" role="alert">
@@ -319,11 +590,31 @@ export function AsyncTaskPanel({
                 {taskGroups.map(group => {
                   const stateMeta = formatGroupState(group, taskMap);
                   const groupTitle = group.title || '任务组';
+                  const readyCrossBatch = group.crossBranch && group.batchId
+                    ? deferredBatchById.get(group.batchId)
+                    : undefined;
+                  const importingGroup = readyCrossBatch ? importingBatchIds.has(readyCrossBatch.batchId) : false;
                   return (
-                    <div key={group.groupId} className={`async-group-chip state-${stateMeta.tone}`}>
+                    <div
+                      key={group.groupId}
+                      className={`async-group-chip state-${stateMeta.tone}${group.crossBranch ? ' is-cross-branch' : ''}`}
+                    >
                       <FolderKanban size={11} className="async-group-icon" />
                       <span className="async-group-title" title={groupTitle}>{groupTitle}</span>
+                      {group.crossBranch && (
+                        <span className="async-group-cross-badge">跨分支组</span>
+                      )}
                       <span className={`async-group-state state-${stateMeta.tone}`}>{stateMeta.label}</span>
+                      {readyCrossBatch && !archived && onImportDeliveryBatch && (
+                        <button
+                          type="button"
+                          className="async-group-import-btn"
+                          disabled={importingGroup || importDisabledBySync}
+                          onClick={() => void handleImportBatch(readyCrossBatch.batchId)}
+                        >
+                          {importingGroup ? '导入中…' : '导入并汇总'}
+                        </button>
+                      )}
                     </div>
                   );
                 })}
@@ -352,12 +643,26 @@ export function AsyncTaskPanel({
                 const unread = task.unread === true;
                 const markingRead = markingReadIds.has(runKey);
                 const waitingHuman = task.status === 'waiting_human';
+                const waitingTakeover = task.status === 'waiting_takeover';
+                const waitingResource = task.status === 'waiting_resource' ? task.waitingResource : undefined;
+                const waitDeadlineText = (waitingHuman || waitingTakeover) ? formatDeadlineTime(task.waitDeadlineAt) : undefined;
+                const isHistoricalBranch = task.deliveryState === 'orphaned_branch' || task.branchEligible === false;
+                const canImportBranch = Boolean(
+                  isHistoricalBranch
+                  && task.deliveryBatchId
+                  && !archived
+                  && onImportDeliveryBatch
+                  && task.deliveryState !== 'reported'
+                  && task.deliveryState !== 'injected'
+                  && task.deliveryState !== 'injecting',
+                );
+                const importingBranch = task.deliveryBatchId ? importingBatchIds.has(task.deliveryBatchId) : false;
                 const selected = activeTaskId === task.taskId;
 
                 return (
                   <li
                     key={task.taskId}
-                    className={`async-task-card tone-${badgeTone}${unread ? ' is-unread' : ''}${selected ? ' is-selected' : ''}${waitingHuman ? ' is-waiting-human' : ''}`}
+                    className={`async-task-card tone-${badgeTone}${unread ? ' is-unread' : ''}${selected ? ' is-selected' : ''}${waitingHuman ? ' is-waiting-human' : ''}${waitingResource ? ' is-waiting-resource' : ''}${waitingResource?.fenced ? ' is-fenced' : ''}`}
                   >
                     <div className="async-task-card-top">
                       <div className="async-task-card-heading">
@@ -415,7 +720,7 @@ export function AsyncTaskPanel({
                       </div>
                     </div>
 
-                    {(task.capabilities.length > 0 || delivery || taskGroup) && (
+                    {(task.capabilities.length > 0 || delivery || taskGroup || isHistoricalBranch) && (
                       <div className="async-task-card-meta">
                         {taskGroup && (
                           <span className="async-task-group-tag" title={`属于任务组：${taskGroup.title || taskGroup.groupId}`}>
@@ -423,11 +728,76 @@ export function AsyncTaskPanel({
                             <span>{taskGroup.title || '任务组'}</span>
                           </span>
                         )}
+                        {isHistoricalBranch && (
+                          <span className="async-branch-badge">
+                            <GitBranch size={10} />
+                            <span>来自历史分支</span>
+                          </span>
+                        )}
                         {task.capabilities.map(cap => (
                           <span key={cap} className="async-cap-tag">{CAPABILITY_LABELS[cap] ?? cap}</span>
                         ))}
+                        {canImportBranch && task.deliveryBatchId && (
+                          <button
+                            type="button"
+                            className="async-import-branch-btn"
+                            disabled={importingBranch || importDisabledBySync}
+                            onClick={() => void handleImportBatch(task.deliveryBatchId!)}
+                          >
+                            <GitBranch size={10} />
+                            <span>{importingBranch ? '引入中…' : '引入当前分支'}</span>
+                          </button>
+                        )}
                         {delivery && (
                           <span className={`async-delivery-badge tone-${delivery.tone}`}>{delivery.label}</span>
+                        )}
+                      </div>
+                    )}
+
+                    {waitingResource && (
+                      <div className={`async-task-resource-callout${waitingResource.fenced ? ' is-fenced' : ''}`}>
+                        <div className="async-resource-callout-main">
+                          <div className="async-resource-callout-head">
+                            {waitingResource.fenced
+                              ? <ShieldAlert size={12} className="async-waiting-icon" />
+                              : <Clock3 size={12} className="async-waiting-icon" />}
+                            {waitingResource.fenced && (
+                              <strong className="async-fenced-label">资源隔离封锁中</strong>
+                            )}
+                            <span className="async-resource-pills">
+                              {waitingResource.resources.map(res => (
+                                <span key={res} className={`async-resource-pill${waitingResource.fenced ? ' is-fenced' : ''}`}>
+                                  {res === 'phone' ? <Smartphone size={10} /> : <Globe size={10} />}
+                                  <span>{EXCLUSIVE_RESOURCE_LABELS[res]}</span>
+                                </span>
+                              ))}
+                            </span>
+                          </div>
+                          <span className="async-waiting-copy">{waitingResource.reason}</span>
+                          {waitingResource.fenced && waitingResource.fencedUntil && (
+                            <span className="async-wait-deadline">
+                              封锁截止：{formatDeadlineTime(waitingResource.fencedUntil)}
+                            </span>
+                          )}
+                        </div>
+                        {waitingResource.fenced && onResetResourceFence && waitingResource.resources.length > 0 && (
+                          <div className="async-resource-callout-actions">
+                            {waitingResource.resources.map(res => (
+                              <button
+                                key={res}
+                                type="button"
+                                className="async-fence-reset-btn"
+                                onClick={() => openResetConfirm(res, waitingResource.reason, waitingResource.fencedUntil)}
+                              >
+                                <RotateCcw size={11} />
+                                <span>
+                                  {waitingResource.resources.length > 1
+                                    ? `安全复位${EXCLUSIVE_RESOURCE_LABELS[res]}资源`
+                                    : '安全复位资源'}
+                                </span>
+                              </button>
+                            ))}
+                          </div>
                         )}
                       </div>
                     )}
@@ -435,11 +805,16 @@ export function AsyncTaskPanel({
                     {waitingHuman && (
                       <div className="async-task-waiting-callout">
                         <CircleHelp size={12} className="async-waiting-icon" />
-                        <span className="async-waiting-copy">
-                          {task.waitingQuestion?.text
-                            ? `等待回答：${task.waitingQuestion.text}`
-                            : '子任务正在等待你的回答，点击进入侧聊回应。'}
-                        </span>
+                        <div className="async-waiting-copy-group">
+                          <span className="async-waiting-copy">
+                            {task.waitingQuestion?.text
+                              ? `等待回答：${task.waitingQuestion.text}`
+                              : '子任务正在等待你的回答，点击进入侧聊回应。'}
+                          </span>
+                          {waitDeadlineText && (
+                            <span className="async-wait-deadline">超时截止：{waitDeadlineText}</span>
+                          )}
+                        </div>
                         {onOpenTask && (
                           <button
                             type="button"
@@ -452,7 +827,21 @@ export function AsyncTaskPanel({
                       </div>
                     )}
 
-                    {!terminal && !waitingHuman && task.progress && (
+                    {waitingTakeover && (
+                      <div className="async-task-waiting-callout">
+                        <Clock3 size={12} className="async-waiting-icon" />
+                        <div className="async-waiting-copy-group">
+                          <span className="async-waiting-copy">
+                            {task.progress || '子任务正在等待你接管操作。'}
+                          </span>
+                          {waitDeadlineText && (
+                            <span className="async-wait-deadline">超时截止：{waitDeadlineText}</span>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    {!terminal && !waitingHuman && !waitingTakeover && !waitingResource && task.progress && (
                       <p className="async-task-progress">{task.progress}</p>
                     )}
 
@@ -559,6 +948,40 @@ export function AsyncTaskPanel({
               </Button>
             </div>
           </form>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+
+    <Dialog.Root open={pendingReset !== null} onOpenChange={next => { if (!next) closeResetConfirm(); }}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="modal-overlay" />
+        <Dialog.Content className="modal-content" aria-describedby="async-reset-fence-desc">
+          <Dialog.Title>
+            {pendingReset ? `安全复位${EXCLUSIVE_RESOURCE_LABELS[pendingReset.resource]}资源？` : '安全复位资源'}
+          </Dialog.Title>
+          <Dialog.Description id="async-reset-fence-desc">
+            {pendingReset
+              ? `解除「${EXCLUSIVE_RESOURCE_LABELS[pendingReset.resource]}」的隔离封锁状态，允许等待中的任务重新申请该独占资源。`
+              : ''}
+          </Dialog.Description>
+          <Dialog.Close asChild>
+            <IconButton label="关闭安全复位确认" className="modal-close" disabled={resetting}>
+              <X size={16} />
+            </IconButton>
+          </Dialog.Close>
+          {pendingReset?.reason && (
+            <p className="delete-warning">封锁原因：{pendingReset.reason}</p>
+          )}
+          {pendingReset?.fencedUntil && (
+            <p className="dialog-hint">预计自动解除：{formatDeadlineTime(pendingReset.fencedUntil)}</p>
+          )}
+          {resetError && <p className="dialog-error" role="alert">{resetError}</p>}
+          <div className="modal-actions">
+            <Button variant="outline" disabled={resetting} onClick={closeResetConfirm}>取消</Button>
+            <Button variant="primary" className="danger-button" disabled={resetting} onClick={() => void handleConfirmReset()}>
+              {resetting ? '复位中…' : '确认复位'}
+            </Button>
+          </div>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

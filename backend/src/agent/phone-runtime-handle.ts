@@ -1,4 +1,6 @@
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
+import { phoneTarget, TrackedPhoneClient } from '../environment/remote-resource-checks.js';
+import type { ResourceArbiter } from '../environment/resource-arbiter.js';
 import { PhoneClient, type PhoneScreenshot } from '@orbit/phone-host';
 import { createAdbAppLauncher } from '../devices/app-launcher.js';
 import { createPhoneRuntime } from './phone-runtime.js';
@@ -12,6 +14,7 @@ const sameIdentity = (a?: DeviceIdentity, b?: DeviceIdentity) =>
   !!a && !!b && a.serial === b.serial && a.generation === b.generation;
 
 export interface PhoneRuntimeHandleOptions {
+  arbiter?: ResourceArbiter;
   phoneAddress: string;
   phoneRequestTimeoutMs: number;
   identity(): DeviceIdentity;
@@ -125,12 +128,16 @@ export class PhoneRuntimeHandle {
     // 设备身份在初始化开始时冻结：保障与 runtime 都针对同一台设备，不受中途切换影响。
     await this.options.ensureDevice(signal, { serial: identity.serial });
     signal?.throwIfAborted();
-    const client = new PhoneClient(this.options.phoneAddress, this.options.phoneRequestTimeoutMs);
+    const { arbiter, phoneAddress, phoneRequestTimeoutMs } = this.options;
+    const target = phoneTarget(phoneAddress, phoneRequestTimeoutMs, identity.serial);
+    const client = arbiter ? new TrackedPhoneClient(phoneAddress, phoneRequestTimeoutMs, arbiter, target)
+      : new PhoneClient(phoneAddress, phoneRequestTimeoutMs);
     // 换机或体检失败都重建 runtime：旧的观察帧与 ADB launcher 绑定一并丢弃。
     const runtime = this.options.createRuntime
       ? await this.options.createRuntime(client)
       : await createPhoneRuntime(client, {
-        appLauncher: await createAdbAppLauncher(this.options.phoneAddress, client, this.options.phoneRequestTimeoutMs),
+        appLauncher: await createAdbAppLauncher(phoneAddress, client, phoneRequestTimeoutMs),
+        tracking: arbiter && { arbiter, timeoutMs: phoneRequestTimeoutMs, target },
       });
     signal?.throwIfAborted();
     return runtime;

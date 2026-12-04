@@ -23,6 +23,34 @@ export interface AsyncTaskArtifactRef {
   grantedToParent: boolean;
 }
 
+export type ExclusiveResourceKind = 'phone' | 'browser';
+
+export interface AsyncTaskWaitingResource {
+  resources: ExclusiveResourceKind[];
+  reason: string;
+  fenced?: boolean;
+  fencedUntil?: string;
+  queuedAt: string;
+}
+
+export interface ExclusiveResourceFenceState {
+  resource: ExclusiveResourceKind;
+  fenced: boolean;
+  reason?: string;
+  fencedUntil?: string;
+  owner?: { kind: 'main' | 'subagent' | 'user_takeover'; id: string; runSeq?: number };
+}
+
+export interface DeferredReportBatch {
+  batchId: string;
+  conversationId: string;
+  reason: 'deferred_archived' | 'orphaned_branch' | 'cross_branch';
+  taskIds: string[];
+  titles: string[];
+  groupId?: string;
+  createdAt: string;
+}
+
 export interface AsyncTaskSummary {
   taskId: string;
   conversationId: string;
@@ -43,6 +71,10 @@ export interface AsyncTaskSummary {
   error?: string;
   artifacts: AsyncTaskArtifactRef[];
   groupId?: string;
+  waitingResource?: AsyncTaskWaitingResource;
+  waitDeadlineAt?: string;
+  branchEligible?: boolean;
+  deliveryBatchId?: string;
   waitingQuestion?: AsyncTaskWaitingQuestion;
   userReadAt?: string;
   unread?: boolean;
@@ -51,7 +83,7 @@ export interface AsyncTaskSummary {
 }
 
 export type TerminalStatus = Extract<AsyncTaskStatus, 'completed' | 'failed' | 'interrupted' | 'cancelled'>;
-export type DeliveryState = 'pending' | 'injecting' | 'injected' | 'reported' | 'deferred_archived' | 'orphaned_branch';
+export type DeliveryState = 'pending' | 'injecting' | 'injected' | 'reported' | 'deferred_archived' | 'orphaned_branch' | 'cross_branch';
 export type CancelOutcome = 'cancelled' | 'cancel_requested' | 'already_finalizing' | 'already_terminal' | 'run_seq_mismatch';
 export interface TaskResumeRejection {
   reason: 'run_seq_mismatch' | 'task_not_terminal';
@@ -111,6 +143,8 @@ export interface AsyncTaskGroupSummary {
   state: AsyncTaskGroupState;
   version: number;
   members: AsyncTaskGroupMember[];
+  crossBranch?: boolean;
+  deliveryState?: AsyncTaskSummary['deliveryState'];
   batchId?: string;
   createdAt: string;
   updatedAt: string;

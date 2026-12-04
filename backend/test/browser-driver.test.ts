@@ -1190,7 +1190,12 @@ test('工作台 HTTP 租约、实时画面、历史 PNG 与接管等待状态端
   assert.equal(acquireOtherPhone.status, 200);
   // 物理手机跨会话独占：另一会话持有控制租约时，当前会话无法抢占控制权或使用手机。
   assert.equal((await contact('phone', 'acquire')).status, 409);
-  await assert.rejects(registry.runAgentPhone(workspace.summary().id, async () => {}), /手机正在由另一个会话使用/);
+  const phoneBlocked = new AbortController();
+  const waitingPhone = registry.runAgentExclusive(workspace.summary().id, 'phone', phoneBlocked.signal, async () => {
+    assert.fail('人工接管期间禁止主会话访问手机');
+  });
+  phoneBlocked.abort(new Error('测试取消等待'));
+  await assert.rejects(waitingPhone, /测试取消等待/);
   assert.equal((await post(`/api/conversations/${encodeURIComponent(otherId)}/environments/phone/control/release`)).status, 200);
   assert.equal((await contact('phone', 'acquire')).status, 200);
   const runningPhone = latch();
@@ -1198,13 +1203,12 @@ test('工作台 HTTP 租约、实时画面、历史 PNG 与接管等待状态端
   const manual = registry.controlPhone(workspace, async () => { runningPhone.resolve(); await finishPhone.promise; });
   await runningPhone.promise;
   try {
-    await assert.rejects(registry.runAgentPhone(otherId, async () => {}), /手机正在由另一个会话使用/);
-    await assert.rejects(registry.controlPhone(other, async () => {}), /手机正在由另一个会话使用/);
-    const releasing = workspace.releaseEnvironmentControl('phone');
+    await assert.rejects(registry.controlPhone(other, async () => {}), /未获取手机控制权/);
+    const releasing = registry.releaseEnvironmentControl(workspace.summary().id, 'phone');
     assert.equal(workspace.controlGate.owner('phone'), 'user');
     await assert.rejects(registry.controlPhone(workspace, async () => {}), /获取控制权/);
     finishPhone.resolve();
-    assert.equal((await releasing).phone.owner, 'agent');
+    assert.equal((await releasing)!.phone.owner, 'agent');
   } finally {
     finishPhone.resolve();
     await manual;

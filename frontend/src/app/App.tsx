@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertCircle, PanelLeftOpen, PanelRightOpen, X } from 'lucide-react';
+import { AlertCircle, Archive, ArchiveRestore, PanelLeftOpen, PanelRightOpen, X } from 'lucide-react';
 import { api } from './api';
 import { estimateBrowserViewport } from '../environment/BrowserStage';
 import { useWorkspace, workspaceStore } from './store';
 import { WorkspaceLayout, type CenterControls, type RightPanelRequest } from '../layout/WorkspaceLayout';
 import { AppRail, type AppNav } from '../layout/AppRail';
 import { ConversationStage } from '../chat/ConversationStage';
-import type { LibraryFile } from './types';
+import type { ExclusiveResourceKind, LibraryFile } from './types';
 import { FileLibrary } from '../chat/FileLibrary';
 import { conversationAttachments, type AttachmentDraft } from '../chat/attachmentDraft';
 import { ConversationList } from '../chat/ConversationList';
@@ -26,7 +26,7 @@ import { EnvironmentDrawer } from '../environment/EnvironmentDrawer';
 import { TakeoverBanner } from '../environment/TakeoverBanner';
 import type { ControllableEnvironment } from '../environment/types';
 import { Brand } from '../components/Brand';
-import { IconButton } from '../components/Button';
+import { Button, IconButton } from '../components/Button';
 
 export default function App() {
   const workspace = useWorkspace();
@@ -47,6 +47,7 @@ export default function App() {
   const [rightRequest, setRightRequest] = useState<RightPanelRequest & { conversationId?: string }>();
   const [liveGesture, setLiveGesture] = useState<LiveGesture>();
   const [sideChatTaskId, setSideChatTaskId] = useState<string>();
+  const [unarchivingId, setUnarchivingId] = useState<string>();
   const [trace, setTrace] = useState<{ open: boolean; detail?: TraceEntry; selectedId?: string; fullscreen: boolean; height: number; labelWidth: number }>(() => {
     // 从地址栏还原时间线视图状态；selectedId 是 URL 的真源，detail 在 traceModel 就绪后解析。
     const url = readTraceUrl(location.search);
@@ -270,6 +271,30 @@ export default function App() {
       workspaceStore.resumeAsyncTask(selectedId!, taskId, body),
     [selectedId],
   );
+  const handleImportDeliveryBatch = useCallback(
+    (batchId: string) => workspaceStore.importDeliveryBatch(selectedId!, batchId),
+    [selectedId],
+  );
+  const handleResetResourceFence = useCallback(
+    (kind: ExclusiveResourceKind) => workspaceStore.resetResourceFence(kind),
+    [],
+  );
+  const handleRetrySync = useCallback(
+    () => (selectedId ? workspaceStore.retrySync(selectedId) : Promise.resolve()),
+    [selectedId],
+  );
+  const handleUnarchiveBanner = useCallback(async (id: string) => {
+    if (unarchivingId === id) return;
+    setActionError('');
+    setUnarchivingId(id);
+    try {
+      await workspaceStore.unarchiveConversation(id);
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setUnarchivingId(current => (current === id ? undefined : current));
+    }
+  }, [unarchivingId]);
 
   if (!workspace.ready) return <div className="app-loading"><Brand /><span className="loading-spinner" /><p>正在连接你的个人工作台…</p></div>;
   return <div className="app-shell">
@@ -287,7 +312,9 @@ export default function App() {
         maxTitleLength={workspace.titleMaxLength}
         onSelect={id => workspaceStore.select(id)} onCreate={() => void create()} onCollapse={onToggle}
         onRename={async (id, title) => { setActionError(''); try { await workspaceStore.rename(id, title); } catch (error) { setActionError(error instanceof Error ? error.message : String(error)); throw error; } }}
-        onDelete={async id => { setActionError(''); try { await workspaceStore.delete(id); } catch (error) { setActionError(error instanceof Error ? error.message : String(error)); throw error; } }} />}
+        onDelete={async id => { setActionError(''); try { await workspaceStore.delete(id); } catch (error) { setActionError(error instanceof Error ? error.message : String(error)); throw error; } }}
+        onArchive={async id => { setActionError(''); try { await workspaceStore.archiveConversation(id); } catch (error) { setActionError(error instanceof Error ? error.message : String(error)); throw error; } }}
+        onUnarchive={async id => { setActionError(''); try { await workspaceStore.unarchiveConversation(id); } catch (error) { setActionError(error instanceof Error ? error.message : String(error)); throw error; } }} />}
       device={onToggle => selectedId ? (trace.fullscreen
         ? <aside className="device-panel trace-device-slot">
             <TraceSidebar conversationId={selectedId} entry={trace.detail}
@@ -313,6 +340,21 @@ export default function App() {
         {controls.leftCollapsed && <IconButton className="edge-toggle edge-left desktop-only" label="展开会话栏" onClick={controls.onToggleLeft}><PanelLeftOpen size={18} /></IconButton>}
         {rightEnabled && controls.rightCollapsed && <IconButton className="edge-toggle edge-right" label="展开环境面板" onClick={controls.onToggleRight}><PanelRightOpen size={18} /></IconButton>}
         {workspace.connection === 'reconnecting' && <div className="connection-notice">工作台连接中断，正在重连。后台任务可能仍在运行，请勿重复发送。</div>}
+        {selectedId && state?.conversation.archived && (
+          <div className="archived-conversation-banner" role="status">
+            <Archive size={14} className="archived-banner-icon" />
+            <span className="archived-banner-text">此会话已归档：暂停新建后台任务与自动汇报</span>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={unarchivingId === selectedId}
+              onClick={() => void handleUnarchiveBanner(selectedId)}
+            >
+              <ArchiveRestore size={12} />
+              <span>{unarchivingId === selectedId ? '恢复中…' : '取消归档'}</span>
+            </Button>
+          </div>
+        )}
         {selectedId && data && state ? (trace.fullscreen && traceReply && traceModel
           ? <TraceDock conversationId={selectedId} model={traceModel} reply={traceReply} fullscreen
               open detail={trace.detail} height={trace.height} labelWidth={trace.labelWidth} tools={workspace.tools}
@@ -350,11 +392,20 @@ export default function App() {
               conversationId={selectedId}
               tasks={data.asyncTasks}
               taskGroups={data.taskGroups}
+              archived={Boolean(state.conversation.archived)}
+              syncing={Boolean(data.syncing)}
+              syncError={data.syncError}
+              deferredBatches={data.deferredBatches}
+              importingBatchIds={workspace.importingBatchIds}
+              resourceFences={workspace.resourceFences ?? data.resourceFences}
               activeTaskId={sideChatTaskId}
               onCreateTask={body => workspaceStore.createAsyncTask(selectedId, body)}
               onCancelTask={(taskId, runSeq) => workspaceStore.cancelAsyncTask(selectedId, taskId, runSeq)}
               onOpenTask={task => setSideChatTaskId(task.taskId)}
               onMarkTaskRead={handleMarkTaskRead}
+              onImportDeliveryBatch={handleImportDeliveryBatch}
+              onResetResourceFence={handleResetResourceFence}
+              onRetrySync={handleRetrySync}
             />
             {taskReply && <TaskDock key={taskReply.taskId} reply={taskReply} />}
             {pendingAsk && <AskPanelView card={pendingAsk} onAnswer={(callId, answer) => workspaceStore.answer(callId, answer)} />}
@@ -382,6 +433,7 @@ export default function App() {
         conversationId={selectedId}
         task={sideChatTask}
         detail={workspace.taskDetails?.[sideChatTask.taskId]}
+        archived={Boolean(state?.conversation.archived)}
         onClose={handleCloseSideChat}
         onLoadDetail={handleLoadTaskDetail}
         onMarkRead={handleMarkTaskRead}
@@ -389,6 +441,7 @@ export default function App() {
         onSendCommand={handleSendTaskCommand}
         onAnswerQuestion={handleAnswerTaskQuestion}
         onResumeTask={handleResumeAsyncTask}
+        onResetResourceFence={handleResetResourceFence}
       />
     )}
   </div>;

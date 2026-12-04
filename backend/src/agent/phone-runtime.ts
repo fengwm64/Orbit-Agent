@@ -6,7 +6,7 @@ import { createUnifiedPhoneTools } from '../phone-observation/tools.js';
 import { harnessConfig } from '../app/harness-config.js';
 
 /** 已连接设备上的动作队列与观察快照；任务状态（TaskTracker）不依赖设备，由装配层单独持有。 */
-export async function createPhoneRuntime(client: PhoneClient, options: { appLauncher?: AppLauncher } = {}) {
+export async function createPhoneRuntime(client: PhoneClient, options: { appLauncher?: AppLauncher; tracking?: ConstructorParameters<typeof PhoneActionQueue>[2] } = {}) {
   const verify = async (signal?: AbortSignal) => {
     const status = await client.status(signal);
     if (!status.capabilities.accessibility.connected) throw new Error('请先在手机上启用 Orbit Phone 无障碍服务。');
@@ -14,7 +14,7 @@ export async function createPhoneRuntime(client: PhoneClient, options: { appLaun
     return status;
   };
   const status = await verify();
-  const phone = new PhoneActionQueue(client, options.appLauncher);
+  const phone = new PhoneActionQueue(client, options.appLauncher, options.tracking);
   const observations = new ObservationRuntime(client, phone, harnessConfig.observation.timeoutMs,
     status.capabilities.capabilities.includes('input_text'));
   return {

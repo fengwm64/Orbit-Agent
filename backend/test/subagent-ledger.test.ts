@@ -271,7 +271,8 @@ test('M1 账本自动迁移，旧指令、能力、分支和投递仍属于第�
     CREATE TABLE tasks(task_id TEXT PRIMARY KEY, conversation_id TEXT, title TEXT, instruction TEXT,
       capabilities TEXT, model TEXT, origin_leaf_id TEXT, created_at TEXT, updated_at TEXT, version INTEGER);
     CREATE TABLE session_deliveries(batch_id TEXT PRIMARY KEY, conversation_id TEXT, task_ids_json TEXT,
-      run_keys_json TEXT, state TEXT, created_at TEXT, updated_at TEXT, outcome TEXT, attempts INTEGER, next_retry_at INTEGER);
+      run_keys_json TEXT, state TEXT CHECK(state IN ('pending','injecting','injected','reported','deferred_archived','orphaned_branch')),
+      created_at TEXT, updated_at TEXT, outcome TEXT, attempts INTEGER, next_retry_at INTEGER);
     CREATE TABLE task_runs(task_id TEXT REFERENCES tasks(task_id), run_seq INTEGER, job_id TEXT, status TEXT,
       claimed_at TEXT, claimed_by_core_id TEXT, cancel_requested INTEGER DEFAULT 0, progress TEXT, summary TEXT,
       error TEXT, artifacts_json TEXT DEFAULT '[]', started_at TEXT, finished_at TEXT, updated_at TEXT, final_status TEXT,
@@ -296,7 +297,68 @@ test('M1 账本自动迁移，旧指令、能力、分支和投递仍属于第�
   const next = ledger.resume('parent', run.taskId, { instruction: '新指令', originLeafId: null }, run.runSeq)!;
   assert.equal(next.runSeq, 2);
   assert.deepEqual(next.capabilities, ['web']);
-  assert.equal(next.originLeafId, null);
+  assert.equal(next.originLeafId, 'old-leaf');
+  assert.equal(next.deliveryAnchorLeafId, null);
   assert.equal(ledger.get(run).instruction, '旧指令');
   assert.equal(ledger.get(run).deliveryState, 'reported');
+  assert(ledger.setDeliveryState('legacy-batch', 'reported', 'cross_branch'));
+  assert.deepEqual(ledger.deferredBatches('parent').map(batch => batch.batchId), ['legacy-batch']);
+  assert.deepEqual(ledger.importDelivery('parent', 'legacy-batch', 'new-leaf'), [{ taskId: 'legacy', runSeq: 1 }]);
+});
+
+test('M2 续跑锚点迁移到各代次，初次派发锚点保留在任务上', t => {
+  const root = mkdtempSync(join(tmpdir(), 'orbit-ledger-m2-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const path = join(root, 'ledger.sqlite');
+  const ledger = new TaskLedger(path);
+  const first = ledger.create('parent', { ...input, originLeafId: 'initial-leaf' });
+  ledger.requestCancel(first, '再次执行');
+  const second = ledger.resume('parent', first.taskId, { instruction: '第二代', originLeafId: 'resumed-leaf' }, 1)!;
+  ledger.close();
+  const old = new DatabaseSync(path);
+  old.exec('ALTER TABLE task_runs RENAME COLUMN delivery_anchor_leaf_id TO origin_leaf_id');
+  old.close();
+  const reopened = new TaskLedger(path);
+  t.after(() => reopened.close());
+  assert.equal(reopened.get(first).deliveryAnchorLeafId, 'initial-leaf');
+  assert.equal(reopened.get(second).deliveryAnchorLeafId, 'resumed-leaf');
+  assert.equal(reopened.get(second).originLeafId, 'initial-leaf');
+});
+
+test('M2 合并批次按全部 run_keys 重建锚点并延迟跨分叉批次', t => {
+  const root = mkdtempSync(join(tmpdir(), 'orbit-ledger-m2-batches-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const path = join(root, 'ledger.sqlite');
+  const original = new TaskLedger(path);
+  const merge = (anchors: string[]) => {
+    const runs = anchors.map(originLeafId => original.create('parent', { ...input, originLeafId }));
+    for (const run of runs) original.requestCancel(run, '测试汇报');
+    const batches = original.deliveries('parent').filter(batch => runs.some(run => batch.taskIds.includes(run.taskId)));
+    return original.coalesce(batches, anchors.at(-1));
+  };
+  const cross = merge(['left', 'right']);
+  const same = merge(['descendant', 'root']);
+  original.close();
+
+  const old = new DatabaseSync(path);
+  old.exec(`
+    PRAGMA foreign_keys = OFF;
+    CREATE TABLE m2_deliveries(batch_id TEXT PRIMARY KEY, conversation_id TEXT, task_ids_json TEXT,
+      run_keys_json TEXT, state TEXT CHECK(state IN ('pending','injecting','injected','reported','deferred_archived','orphaned_branch')),
+      created_at TEXT, updated_at TEXT, outcome TEXT, attempts INTEGER, next_retry_at INTEGER);
+    INSERT INTO m2_deliveries SELECT batch_id, conversation_id, task_ids_json, run_keys_json, state,
+      created_at, updated_at, outcome, attempts, next_retry_at FROM session_deliveries;
+    DROP TABLE session_deliveries;
+    ALTER TABLE m2_deliveries RENAME TO session_deliveries;
+  `);
+  old.close();
+
+  const ledger = new TaskLedger(path);
+  t.after(() => ledger.close());
+  ledger.resolveLegacyDeliveryBranches((_id, ancestor, leaf) => ancestor === 'root' && leaf === 'descendant');
+  assert.deepEqual(ledger.deferredBatches('parent').map(batch => [batch.batchId, batch.reason]), [[cross.batchId, 'cross_branch']]);
+  assert.deepEqual(ledger.deliveries('parent').map(batch => [batch.batchId, batch.anchor]), [[same.batchId, 'descendant']]);
+  assert.deepEqual(ledger.importDelivery('parent', cross.batchId, 'right'), cross.runKeys);
+  ledger.resolveLegacyDeliveryBranches(() => false);
+  assert.equal(ledger.deliveryAnchor(cross.batchId), 'right');
 });

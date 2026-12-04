@@ -12,7 +12,7 @@ import type {
 const summary = { id: 'a', title: 'A', createdAt: 'now', updatedAt: 'now', model: 'model', status: 'running', busy: true };
 const snapshot = {
   conversationId: 'a', status: 'idle', busy: false, events: [{ sequence: 1, timestamp: 'now', event: 'user_message', taskId: 'one', text: '第一条' }],
-  conversation: summary,
+  conversation: summary, deferredBatches: [], resourceFences: [],
 } as unknown as ConversationSnapshot;
 const live = (sequence: number, name: string, fields: Record<string, unknown> = {}) => ({
   sequence, cursor: sequence, conversationId: 'a', timestamp: 'now', event: name, summary, ...fields,
@@ -335,7 +335,7 @@ describe('异步子任务状态、SSE 事件与恢复', () => {
     };
     const snapshotB = {
       conversationId: 'b', cursor: 20, status: 'idle', busy: false,
-      events: [], conversation: summaryB, asyncTasks: [],
+      events: [], conversation: summaryB, asyncTasks: [], deferredBatches: [], resourceFences: [],
     } as unknown as ConversationSnapshot;
     internal.state = {
       ready: true, connection: 'online', titleMaxLength: 80, selectedId: 'a',
@@ -1201,5 +1201,1591 @@ describe('异步子任务状态、SSE 事件与恢复', () => {
       expect(internal.state.data.a.asyncTasks[0].unread).toBe(true);
       expect(internal.state.conversations.a.unreadSubagentCount).toBe(1);
     } finally { vi.unstubAllGlobals(); }
+  });
+
+  it('[M3] 归档/取消归档状态流转、deferred_batches_updated 与 importDeliveryBatch 联动', async () => {
+    const store = new WorkspaceStore();
+    const internal = store as any;
+    const convA = { ...summary, id: 'a', busy: false, status: 'idle', archived: false, deferredReportCount: 0 };
+    const convB = { ...summary, id: 'b', title: '未加载归档会话', busy: false, status: 'idle', archived: true, deferredReportCount: 0 };
+    internal.state = {
+      ready: true, connection: 'online', serverId: 's', titleMaxLength: 80, selectedId: 'a',
+      conversations: { a: convA, b: convB },
+      data: { a: initialData({ ...snapshot, conversation: convA, deferredBatches: [] }) },
+      taskDetails: {},
+      resourceFences: [],
+      tools: [],
+    };
+
+    const deferredBatch = {
+      batchId: 'batch-arch-1',
+      conversationId: 'a',
+      reason: 'deferred_archived' as const,
+      taskIds: ['sub-1', 'sub-2'],
+      titles: ['整理财报', '导出图表'],
+      createdAt: '2026-12-04T11:00:00.000Z',
+    };
+    const archivedBatchB = {
+      batchId: 'batch-b-1',
+      conversationId: 'b',
+      reason: 'deferred_archived' as const,
+      taskIds: ['sub-b1'],
+      titles: ['后台巡检'],
+      createdAt: '2026-12-04T11:02:00.000Z',
+    };
+
+    const fetcher = vi.fn(async (input: string, init?: RequestInit) => {
+      if (input === '/api/conversations/a/archive' && init?.method === 'POST') {
+        return Response.json({
+          conversation: { ...convA, archived: true, archivedAt: '2026-12-04T10:50:00.000Z' },
+        });
+      }
+      if (input === '/api/conversations/a/unarchive' && init?.method === 'POST') {
+        return Response.json({
+          conversation: { ...convA, archived: false, deferredReportCount: 1 },
+          deferredBatches: [deferredBatch],
+        });
+      }
+      if (input === '/api/conversations/a/deliveries/batch-arch-1/import' && init?.method === 'POST') {
+        return Response.json({ batchId: 'batch-arch-1', accepted: true, deferredBatches: [], deferredReportCount: 0 });
+      }
+      throw new Error(`unexpected fetch: ${input}`);
+    });
+    vi.stubGlobal('fetch', fetcher);
+
+    try {
+      // 1. 归档会话 A
+      await store.archiveConversation('a');
+      expect(internal.state.conversations.a.archived).toBe(true);
+      expect(internal.state.data.a.snapshot.conversation.archived).toBe(true);
+
+      // 2. 收到已加载会话 A 与未加载会话 B 的 deferred_batches_updated SSE（口径统一为批次数）
+      internal.receive({
+        cursor: 20, sequence: 0, timestamp: '2026-12-04T11:01:00.000Z',
+        event: 'deferred_batches_updated', conversationId: 'a',
+        deferredBatches: [deferredBatch],
+      } as unknown as GlobalWorkspaceEvent);
+      expect(internal.state.data.a.deferredBatches).toEqual([deferredBatch]);
+      expect(internal.state.conversations.a.deferredReportCount).toBe(1);
+
+      internal.receive({
+        cursor: 21, sequence: 0, timestamp: '2026-12-04T11:02:00.000Z',
+        event: 'deferred_batches_updated', conversationId: 'b',
+        deferredBatches: [archivedBatchB],
+      } as unknown as GlobalWorkspaceEvent);
+      expect(internal.state.conversations.b.deferredReportCount).toBe(1);
+
+      // 3. 取消归档会话 A，返回并挂载 deferredBatches
+      const unarchived = await store.unarchiveConversation('a');
+      expect(unarchived.conversation.archived).toBe(false);
+      expect(internal.state.conversations.a.archived).toBe(false);
+      expect(internal.state.data.a.deferredBatches).toEqual([deferredBatch]);
+
+      // 4. 导入延迟批次，本地立即移除批次并清零 deferredReportCount
+      const imported = await store.importDeliveryBatch('a', 'batch-arch-1');
+      expect(imported).toEqual({ batchId: 'batch-arch-1', accepted: true, deferredBatches: [], deferredReportCount: 0 });
+      expect(internal.state.data.a.deferredBatches).toEqual([]);
+      expect(internal.state.conversations.a.deferredReportCount).toBe(0);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('[P2-2] 含 1 个归档双任务批次 + 1 个历史分支批次时，导入前者后 deferredReportCount 为 1 而非 0', async () => {
+    const store = new WorkspaceStore();
+    const internal = store as any;
+    const archivedTwoTaskBatch = {
+      batchId: 'batch-arch-two',
+      conversationId: 'a',
+      reason: 'deferred_archived' as const,
+      taskIds: ['sub-1', 'sub-2'],
+      titles: ['双任务一', '双任务二'],
+      createdAt: '2026-12-04T11:00:00.000Z',
+    };
+    const orphanBatch = {
+      batchId: 'batch-orphan-1',
+      conversationId: 'a',
+      reason: 'orphaned_branch' as const,
+      taskIds: ['sub-3'],
+      titles: ['历史分支调研'],
+      createdAt: '2026-12-04T11:05:00.000Z',
+    };
+    const data = initialData({
+      ...snapshot,
+      conversation: { ...summary, archived: false },
+      deferredBatches: [archivedTwoTaskBatch, orphanBatch],
+      resourceFences: [],
+    });
+    expect(data.snapshot.conversation.deferredReportCount).toBe(2);
+
+    internal.state = {
+      ready: true, connection: 'online', serverId: 's', titleMaxLength: 80, selectedId: 'a',
+      conversations: { a: data.snapshot.conversation },
+      data: { a: data },
+      taskDetails: {},
+      resourceFences: [],
+      tools: [],
+    };
+
+    // 即使响应仅返回最小 { batchId, accepted: true }，前端也必须按剩余全部批次数得到 1，而非 0
+    vi.stubGlobal('fetch', vi.fn(async (input: string, init?: RequestInit) => {
+      if (input === '/api/conversations/a/deliveries/batch-arch-two/import' && init?.method === 'POST') {
+        return Response.json({ batchId: 'batch-arch-two', accepted: true });
+      }
+      if (input === '/api/conversations/a/deliveries/batch-orphan-1/import' && init?.method === 'POST') {
+        return Response.json({
+          batchId: 'batch-orphan-1',
+          accepted: true,
+          deferredBatches: [],
+          deferredReportCount: 0,
+        });
+      }
+      throw new Error(`unexpected fetch: ${input}`);
+    }));
+    try {
+      await store.importDeliveryBatch('a', 'batch-arch-two');
+      expect(internal.state.data.a.deferredBatches).toEqual([orphanBatch]);
+      expect(internal.state.conversations.a.deferredReportCount).toBe(1);
+      expect(internal.state.data.a.snapshot.conversation.deferredReportCount).toBe(1);
+
+      await store.importDeliveryBatch('a', 'batch-orphan-1');
+      expect(internal.state.data.a.deferredBatches).toEqual([]);
+      expect(internal.state.conversations.a.deferredReportCount).toBe(0);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('[P1-4] 旧游标仲裁 GET / reset-fence 晚于更新游标快照或 SSE 到达时严格丢弃，绝不回退封锁态', async () => {
+    const store = new WorkspaceStore();
+    const internal = store as any;
+    const fencedPhone = {
+      resource: 'phone' as const,
+      fenced: true,
+      reason: '首次异常中断',
+      fencedUntil: '2026-12-04T12:00:00.000Z',
+    };
+    const refencedPhone = {
+      resource: 'phone' as const,
+      fenced: true,
+      reason: '二次异常封锁',
+      fencedUntil: '2026-12-04T12:30:00.000Z',
+    };
+    const clearedPhone = { resource: 'phone' as const, fenced: false };
+    const idleBrowser = { resource: 'browser' as const, fenced: false };
+
+    internal.state = {
+      ready: true, connection: 'online', serverId: 's', titleMaxLength: 80, selectedId: 'a',
+      conversations: { a: summary },
+      data: { a: initialData({ ...snapshot, resourceFences: [] }) },
+      taskDetails: {},
+      resourceFences: [],
+      tools: [],
+    };
+
+    let resolveGet!: (response: Response) => void;
+    let resolveReset!: (response: Response) => void;
+    vi.stubGlobal('fetch', vi.fn((input: string, init?: RequestInit) => {
+      if (input === '/api/environments/arbitration' && (!init?.method || init.method === 'GET')) {
+        return new Promise<Response>(resolve => { resolveGet = resolve; });
+      }
+      if (input === '/api/environments/phone/reset-fence' && init?.method === 'POST') {
+        return new Promise<Response>(resolve => { resolveReset = resolve; });
+      }
+      if (input === '/api/conversations/a') {
+        return Promise.resolve(Response.json({
+          ...snapshot,
+          cursor: 25,
+          resourceFences: [clearedPhone, idleBrowser],
+        }));
+      }
+      throw new Error(`unexpected fetch: ${input}`);
+    }));
+
+    try {
+      // 1. 发起较早的 GET /api/environments/arbitration（在途）
+      const refreshing = store.refreshResourceArbitration();
+
+      // 期间收到 cursor=30 的 SSE 封锁通知
+      internal.receive({
+        cursor: 30, sequence: 0, timestamp: '2026-12-04T11:10:00.000Z',
+        event: 'resource_arbitration_updated',
+        resources: [fencedPhone, idleBrowser],
+      } as unknown as GlobalWorkspaceEvent);
+      expect(internal.state.resourceFences).toEqual([fencedPhone, idleBrowser]);
+
+      // 延迟返回的旧 GET（cursor=20，phone 未封锁）必须严格丢弃
+      resolveGet(Response.json({ cursor: 20, resources: [clearedPhone, idleBrowser] }));
+      await refreshing;
+      expect(internal.state.resourceFences).toEqual([fencedPhone, idleBrowser]);
+      expect(internal.state.data.a.resourceFences).toEqual([fencedPhone, idleBrowser]);
+
+      // 旧游标快照（cursor=25）也不得回退 cursor=30 的封锁态
+      await store.load('a', true);
+      expect(internal.state.resourceFences).toEqual([fencedPhone, idleBrowser]);
+      expect(internal.state.data.a.resourceFences).toEqual([fencedPhone, idleBrowser]);
+
+      // 2. 发起 reset-fence（服务端在 cursor=35 复位，随后在 cursor=40 再次封锁并通过 SSE 推送）
+      const resetting = store.resetResourceFence('phone');
+      internal.receive({
+        cursor: 40, sequence: 0, timestamp: '2026-12-04T11:15:00.000Z',
+        event: 'resource_arbitration_updated',
+        resources: [refencedPhone, idleBrowser],
+      } as unknown as GlobalWorkspaceEvent);
+      expect(internal.state.resourceFences).toEqual([refencedPhone, idleBrowser]);
+
+      // 迟到的 reset-fence 响应（cursor=35 < 40）绝不回滚 cursor=40 的新封锁
+      resolveReset(Response.json({
+        cursor: 35,
+        resource: clearedPhone,
+        resources: [clearedPhone, idleBrowser],
+      }));
+      await resetting;
+      expect(internal.state.resourceFences).toEqual([refencedPhone, idleBrowser]);
+      expect(internal.state.data.a.resourceFences).toEqual([refencedPhone, idleBrowser]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('[P1-4] recover() 立即将最新归档态同步到缓存详情并标记 syncing，详情重载失败时保留 syncError 且重试后清除', async () => {
+    const store = new WorkspaceStore();
+    const internal = store as any;
+    const staleBatch = {
+      batchId: 'batch-stale-1',
+      conversationId: 'a',
+      reason: 'deferred_archived' as const,
+      taskIds: ['sub-1'],
+      titles: ['旧批次'],
+      createdAt: '2026-12-04T10:00:00.000Z',
+    };
+    const oldConv = { ...summary, id: 'a', archived: false, deferredReportCount: 1 };
+    const newArchivedConv = {
+      ...summary,
+      id: 'a',
+      archived: true,
+      archivedAt: '2026-12-04T11:20:00.000Z',
+      deferredReportCount: 2,
+    };
+    internal.state = {
+      ready: true, connection: 'reconnecting', serverId: 's', titleMaxLength: 80, selectedId: 'a',
+      conversations: { a: oldConv },
+      data: { a: initialData({ ...snapshot, conversation: oldConv, deferredBatches: [staleBatch], resourceFences: [] }) },
+      taskDetails: {},
+      resourceFences: [],
+      tools: [],
+    };
+
+    let rejectConversation!: (error: Error) => void;
+    let convAttempts = 0;
+    vi.stubGlobal('fetch', vi.fn((input: string) => {
+      if (input === '/api/bootstrap') {
+        return Promise.resolve(Response.json({
+          serverId: 's',
+          cursor: 50,
+          conversations: [newArchivedConv],
+          resourceFences: [],
+          models: [],
+          tools: [],
+          capabilities: snapshot.capabilities,
+        }));
+      }
+      if (input === '/api/conversations/a') {
+        convAttempts += 1;
+        if (convAttempts === 1) {
+          return new Promise<Response>((_resolve, reject) => { rejectConversation = reject; });
+        }
+        return Promise.resolve(Response.json({
+          ...snapshot,
+          cursor: 50,
+          conversation: newArchivedConv,
+          deferredBatches: [],
+          resourceFences: [],
+        }));
+      }
+      throw new Error(`unexpected fetch: ${input}`);
+    }));
+
+    try {
+      const recovering = store.recover();
+      await vi.waitFor(() => expect(rejectConversation).toBeDefined());
+
+      // bootstrap 应用后、详情仍在重载期间：侧栏与详情归档态已同步一致，且 syncing=true
+      expect(internal.state.conversations.a.archived).toBe(true);
+      expect(internal.state.conversations.a.archivedAt).toBe('2026-12-04T11:20:00.000Z');
+      expect(internal.state.conversations.a.deferredReportCount).toBe(2);
+      expect(internal.state.data.a.snapshot.conversation.archived).toBe(true);
+      expect(internal.state.data.a.snapshot.conversation.archivedAt).toBe('2026-12-04T11:20:00.000Z');
+      expect(internal.state.data.a.snapshot.conversation.deferredReportCount).toBe(2);
+      expect(internal.state.data.a.syncing).toBe(true);
+      expect(internal.state.data.a.syncError).toBeUndefined();
+
+      // 详情重载失败：清除 syncing、记录 syncError，且仍保持最新归档态（绝不退回旧状态）
+      rejectConversation(new Error('详情接口超时'));
+      await recovering;
+      expect(internal.state.data.a.syncing).toBe(false);
+      expect(internal.state.data.a.syncError).toBe('详情接口超时');
+      expect(internal.state.data.a.snapshot.conversation.archived).toBe(true);
+
+      // 点击重试同步成功后清除 syncing 与 syncError 并更新 deferredBatches
+      await store.load('a', true);
+      expect(internal.state.data.a.syncing).toBeFalsy();
+      expect(internal.state.data.a.syncError).toBeUndefined();
+      expect(internal.state.data.a.deferredBatches).toEqual([]);
+      expect(internal.state.conversations.a.deferredReportCount).toBe(0);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('[M3] resource_arbitration_updated 单调更新全局 resourceFences，resetResourceFence 同步解除封锁', async () => {
+    const store = new WorkspaceStore();
+    const internal = store as any;
+    internal.state = {
+      ready: true, connection: 'online', serverId: 's', titleMaxLength: 80, selectedId: 'a',
+      conversations: { a: summary },
+      data: { a: initialData({ ...snapshot, resourceFences: [] }) },
+      taskDetails: {},
+      resourceFences: [],
+      tools: [],
+    };
+
+    const fencedPhone = {
+      resource: 'phone' as const,
+      fenced: true,
+      reason: '上次异常中断，需人工确认复位',
+      fencedUntil: '2026-12-04T12:00:00.000Z',
+    };
+    const idleBrowser = {
+      resource: 'browser' as const,
+      fenced: false,
+    };
+
+    // 1. 收到 cursor=30 的全局 resource_arbitration_updated（无 conversationId）
+    internal.receive({
+      cursor: 30, sequence: 0, timestamp: '2026-12-04T11:10:00.000Z',
+      event: 'resource_arbitration_updated',
+      resources: [fencedPhone, idleBrowser],
+    } as unknown as GlobalWorkspaceEvent);
+    expect(internal.state.resourceFences).toEqual([fencedPhone, idleBrowser]);
+    expect(internal.state.data.a.resourceFences).toEqual([fencedPhone, idleBrowser]);
+
+    // 2. 更旧游标 cursor=25 不得回退已更新的 resourceFences
+    internal.receive({
+      cursor: 25, sequence: 0, timestamp: '2026-12-04T11:09:00.000Z',
+      event: 'resource_arbitration_updated',
+      resources: [{ resource: 'phone', fenced: false }],
+    } as unknown as GlobalWorkspaceEvent);
+    expect(internal.state.resourceFences).toEqual([fencedPhone, idleBrowser]);
+
+    // 3. resetResourceFence 调用 POST /api/environments/phone/reset-fence 并同步更新
+    const clearedPhone = { resource: 'phone' as const, fenced: false };
+    vi.stubGlobal('fetch', vi.fn(async (input: string, init?: RequestInit) => {
+      if (input === '/api/environments/phone/reset-fence' && init?.method === 'POST') {
+        return Response.json({ resource: clearedPhone });
+      }
+      throw new Error(`unexpected fetch: ${input}`);
+    }));
+    try {
+      const updated = await store.resetResourceFence('phone');
+      expect(updated).toEqual(clearedPhone);
+      expect(internal.state.resourceFences).toEqual([clearedPhone, idleBrowser]);
+      expect(internal.state.data.a.resourceFences).toEqual([clearedPhone, idleBrowser]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('[P1-4] recover() 在 bootstrap 挂起期间立即置位 syncing，失败时写入 syncError，retrySync 重新发起同步恢复', async () => {
+    const store = new WorkspaceStore();
+    const internal = store as any;
+    const batchA = {
+      batchId: 'batch-a',
+      conversationId: 'a',
+      reason: 'deferred_archived' as const,
+      taskIds: ['sub-1'],
+      titles: ['归档任务 A'],
+      createdAt: '2026-12-04T10:00:00.000Z',
+    };
+    const convA = { ...summary, id: 'a', archived: false, deferredReportCount: 1 };
+    const convB = { ...summary, id: 'b', title: 'B', archived: false, deferredReportCount: 0 };
+    internal.state = {
+      ready: true, connection: 'reconnecting', serverId: 's', titleMaxLength: 80, selectedId: 'a',
+      conversations: { a: convA, b: convB },
+      data: {
+        a: initialData({ ...snapshot, conversation: convA, deferredBatches: [batchA], resourceFences: [] }),
+        b: initialData({ ...snapshot, conversationId: 'b', conversation: convB, deferredBatches: [], resourceFences: [] }),
+      },
+      taskDetails: {},
+      resourceFences: [],
+      importingBatchIds: [],
+      tools: [],
+    };
+
+    let rejectFirstBootstrap!: (error: Error) => void;
+    let bootstrapAttempts = 0;
+    vi.stubGlobal('fetch', vi.fn((input: string) => {
+      if (input === '/api/bootstrap') {
+        bootstrapAttempts += 1;
+        if (bootstrapAttempts === 1) {
+          return new Promise<Response>((_resolve, reject) => { rejectFirstBootstrap = reject; });
+        }
+        return Promise.resolve(Response.json({
+          serverId: 's',
+          cursor: 60,
+          conversations: [{ ...convA, deferredReportCount: 0 }, convB],
+          resourceFences: [],
+          models: [],
+          tools: [],
+          capabilities: snapshot.capabilities,
+        }));
+      }
+      if (input === '/api/conversations/a') {
+        return Promise.resolve(Response.json({
+          ...snapshot,
+          cursor: 60,
+          conversation: { ...convA, deferredReportCount: 0 },
+          deferredBatches: [],
+          resourceFences: [],
+        }));
+      }
+      if (input === '/api/conversations/b') {
+        return Promise.resolve(Response.json({
+          ...snapshot,
+          conversationId: 'b',
+          cursor: 60,
+          conversation: convB,
+          deferredBatches: [],
+          resourceFences: [],
+        }));
+      }
+      throw new Error(`unexpected fetch: ${input}`);
+    }));
+
+    try {
+      const recovering = store.recover();
+      // bootstrap 挂起期间：所有已缓存会话立即进入 syncing=true，旧导入按钮不可点
+      expect(internal.state.data.a.syncing).toBe(true);
+      expect(internal.state.data.a.syncError).toBeUndefined();
+      expect(internal.state.data.b.syncing).toBe(true);
+      expect(internal.state.data.b.syncError).toBeUndefined();
+
+      // bootstrap 失败：写全局 error，并把所有已缓存会话置为 syncing=false + syncError
+      rejectFirstBootstrap(new Error('bootstrap 503'));
+      await recovering;
+      expect(internal.state.error).toBe('bootstrap 503');
+      expect(internal.state.data.a.syncing).toBe(false);
+      expect(internal.state.data.a.syncError).toBe('bootstrap 503');
+      expect(internal.state.data.b.syncing).toBe(false);
+      expect(internal.state.data.b.syncError).toBe('bootstrap 503');
+
+      // 点击「重试同步」：重新发起 bootstrap + 详情同步恢复，并清除 syncError
+      await store.retrySync('a');
+      expect(bootstrapAttempts).toBe(2);
+      expect(internal.state.data.a.syncing).toBeFalsy();
+      expect(internal.state.data.a.syncError).toBeUndefined();
+      expect(internal.state.data.a.deferredBatches).toEqual([]);
+      expect(internal.state.data.b.syncing).toBeFalsy();
+      expect(internal.state.data.b.syncError).toBeUndefined();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('[P1-5] importingBatchIds 提升至 WorkspaceStore：跨会话切换保持在途且同步防重，结束后在 finally 清理', async () => {
+    const store = new WorkspaceStore();
+    const internal = store as any;
+    const batch1 = {
+      batchId: 'batch-1',
+      conversationId: 'a',
+      reason: 'deferred_archived' as const,
+      taskIds: ['sub-1'],
+      titles: ['待导入任务'],
+      createdAt: '2026-12-04T10:00:00.000Z',
+    };
+    const convA = { ...summary, id: 'a', archived: false, deferredReportCount: 1 };
+    const convB = { ...summary, id: 'b', title: 'B', archived: false, deferredReportCount: 0 };
+    internal.state = {
+      ready: true, connection: 'online', serverId: 's', titleMaxLength: 80, selectedId: 'a',
+      conversations: { a: convA, b: convB },
+      data: {
+        a: initialData({ ...snapshot, conversation: convA, deferredBatches: [batch1], resourceFences: [] }),
+        b: initialData({ ...snapshot, conversationId: 'b', conversation: convB, deferredBatches: [], resourceFences: [] }),
+      },
+      taskDetails: {},
+      resourceFences: [],
+      importingBatchIds: [],
+      tools: [],
+    };
+
+    let resolveImport!: (response: Response) => void;
+    let importCalls = 0;
+    vi.stubGlobal('fetch', vi.fn((input: string, init?: RequestInit) => {
+      if (input === '/api/conversations/a/deliveries/batch-1/import' && init?.method === 'POST') {
+        importCalls += 1;
+        return new Promise<Response>(resolve => { resolveImport = resolve; });
+      }
+      throw new Error(`unexpected fetch: ${input}`);
+    }));
+
+    try {
+      // 在会话 A 发起导入 batch-1（在途）
+      const p1 = store.importDeliveryBatch('a', 'batch-1');
+      expect(internal.state.importingBatchIds).toContain('batch-1');
+      expect(importCalls).toBe(1);
+
+      // 切至会话 B 再切回会话 A，importingBatchIds 依然保留 batch-1
+      store.select('b');
+      expect(internal.state.selectedId).toBe('b');
+      expect(internal.state.importingBatchIds).toContain('batch-1');
+
+      store.select('a');
+      expect(internal.state.selectedId).toBe('a');
+      expect(internal.state.importingBatchIds).toContain('batch-1');
+
+      // 切回后再次调用同一 batchId 直接复用在途 Promise，不发起第二次网络请求
+      const p2 = store.importDeliveryBatch('a', 'batch-1');
+      expect(p2).toBe(p1);
+      expect(importCalls).toBe(1);
+
+      resolveImport(Response.json({ cursor: 12, batchId: 'batch-1', accepted: true, deferredBatches: [], deferredReportCount: 0 }));
+      await p1;
+      expect(internal.state.importingBatchIds).not.toContain('batch-1');
+      expect(internal.state.data.a.deferredBatches).toEqual([]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('[P2-2] 按统一服务端 cursor 裁决 deferredBatches：晚到的旧导入/取消归档响应绝不回滚更新的 SSE 批次，切换 serverId 时重置', async () => {
+    const store = new WorkspaceStore();
+    const internal = store as any;
+    const batchA = {
+      batchId: 'batch-A',
+      conversationId: 'a',
+      reason: 'deferred_archived' as const,
+      taskIds: ['sub-a'],
+      titles: ['批次 A'],
+      createdAt: '2026-12-04T10:00:00.000Z',
+    };
+    const batchB = {
+      batchId: 'batch-B',
+      conversationId: 'a',
+      reason: 'orphaned_branch' as const,
+      taskIds: ['sub-b'],
+      titles: ['批次 B'],
+      createdAt: '2026-12-04T10:01:00.000Z',
+    };
+    const batchC = {
+      batchId: 'batch-C',
+      conversationId: 'a',
+      reason: 'cross_branch' as const,
+      taskIds: ['sub-c'],
+      titles: ['批次 C'],
+      createdAt: '2026-12-04T10:02:00.000Z',
+    };
+    const convA = { ...summary, id: 'a', archived: false, deferredReportCount: 2 };
+    internal.state = {
+      ready: true, connection: 'online', serverId: 's1', titleMaxLength: 80, selectedId: 'a',
+      conversations: { a: convA },
+      data: {
+        a: initialData({ ...snapshot, cursor: 10, conversation: convA, deferredBatches: [batchA, batchB], resourceFences: [] }),
+      },
+      taskDetails: {},
+      resourceFences: [],
+      importingBatchIds: [],
+      tools: [],
+    };
+    internal.appliedDeferredBatchesCursor.set('a', 10);
+
+    let resolveImportA!: (response: Response) => void;
+    let resolveImportNoCursor!: (response: Response) => void;
+    let resolveUnarchive!: (response: Response) => void;
+    vi.stubGlobal('fetch', vi.fn((input: string, init?: RequestInit) => {
+      if (input === '/api/conversations/a/deliveries/batch-A/import' && init?.method === 'POST') {
+        return new Promise<Response>(resolve => { resolveImportA = resolve; });
+      }
+      if (input === '/api/conversations/a/deliveries/batch-B/import' && init?.method === 'POST') {
+        return new Promise<Response>(resolve => { resolveImportNoCursor = resolve; });
+      }
+      if (input === '/api/conversations/a/unarchive' && init?.method === 'POST') {
+        return new Promise<Response>(resolve => { resolveUnarchive = resolve; });
+      }
+      if (input === '/api/bootstrap') {
+        return Promise.resolve(Response.json({
+          serverId: 's2',
+          cursor: 5,
+          conversations: [{ ...convA, deferredReportCount: 1 }],
+          resourceFences: [],
+          models: [],
+          tools: [],
+          capabilities: snapshot.capabilities,
+        }));
+      }
+      if (input === '/api/conversations/a') {
+        return Promise.resolve(Response.json({
+          ...snapshot,
+          serverId: 's2',
+          cursor: 5,
+          conversation: { ...convA, deferredReportCount: 1 },
+          deferredBatches: [batchB],
+          resourceFences: [],
+        }));
+      }
+      throw new Error(`unexpected fetch: ${input}`);
+    }));
+
+    try {
+      // 1. 精确复现：导入 A 发起后、响应返回前，SSE 将列表更新为 [B, C]（cursor: 20，计数 2）
+      const importingA = store.importDeliveryBatch('a', 'batch-A');
+      internal.receive({
+        cursor: 20, sequence: 0, timestamp: '2026-12-04T10:03:00.000Z',
+        event: 'deferred_batches_updated', conversationId: 'a',
+        deferredBatches: [batchB, batchC],
+      } as unknown as GlobalWorkspaceEvent);
+      expect(internal.state.data.a.deferredBatches).toEqual([batchB, batchC]);
+      expect(internal.state.conversations.a.deferredReportCount).toBe(2);
+
+      // 随后旧导入响应（cursor: 15，返回 [B]）到达：绝不回滚！
+      resolveImportA(Response.json({
+        cursor: 15,
+        batchId: 'batch-A',
+        accepted: true,
+        deferredBatches: [batchB],
+        deferredReportCount: 1,
+      }));
+      await importingA;
+      expect(internal.state.data.a.deferredBatches).toEqual([batchB, batchC]);
+      expect(internal.state.conversations.a.deferredReportCount).toBe(2);
+      expect(internal.state.data.a.snapshot.conversation.deferredReportCount).toBe(2);
+
+      // 2. 无 cursor 的旧导入响应在请求在途收到更新 SSE 后返回：同样绝不回滚
+      const importingB = store.importDeliveryBatch('a', 'batch-B');
+      internal.receive({
+        cursor: 25, sequence: 0, timestamp: '2026-12-04T10:04:00.000Z',
+        event: 'deferred_batches_updated', conversationId: 'a',
+        deferredBatches: [batchC, batchA],
+      } as unknown as GlobalWorkspaceEvent);
+      resolveImportNoCursor(Response.json({
+        batchId: 'batch-B',
+        accepted: true,
+        deferredBatches: [batchC],
+        deferredReportCount: 1,
+      }));
+      await importingB;
+      expect(internal.state.data.a.deferredBatches).toEqual([batchC, batchA]);
+      expect(internal.state.conversations.a.deferredReportCount).toBe(2);
+
+      // 3. 晚到的旧 unarchive 响应（cursor: 18 < 25）只更新 archived=false，绝不覆盖更新后的 deferredBatches 与计数
+      const unarchiving = store.unarchiveConversation('a');
+      resolveUnarchive(Response.json({
+        cursor: 18,
+        conversation: { ...convA, archived: false, deferredReportCount: 0 },
+        deferredBatches: [],
+      }));
+      await unarchiving;
+      expect(internal.state.conversations.a.archived).toBe(false);
+      expect(internal.state.data.a.deferredBatches).toEqual([batchC, batchA]);
+      expect(internal.state.conversations.a.deferredReportCount).toBe(2);
+
+      // 4. 切换 serverId（s1 -> s2）时重置 appliedDeferredBatchesCursor，新服务端较小游标（5）正常生效
+      await store.recover();
+      expect(internal.state.serverId).toBe('s2');
+      expect(internal.state.data.a.deferredBatches).toEqual([batchB]);
+      expect(internal.state.conversations.a.deferredReportCount).toBe(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('[P1-4] recover() 挂起期间，此前发起的旧详情请求返回不得清除 syncing 或提前解锁导入', async () => {
+    const store = new WorkspaceStore();
+    const internal = store as any;
+    const batchOld = {
+      batchId: 'batch-old',
+      conversationId: 'a',
+      reason: 'deferred_archived' as const,
+      taskIds: ['sub-old'],
+      titles: ['旧批次'],
+      createdAt: '2026-12-04T10:00:00.000Z',
+    };
+    const convA = { ...summary, id: 'a', archived: false, deferredReportCount: 1 };
+    internal.state = {
+      ready: true, connection: 'online', serverId: 's', titleMaxLength: 80, selectedId: 'a',
+      conversations: { a: convA },
+      data: {
+        a: initialData({ ...snapshot, cursor: 10, conversation: convA, deferredBatches: [batchOld], resourceFences: [] }),
+      },
+      taskDetails: {},
+      resourceFences: [],
+      importingBatchIds: [],
+      tools: [],
+    };
+
+    let resolveEarlyDetail!: (response: Response) => void;
+    let resolveBootstrap!: (response: Response) => void;
+    let detailCalls = 0;
+    vi.stubGlobal('fetch', vi.fn((input: string) => {
+      if (input === '/api/conversations/a') {
+        detailCalls += 1;
+        if (detailCalls === 1) {
+          return new Promise<Response>(resolve => { resolveEarlyDetail = resolve; });
+        }
+        return Promise.resolve(Response.json({
+          ...snapshot,
+          cursor: 30,
+          conversation: { ...convA, deferredReportCount: 0 },
+          deferredBatches: [],
+          resourceFences: [],
+        }));
+      }
+      if (input === '/api/bootstrap') {
+        return new Promise<Response>(resolve => { resolveBootstrap = resolve; });
+      }
+      throw new Error(`unexpected fetch: ${input}`);
+    }));
+
+    try {
+      // 1. 先发起详情重载（在途）
+      const earlyReload = store.load('a', true);
+      expect(detailCalls).toBe(1);
+
+      // 2. 再触发 recover()：bootstrap 挂起，syncing 立即为 true
+      const recovering = store.recover();
+      expect(internal.state.data.a.syncing).toBe(true);
+      expect(internal.state.data.a.syncError).toBeUndefined();
+
+      // 3. 先发的旧详情请求在 bootstrap 仍挂起时返回：必须被丢弃，syncing 仍保持 true
+      resolveEarlyDetail(Response.json({
+        ...snapshot,
+        cursor: 12,
+        conversation: convA,
+        deferredBatches: [batchOld],
+        resourceFences: [],
+      }));
+      await earlyReload;
+      expect(internal.state.data.a.syncing).toBe(true);
+      expect(internal.state.data.a.syncError).toBeUndefined();
+
+      // 4. bootstrap 返回后，recover() 触发新详情重载，最终清理旧批次并解锁
+      resolveBootstrap(Response.json({
+        serverId: 's',
+        cursor: 30,
+        conversations: [{ ...convA, deferredReportCount: 0 }],
+        resourceFences: [],
+        models: [],
+        tools: [],
+        capabilities: snapshot.capabilities,
+      }));
+      await recovering;
+      expect(detailCalls).toBe(2);
+      expect(internal.state.data.a.syncing).toBeFalsy();
+      expect(internal.state.data.a.syncError).toBeUndefined();
+      expect(internal.state.data.a.deferredBatches).toEqual([]);
+      expect(internal.state.conversations.a.deferredReportCount).toBe(0);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('[P2-2] 未缓存会话首次 load 在途时收到更新的 unarchive 响应，旧快照返回不得回退批次、计数或归档状态', async () => {
+    const store = new WorkspaceStore();
+    const internal = store as any;
+    const batchA = {
+      batchId: 'batch-A',
+      conversationId: 'a',
+      reason: 'deferred_archived' as const,
+      taskIds: ['sub-a'],
+      titles: ['批次 A'],
+      createdAt: '2026-12-04T10:00:00.000Z',
+    };
+    const batchB = {
+      batchId: 'batch-B',
+      conversationId: 'a',
+      reason: 'deferred_archived' as const,
+      taskIds: ['sub-b'],
+      titles: ['批次 B'],
+      createdAt: '2026-12-04T10:01:00.000Z',
+    };
+    const batchC = {
+      batchId: 'batch-C',
+      conversationId: 'a',
+      reason: 'cross_branch' as const,
+      taskIds: ['sub-c'],
+      titles: ['批次 C'],
+      createdAt: '2026-12-04T10:02:00.000Z',
+    };
+    const archivedConv = {
+      ...summary,
+      id: 'a',
+      archived: true,
+      archivedAt: '2026-12-04T10:00:00.000Z',
+      deferredReportCount: 1,
+    };
+    internal.state = {
+      ready: true, connection: 'online', serverId: 's', titleMaxLength: 80, selectedId: 'a',
+      conversations: { a: archivedConv },
+      data: {}, // 尚未缓存
+      taskDetails: {},
+      resourceFences: [],
+      importingBatchIds: [],
+      tools: [],
+    };
+
+    let resolveFirstLoad!: (response: Response) => void;
+    vi.stubGlobal('fetch', vi.fn((input: string, init?: RequestInit) => {
+      if (input === '/api/conversations/a' && (!init?.method || init.method === 'GET')) {
+        return new Promise<Response>(resolve => { resolveFirstLoad = resolve; });
+      }
+      if (input === '/api/conversations/a/unarchive' && init?.method === 'POST') {
+        return Promise.resolve(Response.json({
+          cursor: 20,
+          conversation: { ...summary, id: 'a', archived: false, deferredReportCount: 2 },
+          deferredBatches: [batchB, batchC],
+        }));
+      }
+      throw new Error(`unexpected fetch: ${input}`);
+    }));
+
+    try {
+      // 1. 未缓存会话发起首次详情加载（在途）
+      const loading = store.load('a');
+
+      // 2. 在详情返回前，取消归档先以 cursor=20 成功（批次 [B, C]，计数 2，archived=false）
+      await store.unarchiveConversation('a');
+      expect(internal.state.conversations.a.archived).toBe(false);
+      expect(internal.state.conversations.a.deferredReportCount).toBe(2);
+
+      // 3. 随后旧游标（cursor=10）快照返回（批次 [A]，计数 1，archived=true）
+      resolveFirstLoad(Response.json({
+        ...snapshot,
+        cursor: 10,
+        conversation: archivedConv,
+        deferredBatches: [batchA],
+        resourceFences: [],
+      }));
+      await loading;
+
+      // 必须保留 cursor=20 的最新批次、计数与未归档状态
+      expect(internal.state.data.a.deferredBatches).toEqual([batchB, batchC]);
+      expect(internal.state.conversations.a.deferredReportCount).toBe(2);
+      expect(internal.state.data.a.snapshot.conversation.deferredReportCount).toBe(2);
+      expect(internal.state.conversations.a.archived).toBe(false);
+      expect(internal.state.data.a.snapshot.conversation.archived).toBe(false);
+      expect(internal.state.data.a.snapshot.conversation.archivedAt).toBeUndefined();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('[P2-1 / P2-2] 收到较新归档 SSE 后，晚到的旧取消归档响应不得写入 archived=false 重新启用侧聊', async () => {
+    const store = new WorkspaceStore();
+    const internal = store as any;
+    const batchB = {
+      batchId: 'batch-B',
+      conversationId: 'a',
+      reason: 'deferred_archived' as const,
+      taskIds: ['sub-b'],
+      titles: ['批次 B'],
+      createdAt: '2026-12-04T10:01:00.000Z',
+    };
+    const archivedConv = {
+      ...summary,
+      id: 'a',
+      archived: true,
+      archivedAt: '2026-12-04T10:00:00.000Z',
+      deferredReportCount: 0,
+    };
+    internal.state = {
+      ready: true, connection: 'online', serverId: 's', titleMaxLength: 80, selectedId: 'a',
+      conversations: { a: archivedConv },
+      data: {
+        a: initialData({ ...snapshot, cursor: 10, conversation: archivedConv, deferredBatches: [], resourceFences: [] }),
+      },
+      taskDetails: {},
+      resourceFences: [],
+      importingBatchIds: [],
+      tools: [],
+    };
+    internal.appliedArchiveCursor.set('a', 10);
+    internal.latestArchiveState.set('a', { archived: true, archivedAt: '2026-12-04T10:00:00.000Z' });
+
+    let resolveUnarchiveWithCursor!: (response: Response) => void;
+    let resolveUnarchiveWithoutCursor!: (response: Response) => void;
+    let resolveArchiveStale!: (response: Response) => void;
+    let unarchiveCalls = 0;
+    vi.stubGlobal('fetch', vi.fn((input: string, init?: RequestInit) => {
+      if (input === '/api/conversations/a/unarchive' && init?.method === 'POST') {
+        unarchiveCalls += 1;
+        return new Promise<Response>(resolve => {
+          if (unarchiveCalls === 1) resolveUnarchiveWithCursor = resolve;
+          else resolveUnarchiveWithoutCursor = resolve;
+        });
+      }
+      if (input === '/api/conversations/a/archive' && init?.method === 'POST') {
+        return new Promise<Response>(resolve => { resolveArchiveStale = resolve; });
+      }
+      throw new Error(`unexpected fetch: ${input}`);
+    }));
+
+    try {
+      // 1. 发起取消归档请求（在途）
+      const unarchiving1 = store.unarchiveConversation('a');
+
+      // 2. 期间收到更新的归档 SSE（cursor=20，archived=true）
+      const newerArchived = {
+        ...summary,
+        id: 'a',
+        archived: true,
+        archivedAt: '2026-12-04T10:20:00.000Z',
+        deferredReportCount: 0,
+      };
+      internal.receive({
+        cursor: 20, sequence: 0, timestamp: '2026-12-04T10:20:00.000Z',
+        event: 'conversation_updated', conversationId: 'a',
+        summary: newerArchived,
+      } as unknown as GlobalWorkspaceEvent);
+
+      // 3. 晚到的旧取消归档响应（cursor=15）到达：不得覆盖 archived=true
+      resolveUnarchiveWithCursor(Response.json({
+        cursor: 15,
+        conversation: { ...summary, id: 'a', archived: false, deferredReportCount: 1 },
+        deferredBatches: [batchB],
+      }));
+      await unarchiving1;
+      expect(internal.state.conversations.a.archived).toBe(true);
+      expect(internal.state.conversations.a.archivedAt).toBe('2026-12-04T10:20:00.000Z');
+      expect(internal.state.data.a.snapshot.conversation.archived).toBe(true);
+      expect(internal.state.data.a.deferredBatches).toEqual([]);
+
+      // 4. 无 cursor 的取消归档响应在途收到较新归档 SSE 后返回：同样不得覆盖 archived=true
+      const unarchiving2 = store.unarchiveConversation('a');
+      internal.receive({
+        cursor: 25, sequence: 0, timestamp: '2026-12-04T10:25:00.000Z',
+        event: 'conversation_updated', conversationId: 'a',
+        summary: { ...newerArchived, archivedAt: '2026-12-04T10:25:00.000Z' },
+      } as unknown as GlobalWorkspaceEvent);
+      resolveUnarchiveWithoutCursor(Response.json({
+        conversation: { ...summary, id: 'a', archived: false, deferredReportCount: 1 },
+        deferredBatches: [batchB],
+      }));
+      await unarchiving2;
+      expect(internal.state.conversations.a.archived).toBe(true);
+      expect(internal.state.data.a.snapshot.conversation.archived).toBe(true);
+
+      // 5. 反向对称：晚到的旧归档响应（cursor=26）在更新的取消归档 SSE（cursor=30）之后返回，不得覆盖 archived=false
+      const archiving = store.archiveConversation('a');
+      internal.receive({
+        cursor: 30, sequence: 0, timestamp: '2026-12-04T10:30:00.000Z',
+        event: 'conversation_updated', conversationId: 'a',
+        summary: { ...summary, id: 'a', archived: false, deferredReportCount: 0 },
+      } as unknown as GlobalWorkspaceEvent);
+      resolveArchiveStale(Response.json({
+        cursor: 26,
+        conversation: { ...summary, id: 'a', archived: true, archivedAt: '2026-12-04T10:26:00.000Z' },
+      }));
+      await archiving;
+      expect(internal.state.conversations.a.archived).toBe(false);
+      expect(internal.state.data.a.snapshot.conversation.archived).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('[P1-4] 两次 recover() 重叠时，较新 bootstrap 触发的详情重载失败必须保留 syncError，绝不因较旧 bootstrap 收尾解锁旧批次', async () => {
+    const store = new WorkspaceStore();
+    const internal = store as any;
+    const batchOld = {
+      batchId: 'batch-old',
+      conversationId: 'a',
+      reason: 'deferred_archived' as const,
+      taskIds: ['sub-old'],
+      titles: ['旧批次'],
+      createdAt: '2026-12-04T10:00:00.000Z',
+    };
+    const convA = { ...summary, id: 'a', archived: false, deferredReportCount: 1 };
+    internal.state = {
+      ready: true, connection: 'online', serverId: 's', titleMaxLength: 80, selectedId: 'a',
+      conversations: { a: convA },
+      data: {
+        a: initialData({ ...snapshot, cursor: 10, conversation: convA, deferredBatches: [batchOld], resourceFences: [] }),
+      },
+      taskDetails: {},
+      resourceFences: [],
+      importingBatchIds: [],
+      tools: [],
+    };
+
+    let resolveBootstrap1!: (response: Response) => void;
+    let resolveBootstrap2!: (response: Response) => void;
+    let bootstrapCalls = 0;
+    vi.stubGlobal('fetch', vi.fn((input: string) => {
+      if (input === '/api/bootstrap') {
+        bootstrapCalls += 1;
+        return new Promise<Response>(resolve => {
+          if (bootstrapCalls === 1) resolveBootstrap1 = resolve;
+          else resolveBootstrap2 = resolve;
+        });
+      }
+      if (input === '/api/conversations/a') {
+        return Promise.reject(new Error('503 Service Unavailable'));
+      }
+      throw new Error(`unexpected fetch: ${input}`);
+    }));
+
+    try {
+      // 1. 两次 recover() 重叠在途
+      const r1 = store.recover();
+      const r2 = store.recover();
+      expect(internal.state.data.a.syncing).toBe(true);
+
+      // 2. 较新的 bootstrap2 (cursor=30) 先返回，但其触发的详情重载 503 失败
+      resolveBootstrap2(Response.json({
+        serverId: 's',
+        cursor: 30,
+        conversations: [{ ...convA, deferredReportCount: 1 }],
+        resourceFences: [],
+        models: [],
+        tools: [],
+        capabilities: snapshot.capabilities,
+      }));
+      await r2;
+      expect(internal.state.data.a.syncing).toBe(false);
+      expect(internal.state.data.a.syncError).toBe('503 Service Unavailable');
+
+      // 3. 随后较早的 bootstrap1 (cursor=20) 返回并被丢弃：收尾绝不能清掉 syncError 解锁旧批次
+      resolveBootstrap1(Response.json({
+        serverId: 's',
+        cursor: 20,
+        conversations: [{ ...convA, deferredReportCount: 1 }],
+        resourceFences: [],
+        models: [],
+        tools: [],
+        capabilities: snapshot.capabilities,
+      }));
+      await r1;
+      expect(internal.state.data.a.syncing).toBe(false);
+      expect(internal.state.data.a.syncError).toBe('503 Service Unavailable');
+      expect(internal.state.data.a.deferredBatches).toEqual([batchOld]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('[P2-1 / P2-2] 晚到的 rename 响应只合并标题字段，绝不回滚较新的归档态或待导入批次计数', async () => {
+    const store = new WorkspaceStore();
+    const internal = store as any;
+    const batchB = {
+      batchId: 'batch-B',
+      conversationId: 'a',
+      reason: 'deferred_archived' as const,
+      taskIds: ['sub-b'],
+      titles: ['批次 B'],
+      createdAt: '2026-12-04T10:01:00.000Z',
+    };
+    const convA = { ...summary, id: 'a', title: '原标题', archived: false, deferredReportCount: 0 };
+    internal.state = {
+      ready: true, connection: 'online', serverId: 's', titleMaxLength: 80, selectedId: 'a',
+      conversations: { a: convA },
+      data: {
+        a: initialData({ ...snapshot, cursor: 10, conversation: convA, deferredBatches: [], resourceFences: [] }),
+      },
+      taskDetails: {},
+      resourceFences: [],
+      importingBatchIds: [],
+      tools: [],
+    };
+    internal.appliedArchiveCursor.set('a', 10);
+
+    let resolveRename!: (response: Response) => void;
+    vi.stubGlobal('fetch', vi.fn((input: string, init?: RequestInit) => {
+      if (input === '/api/conversations/a' && init?.method === 'PATCH') {
+        return new Promise<Response>(resolve => { resolveRename = resolve; });
+      }
+      throw new Error(`unexpected fetch: ${input}`);
+    }));
+
+    try {
+      const renaming = store.rename('a', '新标题');
+
+      // 在 rename 返回前，收到较新的归档 SSE 与批次更新 SSE
+      internal.receive({
+        cursor: 20, sequence: 0, timestamp: '2026-12-04T10:20:00.000Z',
+        event: 'conversation_updated', conversationId: 'a',
+        summary: { ...convA, archived: true, archivedAt: '2026-12-04T10:20:00.000Z', deferredReportCount: 0 },
+      } as unknown as GlobalWorkspaceEvent);
+      internal.receive({
+        cursor: 21, sequence: 0, timestamp: '2026-12-04T10:21:00.000Z',
+        event: 'deferred_batches_updated', conversationId: 'a',
+        deferredBatches: [batchB],
+      } as unknown as GlobalWorkspaceEvent);
+
+      // 晚到的 rename 响应携带旧 archived=false 与旧 deferredReportCount=0
+      resolveRename(Response.json({
+        ...convA,
+        title: '新标题',
+        titleSource: 'manual',
+        archived: false,
+        deferredReportCount: 0,
+      }));
+      await renaming;
+
+      // 标题已更新，但归档态与批次计数完全保留最新权威状态
+      expect(internal.state.conversations.a.title).toBe('新标题');
+      expect(internal.state.data.a.snapshot.conversation.title).toBe('新标题');
+      expect(internal.state.conversations.a.archived).toBe(true);
+      expect(internal.state.data.a.snapshot.conversation.archived).toBe(true);
+      expect(internal.state.conversations.a.deferredReportCount).toBe(1);
+      expect(internal.state.data.a.snapshot.conversation.deferredReportCount).toBe(1);
+      expect(internal.state.data.a.deferredBatches).toEqual([batchB]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('[P1-4] recover() 挂起期间选中未缓存会话 B 切回 A 且 B 首次加载提前失败，bootstrap 成功后必须补载 B', async () => {
+    const store = new WorkspaceStore();
+    const internal = store as any;
+    const convA = { ...summary, id: 'a', title: 'A', archived: false, deferredReportCount: 0 };
+    const convB = { ...summary, id: 'b', title: 'B', archived: false, deferredReportCount: 0 };
+    internal.state = {
+      ready: true, connection: 'online', serverId: 's', titleMaxLength: 80, selectedId: 'a',
+      conversations: { a: convA, b: convB },
+      data: {
+        a: initialData({ ...snapshot, cursor: 10, conversation: convA, deferredBatches: [], resourceFences: [] }),
+      }, // B 未缓存
+      taskDetails: {},
+      resourceFences: [],
+      importingBatchIds: [],
+      tools: [],
+    };
+
+    let resolveBootstrap!: (response: Response) => void;
+    let rejectFirstB!: (error: Error) => void;
+    let bCalls = 0;
+    vi.stubGlobal('fetch', vi.fn((input: string) => {
+      if (input === '/api/bootstrap') {
+        return new Promise<Response>(resolve => { resolveBootstrap = resolve; });
+      }
+      if (input === '/api/conversations/a') {
+        return Promise.resolve(Response.json({
+          ...snapshot,
+          cursor: 30,
+          conversation: convA,
+          deferredBatches: [],
+          resourceFences: [],
+        }));
+      }
+      if (input === '/api/conversations/b') {
+        bCalls += 1;
+        if (bCalls === 1) {
+          return new Promise<Response>((_resolve, reject) => { rejectFirstB = reject; });
+        }
+        return Promise.resolve(Response.json({
+          ...snapshot,
+          conversationId: 'b',
+          cursor: 30,
+          conversation: convB,
+          deferredBatches: [],
+          resourceFences: [],
+        }));
+      }
+      throw new Error(`unexpected fetch: ${input}`);
+    }));
+
+    try {
+      // 1. 触发 recover()，bootstrap 挂起
+      const recovering = store.recover();
+
+      // 2. 期间选中未缓存 B（发起首次加载），再切回 A
+      store.select('b');
+      await vi.waitFor(() => expect(rejectFirstB).toBeDefined());
+      store.select('a');
+
+      // 3. B 的首次加载在 bootstrap 返回前失败
+      rejectFirstB(new Error('network blip'));
+      await new Promise(resolve => setTimeout(resolve, 0));
+      expect(internal.state.data.b).toBeUndefined();
+
+      // 4. bootstrap 成功后，recover() 必须统一补载 A 与 B
+      resolveBootstrap(Response.json({
+        serverId: 's',
+        cursor: 30,
+        conversations: [convA, convB],
+        resourceFences: [],
+        models: [],
+        tools: [],
+        capabilities: snapshot.capabilities,
+      }));
+      await recovering;
+
+      expect(bCalls).toBe(2);
+      expect(internal.state.data.b).toBeDefined();
+      expect(internal.state.data.b.snapshot.conversationId).toBe('b');
+      expect(internal.state.data.b.syncing).toBeFalsy();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('[P1-4] 两次 recover() 重叠时，较旧恢复的详情成功返回绝不能清除较新恢复 bootstrap 失败写入的 syncError', async () => {
+    const store = new WorkspaceStore();
+    const internal = store as any;
+    const batchOld = {
+      batchId: 'batch-old',
+      conversationId: 'a',
+      reason: 'deferred_archived' as const,
+      taskIds: ['sub-old'],
+      titles: ['旧批次'],
+      createdAt: '2026-12-04T10:00:00.000Z',
+    };
+    const convA = { ...summary, id: 'a', archived: false, deferredReportCount: 1 };
+    internal.state = {
+      ready: true, connection: 'online', serverId: 's', titleMaxLength: 80, selectedId: 'a',
+      conversations: { a: convA },
+      data: {
+        a: initialData({ ...snapshot, cursor: 10, conversation: convA, deferredBatches: [batchOld], resourceFences: [] }),
+      },
+      taskDetails: {},
+      resourceFences: [],
+      importingBatchIds: [],
+      tools: [],
+    };
+
+    let resolveBootstrap1!: (response: Response) => void;
+    let rejectBootstrap2!: (error: Error) => void;
+    let resolveDetail1!: (response: Response) => void;
+    let bootstrapCalls = 0;
+    vi.stubGlobal('fetch', vi.fn((input: string) => {
+      if (input === '/api/bootstrap') {
+        bootstrapCalls += 1;
+        if (bootstrapCalls === 1) {
+          return new Promise<Response>(resolve => { resolveBootstrap1 = resolve; });
+        }
+        return new Promise<Response>((_resolve, reject) => { rejectBootstrap2 = reject; });
+      }
+      if (input === '/api/conversations/a') {
+        return new Promise<Response>(resolve => { resolveDetail1 = resolve; });
+      }
+      throw new Error(`unexpected fetch: ${input}`);
+    }));
+
+    try {
+      const r1 = store.recover();
+      const r2 = store.recover();
+
+      // 1. 较旧 bootstrap1 先返回，发起详情重载（在途）
+      resolveBootstrap1(Response.json({
+        serverId: 's',
+        cursor: 20,
+        conversations: [convA],
+        resourceFences: [],
+        models: [],
+        tools: [],
+        capabilities: snapshot.capabilities,
+      }));
+      await vi.waitFor(() => expect(resolveDetail1).toBeDefined());
+
+      // 2. 较新 bootstrap2 随后失败，写入 syncError 与 needsBootstrapRecovery=true
+      rejectBootstrap2(new Error('bootstrap 502'));
+      await r2;
+      expect(internal.needsBootstrapRecovery).toBe(true);
+      expect(internal.state.data.a.syncing).toBe(false);
+      expect(internal.state.data.a.syncError).toBe('bootstrap 502');
+
+      // 3. 较旧的详情请求此时成功返回：必须被丢弃，syncError 与 needsBootstrapRecovery 均保留，旧批次保持锁定
+      resolveDetail1(Response.json({
+        ...snapshot,
+        cursor: 20,
+        conversation: convA,
+        deferredBatches: [batchOld],
+        resourceFences: [],
+      }));
+      await r1;
+      expect(internal.needsBootstrapRecovery).toBe(true);
+      expect(internal.state.data.a.syncing).toBe(false);
+      expect(internal.state.data.a.syncError).toBe('bootstrap 502');
+      expect(internal.state.data.a.deferredBatches).toEqual([batchOld]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('[P1-4] 第二次 recover() 打断第一次已接手的未缓存会话 B 补载后，第二次 bootstrap 成功必须继续补载 B', async () => {
+    const store = new WorkspaceStore();
+    const internal = store as any;
+    const convA = { ...summary, id: 'a', title: 'A', archived: false, deferredReportCount: 0 };
+    const convB = { ...summary, id: 'b', title: 'B', archived: false, deferredReportCount: 0 };
+    internal.state = {
+      ready: true, connection: 'online', serverId: 's', titleMaxLength: 80, selectedId: 'a',
+      conversations: { a: convA, b: convB },
+      data: {
+        a: initialData({ ...snapshot, cursor: 10, conversation: convA, deferredBatches: [], resourceFences: [] }),
+      },
+      taskDetails: {},
+      resourceFences: [],
+      importingBatchIds: [],
+      tools: [],
+    };
+
+    let resolveBootstrap1!: (response: Response) => void;
+    let resolveBootstrap2!: (response: Response) => void;
+    let rejectB1!: (error: Error) => void;
+    let resolveB2!: (response: Response) => void;
+    let bootstrapCalls = 0;
+    let bCalls = 0;
+    vi.stubGlobal('fetch', vi.fn((input: string) => {
+      if (input === '/api/bootstrap') {
+        bootstrapCalls += 1;
+        return new Promise<Response>(resolve => {
+          if (bootstrapCalls === 1) resolveBootstrap1 = resolve;
+          else resolveBootstrap2 = resolve;
+        });
+      }
+      if (input === '/api/conversations/a') {
+        return Promise.resolve(Response.json({
+          ...snapshot,
+          cursor: 40,
+          conversation: convA,
+          deferredBatches: [],
+          resourceFences: [],
+        }));
+      }
+      if (input === '/api/conversations/b') {
+        bCalls += 1;
+        if (bCalls === 1) {
+          return new Promise<Response>((_resolve, reject) => { rejectB1 = reject; });
+        }
+        if (bCalls === 2) {
+          return new Promise<Response>(resolve => { resolveB2 = resolve; });
+        }
+        return Promise.resolve(Response.json({
+          ...snapshot,
+          conversationId: 'b',
+          cursor: 40,
+          conversation: convB,
+          deferredBatches: [],
+          resourceFences: [],
+        }));
+      }
+      throw new Error(`unexpected fetch: ${input}`);
+    }));
+
+    try {
+      // 1. 第一次 recover() 挂起期间选中 B 再切回 A，且 B 首次加载提前失败
+      const r1 = store.recover();
+      store.select('b');
+      await vi.waitFor(() => expect(rejectB1).toBeDefined());
+      store.select('a');
+      rejectB1(new Error('first b fail'));
+      await new Promise(resolve => setTimeout(resolve, 0));
+
+      // 2. 第一次 bootstrap 完成并接手补载 B（bCalls=2 在途）
+      resolveBootstrap1(Response.json({
+        serverId: 's',
+        cursor: 30,
+        conversations: [convA, convB],
+        resourceFences: [],
+        models: [],
+        tools: [],
+        capabilities: snapshot.capabilities,
+      }));
+      await vi.waitFor(() => expect(resolveB2).toBeDefined());
+      expect(bCalls).toBe(2);
+
+      // 3. 在 B 的第二次请求返回前启动第二次 recover()（使其失效并清出 loading）
+      const r2 = store.recover();
+      resolveB2(Response.json({
+        ...snapshot,
+        conversationId: 'b',
+        cursor: 30,
+        conversation: convB,
+        deferredBatches: [],
+        resourceFences: [],
+      }));
+      await r1;
+
+      // 4. 第二次 bootstrap 成功后，必须再次补载 B（bCalls=3），最终 B 有详情
+      resolveBootstrap2(Response.json({
+        serverId: 's',
+        cursor: 40,
+        conversations: [convA, convB],
+        resourceFences: [],
+        models: [],
+        tools: [],
+        capabilities: snapshot.capabilities,
+      }));
+      await r2;
+
+      expect(bCalls).toBe(3);
+      expect(internal.state.data.b).toBeDefined();
+      expect(internal.state.data.b.snapshot.conversationId).toBe('b');
+      expect(internal.state.data.b.syncing).toBeFalsy();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('[P1-4] bootstrap 恢复失败后切换到未缓存会话 B，仍保留独立 bootstrapRecoveryError 并锁定 B 的旧批次导入', async () => {
+    const store = new WorkspaceStore();
+    const internal = store as any;
+    const batchB = {
+      batchId: 'batch-b',
+      conversationId: 'b',
+      reason: 'deferred_archived' as const,
+      taskIds: ['sub-b'],
+      titles: ['B 旧批次'],
+      createdAt: '2026-12-04T10:00:00.000Z',
+    };
+    const convA = { ...summary, id: 'a', title: 'A', archived: false, deferredReportCount: 0 };
+    const convB = { ...summary, id: 'b', title: 'B', archived: false, deferredReportCount: 1 };
+    internal.state = {
+      ready: true, connection: 'reconnecting', serverId: 's', titleMaxLength: 80, selectedId: 'a',
+      conversations: { a: convA, b: convB },
+      data: {
+        a: initialData({ ...snapshot, cursor: 10, conversation: convA, deferredBatches: [], resourceFences: [] }),
+      }, // B 未缓存
+      taskDetails: {},
+      resourceFences: [],
+      importingBatchIds: [],
+      tools: [],
+    };
+
+    vi.stubGlobal('fetch', vi.fn((input: string) => {
+      if (input === '/api/bootstrap') {
+        return Promise.reject(new Error('bootstrap 503'));
+      }
+      if (input === '/api/conversations/b') {
+        return Promise.resolve(Response.json({
+          ...snapshot,
+          conversationId: 'b',
+          cursor: 15,
+          conversation: convB,
+          deferredBatches: [batchB],
+          resourceFences: [],
+        }));
+      }
+      throw new Error(`unexpected fetch: ${input}`);
+    }));
+
+    try {
+      // 1. recover() bootstrap 失败
+      await store.recover();
+      expect(internal.needsBootstrapRecovery).toBe(true);
+      expect(internal.state.data.a.syncError).toBe('bootstrap 503');
+
+      // 2. 切换到未缓存会话 B（applySelection 会清除全局 error）
+      store.select('b');
+      await vi.waitFor(() => expect(internal.state.data.b).toBeDefined());
+
+      // B 详情加载后，因 needsBootstrapRecovery 仍为 true，必须保留 syncError 锁定导入
+      expect(internal.state.error).toBeUndefined();
+      expect(internal.needsBootstrapRecovery).toBe(true);
+      expect(internal.state.data.b.syncing).toBe(false);
+      expect(internal.state.data.b.syncError).toBe('bootstrap 503');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('[P1-4] 新 bootstrap 失败后，旧恢复的收尾不会为未缓存会话补发请求或污染游标', async () => {
+    const store = new WorkspaceStore();
+    const internal = store as any;
+    const convA = { ...summary, id: 'a', title: 'A', archived: false, deferredReportCount: 0 };
+    const convB = { ...summary, id: 'b', title: 'B', archived: false, deferredReportCount: 0 };
+    internal.state = {
+      ready: true, connection: 'online', serverId: 's', titleMaxLength: 80, selectedId: 'a',
+      conversations: { a: convA, b: convB },
+      data: {
+        a: initialData({ ...snapshot, cursor: 10, conversation: convA, deferredBatches: [], resourceFences: [] }),
+      },
+      taskDetails: {},
+      resourceFences: [],
+      importingBatchIds: [],
+      tools: [],
+    };
+    internal.appliedArchiveCursor.set('b', 20);
+    internal.appliedDeferredBatchesCursor.set('b', 20);
+
+    let resolveBootstrap1!: (response: Response) => void;
+    let rejectBootstrap2!: (error: Error) => void;
+    let resolveDetailA1!: (response: Response) => void;
+    let bootstrapCalls = 0;
+    let bCalls = 0;
+    vi.stubGlobal('fetch', vi.fn((input: string) => {
+      if (input === '/api/bootstrap') {
+        bootstrapCalls += 1;
+        if (bootstrapCalls === 1) {
+          return new Promise<Response>(resolve => { resolveBootstrap1 = resolve; });
+        }
+        return new Promise<Response>((_resolve, reject) => { rejectBootstrap2 = reject; });
+      }
+      if (input === '/api/conversations/a') {
+        return new Promise<Response>(resolve => { resolveDetailA1 = resolve; });
+      }
+      if (input === '/api/conversations/b') {
+        bCalls += 1;
+        return Promise.resolve(Response.json({
+          ...snapshot,
+          conversationId: 'b',
+          cursor: 80,
+          conversation: convB,
+          deferredBatches: [],
+          resourceFences: [],
+        }));
+      }
+      throw new Error(`unexpected fetch: ${input}`);
+    }));
+
+    try {
+      const r1 = store.recover();
+      const r2 = store.recover();
+
+      // 1. 旧 bootstrap1 先返回，启动 A 的重载
+      resolveBootstrap1(Response.json({
+        serverId: 's',
+        cursor: 20,
+        conversations: [convA, convB],
+        resourceFences: [],
+        models: [],
+        tools: [],
+        capabilities: snapshot.capabilities,
+      }));
+      await vi.waitFor(() => expect(resolveDetailA1).toBeDefined());
+
+      // 2. 新 bootstrap2 失败，同时把 selectedId 切到未缓存的 B（模拟在途切换/删除替代）
+      rejectBootstrap2(new Error('bootstrap2 fail'));
+      await r2;
+      internal.state = { ...internal.state, selectedId: 'b' };
+
+      // 开始观察 emit()：此后过时响应必须零副作用（不 emit、不改游标、不补发 B）
+      const emitSpy = vi.spyOn(internal, 'emit');
+
+      // 3. 旧恢复 A 的请求返回结束 Promise.all，旧恢复收尾不得再补发 B、不得 emit 或污染游标
+      resolveDetailA1(Response.json({
+        ...snapshot,
+        cursor: 20,
+        conversation: convA,
+        deferredBatches: [],
+        resourceFences: [],
+      }));
+      await r1;
+
+      expect(bCalls).toBe(0);
+      expect(emitSpy).not.toHaveBeenCalled();
+      expect(internal.state.data.b).toBeUndefined();
+      expect(internal.appliedArchiveCursor.get('b')).toBe(20);
+      expect(internal.appliedDeferredBatchesCursor.get('b')).toBe(20);
+
+      // 4. 独立验证前置世代检查：即使 loadVersions 匹配，过时恢复世代（fromRecoveryVer < recoveryVersion）在 needsBootstrapRecovery=true 时返回，也绝不写入游标或 emit
+      await store.load('b', false, { fromRecoveryVer: 1 });
+      expect(bCalls).toBe(1);
+      expect(emitSpy).not.toHaveBeenCalled();
+      expect(internal.state.data.b).toBeUndefined();
+      expect(internal.appliedArchiveCursor.get('b')).toBe(20);
+      expect(internal.appliedDeferredBatchesCursor.get('b')).toBe(20);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

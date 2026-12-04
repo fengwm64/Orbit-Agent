@@ -79,6 +79,9 @@ test('远端 Redis 子任务的命令、问答、续跑、封组投递与启动�
   const encodedImage = 'iVBORw0KGgo' + 'A'.repeat(5000);
   let releaseResume!: () => void;
   const resumeGate = new Promise<void>(resolve => { releaseResume = resolve; });
+  let reportEntered = false;
+  let releaseReport!: () => void;
+  const reportGate = new Promise<void>(resolve => { releaseReport = resolve; });
   const upstream = createServer(async (request, response) => {
     let raw = '';
     for await (const bytes of request) raw += bytes;
@@ -90,6 +93,10 @@ test('远端 Redis 子任务的命令、问答、续跑、封组投递与启动�
     const reporting = userText.includes('汇报上面的后台子任务结果');
     if (reporting) {
       reportRequests++;
+      if (raw.includes('归档竞态回归')) {
+        reportEntered = true;
+        await reportGate;
+      }
       if (reportMode === 'hang') {
         response.writeHead(200, { 'Content-Type': 'text/event-stream' });
         response.flushHeaders();
@@ -142,6 +149,7 @@ test('远端 Redis 子任务的命令、问答、续跑、封组投递与启动�
   let closeCurrent: (() => Promise<void>) | undefined;
   t.after(async () => {
     releaseResume();
+    releaseReport();
     try { await closeCurrent?.(); }
     finally {
       upstream.closeAllConnections();
@@ -184,6 +192,10 @@ test('远端 Redis 子任务的命令、问答、续跑、封组投递与启动�
         if (run.instruction === 'M2收到回答后提前退出') {
           await interaction.askHuman({ toolCallId: 'early-exit-call', question: '提前退出用例' }, signal);
           throw new Error('执行器在持久化工具结果前退出');
+        }
+        if (run.instruction === '归档时等待回答') {
+          await interaction.askHuman({ toolCallId: 'archived-question', question: '请确认归档用例' }, signal);
+          return '归档用例已回答';
         }
         const summary = await execute(run, signal, progress, onDispose, interaction);
         if (run.instruction === 'M2最后一次补派' || run.instruction === 'M2盘故障') {
@@ -262,6 +274,7 @@ test('远端 Redis 子任务的命令、问答、续跑、封组投递与启动�
   assert.equal((await post(conversation + '/messages', { prompt: '主会话需要用户回答' })).status, 202);
   const home = first.registry.get(id)!;
   await until(() => home.state().status === 'waiting', '主会话应等待 ask_human 的回答');
+  assert.equal((await post(conversation + '/archive', {})).status, 409);
   const waitingChild = await (await post(conversation + '/tasks', { instruction: '问答期间的子任务', capabilities: [] })).json();
   await until(() => first.service.get(id, waitingChild.task.taskId)?.status === 'completed', '父会话等待期间，子任务可独立完成');
   assert.equal(first.service.get(id, waitingChild.task.taskId)?.deliveryState, 'pending');
@@ -717,10 +730,258 @@ test('远端 Redis 子任务的命令、问答、续跑、封组投递与启动�
     (event.task as { version: number; cancelRequested: boolean }).cancelRequested &&
     (event.task as { version: number }).version === cancel.task.version));
   await until(() => reopened.service.get(id, key.taskId)?.deliveryState === 'reported', '取消后应完成收尾与汇报');
+  const inFlightReport = await (await post(restoredConversation + '/tasks', { instruction: '归档竞态回归', capabilities: [] })).json();
+  await until(() => reportEntered, '自动汇报应进入模型并等待响应');
+  const archiveConflict = await post(restoredConversation + '/archive', {});
+  assert.equal(archiveConflict.status, 409);
+  assert.match((await archiveConflict.json()).message, /汇报/);
+  releaseReport();
+  await until(() => reopened.service.get(id, inFlightReport.task.taskId)?.deliveryState === 'reported' &&
+    !reopened.registry.get(id)!.busy, '自动汇报正常结束后应释放归档边界');
+  const late = await (await post(restoredConversation + '/tasks', { instruction: '归档时等待回答', capabilities: [] })).json();
+  const lateRun = () => reopened.service.get(id, late.task.taskId)!;
+  await until(() => lateRun().status === 'waiting_human', '待归档任务应先挂起问题');
+  const latePath = restoredConversation + '/tasks/' + late.task.taskId;
+  const questionId = lateRun().waitingQuestion!.questionId;
+  const archive = await post(restoredConversation + '/archive', {});
+  assert.equal(archive.status, 200);
+  assert.equal((await archive.json()).conversation.archived, true);
+  const archivedReports = reportRequests;
+  assert.equal((await post(restoredConversation + '/tasks', { instruction: '不能派发' })).status, 409);
+  const archivedChatError = { message: '会话已归档，取消归档后可发送指令或回答提问。' };
+  const archivedCommand = await post(latePath + '/commands', { type: 'steer', text: '归档后禁止发送', runSeq: 1 });
+  assert.equal(archivedCommand.status, 409);
+  assert.deepEqual(await archivedCommand.json(), archivedChatError);
+  const archivedAnswer = await post(latePath + `/questions/${encodeURIComponent(questionId)}/answer`, { answer: '归档后禁止回答' });
+  assert.equal(archivedAnswer.status, 409);
+  assert.deepEqual(await archivedAnswer.json(), archivedChatError);
+  assert.deepEqual(reopened.service.ledger.commands(late.task.taskId), []);
+  assert.equal(lateRun().waitingQuestion?.questionId, questionId);
+  assert.equal((await post(latePath + '/cancel', { runSeq: 1 })).status, 200);
+  await until(() => reopened.service.get(id, late.task.taskId)?.deliveryState === 'deferred_archived', '归档中的子任务应延迟投递');
+  const batchId = reopened.service.get(id, late.task.taskId)!.deliveryBatchId;
+  const importPath = restoredConversation + '/deliveries/' + batchId + '/import';
+  assert.equal((await post(importPath, {})).status, 409);
+  const unarchiveResponse = await post(restoredConversation + '/unarchive', {});
+  assert.equal(unarchiveResponse.status, 200);
+  const unarchive = await unarchiveResponse.json();
+  const unarchivedSnapshot = await (await fetch(restoredConversation)).json();
+  assert.equal(unarchive.cursor, unarchivedSnapshot.cursor);
+  assert.equal(reopened.registry.eventsAfter(unarchive.cursor - 1)[0]?.event, 'conversation_updated');
+  assert.equal(unarchive.conversation.archived, false);
+  assert.equal(unarchive.conversation.deferredReportCount, 1);
+  assert.deepEqual(unarchive.deferredBatches.map(({ batchId, reason }: { batchId: string; reason: string }) => [batchId, reason]),
+    [[batchId, 'deferred_archived']]);
+  await reopened.service.reconcile();
+  await setTimeout(2 * policy.reportCoalesceMs);
+  assert.equal(reportRequests, archivedReports);
+  assert.equal((await post(restoredConversation + '/deliveries/missing/import', {})).status, 404);
+  const importResponse = await post(importPath, {});
+  assert.equal(importResponse.status, 200);
+  const [deferredEvent] = reopened.registry.eventsAfter(unarchive.cursor).filter(event =>
+    event.conversationId === id && event.event === 'deferred_batches_updated');
+  assert(deferredEvent);
+  assert.deepEqual(await importResponse.json(), {
+    cursor: deferredEvent.cursor, batchId, accepted: true, deferredBatches: [], deferredReportCount: 0,
+  });
+  await until(() => reopened.service.get(id, late.task.taskId)?.deliveryState === 'reported', '导入后应触发受限汇总');
+  assert.equal(reportRequests, archivedReports + 1);
+  assert.equal((await post(importPath, {})).status, 409);
+
+  const original = await (await post(restoredConversation + '/messages', { prompt: 'M3 最初分支' })).json();
+  const restored = reopened.registry.get(id)!;
+  await until(() => !restored.busy, '主会话应持久化原分支节点');
+  const branchGroup = reopened.registry.asyncTaskActions(id)!.group({ action: 'open', title: '跨分叉' });
+  const old = (await (await post(restoredConversation + '/tasks', { instruction: '运行中取消', capabilities: [] })).json()).task;
+  const oldGroupMember = (await (await post(restoredConversation + '/tasks', {
+    groupId: branchGroup.groupId, instruction: '旧分支成员', capabilities: [],
+  })).json()).task;
+  const anchor = reopened.service.get(id, old.taskId)!.deliveryAnchorLeafId;
+  assert(anchor);
+  await until(() => reopened.service.get(id, old.taskId)?.status === 'running', '旧分支任务应处于执行中');
+  assert.equal((await post(restoredConversation + '/messages/' + original.taskId + '/regenerate',
+    { prompt: 'M3 替换分支' })).status, 202);
+  await until(() => !restored.busy, '主会话应持久化新分支节点');
+  const newAnchor = restored.persistedLeafId();
+  assert(newAnchor && newAnchor !== anchor);
+  const newGroupMember = (await (await post(restoredConversation + '/tasks', {
+    groupId: branchGroup.groupId, instruction: '新分支成员', capabilities: [],
+  })).json()).task;
+  const reportBeforeBranch = reportRequests;
+  await post(restoredConversation + '/tasks/' + old.taskId + '/cancel', { runSeq: 1 });
+  await until(() => reopened.service.get(id, old.taskId)?.deliveryState === 'orphaned_branch', '旧分支结果应标为孤立');
+  const orphan = reopened.service.get(id, old.taskId)!;
+  assert.equal(reopened.service.summary(orphan).branchEligible, false);
+  assert(orphan.deliveryBatchId);
+  const crossSealed = reopened.registry.asyncTaskActions(id)!.group({ action: 'seal', groupId: branchGroup.groupId });
+  assert.equal(crossSealed.crossBranch, true);
+  await until(() => reopened.service.ledger.group(id, branchGroup.groupId).deliveryState === 'cross_branch', '跨分叉任务组应生成延迟批次');
+  const grouped = reopened.service.ledger.group(id, branchGroup.groupId);
+  assert.deepEqual(reopened.registry.deferredBatches(id).find(batch => batch.batchId === grouped.batchId)?.taskIds,
+    [oldGroupMember.taskId, newGroupMember.taskId]);
+  assert.equal(reportRequests, reportBeforeBranch);
+  assert.equal((await post(restoredConversation + '/tasks/' + old.taskId + '/resume',
+    { instruction: '在新分支续跑', runSeq: 1 })).status, 200);
+  assert.equal(reopened.service.get(id, old.taskId)!.deliveryAnchorLeafId, newAnchor);
+  assert.equal(reopened.service.get(id, old.taskId)!.originLeafId, anchor);
+  assert.equal(reopened.service.ledger.get(old).deliveryAnchorLeafId, anchor);
+  await until(() => reopened.service.get(id, old.taskId)?.deliveryState === 'reported', '续跑应汇报到新分支');
+  assert.equal(reopened.service.ledger.get(old).deliveryState, 'orphaned_branch');
+  const importGroup = await post(restoredConversation + '/deliveries/' + grouped.batchId + '/import', {});
+  assert.equal(importGroup.status, 200);
+  const imported = await importGroup.json();
+  assert.equal(imported.batchId, grouped.batchId);
+  assert.equal(imported.accepted, true);
+  assert.equal(imported.deferredReportCount, imported.deferredBatches.length);
+  assert.deepEqual(imported.deferredBatches, reopened.registry.deferredBatches(id));
+  assert(imported.deferredBatches.some((batch: { batchId: string }) => batch.batchId === orphan.deliveryBatchId));
+  await until(() => reopened.service.ledger.group(id, branchGroup.groupId).deliveryState === 'reported', '手动导入跨分叉批次应汇报');
+  assert(reopened.registry.eventsAfter(0).some(event => event.event === 'deferred_batches_updated'));
+
   const shutdown = await fetch(reopened.base + '/api/shutdown', { method: 'POST' });
   assert.equal(shutdown.status, 200);
   assert.deepEqual(await shutdown.json(), { ok: true });
   await until(() => !reopened.server.listening, '停机响应完成后应自动关闭 HTTP 监听');
   await closeCurrent!();
   closeCurrent = undefined;
+});
+
+test('等待配额、领取顺序、接管截止和远端隔离贯穿 Worker', { timeout: 20000 }, async t => {
+  loadEnvFile(new URL('../.env', import.meta.url));
+  const url = loadRedisUrl();
+  const root = await mkdtemp(join(tmpdir(), 'orbit-m3-quota-'));
+  const prefix = `orbit-test-${randomUUID()}`;
+  const policy = { ...harnessConfig.subagent, sqlitePath: join(root, 'ledger.sqlite'),
+    maxActiveRunning: 1, maxWaitingTasks: 1, askHumanTimeoutMs: 1000, takeoverTimeoutMs: 150,
+    fenceSafetyMarginMs: 20, reconcileIntervalMs: 60000 };
+  const execution: string[] = [];
+  let done!: () => void;
+  const block = new Promise<void>(resolve => { done = resolve; });
+  let released = false;
+  const service = new SubagentService({
+    policy, prefix, connection: { url }, artifacts: new ArtifactStore(join(root, 'artifacts')),
+    remoteChecks: {
+      phone: async (_, reset) => {
+        if (!reset) return false;
+        released = true;
+        return true;
+      },
+    },
+    async execute(task, signal, _progress, _dispose, interaction) {
+      execution.push(task.instruction);
+      if (task.instruction.startsWith('ask')) {
+        const answer = await interaction.askHuman({ toolCallId: 'ask', question: task.instruction }, signal);
+        execution.push(answer.answer);
+      } else if (task.instruction === 'block') {
+        await block;
+        await interaction.runExclusive('browser', signal, async () => {
+          assert(service.arbiter.snapshot().every(state => state.owner?.id === task.taskId));
+          execution.push('exclusive upgrade');
+        });
+      } else if (task.instruction === 'cancel remote') {
+        await interaction.runExclusive('phone', signal, async () => {
+          const settle = service.arbiter.beginRequest('phone', Date.now() + 5000, { signal });
+          try {
+            await new Promise<void>((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true }));
+          } finally { settle(false); }
+        });
+      } else if (task.instruction === 'resources') {
+        await interaction.runExclusive('browser', signal, async () => {
+          assert(service.arbiter.snapshot().every(state => state.owner?.id === task.taskId));
+        });
+      }
+      return 'done';
+    },
+  });
+  const ui = { host: '127.0.0.1', port: 0, browserApplication: '', phoneAddress: 'http://127.0.0.1:8765',
+    phoneDevicePort: 8765, phoneRequestTimeoutMs: 1000, eventRetention: 200, observationRetention: 2, heartbeatMs: 1000,
+    maxRequestBytes: 10000 };
+  const registry = new SessionRegistry({ ...ui, root: join(root, 'conversations'), model: 'test', subagents: service,
+    async prepareAgent() { throw new Error('归档会话不应启动汇报 turn'); },
+  });
+  const parent = registry.list()[0].id;
+  registry.setArchived(parent, true);
+  const app = createWorkspaceServer(registry, ui, { libraryRoot: join(root, 'library') });
+  t.after(async () => {
+    done();
+    await app.close();
+    const redis = new Redis(url, { maxRetriesPerRequest: 0, connectTimeout: 3000 });
+    try {
+      const keys = await redis.keys(`${prefix}:*`);
+      if (keys.length) await redis.del(...keys);
+    } finally { redis.disconnect(); await rm(root, { recursive: true, force: true }); }
+  });
+  await registry.startSubagents();
+  app.server.listen(0, ui.host);
+  await once(app.server, 'listening');
+  const address = app.server.address();
+  assert(address && typeof address !== 'string');
+  const api = `http://${ui.host}:${address.port}/api/environments`;
+  const create = (instruction: string) => service.create(parent, {
+    title: instruction, instruction, model: 'test', capabilities: ['browser', 'phone'], originLeafId: null,
+  });
+  const run = ({ taskId }: { taskId: string }) => service.get(parent, taskId)!;
+  const question = create('ask first');
+  await until(() => !!run(question).waitingQuestion, '首个问题应挂起');
+  assert(run(question).waitDeadlineAt);
+  const overflow = create('ask excess');
+  await until(() => run(overflow).status === 'interrupted', '等待池已满应立刻中断');
+  assert.equal(run(overflow).error, 'waiting_capacity_exceeded');
+  const active = create('block');
+  await until(() => execution.includes('block'), '挂起任务应归还活跃令牌');
+  const asked = run(question).waitingQuestion!;
+  assert.equal(service.answer(parent, question.taskId, asked.questionId, 'answer')?.accepted, true);
+  assert.equal(run(question).waitDeadlineAt, undefined);
+  assert.equal(run(question).status, 'waiting_human');
+  const queued = create('later');
+  await setTimeout(policy.askHumanTimeoutMs + 20);
+  assert.equal(run(question).status, 'waiting_human');
+  assert.equal(run(queued).status, 'queued');
+  done();
+  await until(() => run(queued).status === 'completed' && run(question).status === 'completed', '批准的回答应先于后来者恢复');
+  assert.equal(run(active).status, 'completed');
+  assert(execution.includes('exclusive upgrade'));
+  assert(execution.indexOf('exclusive upgrade') < execution.indexOf('answer'));
+  assert(execution.indexOf('answer') < execution.indexOf('later'));
+  const timedOut = create('ask timeout');
+  await until(() => run(timedOut).status === 'interrupted', '问题超过截止时间应中断');
+  assert.equal(run(timedOut).error, 'wait_timeout');
+
+  const user = await service.arbiter.acquire({ kind: 'user_takeover', id: 'parent' }, ['phone']);
+  const takeover = create('resources');
+  await until(() => run(takeover).status === 'waiting_takeover', '有人工租约时联合请求应挂起');
+  assert(run(takeover).waitDeadlineAt);
+  assert.equal(service.arbiter.snapshot()[1].owner, undefined);
+  await until(() => run(takeover).status === 'interrupted', '人工接管超过截止时间应中断');
+  assert.equal(run(takeover).error, 'wait_timeout');
+  user.release();
+
+  const cancelled = create('cancel remote');
+  await until(() => service.ledger.requests().length > 0, '远端请求应在发送前登记');
+  assert.equal(service.cancel(parent, cancelled.taskId, 1)?.outcome, 'cancel_requested');
+  await until(() => run(cancelled).status === 'cancelled', '取消应结束执行');
+  assert.equal(service.arbiter.snapshot()[0].fenced, true);
+  const waiting = create('resources');
+  await until(() => run(waiting).status === 'waiting_resource', '封锁应拦截新请求');
+  assert.equal(run(waiting).waitingResource?.fenced, true);
+  assert(run(waiting).waitingResource?.fencedUntil);
+  assert.equal(service.arbiter.snapshot()[1].owner, undefined);
+  const arbitration = await (await fetch(api + '/arbitration')).json();
+  const bootstrap = await (await fetch(api.replace(/environments$/, 'bootstrap'))).json();
+  assert.equal(arbitration.cursor, bootstrap.cursor);
+  assert.deepEqual(arbitration.resources, bootstrap.resourceFences);
+  assert.equal(arbitration.resources.find((state: { resource: string }) => state.resource === 'phone').fenced, true);
+  const reset = await fetch(api + '/phone/reset-fence', { method: 'POST' });
+  assert.equal(reset.status, 200);
+  const resetSnapshot = await reset.json();
+  assert.equal(resetSnapshot.resource.fenced, false);
+  assert.deepEqual(resetSnapshot.resource, resetSnapshot.resources.find((state: { resource: string }) => state.resource === 'phone'));
+  assert(resetSnapshot.cursor > arbitration.cursor);
+  assert.deepEqual(resetSnapshot.resources, registry.eventsAfter(0).find(event => event.cursor === resetSnapshot.cursor)?.resources ??
+    registry.eventsAfter(0).findLast(event => event.cursor <= resetSnapshot.cursor && event.event === 'resource_arbitration_updated')?.resources);
+  assert(released);
+  assert(registry.eventsAfter(0).some(event => event.event === 'resource_arbitration_updated' &&
+    (event.resources as { fenced: boolean }[]).some(state => state.fenced)));
+  await until(() => run(waiting).status === 'completed', '复检通过后应同时授予两个资源');
+  assert.equal(run(waiting).waitingResource, undefined);
 });
