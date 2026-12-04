@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
 import { createServer, type RequestListener, type ServerResponse } from 'node:http';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { createOrbitSession, type SessionOptions } from '../src/agent/create-session.js';
 import { runTask } from '../src/tasks/run-task.js';
 import { echoTool } from './echo-tool.js';
-import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
+import { SessionManager, type ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { retryDelayMs } from '@earendil-works/pi-ai';
 import { harnessConfig } from '../src/app/harness-config.js';
 import { PhoneClient } from '@orbit/phone-host';
@@ -23,6 +26,8 @@ import { ArtifactStore } from '../src/artifacts/store.js';
 import { createArtifactTools } from '../src/tools/artifacts.js';
 import { stubWeb } from './web-fixtures.js';
 import { makeStrictJsonSchema } from '@earendil-works/pi-ai/api/constrained-sampling';
+import { replayCall } from '../src/diagnostics/context-probe.js';
+import type { ContextProjectionDecision } from '../src/agent/context/project.js';
 
 // 用本地 Responses SSE 服务测试真实 Pi 循环，不调用外部模型或读取 .env。
 async function withAgent(handler: RequestListener, run: (agent: Awaited<ReturnType<typeof createOrbitSession>>) => Promise<void>, tools: ToolDefinition[] = [echoTool], options: SessionOptions = {}) {
@@ -127,7 +132,7 @@ test('任务计划与进度经过 Pi 工具循环，完整快照只供宿主使�
     assert.equal(task.toolCalls, 2);
     assert.equal(task.toolErrors, 0);
     assert.deepEqual(requests[2].input.filter(item => item.type === 'function_call_output').map(item => item.output),
-      ['此前的进度回执已归档。', '步骤已完成：移动图标\n下一步：核验文件夹（verify）']);
+      ['计划已建立（2 步）。当前：移动图标（move）', '步骤已完成：移动图标\n下一步：核验文件夹（verify）']);
     assert.equal(JSON.stringify(requests).includes('task_snapshot'), false);
     assert.deepEqual(results[1], {
       kind: 'task_snapshot', revision: 2, objective: '整理图标', steps: [
@@ -401,4 +406,126 @@ test('连续相同参数调用达到阈值时发布 harness_context 循环提醒
     assert.match(JSON.stringify(requestInputs[3].input), /循环提醒（echo_test，连续 3 次）/);
     assert.match(JSON.stringify(requestInputs[3].input), /连续调用相同工具且执行参数相同/);
   }, [echoTool], { onDiagnostic: (event, fields) => diagnostics.push({ event, fields }) });
+});
+
+test('Schema 校验失败时，模型下一轮收到的结果与 tool_execution_end 事件均不含 Received arguments', { timeout: 10000 }, async () => {
+  const requests: { input: { type?: string; output?: string }[] }[] = [];
+  const toolEndTexts: string[] = [];
+  await withAgent(async (request, response) => {
+    let raw = '';
+    for await (const chunk of request) raw += chunk;
+    const index = requests.length;
+    requests.push(JSON.parse(raw));
+    complete(response, index === 0 ? {
+      type: 'function_call', id: 'fc_bad_plan', call_id: 'call_bad_plan', status: 'completed',
+      name: 'task_plan',
+      arguments: JSON.stringify({
+        objective: '测试校验裁剪',
+        steps: [{ id: 's1', title: '步骤1', status: 'in_progress' }, { id: 's2', title: '步骤2' }],
+      }),
+    } : {
+      type: 'message', id: 'msg_bad_plan_done', role: 'assistant', status: 'completed',
+      content: [{ type: 'output_text', text: '收到报错并准备修正。', annotations: [] }],
+    });
+  }, async ({ session }) => {
+    const res = await runTask(session, '创建任务计划', new AbortController().signal, (event, fields) => {
+      if (event === 'tool_execution_end') {
+        toolEndTexts.push(String((fields?.modelOutput as { text?: string } | undefined)?.text ?? ''));
+      }
+    });
+    assert.equal(res.toolErrors, 1);
+    const output = requests[1].input.find(item => item.type === 'function_call_output')?.output ?? '';
+    assert.match(output, /Validation failed for tool "task_plan"/);
+    assert.match(output, /steps\.0\.status/);
+    assert.doesNotMatch(output, /Received arguments:/);
+    assert.equal(toolEndTexts.length, 1);
+    assert.match(toolEndTexts[0], /Validation failed for tool "task_plan"/);
+    assert.doesNotMatch(toolEndTexts[0], /Received arguments:/);
+  }, new TaskTracker().tools());
+});
+
+test('Pi 会话持久化水位线及诊断，重开后沿用，回卷后按当前分支恢复', { timeout: 10000 }, async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'orbit-projection-session-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const manager = SessionManager.create(process.cwd(), directory);
+  manager.appendMessage({ role: 'user', timestamp: 0, content: '观察不同页面' });
+  let rewindId = '';
+  for (let index = 0; index < 12; index++) {
+    const id = `obs_${index}`;
+    manager.appendMessage(replayCall(id, 'browser_observe', {}, 'gpt-6-luna'));
+    const entryId = manager.appendMessage({
+      role: 'toolResult', toolName: 'browser_observe', toolCallId: id, timestamp: index, isError: false,
+      content: [
+        { type: 'text', text: `观察 ${index} ${'树'.repeat(600)}` },
+        { type: 'image', mimeType: 'image/png', data: Buffer.from(id).toString('base64') },
+      ],
+      details: { summary: { kind: 'browser_observation', url: 'https://example.com' } },
+    });
+    if (index === 1) rewindId = entryId;
+  }
+  const events: { event: string; fields?: Record<string, unknown> }[] = [];
+  const onDiagnostic: NonNullable<SessionOptions['onDiagnostic']> = (event, fields) => events.push({ event, fields });
+  const lastDecision = () => events.findLast(entry => entry.event === 'model_input')?.fields?.projection as {
+    decision: ContextProjectionDecision;
+    projected: { images: unknown[] };
+  };
+  const contextEvents = () => events.filter(entry => entry.event === 'harness_context' && entry.fields?.kind === 'context_projection');
+  const finish: RequestListener = (request, response) => {
+    request.resume();
+    request.on('end', () => complete(response, {
+      type: 'message', id: 'msg_projection', role: 'assistant', status: 'completed',
+      content: [{ type: 'output_text', text: '已查看', annotations: [] }],
+    }));
+  };
+  const prompt = async (session: Awaited<ReturnType<typeof createOrbitSession>>['session']) =>
+    runTask(session, '继续', AbortSignal.timeout(5000), () => {});
+
+  await withAgent(finish, async ({ session }) => {
+    assert.equal((await prompt(session)).finalText, '已查看');
+    const { decision, projected } = lastDecision();
+    assert.equal(decision.mode, 'watermark_sweep');
+    assert.equal(decision.reason, 'image_watermark');
+    assert.equal(decision.reclaimedImages, 11);
+    assert.equal(decision.reclaimedSnapshots, 11);
+    assert.equal(projected.images.length, 1);
+    assert.equal(contextEvents().length, 1);
+    assert.deepEqual(contextEvents()[0].fields, {
+      kind: 'context_projection', title: '上下文水位线投影',
+      summary: `清理 11 图 · 11 份大快照（约 ${decision.reclaimedEstimatedTokens} tok）`,
+      note: '为平衡缓存命中率与上下文容量，在水位线处一次性占位回收旧截图、大体积旧 DOM 快照与较长旧命令输出，之后恢复追加。',
+      meta: {
+        previousImageWatermark: 0, previousDomWatermark: 0, previousBashWatermark: 0,
+        reason: decision.reason, imageWatermarkBefore: decision.imageWatermarkBefore, domWatermarkBefore: decision.domWatermarkBefore,
+        bashWatermarkBefore: decision.bashWatermarkBefore,
+        reclaimedImages: 11, reclaimedSnapshots: 11, reclaimedBashOutputs: 0, reclaimedEstimatedTokens: decision.reclaimedEstimatedTokens,
+        estimatedContextTokens: decision.estimatedContextTokens, contextBudgetTokens: decision.contextBudgetTokens,
+        maxUnprunedImages: decision.maxUnprunedImages, cacheRatio: decision.cacheRatio,
+      },
+    });
+    const checkpoint = manager.getBranch().find(entry => entry.type === 'custom' && entry.customType === 'orbit_context_projection');
+    assert(checkpoint?.type === 'custom');
+    assert.deepEqual(checkpoint.data, {
+      version: 1, imageWatermarkBefore: decision.imageWatermarkBefore, domWatermarkBefore: decision.domWatermarkBefore,
+      bashWatermarkBefore: decision.bashWatermarkBefore, tailPrunedCallIds: [], protectedUserImageIndexes: [],
+    });
+  }, [], { sessionManager: manager, onDiagnostic });
+
+  const path = manager.getSessionFile();
+  assert(path);
+  const resumed = SessionManager.open(path);
+  await withAgent(finish, async ({ session }) => {
+    assert.equal((await prompt(session)).finalText, '已查看');
+    assert.equal(lastDecision().decision.mode, 'steady');
+    assert.equal(lastDecision().projected.images.length, 1);
+    assert.equal(contextEvents().length, 1);
+    assert.equal(resumed.getBranch().filter(entry => entry.type === 'custom' && entry.customType === 'orbit_context_projection').length, 1);
+
+    resumed.branch(rewindId);
+    session.agent.state.messages = resumed.buildSessionProjection().messages;
+    assert.equal((await prompt(session)).finalText, '已查看');
+    assert.equal(lastDecision().decision.mode, 'none');
+    assert.equal(lastDecision().projected.images.length, 2);
+    assert.equal(contextEvents().length, 1);
+    assert(!resumed.getBranch().some(entry => entry.type === 'custom' && entry.customType === 'orbit_context_projection'));
+  }, [], { sessionManager: resumed, onDiagnostic });
 });

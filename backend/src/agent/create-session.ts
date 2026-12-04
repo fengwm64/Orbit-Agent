@@ -8,6 +8,7 @@ import {
   SessionManager,
   SettingsManager,
   type AgentSession,
+  type CustomEntry,
   type ToolDefinition,
 } from '@earendil-works/pi-coding-agent';
 import type { FetchFunction } from '@earendil-works/pi-ai';
@@ -18,7 +19,7 @@ import { systemPrompt } from './system-prompt.js';
 import { withSessionAffinity } from './session-affinity.js';
 import { harnessConfig } from '../app/harness-config.js';
 import { applyToolLoopWarnings, detectToolLoop, loopWarningText } from './context/tool-loop.js';
-import { projectContext } from './context/project.js';
+import { ContextProjector, type ContextProjectionState } from './context/project.js';
 import { ModelInputDiagnostics } from '../diagnostics/model-input.js';
 import type { EventWriter } from './events.js';
 
@@ -38,6 +39,7 @@ export async function createOrbitSession(config: AppConfig, tools: ToolDefinitio
   try {
     const runtime = await ModelRuntime.create({ authPath: join(agentDir, 'auth.json') });
     const modelConfig = loadModelConfig();
+    const modelEntry = modelConfig.entries.find(entry => entry.id === config.modelId);
     await configureRuntime(runtime, modelConfig, { apiKey: config.apiKey, baseUrl: config.baseUrl });
     const model = runtime.getModel(modelProvider(modelConfig, config.modelId), config.modelId);
     if (!model) throw new Error(`Pi 内置目录和 backend/models.toml 中均未找到 ${config.modelId}。`);
@@ -45,7 +47,7 @@ export async function createOrbitSession(config: AppConfig, tools: ToolDefinitio
     const settings = SettingsManager.inMemory({
       // 截图由手机端按 720P 预算输出，后端原样透传；关闭 SDK 自动缩放，避免任何二次处理。
       images: { autoResize: false },
-      // 暂不开启上下文压缩；历史观察由 projectContext 原位占位，每次请求只保留最新一张截图。
+      // SDK 压缩保持关闭；Orbit 按队尾和水位线投影请求中的观察。
       compaction: { enabled: false },
       retry: { enabled: true, ...harnessConfig.retry },
     });
@@ -68,7 +70,7 @@ export async function createOrbitSession(config: AppConfig, tools: ToolDefinitio
       agentDir,
       model,
       modelRuntime: runtime,
-      thinkingLevel: options.thinkingLevel ?? 'medium',
+      thinkingLevel: options.thinkingLevel ?? modelEntry?.defaultThinkingLevel ?? 'medium',
       tools: tools.map(tool => tool.name),
       customTools: tools,
       resourceLoader: resources,
@@ -101,13 +103,55 @@ export async function createOrbitSession(config: AppConfig, tools: ToolDefinitio
       return await previousFinish?.(turn, signal) || undefined;
     };
 
+    const projectionEntryType = 'orbit_context_projection';
+    const projectionEntry = () => session.sessionManager.getBranch().findLast((entry): entry is CustomEntry =>
+      entry.type === 'custom' && entry.customType === projectionEntryType);
+    const initialCheckpoint = projectionEntry();
+    let checkpointId = initialCheckpoint?.id;
+    let projector = new ContextProjector(readProjectionState(initialCheckpoint));
+    let lastSeenMessageCount = session.agent.state.messages.length;
+    const emittedLoopCallIds = new Set<string>();
     const previousTransform = session.agent.transformContext;
     session.agent.transformContext = async (messages, signal) => {
       const original = previousTransform ? await previousTransform(messages, signal) : messages;
-      const projectedContext = projectContext(original);
+      const currentCheckpoint = projectionEntry();
+      if (messages.length < lastSeenMessageCount || currentCheckpoint?.id !== checkpointId) {
+        projector = new ContextProjector(readProjectionState(currentCheckpoint));
+        checkpointId = currentCheckpoint?.id;
+        if (messages.length < lastSeenMessageCount) emittedLoopCallIds.clear();
+      }
+      lastSeenMessageCount = messages.length;
+      const previous = projector.snapshot();
+      const { messages: projectedContext, decision } = projector.project(original, session.model);
+      if (decision.triggered) {
+        checkpointId = session.sessionManager.appendCustomEntry(projectionEntryType, projector.snapshot());
+      }
+      if (decision.mode === 'watermark_sweep') {
+        const {
+          reason, imageWatermarkBefore, domWatermarkBefore, bashWatermarkBefore,
+          reclaimedImages, reclaimedSnapshots, reclaimedBashOutputs, reclaimedEstimatedTokens,
+          estimatedContextTokens, contextBudgetTokens, maxUnprunedImages, cacheRatio,
+        } = decision;
+        const reclaimedParts = [`${reclaimedImages} 图`, `${reclaimedSnapshots} 份大快照`];
+        if (reclaimedBashOutputs > 0) reclaimedParts.push(`${reclaimedBashOutputs} 份命令输出`);
+        options.onDiagnostic?.('harness_context', {
+          kind: 'context_projection', title: '上下文水位线投影',
+          summary: `清理 ${reclaimedParts.join(' · ')}（约 ${reclaimedEstimatedTokens} tok）`,
+          note: '为平衡缓存命中率与上下文容量，在水位线处一次性占位回收旧截图、大体积旧 DOM 快照与较长旧命令输出，之后恢复追加。',
+          meta: {
+            reason, previousImageWatermark: previous.imageWatermarkBefore, imageWatermarkBefore,
+            previousDomWatermark: previous.domWatermarkBefore, domWatermarkBefore,
+            previousBashWatermark: previous.bashWatermarkBefore, bashWatermarkBefore,
+            reclaimedImages, reclaimedSnapshots, reclaimedBashOutputs,
+            reclaimedEstimatedTokens, estimatedContextTokens, contextBudgetTokens, maxUnprunedImages, cacheRatio,
+          },
+        });
+      }
       // 循环警告既注入模型上下文，也以 harness_context 事件发布，供时间线展示注入正文。
       const detection = detectToolLoop(projectedContext, harnessConfig.loopDetection.repeatThreshold);
       for (const warning of detection.warnings) {
+        if (emittedLoopCallIds.has(detection.latestCallId)) continue;
+        emittedLoopCallIds.add(detection.latestCallId);
         options.onDiagnostic?.('harness_context', {
           kind: 'loop_warning', title: '循环提醒', summary: `${warning.tool} ×${warning.consecutiveCalls}`,
           text: loopWarningText(warning),
@@ -116,7 +160,7 @@ export async function createOrbitSession(config: AppConfig, tools: ToolDefinitio
         });
       }
       const projected = applyToolLoopWarnings(projectedContext, detection);
-      diagnostics.observeProjection(original, projected);
+      diagnostics.observeProjection(original, projected, decision);
       return projected;
     };
     const unsubscribe = session.subscribe(event => {
@@ -139,6 +183,28 @@ export async function createOrbitSession(config: AppConfig, tools: ToolDefinitio
     await rm(agentDir, { recursive: true, force: true });
     throw error;
   }
+}
+
+function readProjectionState(entry: CustomEntry | undefined): ContextProjectionState | undefined {
+  if (!entry) return undefined;
+  const state = entry.data as Partial<ContextProjectionState> | undefined;
+  const protectedIndexes = state?.protectedUserImageIndexes ?? [];
+  if (state?.version !== 1 ||
+      typeof state.imageWatermarkBefore !== 'number' || !Number.isSafeInteger(state.imageWatermarkBefore) || state.imageWatermarkBefore < 0 ||
+      typeof state.domWatermarkBefore !== 'number' || !Number.isSafeInteger(state.domWatermarkBefore) || state.domWatermarkBefore < 0 ||
+      typeof state.bashWatermarkBefore !== 'number' || !Number.isSafeInteger(state.bashWatermarkBefore) || state.bashWatermarkBefore < 0 ||
+      !Array.isArray(state.tailPrunedCallIds) || state.tailPrunedCallIds.some(id => typeof id !== 'string') ||
+      !Array.isArray(protectedIndexes) || protectedIndexes.some(index => typeof index !== 'number' || !Number.isSafeInteger(index) || index < 0)) {
+    throw new Error('Orbit 会话中的上下文投影状态无效。');
+  }
+  return {
+    version: 1,
+    imageWatermarkBefore: state.imageWatermarkBefore,
+    domWatermarkBefore: state.domWatermarkBefore,
+    bashWatermarkBefore: state.bashWatermarkBefore,
+    tailPrunedCallIds: state.tailPrunedCallIds,
+    protectedUserImageIndexes: protectedIndexes,
+  };
 }
 
 function withSocketErrorDetails(stream: AgentSession['agent']['streamFunction']): AgentSession['agent']['streamFunction'] {

@@ -6,7 +6,13 @@ const LOOP_MESSAGE = '连续调用相同工具且执行参数相同，可能陷�
 
 export interface ToolLoopWarning { tool: string; consecutiveCalls: number; message: string }
 
-export interface ToolLoopDetection { warnings: ToolLoopWarning[]; latestCallId: string }
+export interface AppliedToolLoopWarning extends ToolLoopWarning { callId: string }
+
+export interface ToolLoopDetection {
+  warnings: ToolLoopWarning[];
+  applied: AppliedToolLoopWarning[];
+  latestCallId: string;
+}
 
 function canonical(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
@@ -15,11 +21,12 @@ function canonical(value: unknown): string {
   return JSON.stringify(value);
 }
 
-/** 从本轮调用历史重算，不维护跨任务计数；达到阈值时给出针对最近一次已返回调用的循环警告。 */
+/** 从本轮调用历史重算；保留历史已触发过的 callId 提醒，确保后续换参或换轮不回改旧前缀。 */
 export function detectToolLoop(messages: ContextMessages, threshold: number): ToolLoopDetection {
-  let previous = '', count = 0, latestId = '', latestName = '';
+  let previous = '', count = 0, latestId = '', latestName = '', latestTriggered: ToolLoopWarning | undefined;
+  const applied: AppliedToolLoopWarning[] = [];
   for (const message of messages) {
-    if (message.role === 'user') { previous = ''; count = 0; latestId = ''; continue; }
+    if (message.role === 'user') { previous = ''; count = 0; latestId = ''; latestTriggered = undefined; continue; }
     if (message.role !== 'assistant') continue;
     for (const part of message.content) {
       if (part.type !== 'toolCall') continue;
@@ -32,10 +39,20 @@ export function detectToolLoop(messages: ContextMessages, threshold: number): To
       previous = signature;
       latestId = part.id;
       latestName = part.name;
+      if (count >= threshold) {
+        const warning = { tool: latestName, consecutiveCalls: count, message: LOOP_MESSAGE };
+        applied.push({ callId: latestId, ...warning });
+        latestTriggered = warning;
+      } else {
+        latestTriggered = undefined;
+      }
     }
   }
-  if (count < threshold) return { warnings: [], latestCallId: latestId };
-  return { warnings: [{ tool: latestName, consecutiveCalls: count, message: LOOP_MESSAGE }], latestCallId: latestId };
+  return {
+    warnings: latestTriggered ? [latestTriggered] : [],
+    applied,
+    latestCallId: latestId,
+  };
 }
 
 /** 注入给模型的循环提醒文本；事件与请求副本共用同一处构造，保证可观测正文与实际注入一致。 */
@@ -43,12 +60,15 @@ export function loopWarningText(warning: ToolLoopWarning): string {
   return `循环提醒（${warning.tool}，连续 ${warning.consecutiveCalls} 次）：${warning.message}`;
 }
 
-/** 把检测到的循环警告追加到对应 toolResult 的上下文文本中，供模型自查。 */
+/** 把历史及当前触发的循环警告按 toolCallId 稳定追加到对应 toolResult 的上下文文本中，供模型自查。 */
 export function applyToolLoopWarnings(messages: ContextMessages, detection: ToolLoopDetection): ContextMessages {
-  if (!detection.warnings.length) return messages;
-  const warning = detection.warnings[0];
-  return messages.map(message => message.role === 'toolResult' && message.toolCallId === detection.latestCallId
-    ? { ...message, content: [...message.content, { type: 'text' as const, text: loopWarningText(warning) }] } : message);
+  if (!detection.applied.length) return messages;
+  const byCallId = new Map(detection.applied.map(item => [item.callId, item]));
+  return messages.map(message => {
+    if (message.role !== 'toolResult') return message;
+    const warning = byCallId.get(message.toolCallId);
+    return warning ? { ...message, content: [...message.content, { type: 'text' as const, text: loopWarningText(warning) }] } : message;
+  });
 }
 
 export function warnToolLoop(messages: ContextMessages, threshold: number): ContextMessages {

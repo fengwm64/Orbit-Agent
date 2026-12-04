@@ -1,14 +1,15 @@
 import type { AgentSessionEvent } from '@earendil-works/pi-coding-agent';
+import { sanitizeValidationErrorText } from './context/project.js';
 import { visibleObservation, visibleResult } from '../diagnostics/tool-observation.js';
 
 export type EventWriter = (event: string, fields?: Record<string, unknown>) => void;
 
 /** Harness 注入可观测事件（event = 'harness_context'）：凡是 Harness 静默注入模型上下文的
- *  附加信息（附件清单、循环提醒、联网预算提醒/硬挡、接管唤醒、eval 落盘指引）统一以此事件
+ *  附加信息（附件清单、循环提醒、联网预算提醒/硬挡、接管唤醒、eval 落盘指引）及上下文水位线投影统一以此事件
  *  写入会话事件流。执行时间线按 title/summary 成行，text 为注入给模型的确切正文，
  *  note 为面向用户的说明，meta 为各注入点的关联元数据（toolCallId、预算计数等）。 */
 export interface HarnessContextFields {
-  /** 稳定标识：attachments | loop_warning | web_budget | web_budget_block | takeover_wake | eval_spill。 */
+  /** 稳定标识：attachments | loop_warning | web_budget | web_budget_block | takeover_wake | eval_spill | context_projection。 */
   kind: string;
   /** 时间线行与详情标题（短标签）。 */
   title: string;
@@ -22,9 +23,12 @@ export interface HarnessContextFields {
   meta?: Record<string, unknown>;
 }
 /** 模型实际收到的工具结果：文本与图片数量，不含 Base64；宿主 details 另存。 */
-function modelToolOutput(result: { content?: readonly { type: string; text?: string }[] }) {
+function modelToolOutput(result: { content?: readonly { type: string; text?: string }[] }, isError = false) {
   return {
-    text: result.content?.filter(part => part.type === 'text').map(part => part.text ?? '').join('\n') ?? '',
+    text: result.content?.filter(part => part.type === 'text').map(part => {
+      const text = part.text ?? '';
+      return isError ? sanitizeValidationErrorText(text) : text;
+    }).join('\n') ?? '',
     images: result.content?.filter(part => part.type === 'image').length ?? 0,
   };
 }
@@ -57,7 +61,7 @@ export function writeSessionEvent(event: AgentSessionEvent, write: EventWriter, 
         toolCallId: event.toolCallId, tool: event.toolName,
         isError: event.isError, durationMs: event.durationMs,
         result: visibleResult(event.result),
-        modelOutput: modelToolOutput(event.result),
+        modelOutput: modelToolOutput(event.result, event.isError),
         ...(options.includeObservations ? { observation: visibleObservation(event.result) } : {}),
       });
       break;

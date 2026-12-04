@@ -83,10 +83,10 @@ export class SessionRegistry {
   }
   models(): readonly ModelChoice[] { return this.options.models ?? [{ id: this.options.model, name: this.options.model, thinkingLevels: [...thinkingLevels], supportsFast: false }]; }
 
-  /** 新会话默认档：按默认模型的中间档；仅在创建时取一次，恢复旧会话不改。 */
+  /** 新会话默认档：优先使用 models.toml 声明的 defaultThinkingLevel，否则取支持档位中位；仅在创建时取一次，恢复旧会话不改。 */
   private defaultThinking() {
     const choice = this.models().find(model => model.id === this.options.model);
-    return defaultThinkingLevel(choice?.thinkingLevels ?? [...thinkingLevels]);
+    return choice?.defaultThinkingLevel ?? defaultThinkingLevel(choice?.thinkingLevels ?? [...thinkingLevels]);
   }
 
   list(): ConversationSummary[] {

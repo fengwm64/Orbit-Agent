@@ -4,8 +4,8 @@ import type { Page } from '@playwright/test';
 
 const dist = resolve(process.cwd(), 'dist');
 const models = [
-  { id: 'gpt-6-luna', name: 'GPT-6-Luna', thinkingLevels: ['off', 'low', 'medium', 'high', 'xhigh'], supportsFast: true },
-  { id: 'deepseek-flash', name: 'DeepSeek-Flash', thinkingLevels: ['off', 'low', 'high'], supportsFast: false },
+  { id: 'gpt-6-luna', name: 'GPT-6-Luna', thinkingLevels: ['off', 'low', 'medium', 'high', 'xhigh', 'max'], supportsFast: true },
+  { id: 'deepseek-flash', name: 'DeepSeek-Flash', thinkingLevels: ['off', 'low', 'high', 'max'], defaultThinkingLevel: 'high', supportsFast: false },
 ];
 const tools = [
   { name: 'phone_observe', label: '观察手机', description: '返回当前手机截图（PNG Base64）和统一观察。',

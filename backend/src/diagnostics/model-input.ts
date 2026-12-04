@@ -3,6 +3,7 @@ import type { AgentSession } from '@earendil-works/pi-coding-agent';
 import type { AssistantMessage } from '@earendil-works/pi-ai';
 import type { EventWriter } from '../agent/events.js';
 import { collectEvidence, type ContextMessages } from '../agent/context/evidence.js';
+import type { ContextProjectionDecision } from '../agent/context/project.js';
 import { observationOf } from '../tools/result.js';
 
 type SessionStream = AgentSession['agent']['streamFunction'];
@@ -87,7 +88,7 @@ export function comparePayloadPrefix(previous: ReturnType<typeof describePayload
 /** onPayload 位于 SDK 编码之后；记录的是准备发送的实际请求，不能证明上游如何处理它。 */
 export class ModelInputDiagnostics {
   private requestIndex = 0;
-  private projection?: { original: ReturnType<typeof describeContext>; projected: ReturnType<typeof describeContext> };
+  private projection?: { original: ReturnType<typeof describeContext>; projected: ReturnType<typeof describeContext>; decision?: ContextProjectionDecision };
   private failed = false;
   private previousPayload?: { key: string; summary: ReturnType<typeof describePayload> };
   constructor(private readonly write?: EventWriter) {}
@@ -97,8 +98,10 @@ export class ModelInputDiagnostics {
     try { this.write(event, value); }
     catch { this.failed = true; console.error('模型输入诊断写入失败；模型请求继续执行。'); }
   }
-  observeProjection(original: ContextMessages, projected: ContextMessages) {
-    if (this.write && !this.failed) this.projection = { original: describeContext(original), projected: describeContext(projected) };
+  observeProjection(original: ContextMessages, projected: ContextMessages, decision?: ContextProjectionDecision) {
+    if (this.write && !this.failed) {
+      this.projection = { original: describeContext(original), projected: describeContext(projected), ...(decision && { decision }) };
+    }
   }
   wrap(stream: SessionStream): SessionStream {
     if (!this.write) return stream;

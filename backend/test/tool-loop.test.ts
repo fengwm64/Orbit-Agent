@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { AssistantMessage } from '@earendil-works/pi-ai';
 import { warnToolLoop } from '../src/agent/context/tool-loop.js';
-import { projectContext } from '../src/agent/context/project.js';
+import { ContextProjector } from '../src/agent/context/project.js';
 import type { ContextMessages } from '../src/agent/context/evidence.js';
 import { observed } from './context-fixtures.js';
 
@@ -23,7 +23,9 @@ test('相同执行参数跨观察变化触发提醒，键顺序不影响；保�
     { y: 20, x: 10, observationId: 'b' },
     { x: 10, y: 20, observationId: 'c' },
   ]);
-  const projected = warnToolLoop(projectContext(messages), 3);
+  const projector = new ContextProjector();
+  projector.project(messages.slice(0, -2));
+  const projected = warnToolLoop(projector.project(messages).messages, 3);
   assert(warned(projected));
   assert(!warned(messages));
   assert.equal(JSON.stringify(projected).match(/循环提醒（/g)?.length, 1);
@@ -50,4 +52,28 @@ test('非手机动作严格比较全部参数；循环提醒不标记工具失�
   assert(warned(output));
   const last = output.at(-1)!;
   assert(last.role === 'toolResult' && !last.isError);
+});
+
+test('已触发的循环提醒按 callId 稳定保留，后续切换参数或新用户消息不改写前缀', () => {
+  const base = history([{ x: 1 }, { x: 1 }, { x: 1 }]);
+  const firstPass = warnToolLoop(base, 3);
+  assert(warned(firstPass));
+
+  const nextTool = history([{ x: 2 }]).map((message, index) => {
+    if (message.role === 'assistant' && message.content[0].type === 'toolCall') {
+      return { ...message, content: [{ ...message.content[0], id: 'call-next' }] };
+    }
+    if (message.role === 'toolResult') {
+      return { ...message, toolCallId: `call-${index === 1 ? 'next' : index}` };
+    }
+    return message;
+  });
+  const extended = [
+    ...base,
+    ...nextTool,
+    { role: 'user' as const, content: '换个思路重试', timestamp: 2 },
+  ];
+  const secondPass = warnToolLoop(extended, 3);
+  assert.deepEqual(secondPass.slice(0, base.length), firstPass);
+  assert.equal(JSON.stringify(secondPass).match(/循环提醒（/g)?.length, 1);
 });

@@ -1,10 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse as parseToml } from 'smol-toml';
-import type { AnyModel, ModelCost } from '@earendil-works/pi-ai';
+import { getSupportedThinkingLevels, type AnyModel, type ModelCost } from '@earendil-works/pi-ai';
 import { builtinModels } from '@earendil-works/pi-ai/providers/all';
 import type { ModelRuntime } from '@earendil-works/pi-coding-agent';
 import type { ProviderModelConfig } from '@earendil-works/pi-coding-agent';
+import { isThinkingLevel, type ThinkingLevel } from '../agent/thinking.js';
 import { backendDirectory } from './config.js';
 
 export interface ModelConfigEntry {
@@ -12,6 +13,7 @@ export interface ModelConfigEntry {
   provider: string;
   api: string;
   cost: ModelCost;
+  defaultThinkingLevel?: ThinkingLevel;
   /** 完整继承 Pi 内置定义后覆盖用户字段，用于注入 registerProvider。 */
   definition: ProviderModelConfig;
 }
@@ -84,9 +86,20 @@ export function loadModelConfig(path: string = modelConfigPath): ModelConfig {
       for (const field of ['name', 'reasoning', 'input', 'contextWindow', 'maxTokens', 'thinkingLevelMap', 'promptCache', 'inputLimits', 'compat'] as const) {
         if (modelRaw[field] !== undefined) editable[field] = modelRaw[field];
       }
+      let defaultThinkingLevel: ThinkingLevel | undefined;
+      if (modelRaw.defaultThinkingLevel !== undefined) {
+        if (!isThinkingLevel(modelRaw.defaultThinkingLevel)) {
+          throw new Error(`models.toml: ${provider}/${id} 的 defaultThinkingLevel 无效：${String(modelRaw.defaultThinkingLevel)}。`);
+        }
+        const supported = getSupportedThinkingLevels(definition as unknown as Parameters<typeof getSupportedThinkingLevels>[0]);
+        if (!supported.includes(modelRaw.defaultThinkingLevel)) {
+          throw new Error(`models.toml: ${provider}/${id} 的 defaultThinkingLevel (${modelRaw.defaultThinkingLevel}) 不在该模型支持的档位 [${supported.join(', ')}] 内。`);
+        }
+        defaultThinkingLevel = modelRaw.defaultThinkingLevel;
+      }
       if (providerOf.has(id)) throw new Error(`models.toml: 模型 id ${id} 重复配置（${providerOf.get(id)} 与 ${provider}）。`);
       providerOf.set(id, provider);
-      entries.push({ id, provider, api, cost, definition });
+      entries.push({ id, provider, api, cost, ...(defaultThinkingLevel ? { defaultThinkingLevel } : {}), definition });
     }
   }
   if (entries.length === 0) throw new Error('models.toml: 没有配置任何模型。');

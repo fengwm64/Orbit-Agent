@@ -69,8 +69,39 @@ describe('buildConversationTrace 多轮时间线', () => {
     expect([...starts].sort((a, b) => a - b)).toEqual(starts);
     expect(model.entries.get('model-4')?.model?.usage).toMatchObject({ input: 10 });
     expect(model.entries.get('model-11')?.model?.usage).toMatchObject({ input: 20 });
+    expect(model.entries.get('model-4')?.model?.round).toBe(1);
+    expect(model.entries.get('model-11')?.model?.round).toBe(2);
+    expect(model.entries.get('model-4')?.model?.cumulativeUsage).toMatchObject({ input: 10, totalInput: 10, totalTokens: 10 });
+    expect(model.entries.get('model-11')?.model?.cumulativeUsage).toMatchObject({ input: 30, totalInput: 30, totalTokens: 30 });
     expect(model.entries.get('task-1:c1')?.card?.tool).toBe('phone_observe');
     expect(model.entries.get('task-2:c2')?.card?.tool).toBe('phone_tap');
+  });
+
+  it('多轮会话累计用量（含花费）跨轮累加截止到当前位置', () => {
+    const events: WorkspaceEvent[] = [
+      event(1, 'user_message', 'task-1', '2026-01-01T00:00:00.000Z', { text: '第一轮' }),
+      event(2, 'model_request', 'task-1', '2026-01-01T00:00:01.000Z', { id: 'req-1' }),
+      event(3, 'model_input_usage', 'task-1', '2026-01-01T00:00:02.000Z', {
+        durationMs: 500, usage: { input: 100, cacheRead: 200, output: 30, cost: { total: 0.001 } },
+      }),
+      event(4, 'task_completed', 'task-1', '2026-01-01T00:00:03.000Z', { durationMs: 3000 }),
+      event(5, 'user_message', 'task-2', '2026-01-01T00:01:00.000Z', { text: '第二轮' }),
+      event(6, 'model_request', 'task-2', '2026-01-01T00:01:01.000Z', { id: 'req-2' }),
+      event(7, 'model_input_usage', 'task-2', '2026-01-01T00:01:02.000Z', {
+        durationMs: 500, usage: { input: 50, cacheRead: 500, output: 20, cost: { total: 0.002 } },
+      }),
+      event(8, 'task_completed', 'task-2', '2026-01-01T00:01:03.000Z', { durationMs: 3000 }),
+    ];
+    const projection = projectEvents(events);
+    const model = buildConversationTrace(events, projection.items);
+    expect(model.entries.get('model-3')?.model?.cumulativeUsage).toMatchObject({
+      input: 100, cacheRead: 200, output: 30, totalInput: 300, totalTokens: 330, costSamples: 1,
+    });
+    expect(model.entries.get('model-3')?.model?.cumulativeUsage?.costTotal).toBeCloseTo(0.001, 9);
+    expect(model.entries.get('model-7')?.model?.cumulativeUsage).toMatchObject({
+      input: 150, cacheRead: 700, output: 50, totalInput: 850, totalTokens: 900, costSamples: 2,
+    });
+    expect(model.entries.get('model-7')?.model?.cumulativeUsage?.costTotal).toBeCloseTo(0.003, 9);
   });
 
   it('单会话只有一轮时不显示分组徽章（仍保持单轮布局）', () => {
@@ -254,6 +285,64 @@ describe('buildTrace', () => {
     const model = buildTrace(events, reply(), '2026-01-01T00:00:00.000Z');
     expect(model.entries.get('model-5')?.model?.projection).toEqual({ textBytesBefore: 12345, textBytesAfter: 4321, imagesBefore: 5, imagesAfter: 1 });
     expect(model.entries.get('model-8')?.model?.projection).toBeUndefined();
+  });
+
+  it('解析 model_input 的方案 B 投影决策、prefixComparison 与 context_projection 事件', () => {
+    const decision = {
+      mode: 'watermark_sweep' as const,
+      triggered: true,
+      reason: 'image_watermark',
+      imageWatermarkBefore: 18,
+      domWatermarkBefore: 18,
+      tailPrunedCount: 0,
+      reclaimedImages: 6,
+      reclaimedSnapshots: 2,
+      reclaimedEstimatedTokens: 9600,
+      estimatedContextTokens: 32000,
+      contextBudgetTokens: 160000,
+      maxUnprunedImages: 6,
+      cacheRatio: 10,
+    };
+    const events: WorkspaceEvent[] = [
+      { sequence: 1, event: 'user_message', taskId: 'task-1', timestamp: '2026-01-01T00:00:00.000Z', text: '浏览器检索' },
+      { sequence: 2, event: 'model_request', taskId: 'task-1', timestamp: '2026-01-01T00:00:01.000Z', id: 'req-1' },
+      { sequence: 3, event: 'model_input', taskId: 'task-1', timestamp: '2026-01-01T00:00:01.050Z',
+        projection: {
+          original: { textBytes: 4096, images: [] },
+          projected: { textBytes: 4096, images: [] },
+          decision: { ...decision, mode: 'none', triggered: false, reclaimedImages: 0, reclaimedSnapshots: 0, reclaimedEstimatedTokens: 0 },
+        },
+        prefixComparison: { staticMatches: true, unchangedItems: 14, previousItems: 14, currentItems: 16, firstChangedItem: null } },
+      { sequence: 4, event: 'model_input_usage', taskId: 'task-1', timestamp: '2026-01-01T00:00:02.000Z', durationMs: 1000, usage: { input: 20 } },
+      { sequence: 5, event: 'harness_context', taskId: 'task-1', timestamp: '2026-01-01T00:00:02.500Z',
+        kind: 'context_projection', title: '上下文水位线投影', summary: '清理 6 图 · 2 份大快照（约 9600 tok）',
+        note: '达到图像/压力水位线，一次性占位回收并锁定游标。', meta: { reason: 'image_watermark', reclaimedImages: 6 } },
+      { sequence: 6, event: 'model_request', taskId: 'task-1', timestamp: '2026-01-01T00:00:03.000Z', id: 'req-2' },
+      { sequence: 7, event: 'model_input', taskId: 'task-1', timestamp: '2026-01-01T00:00:03.050Z',
+        projection: {
+          original: { textBytes: 24000, images: Array(7).fill({}) },
+          projected: { textBytes: 12000, images: [{}] },
+          decision,
+        },
+        prefixComparison: { staticMatches: true, unchangedItems: 18, previousItems: 30, currentItems: 32, firstChangedItem: 18 } },
+      { sequence: 8, event: 'model_input_usage', taskId: 'task-1', timestamp: '2026-01-01T00:00:04.000Z', durationMs: 1000, usage: { input: 30 } },
+    ];
+    const model = buildTrace(events, reply(), '2026-01-01T00:00:00.000Z');
+    // 未裁剪且未触发时仅保留 projectionDecision 与 prefixComparison
+    expect(model.entries.get('model-4')?.model?.projection).toBeUndefined();
+    expect(model.entries.get('model-4')?.model?.projectionDecision).toEqual({
+      ...decision, mode: 'none', triggered: false, reclaimedImages: 0, reclaimedSnapshots: 0, reclaimedEstimatedTokens: 0,
+    });
+    expect(model.entries.get('model-4')?.model?.prefixComparison).toEqual({
+      staticMatches: true, unchangedItems: 14, previousItems: 14, currentItems: 16, firstChangedItem: null,
+    });
+    // 触发水位线投影后携带 decision 与 prefixComparison
+    expect(model.entries.get('model-8')?.model?.projection).toEqual({
+      textBytesBefore: 24000, textBytesAfter: 12000, imagesBefore: 7, imagesAfter: 1, decision,
+    });
+    expect(model.entries.get('model-8')?.model?.prefixComparison?.firstChangedItem).toBe(18);
+    expect(model.items.find(item => item.id === 'harness-5')?.name).toBe('上下文水位线投影 · 清理 6 图 · 2 份大快照（约 9600 tok）');
+    expect(model.entries.get('harness-5')?.harnessKind).toBe('context_projection');
   });
 
   it('助手正文配对到模型条目并成为行标签（真实顺序：usage 先于 assistant_message）', () => {

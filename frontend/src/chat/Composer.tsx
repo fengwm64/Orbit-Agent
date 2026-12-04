@@ -14,10 +14,14 @@ import { useVoiceInput } from './useVoiceInput';
 export interface ComposerRequest { conversationId: string; id: number; text: string; taskId?: string; attachments?: ConversationFile[] }
 
 /** 档位英文文案：弹层大字用全称，pill 小字用缩写以免撑破紧凑胶囊。 */
-const THINKING_NAMES: Record<ThinkingLevel, string> = { off: 'None', minimal: 'Minimal', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Max' };
-const THINKING_SHORT: Record<ThinkingLevel, string> = { off: 'Off', minimal: 'Min', low: 'Low', medium: 'Med', high: 'High', xhigh: 'Max' };
+const THINKING_NAMES: Record<ThinkingLevel, string> = {
+  off: 'None', minimal: 'Minimal', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'XHigh', max: 'Max',
+};
+const THINKING_SHORT: Record<ThinkingLevel, string> = {
+  off: 'Off', minimal: 'Min', low: 'Low', medium: 'Med', high: 'High', xhigh: 'XHigh', max: 'Max',
+};
 const THINKING_LABELS: Record<ThinkingLevel, string> = {
-  off: '关闭思考', minimal: '最低思考', low: '低思考', medium: '中等思考', high: '高思考', xhigh: '最高思考',
+  off: '关闭思考', minimal: '最低思考', low: '低思考', medium: '中等思考', high: '高思考', xhigh: '超高思考', max: '最高思考',
 };
 
 /**
@@ -364,7 +368,7 @@ export function Composer({ onOpenLibrary, attachmentDraftRef, conversationId, st
                           onClick={() => setPickerView('models')}>{modelLabel}<ChevronRight size={12} /></button>}
                     </span>
                     <button type="button" className="picker-reset" title="重置为默认思考强度" aria-label="重置为默认思考强度"
-                      onClick={() => { setThinking(defaultThinkingLevel(levels)); setThinkingDirty(true); }}><RotateCcw size={15} /></button>
+                      onClick={() => { setThinking(selected?.defaultThinkingLevel ?? defaultThinkingLevel(levels)); setThinkingDirty(true); }}><RotateCcw size={15} /></button>
                   </div>
                   <ThinkingSlider value={thinking} levels={levels} onChange={level => { setThinking(level); setThinkingDirty(true); }} />
                 </> : <>

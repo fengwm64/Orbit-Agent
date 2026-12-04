@@ -71,12 +71,14 @@ export interface BrowserContext {
   [key: string]: unknown;
 }
 
+export interface SteelCommandError { code: string; message: string; reason?: string }
+
 /** results[] 条目：ok:false 时带 error{code,message,reason}；其余字段随命令类型变化。 */
 export interface SteelCommandResult {
   command: string;
   ok: boolean;
   effect?: string;
-  error?: { code: string; message: string; reason?: string };
+  error?: SteelCommandError;
   url?: string;
   value?: unknown;
   snapshotId?: string;
@@ -96,9 +98,10 @@ export interface SteelCommandResult {
 /** PoC 实测的扁平 Commands 响应（无 held / epochChanged）。 */
 export interface SteelCommandsResponse {
   id: string;
-  state: 'completed' | 'failed' | string;
+  state: 'running' | 'completed' | 'failed' | 'cancelled' | 'timeout' | string;
   effect?: string;
   ran?: number;
+  stopped?: SteelCommandError;
   results?: SteelCommandResult[];
   page?: { tab?: string; url?: string; title?: string } | null;
   next?: string;
@@ -172,6 +175,16 @@ export class SteelClient {
     return this.postJson(`/v1/sessions/${encodeURIComponent(sessionId)}/commands`, after ? { commands, after } : { commands }, signal, {
       'Idempotency-Key': idempotencyKey ?? crypto.randomUUID(),
     }) as Promise<SteelCommandsResponse>;
+  }
+
+  /** 轮询仍在运行中的 execution（服务端最多等待 20 秒返回当前态）。 */
+  async getExecution(sessionId: string, executionId: string, signal?: AbortSignal): Promise<SteelCommandsResponse> {
+    return this.getJson(`/v1/sessions/${encodeURIComponent(sessionId)}/commands/executions/${encodeURIComponent(executionId)}`, signal) as Promise<SteelCommandsResponse>;
+  }
+
+  /** 取消运行中的 execution；已完成的 execution 会原样返回记录。 */
+  async cancelExecution(sessionId: string, executionId: string, signal?: AbortSignal): Promise<SteelCommandsResponse> {
+    return this.postJson(`/v1/sessions/${encodeURIComponent(sessionId)}/commands/executions/${encodeURIComponent(executionId)}/cancel`, {}, signal) as Promise<SteelCommandsResponse>;
   }
 
   // ── 文件（REST /files） ────────────────────────────────────────────────────

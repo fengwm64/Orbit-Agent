@@ -46,6 +46,7 @@ import {
   InvalidAfterTokenError,
   type BrowserContext,
   type SteelClientOptions,
+  type SteelCommandError,
   type SteelCommandsResponse,
   type SteelDialog,
   type SteelFileInfo,
@@ -101,6 +102,18 @@ export interface BrowserCommandOutcome {
 export interface BrowserActResult {
   outcomes: BrowserCommandOutcome[];
   observation: BrowserObservation;
+  state?: SteelCommandsResponse['state'];
+  stopped?: SteelCommandError;
+  observe?: BrowserActObserveMeta;
+}
+
+export type BrowserActObserveMode = 'snapshot' | 'both' | 'none';
+export interface BrowserActObserveMeta {
+  requested?: BrowserActObserveMode;
+  applied: 'none' | 'snapshot' | 'both' | 'explicit';
+  truncated?: boolean;
+  targetTab?: string;
+  error?: string;
 }
 
 export class ViewportChangedError extends Error {
@@ -147,6 +160,7 @@ export interface BrowserDriverOptions extends SteelClientOptions {
   ) => Promise<SteelViewport | void>;
   /** Commands 单批命令条数上限；模型侧 schema 同步钳到该值。 */
   maxCommandsPerBatch: number;
+  autoSnapshotMaxChars?: number;
   /** dispose 取件时的超时（毫秒）。 */
   pickupTimeoutMs?: number;
   /** 测试注入：取件落盘的目录；生产用 DOWNLOAD_STAGING_DIR。 */
@@ -157,6 +171,8 @@ export interface BrowserDriverOptions extends SteelClientOptions {
   persistContext?: boolean;
   /** 空闲会话自动释放（毫秒）：无 browser 工具调用超过该时长后主动收尾并懒重建；0 = 不自动释放。 */
   idleTtlMs?: number;
+  /** 单次 Commands execution 轮询总超时（毫秒）；默认跟随 requestTimeoutMs（90s）。 */
+  executionTimeoutMs?: number;
 }
 
 /** 一条下载取件记录。 */
@@ -169,15 +185,22 @@ const PICKUP_TIMEOUT_MS = 30_000;
 const PICKUP_RETRY_DELAY_MS = 200;
 /** 空闲释放默认 60 分钟；0 = 不自动释放。 */
 const DEFAULT_IDLE_TTL_MS = 60 * 60 * 1000;
+const MAX_EXECUTION_POLLS = 10;
+const CANCEL_EXECUTION_TIMEOUT_MS = 3_000;
+const DEFAULT_EXECUTION_TIMEOUT_MS = 90_000;
 const LIVE_TABS_REFRESH_MS = 5000;
+const MUTATING_COMMANDS = new Set([
+  'navigate', 'back', 'forward', 'reload', 'click', 'fill', 'type', 'press', 'keyboard',
+  'release', 'mouse', 'select', 'check', 'uncheck', 'upload', 'drag', 'scroll', 'dialog', 'eval',
+]);
 const TAB_REFRESH_ACTIONS = new Set<BrowserControlRequest['action']>([
   'navigate', 'back', 'forward', 'reload', 'tab_switch', 'tab_new', 'tab_close',
 ]);
 
 /** 从 Commands 响应提取统一观察 DTO；取数口径见 PoC §5-②。 */
 function observationFromResponse(response: SteelCommandsResponse, format: 'png' | 'jpeg' = 'png'): BrowserObservation {
-  const snapshotResult = response.results?.find(result => result.command === 'snapshot' && result.snapshot !== undefined);
-  const screenshotResult = response.results?.find(result => result.command === 'screenshot' && result.data !== undefined);
+  const snapshotResult = response.results?.findLast(result => result.ok && result.command === 'snapshot' && result.snapshot !== undefined);
+  const screenshotResult = response.results?.findLast(result => result.ok && result.command === 'screenshot' && result.data !== undefined);
   const base64 = screenshotResult?.data;
   const dimensions = base64 ? (format === 'png' ? pngDimensions : jpegDimensions)(Buffer.from(base64, 'base64')) : undefined;
   return {
@@ -194,8 +217,59 @@ function observationFromResponse(response: SteelCommandsResponse, format: 'png' 
   };
 }
 
-function openedTabsFromResponse(response: SteelCommandsResponse): string[] {
-  return (response.results ?? []).flatMap(result => (result.ok && Array.isArray(result.opened) ? result.opened : []));
+function openedTabsFromResponse(response: SteelCommandsResponse, commands: Record<string, unknown>[] = []): string[] {
+  const opened: string[] = [];
+  const add = (tab?: string) => { if (tab && !opened.includes(tab)) opened.push(tab); };
+  for (const [index, result] of (response.results ?? []).entries()) {
+    if (!result.ok) continue;
+    if (Array.isArray(result.opened)) result.opened.forEach(add);
+    if (result.command === 'tab' && commands[index]?.action === 'new' && typeof result.tab === 'string') add(result.tab);
+  }
+  return opened;
+}
+
+function lastMutatingCommandIndex(commands: Record<string, unknown>[], outcomes: BrowserCommandOutcome[]): number {
+  return outcomes.findLastIndex((outcome, index) => outcome.ok && outcome.effect !== 'none' && (
+    MUTATING_COMMANDS.has(outcome.command) || (outcome.command === 'tab' &&
+      (commands[index]?.action === 'new' || commands[index]?.action === 'close'))
+  ));
+}
+
+function filterFreshObservation(
+  response: SteelCommandsResponse,
+  commands: Record<string, unknown>[],
+  outcomes: BrowserCommandOutcome[],
+  observation: BrowserObservation,
+  opened: string[],
+  targetTab: string | undefined,
+): { hasFreshSnapshot: boolean; hasFreshScreenshot: boolean } {
+  const lastMutatingIdx = lastMutatingCommandIndex(commands, outcomes);
+  const results = response.results ?? [];
+  const matchesFinalState = (index: number): boolean => {
+    if (index <= lastMutatingIdx || !results[index]?.ok) return false;
+    const resultTab = typeof results[index]?.tab === 'string' ? results[index].tab as string : undefined;
+    const commandTab = typeof commands[index]?.tab === 'string' ? commands[index].tab as string : undefined;
+    const explicitTab = resultTab ?? commandTab;
+    if (explicitTab !== undefined) return !targetTab || explicitTab === targetTab;
+    if (opened.length > 0) return !targetTab || observation.tab === targetTab;
+    return !targetTab || observation.tab === undefined || observation.tab === targetTab;
+  };
+  let freshSnapshot: string | undefined;
+  let freshScreenshot: BrowserObservation['screenshot'] | undefined;
+  for (let index = results.length - 1; index >= 0; index--) {
+    if (!matchesFinalState(index)) continue;
+    const item = results[index];
+    if (freshSnapshot === undefined && item.command === 'snapshot' && item.snapshot !== undefined) {
+      freshSnapshot = item.snapshot;
+    }
+    if (freshScreenshot === undefined && item.command === 'screenshot' && item.data !== undefined) {
+      const dims = pngDimensions(Buffer.from(item.data, 'base64'));
+      if (dims.width > 0 && dims.height > 0) freshScreenshot = { mimeType: 'image/png', base64: item.data, ...dims };
+    }
+  }
+  observation.snapshotText = freshSnapshot;
+  observation.screenshot = freshScreenshot;
+  return { hasFreshSnapshot: freshSnapshot !== undefined, hasFreshScreenshot: freshScreenshot !== undefined };
 }
 
 /** 读 PNG IHDR 的宽高（base64 解码后 16..24 字节，大端）。 */
@@ -226,6 +300,7 @@ function jpegDimensions(jpeg: Buffer): SteelViewport | undefined {
 
 export class BrowserDriver {
   private readonly client: SteelClient;
+  private readonly autoSnapshotMaxChars: number;
   private readonly viewport: SteelViewport;
   private readonly maxCommands: number;
   private readonly pickupTimeoutMs: number;
@@ -233,6 +308,7 @@ export class BrowserDriver {
   private readonly contextDir: string;
   private readonly persistContext: boolean;
   private readonly idleTtlMs: number;
+  private readonly executionTimeoutMs: number;
   private preferredViewport?: SteelViewport;
   private websocketUrl?: string;
   private initialBounds?: SteelViewport;
@@ -284,11 +360,13 @@ export class BrowserDriver {
     this.client = new SteelClient(options);
     this.viewport = options.viewport;
     this.maxCommands = options.maxCommandsPerBatch;
+    this.autoSnapshotMaxChars = options.autoSnapshotMaxChars ?? 8000;
     this.pickupTimeoutMs = options.pickupTimeoutMs ?? PICKUP_TIMEOUT_MS;
     this.stagingDir = options.stagingDir ?? DOWNLOAD_STAGING_DIR;
     this.contextDir = options.contextDir ?? CONTEXT_STAGING_DIR;
     this.persistContext = options.persistContext ?? false;
     this.idleTtlMs = options.idleTtlMs ?? DEFAULT_IDLE_TTL_MS;
+    this.executionTimeoutMs = options.executionTimeoutMs ?? options.requestTimeoutMs ?? DEFAULT_EXECUTION_TIMEOUT_MS;
   }
 
   hasActiveSession(): boolean { return Boolean(this.sessionId && !this.closed); }
@@ -455,6 +533,7 @@ export class BrowserDriver {
           { command: 'screenshot', format: 'png', tab: fallbackTab },
         ], signal);
       }
+      if (response.stopped) throw new SteelDriverError('browser_unavailable', response.stopped.message);
       const observation = observationFromResponse(response);
       if (observation.screenshot) this.lastAgentScreenshotRevision = this.viewportRevision;
       return this.remember({ ...observation, tabs });
@@ -482,7 +561,7 @@ export class BrowserDriver {
    * 本层原样透传每条 ok/effect/error；响应附带新观察（同 observe DTO）。
    * dialog 从不自动应答——观察里透出 dialog 让模型决定。
    */
-  async act(commands: Record<string, unknown>[], signal?: AbortSignal): Promise<BrowserActResult> {
+  async act(commands: Record<string, unknown>[], signal?: AbortSignal, options?: { observe?: BrowserActObserveMode }): Promise<BrowserActResult> {
     if (!Array.isArray(commands) || commands.length === 0) {
       throw new SteelDriverError('browser_unavailable', 'commands 不能为空。');
     }
@@ -495,6 +574,7 @@ export class BrowserDriver {
           && hasCoordinateCommand(commands)) {
         throw new ViewportChangedError();
       }
+      const previousEpoch = this.lastEpoch;
       const response = await this.runCommands(sessionId, commands.map(command => {
         if (command.command !== 'screenshot') return command;
         const { quality: _quality, ...screenshot } = command;
@@ -517,7 +597,7 @@ export class BrowserDriver {
       // lastDownloads（collectDownloads 内置缓存写入）——取件窗口从「仅收尾」提前
       // 到「下载即取」，release/空闲 TTL 清空 /files 不再丢任务期下载；失败不拦截
       // act 结果（逐文件独立成败，失败清单只打日志）。
-      if (this.pendingDownloads.size > 0) {
+      if (this.pendingDownloads.size > 0 && response.stopped?.code !== 'session_ended') {
         const names = [...this.pendingDownloads];
         this.pendingDownloads.clear();
         const { failed } = await this.collectDownloads(names, signal);
@@ -525,7 +605,9 @@ export class BrowserDriver {
       }
       const observation = observationFromResponse(response);
       this.cacheTabs(response);
-      const opened = openedTabsFromResponse(response);
+      const opened = openedTabsFromResponse(response, commands);
+      const targetTab = opened.at(-1) ?? observation.tab ?? this.selectedUserTab;
+      const freshness = filterFreshObservation(response, commands, outcomes, observation, opened, targetTab);
       if (opened.length > 0) {
         this.selectedUserTab = opened.at(-1);
         this.tabsUpdatedAt = 0;
@@ -536,9 +618,93 @@ export class BrowserDriver {
           this.selectedUserTab = undefined;
         }
       }
+      const observe = await this.observeAfterAct(sessionId, commands, outcomes, observation, opened, previousEpoch, targetTab, freshness, response.stopped?.code === 'session_ended', options?.observe, signal);
       if (observation.screenshot) this.lastAgentScreenshotRevision = this.viewportRevision;
-      return { outcomes, observation: this.remember(observation) };
+      return {
+        outcomes,
+        observation: this.remember(observation),
+        observe,
+        state: response.state,
+        ...(response.stopped ? { stopped: response.stopped } : {}),
+      };
     });
+  }
+
+  private async observeAfterAct(
+    sessionId: string,
+    commands: Record<string, unknown>[],
+    outcomes: BrowserCommandOutcome[],
+    observation: BrowserObservation,
+    opened: string[],
+    previousEpoch: number | undefined,
+    targetTab: string | undefined,
+    freshness: { hasFreshSnapshot: boolean; hasFreshScreenshot: boolean },
+    sessionEnded: boolean,
+    requested: BrowserActObserveMode | undefined,
+    signal?: AbortSignal,
+  ): Promise<BrowserActObserveMeta> {
+    const { hasFreshSnapshot, hasFreshScreenshot } = freshness;
+    const explicitOrNone = hasFreshSnapshot || hasFreshScreenshot ? 'explicit' : 'none';
+    if (requested === 'none') return { requested, applied: explicitOrNone };
+    const meta: BrowserActObserveMeta = {
+      ...(requested && { requested }),
+      applied: explicitOrNone,
+    };
+    const hasDialogPending = Boolean(observation.dialog) || outcomes.some(outcome => outcome.error?.code === 'dialog_pending');
+    if (sessionEnded || outcomes.length === 0 || !outcomes[0]?.ok || hasDialogPending ||
+        ((!observation.url || observation.url === 'about:blank') && opened.length === 0)) {
+      return meta;
+    }
+
+    const lastMutatingIdx = lastMutatingCommandIndex(commands, outcomes);
+    const hasDownloadSucceeded = outcomes.some((outcome, index) => outcome.ok && outcome.file !== undefined &&
+      commands[index]?.command === 'wait' && commands[index]?.download === true);
+    const epochAdvanced = previousEpoch !== undefined && observation.epoch !== undefined && observation.epoch > previousEpoch;
+    const changedPage = lastMutatingIdx >= 0 || opened.length > 0 || epochAdvanced;
+    const needsSnapshot = !hasFreshSnapshot && (requested !== undefined || (changedPage && !hasDownloadSucceeded));
+    const needsScreenshot = !hasFreshScreenshot && requested === 'both';
+    if (!needsSnapshot && !needsScreenshot) return meta;
+
+    if (targetTab) meta.targetTab = targetTab;
+    const target = targetTab ? { tab: targetTab } : {};
+    const supplement: Record<string, unknown>[] = [];
+    if (needsSnapshot) supplement.push({ command: 'snapshot', interactive: true, compact: true, ...target });
+    if (needsScreenshot) supplement.push({ command: 'screenshot', format: 'png', ...target });
+    try {
+      const response = await this.runCommands(sessionId, supplement, signal);
+      signal?.throwIfAborted();
+      const frame = observationFromResponse(response);
+      const { snapshotText, screenshot } = frame;
+      if (snapshotText !== undefined) {
+        const fullLen = snapshotText.length;
+        if (fullLen > this.autoSnapshotMaxChars) meta.truncated = true;
+        observation.snapshotText = meta.truncated
+          ? `${snapshotText.slice(0, this.autoSnapshotMaxChars)}\n…（轻量快照已截断，原长 ${fullLen} 字符；如需精查请用 snapshot(depth) 或 eval）`
+          : snapshotText;
+      }
+      if (screenshot) observation.screenshot = screenshot;
+      observation.url = frame.url ?? observation.url;
+      observation.title = frame.title ?? observation.title;
+      observation.tab = frame.tab ?? observation.tab;
+      if (frame.epoch !== undefined) observation.epoch = frame.epoch;
+      if (frame.dialog) observation.dialog = frame.dialog;
+      const freshSnapshot = hasFreshSnapshot || snapshotText !== undefined;
+      if (freshSnapshot && (hasFreshScreenshot || screenshot)) meta.applied = 'both';
+      else if (snapshotText !== undefined) meta.applied = 'snapshot';
+      if ((needsSnapshot && snapshotText === undefined) || (needsScreenshot && !screenshot)) {
+        const error = response.stopped ?? response.results?.find(result => !result.ok)?.error;
+        meta.error = error ? `${error.code} — ${error.message}` : 'Steel 未返回所请求的观察。';
+      }
+      if (!observation.dialog && (opened.length > 0 || this.tabsUpdatedAt === 0)) {
+        const refreshed = await this.listTabs(sessionId, signal).catch(() => undefined);
+        signal?.throwIfAborted();
+        if (refreshed?.length) observation.tabs = refreshed;
+      }
+    } catch (error) {
+      signal?.throwIfAborted();
+      meta.error = error instanceof Error ? error.message : String(error);
+    }
+    return meta;
   }
 
   async resizeViewport(width: number, height: number, signal?: AbortSignal): Promise<BrowserObservation | undefined> {
@@ -840,6 +1006,95 @@ export class BrowserDriver {
 
   // ── 幂等与 epoch（Commands 公共链路） ──────────────────────────────────────
 
+  private async cancelWithResult(sessionId: string, executionId: string): Promise<SteelCommandsResponse | undefined> {
+    // 外部 signal 可能已中止，取消请求必须使用独立短超时 signal，避免还没发出就被本地 abort。
+    try {
+      return await this.client.cancelExecution(sessionId, executionId, AbortSignal.timeout(CANCEL_EXECUTION_TIMEOUT_MS));
+    } catch {
+      return undefined;
+    }
+  }
+
+  private mergeExecutionResponse(
+    base: SteelCommandsResponse,
+    candidate: SteelCommandsResponse | undefined,
+    fallbackState: SteelCommandsResponse['state'],
+    fallbackStopped?: SteelCommandError,
+  ): SteelCommandsResponse {
+    const baseResults = base.results ?? [];
+    const candidateResults = candidate?.results ?? [];
+    const results = candidateResults.length >= baseResults.length && candidate ? candidateResults : baseResults;
+    const state = candidate?.state && candidate.state !== 'running' ? candidate.state : fallbackState;
+    const stopped = candidate?.stopped ?? base.stopped ?? fallbackStopped;
+    return {
+      ...base,
+      ...(candidate ?? {}),
+      results,
+      state,
+      ...(stopped ? { stopped } : {}),
+      page: candidate?.page ?? base.page,
+      epoch: candidate?.epoch ?? base.epoch,
+      next: candidate?.next ?? base.next,
+      dialog: candidate?.dialog ?? base.dialog,
+    };
+  }
+
+  /**
+   * Steel Commands 同步长轮询窗口约 20s；仍在运行会返回 HTTP 200 + state:"running"。
+   * 驱动共享剩余预算轮询 GET /executions/{id} 直至终态；拿到 executionId 后不再整批重放（含 410），
+   * 并在超限或轮询失败时尽量取消并保留已有部分命令回执。
+   */
+  private async settleExecution(sessionId: string, initial: SteelCommandsResponse, signal?: AbortSignal): Promise<SteelCommandsResponse> {
+    const executionId = initial.id || initial.execution?.id;
+    if (initial.state !== 'running' || !executionId) return initial;
+    let latest = initial;
+    const deadline = Date.now() + this.executionTimeoutMs;
+    for (let poll = 0; poll < MAX_EXECUTION_POLLS; poll += 1) {
+      if (signal?.aborted) {
+        await this.cancelWithResult(sessionId, executionId);
+        signal.throwIfAborted();
+      }
+      const remainingMs = deadline - Date.now();
+      if (remainingMs <= 0) break;
+      const budget = AbortSignal.timeout(remainingMs);
+      const pollSignal = signal ? AbortSignal.any([signal, budget]) : budget;
+      let response: SteelCommandsResponse;
+      try {
+        response = await this.client.getExecution(sessionId, executionId, pollSignal);
+      } catch (error) {
+        if (signal?.aborted) {
+          await this.cancelWithResult(sessionId, executionId);
+          signal.throwIfAborted();
+        }
+        if (error instanceof SessionEndedError) {
+          if (this.sessionId === sessionId) this.clearBinding();
+          return this.mergeExecutionResponse(latest, undefined, 'failed', {
+            code: 'session_ended',
+            reason: 'session_ended',
+            message: `${error.message}（已保留已知部分结果，未重放未确认命令。）`,
+          });
+        }
+        const cancelled = await this.cancelWithResult(sessionId, executionId);
+        const message = error instanceof Error ? error.message : String(error);
+        return this.mergeExecutionResponse(latest, cancelled, budget.aborted ? 'timeout' : 'failed', {
+          code: budget.aborted ? 'execution_timeout' : 'execution_poll_failed',
+          reason: budget.aborted ? 'timeout' : 'poll_error',
+          message: budget.aborted
+            ? '浏览器命令执行超时（共享预算耗尽），已尝试取消。'
+            : `轮询命令执行状态失败（${message}），已尝试取消并保留已知结果。`,
+        });
+      }
+      latest = this.mergeExecutionResponse(latest, response, response.state, response.stopped);
+      if (response.state !== 'running') return latest;
+    }
+    const cancelled = await this.cancelWithResult(sessionId, executionId);
+    return this.mergeExecutionResponse(latest, cancelled, 'timeout', {
+      code: 'execution_timeout',
+      reason: 'timeout',
+      message: '浏览器命令执行超时（服务端长时间处于 running 状态），已尝试取消。',
+    });
+  }
+
   /**
    * Commands 公共入口：携带 after=last next（断线重试只跑一次）；422
    * invalid_operation_token 降级重发一次不带 after（PoC §2.3：token 乱写/
@@ -856,11 +1111,14 @@ export class BrowserDriver {
       this.lastAfter = undefined;
       response = await this.client.commands(sessionId, commands, { signal });
     }
-    if (response.next) this.lastAfter = response.next;
-    if (response.epoch !== undefined) {
-      if (this.lastEpoch !== undefined && response.epoch < this.lastEpoch)
-        console.log(`[browser] 会话纪元变化：epoch ${this.lastEpoch} → ${response.epoch}，页面状态可能已重置（会话重建或外部输入）。`);
-      this.lastEpoch = response.epoch;
+    response = await this.settleExecution(sessionId, response, signal);
+    if (response.stopped?.code !== 'session_ended') {
+      if (response.next) this.lastAfter = response.next;
+      if (response.epoch !== undefined) {
+        if (this.lastEpoch !== undefined && response.epoch < this.lastEpoch)
+          console.log(`[browser] 会话纪元变化：epoch ${this.lastEpoch} → ${response.epoch}，页面状态可能已重置（会话重建或外部输入）。`);
+        this.lastEpoch = response.epoch;
+      }
     }
     return response;
   }

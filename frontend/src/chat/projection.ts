@@ -61,10 +61,10 @@ function isConversationFile(value: unknown): value is ConversationFile {
     typeof file.mimeType === 'string' && typeof file.bytes === 'number';
 }
 
-function describeBrowserAction(args: Record<string, any>): string {
+function describeBrowserCommands(args: Record<string, any>): string {
   if (Array.isArray(args.commands) && args.commands.length > 0) {
     const first = record(args.commands[0]);
-    const label = describeBrowserAction(first);
+    const label = describeBrowserCommands(first);
     return args.commands.length > 1 ? `${label} 等 ${args.commands.length} 步` : label;
   }
   const command = text(args.command);
@@ -97,6 +97,15 @@ function describeBrowserAction(args: Record<string, any>): string {
   if (action === 'dialog') return (args.decision === 'dismiss' || sub === 'dismiss') ? '取消弹窗' : '确认弹窗';
   if (args.url) return `访问 ${extractHostname(text(args.url)) || text(args.url)}`;
   return action ? `执行 ${action}` : '执行网页操作';
+}
+
+function describeBrowserAction(args: Record<string, any>): string {
+  const base = describeBrowserCommands(args);
+  const observe = text(args.observe);
+  if (observe === 'both') return `${base} · 请求快照和截图`;
+  if (observe === 'snapshot') return `${base} · 请求快照`;
+  if (observe === 'none') return `${base} · 跳过补采`;
+  return base;
 }
 
 export function describeArgs(tool: string, value: unknown) {
@@ -135,7 +144,8 @@ export function describeArgs(tool: string, value: unknown) {
   if (tool === 'computer_ls') return text(args.path) || '.';
   if (tool === 'computer_find') return [text(args.pattern), text(args.path)].filter(Boolean).join(' · ') || '查找文件';
   if (tool === 'computer_grep') return [text(args.pattern), text(args.path)].filter(Boolean).join(' · ') || '搜索代码';
-  if (tool === 'artifact_save') return text(args.name) || text(args.path) || text(args.source) || '保存工件';
+  if (tool === 'artifact_save') return text(args.fileName) || text(args.browserDownload) || text(args.computerPath) || text(args.phoneObservationId) || '保存工件';
+  if (tool === 'artifact_deliver') return text(args.fileName) || text(args.title) || text(args.browserDownload) || text(args.computerPath) || text(args.artifactId) || '交付文件';
   if (tool === 'artifact_use') {
     const target = args.target === 'browser' ? '浏览器' : args.target === 'computer' ? '工作区' : text(args.target);
     return [text(args.name) || text(args.artifactId), target ? `→ ${target}` : ''].filter(Boolean).join(' ') || '载入工件';

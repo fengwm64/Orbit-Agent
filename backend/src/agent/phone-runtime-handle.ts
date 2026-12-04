@@ -51,7 +51,7 @@ export class PhoneRuntimeHandle {
   };
 
   /**
-   * 指定观察的截图（artifact_save source: phone_observation 的取图通道）：
+   * 指定观察的截图（artifact_save 的 phoneObservationId 取图通道）：
    * 从未用过手机返回 undefined（不触设备）；observationId 不匹配当前观察帧
    * （动作已重置帧）也返回 undefined，由工具层报错指引重新观察。
    */

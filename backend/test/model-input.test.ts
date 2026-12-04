@@ -77,7 +77,7 @@ test('诊断写入失败不取消模型请求，已有 onPayload 替换结果被
   assert.equal(await options!.onPayload!({ input: [] }, {} as Parameters<Stream>[0]), replacement);
 });
 
-test('真实 Pi 编码后的请求与诊断图片一致，历史策略标签不改变统一投影且用量可关联', { timeout: 20000 }, async () => {
+test('真实 Pi 编码后的请求与诊断图片一致，追加观察保持已发送前缀且用量可关联', { timeout: 20000 }, async () => {
   const bodies: any[] = [];
   const server = createServer(async (request, response) => {
     let body = ''; for await (const chunk of request) body += chunk;
@@ -95,6 +95,7 @@ test('真实 Pi 编码后的请求与诊断图片一致，历史策略标签不�
   const address = server.address(); assert(address && typeof address !== 'string');
   const history: Message[] = [];
   for (const message of fixture()) {
+    if (message.role === 'toolResult' && message.toolCallId === 'before') continue;
     if (message.role === 'toolResult') history.push(replayCall(message.toolCallId, message.toolName, {}, 'gpt-6-luna'));
     history.push(message as Message);
   }
@@ -110,7 +111,7 @@ test('真实 Pi 编码后的请求与诊断图片一致，历史策略标签不�
     const usage = events.find(event => event.event === 'model_input_usage')!.value;
     assert.equal(input.imageSequenceMatches, true);
     assert.equal(input.payload.images.length, 1);
-    assert.equal(input.context.observationSnapshots, 1);
+    assert.equal(input.context.observationSnapshots, 3);
     assert.equal(input.requestIndex, usage.requestIndex); assert.equal(usage.usage.totalInput, 1000);
     assert(!JSON.stringify(events).includes('private-api-key'));
     assert(input.payload.requestBytes > 0);
@@ -126,8 +127,6 @@ test('真实 Pi 编码后的请求与诊断图片一致，历史策略标签不�
     const prefix = comparePayloadPrefix(prior, nextPayload);
     assert.equal(prefix.staticMatches, true);
     assert(prefix.unchangedItems >= prior.items - 1);
-    // N2 双轨投影：追加的新观察无截图时保留上一张真实截图（shot('after')），
-    // 无图观察不夺走截图——旧断言 images=0 是被修复前的「截图被动作清空」语义。
     assert.equal(nextPayload.images.length, 1);
     assert.equal(JSON.stringify(history), original);
 

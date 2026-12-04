@@ -4,7 +4,7 @@
 
 运行在电脑上的 Agent 大脑，负责 Pi 会话、任务生命周期、工具注册与后续的记忆和扩展。
 
-当前已实现 **Pi 会话、手机工具与任务进度事件**。所有代码从零编写，不导入、复制或依赖之前的学习 demo。模型由 `.env` 中的 `DEFAULT_MODEL` 指定，默认配置为 `gpt-6-luna`，通过配置的网关使用 Responses 协议；模型的协议与能力由 backend/models.toml 配置、字段默认回退 Pi 内置目录。
+当前已实现 **Pi 会话、手机工具与任务进度事件**。所有代码从零编写，不导入、复制或依赖之前的学习 demo。模型由 `.env` 中的 `DEFAULT_MODEL` 指定，默认配置为 `deepseek-flash`，通过配置的网关使用 Responses 协议；模型的协议与能力由 backend/models.toml 配置、字段默认回退 Pi 内置目录。
 
 ## 与手机执行层的关系
 

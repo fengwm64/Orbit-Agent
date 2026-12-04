@@ -33,3 +33,35 @@ test('assistant_message 完整保留模型输出的每个内容块，不丢弃�
   assert.deepEqual(blocks[2].arguments, { x: 1, y: 2 });
   assert.equal(blocks[3].redacted, true);
 });
+
+test('tool_execution_end 在 isError 时剥离 Validation failed 的 Received arguments，正常返回保留原文', () => {
+  const captured: { event: string; fields: Record<string, unknown> }[] = [];
+  const write = (event: string, fields: Record<string, unknown> = {}) => { captured.push({ event, fields }); };
+
+  writeSessionEvent({
+    type: 'tool_execution_end',
+    toolCallId: 'c-err',
+    toolName: 'task_plan',
+    isError: true,
+    result: {
+      content: [{ type: 'text', text: 'Validation failed for tool "task_plan":\n  - steps.0: additional\n\nReceived arguments:\n{"objective":"x"}' }],
+      details: {},
+    },
+  } as AgentSessionEvent, write);
+
+  writeSessionEvent({
+    type: 'tool_execution_end',
+    toolCallId: 'c-ok',
+    toolName: 'computer_read',
+    isError: false,
+    result: {
+      content: [{ type: 'text', text: 'Validation failed for tool "x"\n\nReceived arguments:\n{"keep":1}' }],
+      details: {},
+    },
+  } as AgentSessionEvent, write);
+
+  assert.equal((captured[0].fields.modelOutput as { text: string }).text,
+    'Validation failed for tool "task_plan":\n  - steps.0: additional');
+  assert.equal((captured[1].fields.modelOutput as { text: string }).text,
+    'Validation failed for tool "x"\n\nReceived arguments:\n{"keep":1}');
+});

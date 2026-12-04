@@ -62,6 +62,7 @@ export function defaultFactories(options: {
           token: loadSteelToken(),
           viewport: harnessConfig.browser.viewport,
           maxCommandsPerBatch: harnessConfig.browser.maxCommandsPerBatch,
+          autoSnapshotMaxChars: harnessConfig.browser.autoSnapshotMaxChars,
           ...(harnessConfig.browser.persistContext !== undefined ? { persistContext: harnessConfig.browser.persistContext } : {}),
           ...(harnessConfig.browser.idleTtlMs !== undefined ? { idleTtlMs: harnessConfig.browser.idleTtlMs } : {}),
         });

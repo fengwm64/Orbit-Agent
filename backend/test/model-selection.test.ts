@@ -2,8 +2,13 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { ArtifactStore } from '../src/artifacts/store.js';
 import { loadModelChoices } from '../src/agent/model-choices.js';
 import { createOrbitSession } from '../src/agent/create-session.js';
+import { SessionRegistry } from '../src/workspace/session-registry.js';
 import { Workspace } from '../src/workspace/workspace.js';
 import { echoTool } from './echo-tool.js';
 
@@ -15,6 +20,76 @@ test('模型选项来自项目配置，默认模型去重，自定义模型保�
   assert.equal(choices[0].api, 'openai-responses'); assert.equal(choices[1].api, 'openai-responses');
   assert(choices[1].input?.includes('image'));
   await assert.rejects(loadModelChoices('unknown-model', testOptions), /未在 models.toml 中配置/);
+});
+
+test('loadModelChoices 暴露七档交集（含 max）与模型默认思考档位', async () => {
+  const choices = await loadModelChoices('deepseek-flash', testOptions);
+  assert.equal(choices[0].id, 'deepseek-flash');
+  const byId = new Map(choices.map(choice => [choice.id, choice]));
+  assert.deepEqual(byId.get('deepseek-flash')?.thinkingLevels, ['off', 'low', 'high', 'max']);
+  assert.equal(byId.get('deepseek-flash')?.defaultThinkingLevel, 'high');
+  assert.deepEqual(byId.get('gpt-6-luna')?.thinkingLevels, ['off', 'low', 'medium', 'high', 'xhigh', 'max']);
+  assert.equal(byId.get('gpt-6-luna')?.defaultThinkingLevel, undefined);
+  assert.deepEqual(byId.get('kimi-k3')?.thinkingLevels, ['low', 'high', 'max']);
+  assert.deepEqual(byId.get('mimo-v2.6-flash')?.thinkingLevels, ['off', 'high']);
+});
+
+test('SessionRegistry 默认创建 deepseek-flash / high 新会话，并透传 high 与 max 请求参数', { timeout: 10000 }, async () => {
+  const requests: any[] = [];
+  const server = createServer(async (request, response) => {
+    let text = ''; for await (const bytes of request) text += bytes;
+    requests.push(JSON.parse(text));
+    const item = { type: 'message', id: `msg_${requests.length}`, role: 'assistant', status: 'completed',
+      content: [{ type: 'output_text', text: 'ok', annotations: [] }] };
+    response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    response.end([
+      { type: 'response.output_item.done', output_index: 0, item },
+      { type: 'response.completed', response: { id: `resp_${requests.length}`, status: 'completed', output: [item] } },
+    ].map(event => `data: ${JSON.stringify(event)}\n\n`).join(''));
+  });
+  server.listen(0, '127.0.0.1'); await once(server, 'listening');
+  const address = server.address(); assert(address && typeof address !== 'string');
+  const root = await mkdtemp(join(tmpdir(), 'orbit-default-thinking-'));
+  const choices = await loadModelChoices('deepseek-flash', testOptions);
+  const registry = new SessionRegistry({
+    artifactStore: new ArtifactStore(join(root, 'artifacts')),
+    root: join(root, 'workbench'),
+    model: 'deepseek-flash',
+    models: choices,
+    eventRetention: 1000,
+    observationRetention: 2,
+    prepareAgent: (_workspace, _signal, modelId, write, sessionManager, serviceTier) =>
+      createOrbitSession({ apiKey: 'local-test-key', baseUrl: `http://127.0.0.1:${address.port}/v1`, modelId },
+        [echoTool], { onDiagnostic: write, sessionManager, serviceTier }),
+  });
+  const id = registry.list()[0].id;
+  const run = async (thinkingLevel?: 'high' | 'max') => {
+    const done = new Promise<void>(resolve => {
+      const unsubscribe = registry.subscribe(event => {
+        if (event.conversationId === id && event.event === 'workspace_state' && event.busy === false) {
+          unsubscribe();
+          resolve();
+        }
+      });
+    });
+    registry.submit(id, `思考 ${thinkingLevel ?? 'default'}`, 'deepseek-flash', thinkingLevel);
+    await done;
+  };
+  try {
+    assert.equal(registry.get(id)!.state().model, 'deepseek-flash');
+    assert.equal(registry.get(id)!.state().thinkingLevel, 'high');
+    await run();
+    assert.equal(requests[0].model, 'deepseek-flash');
+    assert.equal(requests[0].reasoning?.effort, 'high');
+    await run('max');
+    assert.equal(registry.get(id)!.state().thinkingLevel, 'max');
+    assert.equal(requests[1].reasoning?.effort, 'max');
+  } finally {
+    await registry.close();
+    server.closeAllConnections();
+    await new Promise<void>(resolve => server.close(() => resolve()));
+    await rm(root, { recursive: true, force: true });
+  }
 });
 
 test('选择初始模型与切换模型使用同一 Pi 会话，保留历史、工具和亲和 ID；新会话保留所选模型', { timeout: 10000 }, async () => {

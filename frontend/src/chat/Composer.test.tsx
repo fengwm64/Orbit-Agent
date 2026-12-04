@@ -299,3 +299,48 @@ it('在 @ 入口拖入资料库的文件只上传一次，取消引用后忽略�
   expect(screen.queryByLabelText('待发送附件')).toBeNull();
   expect(screen.getByLabelText('发送')).toBeDisabled();
 });
+
+it('deepseek-flash 支持 max 档并重置到 high；xhigh 与 max 文案区分清晰', async () => {
+  const send = vi.spyOn(workspaceStore, 'send').mockResolvedValue(undefined);
+  const modelState: WorkspaceState = {
+    ...state,
+    model: 'deepseek-flash',
+    thinkingLevel: 'high',
+    capabilities: { ...state.capabilities, modelSelection: true },
+    models: [
+      { id: 'deepseek-flash', name: 'DeepSeek-Flash', thinkingLevels: ['off', 'low', 'high', 'max'], defaultThinkingLevel: 'high', supportsFast: false },
+      { id: 'gpt-6-luna', name: 'GPT-6-Luna', thinkingLevels: ['off', 'low', 'medium', 'high', 'xhigh', 'max'], supportsFast: true },
+    ],
+  };
+  render(<Composer onOpenLibrary={() => {}} conversationId="a" state={modelState}
+    onEditRequestConsumed={() => {}} onPromptRequestConsumed={() => {}} />);
+
+  const pill = screen.getByRole('button', { name: '选择模型与推理强度' });
+  expect(pill.querySelector('.pill-thinking')).toHaveTextContent('High');
+  fireEvent.click(pill);
+
+  const slider = screen.getByRole('slider', { name: '思考强度' });
+  fireEvent.keyDown(slider, { key: 'Home' });
+  expect(pill.querySelector('.pill-thinking')).toHaveTextContent('Off');
+
+  fireEvent.click(screen.getByRole('button', { name: '重置为默认思考强度' }));
+  expect(pill.querySelector('.pill-thinking')).toHaveTextContent('High');
+
+  fireEvent.keyDown(slider, { key: 'End' });
+  expect(screen.getByText('Max', { selector: '.picker-model b' })).toBeInTheDocument();
+  expect(pill.querySelector('.pill-thinking')).toHaveTextContent('Max');
+
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: '用 max 档执行' } });
+  fireEvent.click(screen.getByLabelText('发送'));
+  await waitFor(() => expect(send).toHaveBeenCalledWith('用 max 档执行', 'deepseek-flash', 'max', false, undefined, undefined));
+
+  fireEvent.click(screen.getByRole('button', { name: 'DeepSeek-Flash' }));
+  fireEvent.click(screen.getByRole('button', { name: 'GPT-6-Luna' }));
+  fireEvent.click(pill);
+  const lunaSlider = screen.getByRole('slider', { name: '思考强度' });
+  fireEvent.keyDown(lunaSlider, { key: 'End' });
+  expect(pill.querySelector('.pill-thinking')).toHaveTextContent('Max');
+  fireEvent.keyDown(lunaSlider, { key: 'ArrowLeft' });
+  expect(pill.querySelector('.pill-thinking')).toHaveTextContent('XHigh');
+  expect(screen.getByText('XHigh', { selector: '.picker-model b' })).toBeInTheDocument();
+});

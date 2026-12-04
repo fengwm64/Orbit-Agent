@@ -37,22 +37,60 @@ function percentile(samples: number[], p: number): number {
   return sorted[lo] + (sorted[hi] - sorted[lo]) * (index - lo);
 }
 
+/** 上下文投影决策摘要（与后端 model_input.projection.decision 对齐）。 */
+export interface ProjectionDecision {
+  mode: 'none' | 'tail_phone' | 'watermark_sweep' | 'steady';
+  triggered: boolean;
+  reason?: string;
+  imageWatermarkBefore: number;
+  domWatermarkBefore: number;
+  bashWatermarkBefore?: number;
+  tailPrunedCount: number;
+  reclaimedImages: number;
+  reclaimedSnapshots: number;
+  reclaimedBashOutputs?: number;
+  reclaimedEstimatedTokens: number;
+  estimatedContextTokens: number;
+  contextBudgetTokens: number;
+  maxUnprunedImages: number;
+  cacheRatio: number;
+}
+
+/** 连续请求之间的编码前缀稳定性摘要（对应 model_input.prefixComparison）。 */
+export interface PrefixComparisonSummary {
+  staticMatches: boolean;
+  unchangedItems: number;
+  previousItems: number;
+  currentItems: number;
+  firstChangedItem: number | null;
+}
+
 /** 详情数据：工具调用复用投影卡片；模型请求存用量与完整输出；user/harness 为瞬时行。 */
 export interface TraceEntry {
   /** 稳定标识（即 entries 的 key），用于把选中条目序列化到 URL 并在刷新后还原。 */
   id: string;
   kind: 'tool' | 'model' | 'user' | 'harness';
   card?: ToolCall;
-  model?: { requestId?: string; name: string; no: number; durationMs?: number; stopReason?: string; errorMessage?: string; usage?: Record<string, unknown>;
+  model?: { requestId?: string; name: string; no: number; round?: number; durationMs?: number; stopReason?: string; errorMessage?: string; usage?: Record<string, unknown>;
     cumulativeUsage?: Record<string, number>;
     text?: string; thinking?: string; content?: ContentBlock[]; tools?: ToolCall[];
     ttftMs?: number; generationMs?: number;
     prefillThroughput?: number; genThroughput?: number; sessionTiming?: SessionTiming;
     /** 本次请求发送前的上下文投影裁剪（无变化或缺诊断时不携带）。 */
-    projection?: { textBytesBefore: number; textBytesAfter: number; imagesBefore: number; imagesAfter: number } };
+    projection?: {
+      textBytesBefore: number; textBytesAfter: number;
+      imagesBefore: number; imagesAfter: number;
+      decision?: ProjectionDecision;
+    };
+    /** 完整保存模型输入时的投影决策摘要（包含未裁剪轮次），供诊断与契约消费。 */
+    projectionDecision?: ProjectionDecision;
+    /** 相对上一条模型请求的前缀稳定性诊断。 */
+    prefixComparison?: PrefixComparisonSummary };
   text?: string;
   label?: string;
   note?: string;
+  /** harness 注入类型标识（对应 backend harness_context.kind）。 */
+  harnessKind?: string;
   /** harness 注入的关联元数据（backend harness_context 事件的 meta 字段）。 */
   meta?: unknown;
   at?: number;
@@ -110,6 +148,46 @@ const toolItemName = (card: ToolCall) => {
 };
 
 
+const VALID_PROJECTION_MODES = new Set(['none', 'tail_phone', 'watermark_sweep', 'steady']);
+
+function parseProjectionDecision(raw: unknown): ProjectionDecision | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const obj = raw as Record<string, unknown>;
+  if (typeof obj.mode !== 'string' || !VALID_PROJECTION_MODES.has(obj.mode) || typeof obj.triggered !== 'boolean') {
+    return undefined;
+  }
+  return {
+    mode: obj.mode as ProjectionDecision['mode'],
+    triggered: obj.triggered,
+    ...(typeof obj.reason === 'string' ? { reason: obj.reason } : {}),
+    imageWatermarkBefore: Number(obj.imageWatermarkBefore) || 0,
+    domWatermarkBefore: Number(obj.domWatermarkBefore) || 0,
+    ...(obj.bashWatermarkBefore !== undefined ? { bashWatermarkBefore: Number(obj.bashWatermarkBefore) || 0 } : {}),
+    tailPrunedCount: Number(obj.tailPrunedCount) || 0,
+    reclaimedImages: Number(obj.reclaimedImages) || 0,
+    reclaimedSnapshots: Number(obj.reclaimedSnapshots) || 0,
+    ...(obj.reclaimedBashOutputs !== undefined ? { reclaimedBashOutputs: Number(obj.reclaimedBashOutputs) || 0 } : {}),
+    reclaimedEstimatedTokens: Number(obj.reclaimedEstimatedTokens) || 0,
+    estimatedContextTokens: Number(obj.estimatedContextTokens) || 0,
+    contextBudgetTokens: Number(obj.contextBudgetTokens) || 0,
+    maxUnprunedImages: Number(obj.maxUnprunedImages) || 0,
+    cacheRatio: Number(obj.cacheRatio) || 0,
+  };
+}
+
+function parsePrefixComparison(raw: unknown): PrefixComparisonSummary | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const obj = raw as Record<string, unknown>;
+  if (typeof obj.previousItems !== 'number' || typeof obj.unchangedItems !== 'number') return undefined;
+  return {
+    staticMatches: Boolean(obj.staticMatches),
+    unchangedItems: obj.unchangedItems,
+    previousItems: obj.previousItems,
+    currentItems: Number(obj.currentItems) || 0,
+    firstChangedItem: typeof obj.firstChangedItem === 'number' ? obj.firstChangedItem : null,
+  };
+}
+
 /** 条目是否代表失败（工具错误或模型请求失败），供时间线行标记与侧栏复用。 */
 export function isTraceEntryError(entry?: TraceEntry): boolean {
   if (!entry) return false;
@@ -144,26 +222,46 @@ export function buildTrace(events: WorkspaceEvent[], reply: TaskReply, userTs?: 
   }
 
   interface OpenRequest { no: number; start: number; requestId?: string; name: string; openIndex: number;
-    projection?: NonNullable<TraceEntry['model']>['projection'] }
-  /** 请求开启后紧随的 model_input 事件携带上下文投影摘要（后端 observeProjection）；
-      扫描到下一个 model_request 为止，只在投影确实裁剪了内容时携带，避免逐请求噪声。 */
-  const projectionAfter = (from: number): OpenRequest['projection'] => {
+    projection?: NonNullable<TraceEntry['model']>['projection'];
+    projectionDecision?: NonNullable<TraceEntry['model']>['projectionDecision'];
+    prefixComparison?: PrefixComparisonSummary }
+  /** 请求开启后紧随的 model_input 事件携带上下文投影摘要与前缀稳定性诊断；
+      扫描到下一个 model_request 为止，projection 仅在确实裁剪或触发水位线策略时携带。 */
+  const modelInputAfter = (from: number): {
+    projection?: OpenRequest['projection'];
+    projectionDecision?: OpenRequest['projectionDecision'];
+    prefixComparison?: PrefixComparisonSummary;
+  } => {
     for (let index = from + 1; index < events.length; index++) {
       const next = events[index];
-      if (next.event === 'model_request') return undefined;
+      if (next.taskId !== undefined && next.taskId !== reply.taskId) continue;
+      if (next.event === 'model_request') return {};
       if (next.event !== 'model_input') continue;
-      const projection = next.projection as
-        | { original?: { textBytes?: unknown; images?: unknown[] }; projected?: { textBytes?: unknown; images?: unknown[] } }
+      const rawProjection = next.projection as
+        | { original?: { textBytes?: unknown; images?: unknown[] }; projected?: { textBytes?: unknown; images?: unknown[] }; decision?: unknown }
         | undefined;
-      const before = projection?.original, after = projection?.projected;
-      if (!before || !after) return undefined;
-      const textBytesBefore = Number(before.textBytes) || 0, textBytesAfter = Number(after.textBytes) || 0;
-      const imagesBefore = Array.isArray(before.images) ? before.images.length : 0;
-      const imagesAfter = Array.isArray(after.images) ? after.images.length : 0;
-      if (textBytesBefore === textBytesAfter && imagesBefore === imagesAfter) return undefined;
-      return { textBytesBefore, textBytesAfter, imagesBefore, imagesAfter };
+      const decision = parseProjectionDecision(rawProjection?.decision);
+      const before = rawProjection?.original, after = rawProjection?.projected;
+      let projection: OpenRequest['projection'];
+      if (before && after) {
+        const textBytesBefore = Number(before.textBytes) || 0, textBytesAfter = Number(after.textBytes) || 0;
+        const imagesBefore = Array.isArray(before.images) ? before.images.length : 0;
+        const imagesAfter = Array.isArray(after.images) ? after.images.length : 0;
+        if (textBytesBefore !== textBytesAfter || imagesBefore !== imagesAfter || Boolean(decision?.triggered)) {
+          projection = {
+            textBytesBefore, textBytesAfter, imagesBefore, imagesAfter,
+            ...(decision ? { decision } : {}),
+          };
+        }
+      }
+      const prefixComparison = parsePrefixComparison(next.prefixComparison);
+      return {
+        ...(projection ? { projection } : {}),
+        ...(decision ? { projectionDecision: decision } : {}),
+        ...(prefixComparison ? { prefixComparison } : {}),
+      };
     }
-    return undefined;
+    return {};
   };
   const open: OpenRequest[] = [];
   /** 助手消息按事件序号配对：取「请求开启之后」的首条未消费消息，天然规避同任务回卷留下的陈旧事件。
@@ -194,13 +292,14 @@ export function buildTrace(events: WorkspaceEvent[], reply: TaskReply, userTs?: 
     if (event.event === 'assistant_delta') {
       deltas.push({ index, at: parseOr(event.timestamp, origin) });
     } else if (event.event === 'model_request') {
+      const modelInput = modelInputAfter(index);
       open.push({
         no: ++requests,
         start: Math.max(0, parseOr(event.timestamp, origin) - origin),
         requestId: typeof event.id === 'string' ? event.id : undefined,
         name: typeof event.model === 'string' ? event.model : '',
         openIndex: index,
-        projection: projectionAfter(index),
+        ...modelInput,
       });
     } else if (event.event === 'model_input_usage' && open.length) {
       const request = open.shift()!;
@@ -231,7 +330,20 @@ export function buildTrace(events: WorkspaceEvent[], reply: TaskReply, userTs?: 
       const ttftMs = windowDeltas.length ? Math.max(0, windowDeltas[0].at - (request.start + origin)) : undefined;
       const generationMs = ttftMs !== undefined && durationMs > ttftMs ? durationMs - ttftMs : undefined;
       const usage = event.usage && typeof event.usage === 'object' ? event.usage as Record<string, unknown> : undefined;
-      for (const key of Object.keys(cumulative)) cumulative[key] += Number(usage?.[key]) || 0;
+      const reqInput = Number(usage?.input) || 0;
+      const reqCacheRead = Number(usage?.cacheRead) || 0;
+      const reqCacheWrite = Number(usage?.cacheWrite) || 0;
+      const reqOutput = Number(usage?.output) || 0;
+      const reqReasoning = Number(usage?.reasoning) || 0;
+      const reqTotalInput = Number(usage?.totalInput) || (reqInput + reqCacheRead + reqCacheWrite);
+      const reqTotalTokens = Number(usage?.totalTokens) || (reqTotalInput + reqOutput);
+      cumulative.input += reqInput;
+      cumulative.output += reqOutput;
+      cumulative.cacheRead += reqCacheRead;
+      cumulative.cacheWrite += reqCacheWrite;
+      cumulative.reasoning += reqReasoning;
+      cumulative.totalInput += reqTotalInput;
+      cumulative.totalTokens += reqTotalTokens;
       // cost 是嵌套对象，单独展开累计（fast 请求后端已 ×2）。
       const cost = usage?.cost && typeof usage.cost === 'object' ? usage.cost as Record<string, unknown> : undefined;
       if (cost) cumulative.costSamples += 1;
@@ -268,7 +380,9 @@ export function buildTrace(events: WorkspaceEvent[], reply: TaskReply, userTs?: 
           ...(errorMessage ? { errorMessage } : {}),
           usage, cumulativeUsage, text, thinking, content: msg?.content ?? [],
           ttftMs, generationMs, prefillThroughput, genThroughput,
+          ...(request.projectionDecision ? { projectionDecision: request.projectionDecision } : {}),
           ...(request.projection ? { projection: request.projection } : {}),
+          ...(request.prefixComparison ? { prefixComparison: request.prefixComparison } : {}),
         },
         at: request.start + origin, offset: request.start,
       });
@@ -342,6 +456,7 @@ export function buildTrace(events: WorkspaceEvent[], reply: TaskReply, userTs?: 
     const summary = typeof event.summary === 'string' ? event.summary : '';
     addItem(`harness-${event.sequence}`, summary ? `${title} · ${summary}` : title, 'harness', start, COLORS.state, {
       label: title,
+      ...(typeof event.kind === 'string' ? { harnessKind: event.kind } : {}),
       note: typeof event.note === 'string' ? event.note : undefined,
       text: typeof event.text === 'string' ? event.text : undefined,
       meta: event.meta,
@@ -390,6 +505,7 @@ export function buildConversationTrace(events: WorkspaceEvent[], items: Conversa
   // 若按墙上时钟铺开，ruler 会为巨大 duration 生成海量刻度并拖垮渲染；详情的 at 仍保留绝对时刻。
   const ROUND_GAP = 1000;
   let roundStart = 0;
+  let priorCumulative: Record<string, number> | undefined;
 
   for (const round of rounds) {
     const part = buildTrace(events, round.reply, round.userTs);
@@ -403,10 +519,33 @@ export function buildConversationTrace(events: WorkspaceEvent[], items: Conversa
       if (item.endTime !== undefined) maxEnd = Math.max(maxEnd, item.endTime + shift);
     }
     for (const marker of part.markers) allMarkers.push({ ...marker, id: `${groupId}-${marker.id}`, time: marker.time + shift });
-    // at 已是绝对时间；只平移相对会话原点的 offset。
-    for (const [id, entry] of part.entries) entries.set(id, {
-      ...entry, offset: entry.offset === undefined ? undefined : entry.offset + shift,
-    });
+    // at 已是绝对时间；只平移相对会话原点的 offset，并将会话累计用量沿轮次累加截止到当前请求。
+    let roundMaxNo = -1;
+    let roundFinalCumulative: Record<string, number> | undefined;
+    for (const [id, entry] of part.entries) {
+      let model = entry.model;
+      if (model) {
+        let cumulativeUsage = model.cumulativeUsage;
+        if (cumulativeUsage) {
+          const merged: Record<string, number> = {};
+          for (const key of Object.keys(cumulativeUsage)) {
+            merged[key] = (priorCumulative?.[key] ?? 0) + cumulativeUsage[key];
+          }
+          cumulativeUsage = merged;
+          if (model.no > roundMaxNo) {
+            roundMaxNo = model.no;
+            roundFinalCumulative = merged;
+          }
+        }
+        model = { ...model, round: round.no, ...(cumulativeUsage ? { cumulativeUsage } : {}) };
+      }
+      entries.set(id, {
+        ...entry,
+        ...(model ? { model } : {}),
+        offset: entry.offset === undefined ? undefined : entry.offset + shift,
+      });
+    }
+    if (roundFinalCumulative) priorCumulative = roundFinalCumulative;
     requests += part.counts.requests; tools += part.counts.tools; errors += part.counts.errors;
     maxEnd = Math.max(maxEnd, part.totalMs + shift);
     roundStart = maxEnd + ROUND_GAP;

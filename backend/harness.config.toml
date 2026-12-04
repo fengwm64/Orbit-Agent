@@ -7,6 +7,16 @@ repeatThreshold = 3
 [observation]
 timeoutMs = 8000
 
+[contextProjection]
+tailMaxInterveningTokens = 500
+largeDomSnapshotBytes = 1536
+largeBashOutputBytes = 4096
+estimatedImageTokens = 1200
+contextPressureRatio = 0.45
+contextPressureMaxTokens = 160000
+minReclaimTokens = 4000
+expectedRemainingTurns = 15
+
 [retry]
 maxRetries = 3
 baseDelayMs = 2000
@@ -42,6 +52,7 @@ gatewayUrl = "http://192.168.211.232:8871"
 baseUrl = "http://192.168.211.240:8443"
 timeoutMs = 90000
 maxCommandsPerBatch = 10
+autoSnapshotMaxChars = 8000
 viewportWidth = 1280
 viewportHeight = 720
 # 跨会话登录态保持（dispose 前导出 /context、建会话时注入 sessionContext）；默认关。

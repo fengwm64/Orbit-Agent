@@ -39,7 +39,7 @@ export class ObservationRuntime {
     this.frame = { observation, screenshot: capture.screenshot };
     return { observation, raw: capture };
   }
-  /** 指定观察的截图字节（artifact_save source: phone_observation 的取图通道）；观察帧已被动作重置时为 undefined。 */
+  /** 指定观察的截图字节（artifact_save 的 phoneObservationId 取图通道）；观察帧已被动作重置时为 undefined。 */
   screenshot(observationId: string): PhoneScreenshot | undefined {
     return this.frame?.observation.observationId === observationId ? this.frame.screenshot : undefined;
   }

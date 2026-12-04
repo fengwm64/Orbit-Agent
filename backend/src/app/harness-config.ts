@@ -6,6 +6,16 @@ interface RawConfig {
   loopDetection?: { repeatThreshold?: unknown };
   wait?: { maxDurationMs?: unknown };
   observation?: { timeoutMs?: unknown };
+  contextProjection?: {
+    tailMaxInterveningTokens?: unknown;
+    largeDomSnapshotBytes?: unknown;
+    largeBashOutputBytes?: unknown;
+    estimatedImageTokens?: unknown;
+    contextPressureRatio?: unknown;
+    contextPressureMaxTokens?: unknown;
+    minReclaimTokens?: unknown;
+    expectedRemainingTurns?: unknown;
+  };
   retry?: { maxRetries?: unknown; baseDelayMs?: unknown; maxAgentDelayMs?: unknown };
   web?: {
     searchEndpoint?: unknown; fetchEndpoint?: unknown;
@@ -20,6 +30,7 @@ interface RawConfig {
     baseUrl?: unknown;
     timeoutMs?: unknown;
     maxCommandsPerBatch?: unknown;
+    autoSnapshotMaxChars?: unknown;
     viewportWidth?: unknown;
     viewportHeight?: unknown;
     persistContext?: unknown;
@@ -96,6 +107,13 @@ function gatewayUrl(value: unknown, key: string): string {
 }
 
 const raw = parseTomlConfig(readFileSync(new URL('../../harness.config.toml', import.meta.url), 'utf8'), 'harness.config.toml') as RawConfig;
+const contextPressureRatio = raw.contextProjection?.contextPressureRatio;
+if (typeof contextPressureRatio !== 'number' || !Number.isFinite(contextPressureRatio)
+    || contextPressureRatio <= 0 || contextPressureRatio > 1) {
+  throw new Error('harness.config.toml 的 contextProjection.contextPressureRatio 必须大于 0 且不超过 1。');
+}
+const autoSnapshotMaxChars = boundedInteger(raw.browser?.autoSnapshotMaxChars, 'browser.autoSnapshotMaxChars', 50000);
+if (autoSnapshotMaxChars < 1000) throw new Error('harness.config.toml 的 browser.autoSnapshotMaxChars 至少为 1000。');
 
 /** 运行时约束的单一来源；配置缺失或非法时立即失败，不做兜底。 */
 export const harnessConfig = {
@@ -109,6 +127,16 @@ export const harnessConfig = {
   loopDetection: { repeatThreshold: positiveInteger(raw.loopDetection?.repeatThreshold, 'loopDetection.repeatThreshold') },
   wait: { maxDurationMs: positiveInteger(raw.wait?.maxDurationMs, 'wait.maxDurationMs') },
   observation: { timeoutMs: positiveInteger(raw.observation?.timeoutMs, 'observation.timeoutMs') },
+  contextProjection: {
+    tailMaxInterveningTokens: positiveInteger(raw.contextProjection?.tailMaxInterveningTokens, 'contextProjection.tailMaxInterveningTokens'),
+    largeDomSnapshotBytes: positiveInteger(raw.contextProjection?.largeDomSnapshotBytes, 'contextProjection.largeDomSnapshotBytes'),
+    largeBashOutputBytes: positiveInteger(raw.contextProjection?.largeBashOutputBytes, 'contextProjection.largeBashOutputBytes'),
+    estimatedImageTokens: positiveInteger(raw.contextProjection?.estimatedImageTokens, 'contextProjection.estimatedImageTokens'),
+    contextPressureRatio,
+    contextPressureMaxTokens: positiveInteger(raw.contextProjection?.contextPressureMaxTokens, 'contextProjection.contextPressureMaxTokens'),
+    minReclaimTokens: positiveInteger(raw.contextProjection?.minReclaimTokens, 'contextProjection.minReclaimTokens'),
+    expectedRemainingTurns: positiveInteger(raw.contextProjection?.expectedRemainingTurns, 'contextProjection.expectedRemainingTurns'),
+  },
   retry: {
     maxRetries: positiveInteger(raw.retry?.maxRetries, 'retry.maxRetries'),
     baseDelayMs: positiveInteger(raw.retry?.baseDelayMs, 'retry.baseDelayMs'),
@@ -121,6 +149,7 @@ export const harnessConfig = {
     baseUrl: gatewayUrl(raw.browser?.baseUrl, 'browser.baseUrl'),
     timeoutMs: boundedInteger(raw.browser?.timeoutMs, 'browser.timeoutMs', 180000),
     maxCommandsPerBatch: boundedInteger(raw.browser?.maxCommandsPerBatch, 'browser.maxCommandsPerBatch', 50),
+    autoSnapshotMaxChars,
     viewport: {
       width: viewportDimension(raw.browser?.viewportWidth, 'browser.viewportWidth'),
       height: viewportDimension(raw.browser?.viewportHeight, 'browser.viewportHeight'),

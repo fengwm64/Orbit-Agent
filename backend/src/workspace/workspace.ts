@@ -90,7 +90,11 @@ export class Workspace {
       this.status = snapshot.metadata.status;
       this.taskId = snapshot.metadata.activeTask?.taskId ?? this.journal.findLast(event => event.event === 'user_message')?.taskId;
       this.startedAt = snapshot.metadata.activeTask?.startedAt ?? this.journal.findLast(event => event.event === 'user_message')?.timestamp;
-    } else this.modelId = options.model;
+    } else {
+      this.modelId = options.model;
+      const choice = this.models().find(model => model.id === options.model);
+      if (choice?.defaultThinkingLevel) this.thinkingLevel = choice.defaultThinkingLevel;
+    }
     this.requests = new RequestStore(options.observationRetention, options.secrets ?? [], options.store?.requestsDirectory);
     this.observations = new ObservationStore(options.observationRetention, options.secrets ?? [], options.store?.observationsDirectory);
     this.requests.restore(this.journal.filter(event => event.event === 'model_request').map(event => ({

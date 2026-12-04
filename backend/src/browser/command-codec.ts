@@ -242,6 +242,20 @@ function waitIssue(command: Command): CommandIssue | undefined {
   if (Object.hasOwn(command, 'state') && !conditions.includes('target')) {
     return { message: 'state 只能配合 target 使用。', repairs: [{ command: omit(command, 'state') }] };
   }
+  if (typeof command.seconds === 'number' && Number.isFinite(command.seconds) && !Value.Check(f.seconds, command.seconds)) {
+    const bounded = formSeconds(command.seconds, maximumWaitSeconds);
+    return {
+      message: `seconds 超出范围（要求 ${minimumSeconds}–${maximumWaitSeconds} 秒），已给出上限内修复示例。`,
+      repairs: [{ command: { ...command, seconds: bounded } }],
+    };
+  }
+  if (typeof command.timeoutSeconds === 'number' && Number.isFinite(command.timeoutSeconds) && !Value.Check(f.timeoutSeconds, command.timeoutSeconds)) {
+    const bounded = formSeconds(command.timeoutSeconds, maximumTimeoutSeconds);
+    return {
+      message: `timeoutSeconds 超出范围（要求 ${minimumSeconds}–${maximumTimeoutSeconds} 秒，默认 10 秒），已给出上限内修复示例。`,
+      repairs: [{ command: { ...command, timeoutSeconds: bounded } }],
+    };
+  }
 }
 
 function bareFunction(script: unknown): string | undefined {
@@ -289,6 +303,13 @@ function semanticIssue(name: CommandName, command: Command): CommandIssue | unde
     const source = bareFunction(command.script);
     if (source) return { message: 'eval 收到未调用的函数。请传入表达式或立即调用的函数（IIFE）。',
       repairs: [{ command: { ...command, script: `(${source})()` } }] };
+    if (typeof command.timeoutSeconds === 'number' && Number.isFinite(command.timeoutSeconds) && !Value.Check(f.timeoutSeconds, command.timeoutSeconds)) {
+      const bounded = formSeconds(command.timeoutSeconds, maximumTimeoutSeconds);
+      return {
+        message: `timeoutSeconds 超出范围（要求 ${minimumSeconds}–${maximumTimeoutSeconds} 秒，默认 10 秒），已给出上限内修复示例。`,
+        repairs: [{ command: { ...command, timeoutSeconds: bounded } }],
+      };
+    }
   }
 }
 
@@ -439,8 +460,14 @@ export function formatOutcomeErrorHint(
   command: Command,
   batchCommands: readonly Command[],
   index: number,
+  outcomes: readonly Pick<SteelCommandResult, 'ok' | 'opened'>[] = [],
 ): string {
   const { code, message = '', reason } = outcome.error ?? {};
+  if (command.command === 'wait' && command.download === true && code === 'timeout') {
+    return outcomes.slice(0, index).some(result => result.ok && result.opened?.length)
+      ? '\n  提示：前序命令打开了新标签页，下载等待超时。可用 eval 移除链接的 target="_blank" 后点击并紧跟 wait(download: true)，或用 browser_observe 观察新标签页。'
+      : '\n  提示：下载等待超时，页面可能未触发文件下载，例如跳转到了验证页或错误页。请先观察当前页面。';
+  }
   if (code === 'not_actionable' && (reason === 'covered' || /covered by/i.test(message))) {
     return '\n  提示：元素被顶部吸顶栏或浮层遮挡。可先用 mouse wheel 滚动避开遮挡，或用 eval 将元素 scrollIntoView({ block: "center" }) 后再点击；若是下载链接，可用 eval 移除 target="_blank" 并调用 .click()，在同一批次紧跟 { command: "wait", download: true, timeoutSeconds: 30 } 下载。';
   }

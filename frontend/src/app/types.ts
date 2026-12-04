@@ -16,13 +16,15 @@ export type {
 
 export interface ModelChoice {
   id: string; name: string; input?: string[];
-  /** 该模型实际支持的思考强度；缺省时按全部六档处理（兼容旧快照/无配置回退）。 */
+  /** 该模型实际支持的思考强度；缺省时按全部七档处理（兼容旧快照/无配置回退）。 */
   thinkingLevels?: ThinkingLevel[];
+  /** 可选，该模型的新会话与重置按钮默认思考强度。 */
+  defaultThinkingLevel?: ThinkingLevel;
   /** 是否支持 fast 模式（service_tier=fast）；仅 GPT 模型。 */
   supportsFast?: boolean;
 }
-export const THINKING_LEVELS: ThinkingLevel[] = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh'];
-export type ThinkingLevel = 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh';
+export const THINKING_LEVELS: ThinkingLevel[] = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
+export type ThinkingLevel = 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 
 /** 与后端同序：原值 → 向后找最近支持档 → 向前找 → 兜底第一档。 */
 export function clampThinkingLevel(level: ThinkingLevel, supported: readonly ThinkingLevel[]): ThinkingLevel {

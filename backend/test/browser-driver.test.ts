@@ -25,7 +25,9 @@ interface RecordedRequest { method: string; path: string; body: Buffer }
 async function mockSteel(handlers: {
   sessions?: () => unknown[];
   create?: (res: ServerResponse) => void;
-  commands?: (sessionId: string, body: Record<string, unknown>, res: ServerResponse) => void;
+  commands?: (sessionId: string, body: Record<string, unknown>, res: ServerResponse) => void | boolean;
+  execution?: (sessionId: string, executionId: string, res: ServerResponse) => void | boolean;
+  cancel?: (sessionId: string, executionId: string, res: ServerResponse) => void | boolean;
   release?: (sessionId: string, res: ServerResponse) => void;
   files?: (method: string, sessionId: string, rest: string, res: ServerResponse) => boolean;
 } = {}) {
@@ -52,6 +54,22 @@ async function mockSteel(handlers: {
       if (req.method === 'POST' && commandsMatch) {
         const handled = handlers.commands?.(decodeURIComponent(commandsMatch[1]), parsed, res);
         if (!handled) notFound(res);
+        return;
+      }
+      const execMatch = /^\/v1\/sessions\/([^/]+)\/commands\/executions\/([^/]+)$/.exec(path);
+      if (req.method === 'GET' && execMatch) {
+        const handled = handlers.execution?.(decodeURIComponent(execMatch[1]), decodeURIComponent(execMatch[2]), res);
+        if (!handled) notFound(res);
+        return;
+      }
+      const cancelMatch = /^\/v1\/sessions\/([^/]+)\/commands\/executions\/([^/]+)\/cancel$/.exec(path);
+      if (req.method === 'POST' && cancelMatch) {
+        if (handlers.cancel) {
+          const handled = handlers.cancel(decodeURIComponent(cancelMatch[1]), decodeURIComponent(cancelMatch[2]), res);
+          if (!handled) notFound(res);
+          return;
+        }
+        json(res, { id: decodeURIComponent(cancelMatch[2]), state: 'cancelled' });
         return;
       }
       const releaseMatch = /^\/v1\/sessions\/([^/]+)\/release$/.exec(path);
@@ -1545,6 +1563,11 @@ test('browser_act eval：小结果内联，超长结果自动落盘沙盒并优�
   const steel = await mockSteel({
     commands: (_id, body, res) => {
       const commands = body.commands as Record<string, unknown>[];
+      if (commands[0].command === 'snapshot' || commands[0].command === 'tab') {
+        return json(res, observeResponse({
+          results: [{ command: String(commands[0].command), ok: true, snapshot: '交互快照', tabs: [{ tab: 't1' }] }],
+        }));
+      }
       const results = commands.map(cmd => ({
         command: String(cmd.command),
         ok: true,
@@ -1600,7 +1623,14 @@ test('browser_act eval：小结果内联，超长结果自动落盘沙盒并优�
 test('browser_act：遮挡错误与新标签跳过下载给出恢复指引，无图导航补拍 UI 预览图不增模型图片', async t => {
   let step = 0;
   const steel = await mockSteel({
-    commands: (_id, _body, res) => {
+    commands: (_id, body, res) => {
+      const [command] = body.commands as Record<string, unknown>[];
+      if (command.command === 'snapshot') return json(res, observeResponse({
+        results: [{ command: 'snapshot', ok: true, snapshot: '交互快照' }],
+      }));
+      if (command.command === 'tab') return json(res, observeResponse({
+        results: [{ command: 'tab', ok: true, tabs: [{ tab: 't1' }, { tab: 't2' }] }],
+      }));
       step += 1;
       if (step === 1) {
         return json(res, observeResponse({
@@ -1642,7 +1672,7 @@ test('browser_act：遮挡错误与新标签跳过下载给出恢复指引，无
 
   // 3. eval 打开新标签页导致后续 wait(download) 被跳过时给出明确指引
   const opened = await actTool.execute('n3', { commands: [{ command: 'eval', script: 'click()' }, { command: 'wait', download: true, timeoutSeconds: 5 }] }, undefined, undefined, {} as never);
-  assert.match(textOf(opened), /打开了新标签页导致后续 wait\(download\) 未执行/);
+  assert.match(textOf(opened), /前序命令打开了新标签页，后续 wait\(download\) 未执行/);
   await driver.dispose();
 });
 
@@ -1696,7 +1726,7 @@ test('browser_act 将秒转换为 Steel 毫秒，422 只附出错命令的模型
   const driver = new BrowserDriver({ ...driverOptions, baseUrl: steel.baseUrl });
   const [, actTool] = createBrowserTools(driver);
   const run = (commands: Record<string, unknown>[]) =>
-    actTool.execute('act', { commands }, undefined, undefined, {} as never);
+    actTool.execute('act', { commands, observe: 'none' }, undefined, undefined, {} as never);
 
   const waited = await run([
     { command: 'wait', seconds: 1.5 },
@@ -1718,5 +1748,537 @@ test('browser_act 将秒转换为 Steel 毫秒，422 只附出错命令的模型
   assert.match(text, /commands.1: seconds maximum 30s, timeoutSeconds maximum 50s/);
   assert.match(text, /wait 合法字段/);
   assert.doesNotMatch(text, /snapshot 合法字段|\b(?:ms|timeout|30000|50000)\b/);
+  await driver.dispose();
+});
+
+test('Commands 返回 state: "running" 时持续轮询至终态，完成下载取件并沿用终态 next', async t => {
+  const payload = Buffer.from('polled-pdf');
+  const seenAfter: (string | undefined)[] = [];
+  let polls = 0;
+  const steel = await mockSteel({
+    commands: (_id, body, res) => {
+      seenAfter.push(body.after as string | undefined);
+      if (seenAfter.length === 1) {
+        return json(res, { id: 'exec-run-1', state: 'running', results: [], execution: { id: 'exec-run-1', state: 'running' } });
+      }
+      return json(res, observeResponse({ next: 'op_done_2', results: [{ command: 'snapshot', ok: true, snapshot: '' }] }));
+    },
+    execution: (_id, execId, res) => {
+      assert.equal(execId, 'exec-run-1');
+      polls += 1;
+      if (polls === 1) {
+        return json(res, { id: execId, state: 'running', results: [] });
+      }
+      return json(res, observeResponse({
+        id: execId,
+        state: 'completed',
+        next: 'op_after_poll',
+        epoch: 5,
+        results: [
+          { command: 'eval', ok: true, value: 'clicked' },
+          { command: 'wait', ok: true, waited: 'download', file: '/files/polled.pdf', bytes: payload.length },
+        ],
+      }));
+    },
+    files: (method, _id, rest, res) => {
+      if (method === 'GET' && rest === '') return json(res, { data: [{ path: '/files/polled.pdf', size: payload.length }] });
+      if (method === 'GET' && rest === '/polled.pdf') { res.writeHead(200); res.end(payload); return true; }
+      return false;
+    },
+  });
+  t.after(steel.close);
+  const driver = new BrowserDriver({ ...driverOptions, baseUrl: steel.baseUrl, stagingDir: staging(t) });
+  const result = await driver.act([
+    { command: 'eval', script: 'click()' },
+    { command: 'wait', download: true, timeoutSeconds: 40 },
+  ]);
+  assert.equal(polls, 2);
+  assert.equal(result.state, 'completed');
+  assert.equal(result.outcomes.length, 2);
+  assert.equal(result.outcomes[1].file, '/files/polled.pdf');
+  assert.equal(driver.sessionDownloads()[0]?.file, 'polled.pdf');
+  await driver.act([{ command: 'snapshot' }]);
+  assert.deepEqual(seenAfter, [undefined, 'op_after_poll']);
+  await driver.dispose();
+});
+
+test('Commands 返回 state: "timeout" 与 stopped 时标记 isError 并发出下载超时/新标签提示', async t => {
+  let step = 0;
+  const steel = await mockSteel({
+    commands: (_id, _body, res) => {
+      step += 1;
+      if (step === 1) {
+        return json(res, observeResponse({
+          state: 'timeout',
+          stopped: { code: 'timeout', message: 'Download wait timed out' },
+          ran: 1,
+          results: [{ command: 'eval', ok: true, value: 'clicked' }],
+        }));
+      }
+      return json(res, observeResponse({
+        state: 'timeout',
+        stopped: { code: 'timeout', message: 'Download wait timed out' },
+        ran: 1,
+        results: [{ command: 'click', ok: true, opened: ['t2'] }],
+      }));
+    },
+  });
+  t.after(steel.close);
+  const driver = new BrowserDriver({ ...driverOptions, baseUrl: steel.baseUrl });
+  const [, actTool] = createBrowserTools(driver);
+  const textOf = (res: { content: { type: string; text?: string }[] }) => res.content.find(part => part.type === 'text')?.text ?? '';
+
+  const directTimeout = await actTool.execute('t1', {
+    commands: [{ command: 'eval', script: 'click()' }, { command: 'wait', download: true, timeoutSeconds: 40 }],
+  }, undefined, undefined, {} as never);
+  assert.equal(directTimeout.isError, true);
+  assert.equal((directTimeout.details as any).summary.state, 'timeout');
+  assert.deepEqual((directTimeout.details as any).summary.stopped, { code: 'timeout', message: 'Download wait timed out' });
+  const directText = textOf(directTimeout);
+  assert.match(directText, /批次提前终止（timeout — Download wait timed out），命令 2（wait）未完成/);
+  assert.match(directText, /下载等待超时/);
+  assert.doesNotMatch(directText, /第 1 条命令后中止/);
+
+  const openedTimeout = await actTool.execute('t2', {
+    commands: [{ command: 'click', target: 'e1' }, { command: 'wait', download: true, timeoutSeconds: 40 }, { command: 'snapshot' }],
+  }, undefined, undefined, {} as never);
+  assert.equal(openedTimeout.isError, true);
+  const openedText = textOf(openedTimeout);
+  assert.match(openedText, /后续 1 条命令未执行/);
+  assert.match(openedText, /打开了新标签页.*target="_blank".*browser_observe/);
+  await driver.dispose();
+});
+
+test('running 轮询期间外部 abort 或超限自动调用 /cancel', async t => {
+  const cancelled: string[] = [];
+  const pollStarted = latch();
+  const steel = await mockSteel({
+    commands: (_id, body, res) => {
+      const cmd = (body.commands as Record<string, unknown>[])[0];
+      const execId = cmd.command === 'reload' ? 'exec-abort' : 'exec-stuck';
+      return json(res, { id: execId, state: 'running', results: [] });
+    },
+    execution: (_id, execId, res) => {
+      if (execId === 'exec-abort') {
+        pollStarted.resolve();
+        // 保持挂起，等待外部 controller.abort()
+        return true;
+      }
+      return json(res, { id: execId, state: 'running', results: [] });
+    },
+    cancel: (_id, execId, res) => {
+      cancelled.push(execId);
+      return json(res, { id: execId, state: 'cancelled' });
+    },
+  });
+  t.after(steel.close);
+
+  const driver = new BrowserDriver({ ...driverOptions, baseUrl: steel.baseUrl, executionTimeoutMs: 5000 });
+  const controller = new AbortController();
+  const abortedRun = driver.act([{ command: 'reload' }], controller.signal);
+  await pollStarted.promise;
+  controller.abort();
+  await assert.rejects(() => abortedRun, (error: Error) => error.name === 'AbortError');
+  assert.deepEqual(cancelled, ['exec-abort']);
+
+  const [, actTool] = createBrowserTools(driver);
+  const stuck = await actTool.execute('stuck', { commands: [{ command: 'snapshot' }] }, undefined, undefined, {} as never);
+  assert.equal(stuck.isError, true);
+  assert.equal((stuck.details as any).summary.kind, 'browser_act');
+  assert.match(stuck.content.find(part => part.type === 'text')?.text ?? '', /长时间处于 running 状态/);
+  assert.deepEqual(cancelled, ['exec-abort', 'exec-stuck']);
+  await driver.dispose();
+});
+
+test('browser_act 端到端：timeoutSeconds: 60 经 validateToolArguments 放行并由 codec 返回修复 JSON（无 Received arguments）', async t => {
+  const steel = await mockSteel();
+  t.after(steel.close);
+  const driver = new BrowserDriver({ ...driverOptions, baseUrl: steel.baseUrl });
+  const [, actTool] = createBrowserTools(driver);
+  const validated = validateToolArguments(actTool as never, {
+    id: 'call-timeout-60',
+    name: 'browser_act',
+    type: 'toolCall',
+    arguments: {
+      commands: [
+        { command: 'eval', script: 'document.title', tab: 't294' },
+        { command: 'wait', download: true, timeoutSeconds: 60, tab: 't294' },
+      ],
+    },
+  });
+  const result = await actTool.execute('call-timeout-60', validated, undefined, undefined, {} as never);
+  assert.equal(result.isError, true);
+  const text = result.content.find(part => part.type === 'text')?.text ?? '';
+  assert.match(text, /invalid_request: commands\[1\]/);
+  assert.match(text, /timeoutSeconds 超出范围.*0\.1–50 秒/);
+  assert.match(text, /"timeoutSeconds": 50/);
+  assert.doesNotMatch(text, /Received arguments:/);
+  assert.deepEqual(steel.requests, []);
+});
+
+test('browser_act 默认在批后补轻量快照，按最近新标签定位并仅截断自动快照', async t => {
+  const batches: { commands: Record<string, unknown>[]; after?: string }[] = [];
+  const longSnapshot = 'X'.repeat(1100);
+  const steel = await mockSteel({
+    commands: (_id, body, res) => {
+      const commands = body.commands as Record<string, unknown>[];
+      batches.push({ commands, after: body.after as string | undefined });
+      const results = commands.map(command => {
+        if (command.command === 'click') return { command: 'click', ok: true, opened: ['t2', 't3'] };
+        if (command.command === 'tab') return { command: 'tab', ok: true, tabs: [{ tab: 't1' }, { tab: 't3' }] };
+        return { command: 'snapshot', ok: true, snapshot: longSnapshot };
+      });
+      return json(res, observeResponse({
+        results, next: `op_${batches.length}`,
+        page: { tab: commands[0].tab as string ?? 't1', url: 'https://example.com' },
+      }));
+    },
+  });
+  t.after(steel.close);
+  const driver = new BrowserDriver({ ...driverOptions, baseUrl: steel.baseUrl, maxCommandsPerBatch: 1, autoSnapshotMaxChars: 1000 });
+  const result = await driver.act([{ command: 'click', target: 'e1' }]);
+  assert.equal(result.outcomes.length, 1);
+  assert.deepEqual(result.observe, { applied: 'snapshot', targetTab: 't3', truncated: true });
+  assert.deepEqual(batches[1], {
+    commands: [{ command: 'snapshot', interactive: true, compact: true, tab: 't3' }], after: 'op_1',
+  });
+  assert.equal(result.observation.tab, 't3');
+  assert.deepEqual(result.observation.tabs.map(tab => tab.tab), ['t1', 't3']);
+  assert.equal(result.observation.snapshotText,
+    `${'X'.repeat(1000)}\n…（轻量快照已截断，原长 1100 字符；如需精查请用 snapshot(depth) 或 eval）`);
+  assert.equal(driver.lastObserved(), result.observation);
+  const explicit = await driver.act([{ command: 'snapshot', depth: 2, tab: 't3' }], undefined, { observe: 'snapshot' });
+  assert.deepEqual(explicit.observe, { requested: 'snapshot', applied: 'explicit' });
+  assert.equal(explicit.observation.snapshotText, longSnapshot);
+  assert.equal(batches.length, 4);
+  await driver.dispose();
+});
+
+test('browser_act both 按批尾最新帧补齐；补采失败留存回执、结果与已采集部分', async t => {
+  const batches: Record<string, unknown>[][] = [];
+  const steel = await mockSteel({
+    commands: (_id, body, res) => {
+      const commands = body.commands as Record<string, unknown>[];
+      batches.push(commands);
+      const results = commands.map(command => {
+        if (command.command === 'snapshot') return { command: 'snapshot', ok: true, snapshot: command.compact ? '轻量快照' : '显式快照' };
+        if (command.command === 'screenshot') return command.tab === 't1'
+          ? { command: 'screenshot', ok: false, error: { code: 'capture_failed', message: 'no image' } }
+          : { command: 'screenshot', ok: true, data: PNG_1PX };
+        if (command.command === 'tab') return { command: 'tab', ok: true, tabs: [{ tab: 't1' }] };
+        return { command: command.command as string, ok: true };
+      });
+      return json(res, observeResponse({ results, page: { tab: 't1', url: 'https://example.com' } }));
+    },
+  });
+  t.after(steel.close);
+  const driver = new BrowserDriver({ ...driverOptions, baseUrl: steel.baseUrl });
+  const [, actTool] = createBrowserTools(driver);
+  const partial = await actTool.execute('partial', { commands: [{ command: 'snapshot' }, { command: 'reload' }], observe: 'both' },
+    undefined, undefined, {} as never);
+  assert.notEqual(partial.isError, true);
+  assert.deepEqual(batches[1], [
+    { command: 'snapshot', interactive: true, compact: true, tab: 't1' },
+    { command: 'screenshot', format: 'png', tab: 't1' },
+  ]);
+  assert.deepEqual((partial.details as { summary: { observe: unknown } }).summary.observe,
+    { requested: 'both', applied: 'snapshot', targetTab: 't1', error: 'capture_failed — no image' });
+  const [receipt, observation] = partial.content;
+  assert(receipt.type === 'text' && observation.type === 'text');
+  assert.match(receipt.text, /reload: ok.*\n后观察补采失败：capture_failed/);
+  assert.match(observation.text, /轻量快照/);
+
+  const explicit = await driver.act([{ command: 'reload' }, { command: 'snapshot' }, { command: 'screenshot' }],
+    undefined, { observe: 'both' });
+  assert.deepEqual(explicit.observe, { requested: 'both', applied: 'explicit' });
+  assert.equal(explicit.observation.screenshot?.base64, PNG_1PX);
+  assert.equal(batches.length, 4);
+
+  const screenshot = await driver.act([{ command: 'screenshot' }], undefined, { observe: 'both' });
+  assert.deepEqual(batches[5], [{ command: 'snapshot', interactive: true, compact: true, tab: 't1' }]);
+  assert.deepEqual(screenshot.observe, { requested: 'both', applied: 'both', targetTab: 't1' });
+  assert.equal(screenshot.observation.screenshot?.base64, PNG_1PX);
+  await driver.dispose();
+});
+
+test('browser_act 跳过禁用、失败首动作、稳定只读批次与对话框；纪元前进时补采', async t => {
+  const batches: Record<string, unknown>[][] = [];
+  let epoch = 1;
+  let dialog = false;
+  let url = 'https://example.com';
+  const steel = await mockSteel({
+    commands: (_id, body, res) => {
+      const commands = body.commands as Record<string, unknown>[];
+      batches.push(commands);
+      const results = commands.map(command => command.command === 'click'
+        ? { command: 'click', ok: false, error: { code: 'stale_ref', message: 'stale' } }
+        : { command: command.command as string, ok: true, snapshot: '新页面',
+          tabs: [{ tab: 't1' }] });
+      return json(res, observeResponse({ results, epoch, page: { tab: 't1', url },
+        ...(dialog && { dialog: { id: 'd-1', type: 'alert', message: 'paused' } }) }));
+    },
+  });
+  t.after(steel.close);
+  const driver = new BrowserDriver({ ...driverOptions, baseUrl: steel.baseUrl });
+  const read = [{ command: 'get', what: 'title' }];
+  const none = await driver.act([{ command: 'reload' }], undefined, { observe: 'none' });
+  assert.deepEqual(none.observe, { requested: 'none', applied: 'none' });
+  assert.equal((await driver.act(read)).observe?.applied, 'none');
+  assert.equal((await driver.act([{ command: 'click', target: 'e1' }])).observe?.applied, 'none');
+  dialog = true;
+  assert.equal((await driver.act([{ command: 'reload' }], undefined, { observe: 'both' })).observe?.applied, 'none');
+  dialog = false;
+  url = 'about:blank';
+  assert.equal((await driver.act([{ command: 'reload' }], undefined, { observe: 'snapshot' })).observe?.applied, 'none');
+  assert.equal(batches.length, 5);
+  url = 'https://example.com';
+  epoch++;
+  assert.equal((await driver.act(read)).observe?.applied, 'snapshot');
+  assert.equal(batches[6][0].command, 'snapshot');
+  await driver.dispose();
+});
+
+test('execution 轮询期间遇到 410 清绑定并保留部分结果，且不重放整批命令', async t => {
+  let commandPosts = 0;
+  let sessionCount = 0;
+  const steel = await mockSteel({
+    create: res => { sessionCount += 1; json(res, { id: `s-${sessionCount}`, status: 'idle' }); },
+    commands: (_id, body, res) => {
+      commandPosts += 1;
+      const commands = body.commands as { command: string }[];
+      if (commands[0]?.command === 'click') {
+        return json(res, observeResponse({
+          id: 'exec-poll-410',
+          state: 'running',
+          ran: 1,
+          epoch: 2,
+          results: [{ command: 'click', ok: true }],
+          execution: { id: 'exec-poll-410', state: 'running', ran: 1 },
+        }));
+      }
+      return json(res, observeResponse({
+        results: commands.map(c => c.command === 'screenshot'
+          ? { command: 'screenshot', ok: true, format: 'png', data: PNG_1PX }
+          : c.command === 'tab'
+            ? { command: 'tab', ok: true, tabs: [{ tab: 't1', url: 'https://example.com' }] }
+            : { command: 'snapshot', ok: true, snapshot: '新会话快照' }),
+      }));
+    },
+    execution: (_sid, execId, res) => {
+      assert.equal(execId, 'exec-poll-410');
+      return json(res, { error: { code: 'session_ended', message: 'gone' } }, 410);
+    },
+  });
+  t.after(steel.close);
+  const driver = new BrowserDriver({ ...driverOptions, baseUrl: steel.baseUrl });
+  const result = await driver.act([
+    { command: 'click', target: 'e1' },
+    { command: 'fill', target: 'e2', text: 'hi' },
+  ]);
+  assert.equal(commandPosts, 1, 'poll 410 不重放已提交的批');
+  assert.equal(result.state, 'failed');
+  assert.equal(result.stopped?.code, 'session_ended');
+  assert.equal(result.outcomes.length, 1);
+  assert.equal(result.outcomes[0].command, 'click');
+  assert.equal(result.outcomes[0].ok, true);
+
+  const nextObs = await driver.observe();
+  assert.equal(sessionCount, 2, '旧绑定被清空，下次调用重建会话');
+  assert.equal(nextObs.snapshotText, '新会话快照');
+  await driver.dispose();
+});
+
+test('execution 轮询超时后调用 /cancel 并合并保留部分结果', async t => {
+  let cancelledId = '';
+  const steel = await mockSteel({
+    commands: (_id, _body, res) => json(res, observeResponse({
+      id: 'exec-partial',
+      state: 'running',
+      ran: 1,
+      results: [{ command: 'click', ok: true }],
+      execution: { id: 'exec-partial', state: 'running', ran: 1 },
+    })),
+    execution: (_sid, execId, res) => json(res, {
+      id: execId,
+      state: 'running',
+      ran: 2,
+      results: [{ command: 'click', ok: true }, { command: 'hover', ok: true }],
+      page: { tab: 't1', url: 'https://example.com' },
+    }),
+    cancel: (_sid, execId, res) => {
+      cancelledId = execId;
+      return json(res, { id: execId, state: 'cancelled', ran: 2, results: [] });
+    },
+  });
+  t.after(steel.close);
+  const driver = new BrowserDriver({ ...driverOptions, baseUrl: steel.baseUrl, executionTimeoutMs: 80 });
+  const [, actTool] = createBrowserTools(driver);
+  const res = await actTool.execute('partial-timeout', {
+    commands: [{ command: 'click', target: 'e1' }, { command: 'hover', target: 'e2' }],
+    observe: 'none',
+  }, undefined, undefined, {} as never);
+  assert.equal(cancelledId, 'exec-partial');
+  assert.equal(res.isError, true);
+  const summary = (res.details as { summary: { kind: string; stopped?: { code?: string }; outcomes: { command: string; ok: boolean }[] } }).summary;
+  assert.equal(summary.kind, 'browser_act');
+  assert.equal(summary.stopped?.code, 'execution_timeout');
+  assert.deepEqual(summary.outcomes.map(o => [o.command, o.ok]), [['click', true], ['hover', true]]);
+  await driver.dispose();
+});
+
+test('browser_act 丢弃变更前截图与非目标标签快照，按目标终态帧补采', async t => {
+  const batches: Record<string, unknown>[][] = [];
+  let phase = 'before_nav';
+  let currentTabs: { tab: string; url?: string; title?: string }[] = [{ tab: 't1' }];
+  const steel = await mockSteel({
+    commands: (_id, body, res) => {
+      const commands = body.commands as Record<string, unknown>[];
+      batches.push(commands);
+      if (commands.some(c => c.command === 'navigate')) {
+        currentTabs = [{ tab: 't1' }];
+        const results = commands.map(c => c.command === 'screenshot'
+          ? { command: 'screenshot', ok: true, format: 'png', data: PNG_1PX }
+          : { command: 'navigate', ok: true, url: 'https://next.example' });
+        return json(res, observeResponse({ results, page: { tab: 't1', url: 'https://next.example' } }));
+      }
+      if (commands.some(c => c.command === 'click')) {
+        currentTabs = [{ tab: 't1' }, { tab: 't2' }];
+        return json(res, observeResponse({
+          results: [
+            { command: 'click', ok: true, opened: ['t2'] },
+            { command: 'snapshot', ok: true, tab: 't1', snapshot: '旧页 t1 快照' },
+          ],
+          page: { tab: 't1', url: 'https://t1.example' },
+        }));
+      }
+      if (commands[0]?.command === 'tab') {
+        return json(res, observeResponse({
+          results: [{ command: 'tab', ok: true, tabs: currentTabs }],
+          page: { tab: currentTabs.at(-1)?.tab ?? 't1', url: 'https://t2.example' },
+        }));
+      }
+      const tab = commands[0]?.tab as string | undefined;
+      const results = commands.map(c => c.command === 'screenshot'
+        ? { command: 'screenshot', ok: true, format: 'png', data: PNG_1PX, tab }
+        : { command: 'snapshot', ok: true, snapshot: `fresh-${tab ?? phase}`, tab });
+      return json(res, observeResponse({
+        results,
+        page: { tab: tab ?? 't1', url: tab === 't2' ? 'https://t2.example' : 'https://next.example' },
+      }));
+    },
+  });
+  t.after(steel.close);
+  const driver = new BrowserDriver({ ...driverOptions, baseUrl: steel.baseUrl });
+
+  const noObsNav = await driver.act([
+    { command: 'screenshot' },
+    { command: 'navigate', url: 'https://next.example' },
+  ], undefined, { observe: 'none' });
+  assert.deepEqual(noObsNav.observe, { requested: 'none', applied: 'none' });
+  assert.equal(noObsNav.observation.screenshot, undefined, 'navigate 前截图应被丢弃');
+
+  const autoNav = await driver.act([
+    { command: 'screenshot' },
+    { command: 'navigate', url: 'https://next.example' },
+  ]);
+  assert.deepEqual(autoNav.observe, { applied: 'snapshot', targetTab: 't1' });
+  assert.equal(autoNav.observation.screenshot, undefined, '不会误复用 navigate 前截图');
+  assert.equal(autoNav.observation.snapshotText, 'fresh-t1');
+
+  const crossTab = await driver.act([
+    { command: 'click', target: 'e1', tab: 't1' },
+    { command: 'snapshot', tab: 't1' },
+  ], undefined, { observe: 'both' });
+  assert.equal(batches.some(b =>
+    b.length === 2
+    && b[0]?.command === 'snapshot' && b[0]?.tab === 't2'
+    && b[1]?.command === 'screenshot' && b[1]?.tab === 't2'), true);
+  assert.deepEqual(crossTab.observe, { requested: 'both', applied: 'both', targetTab: 't2' });
+  assert.equal(crossTab.observation.tab, 't2');
+  assert.equal(crossTab.observation.snapshotText, 'fresh-t2');
+  assert.equal(crossTab.observation.screenshot?.base64, PNG_1PX);
+  await driver.dispose();
+});
+
+test('首动作失败即使 epoch 递增也跳过补采；tab(new) 从 result.tab 定位补采', async t => {
+  const batches: Record<string, unknown>[][] = [];
+  let epoch = 1;
+  const steel = await mockSteel({
+    commands: (_id, body, res) => {
+      const commands = body.commands as Record<string, unknown>[];
+      batches.push(commands);
+      if (commands[0]?.command === 'click') {
+        epoch += 1;
+        return json(res, observeResponse({
+          epoch,
+          results: [{ command: 'click', ok: false, error: { code: 'stale_ref', message: 'bad' } }],
+          page: { tab: 't1', url: 'https://example.com' },
+        }));
+      }
+      if (commands[0]?.command === 'tab' && commands[0]?.action === 'new') {
+        return json(res, observeResponse({
+          epoch,
+          results: [{ command: 'tab', ok: true, tab: 't9' }],
+          page: { tab: 't1', url: 'https://example.com' },
+        }));
+      }
+      if (commands[0]?.command === 'tab') {
+        return json(res, observeResponse({
+          epoch,
+          results: [{ command: 'tab', ok: true, tabs: [{ tab: 't1' }, { tab: 't9' }] }],
+          page: { tab: 't9', url: 'https://t9.example' },
+        }));
+      }
+      const tab = commands[0]?.tab as string | undefined;
+      return json(res, observeResponse({
+        epoch,
+        results: [{ command: 'snapshot', ok: true, snapshot: 't9-snapshot', tab }],
+        page: { tab: tab ?? 't1', url: 'https://t9.example' },
+      }));
+    },
+  });
+  t.after(steel.close);
+  const driver = new BrowserDriver({ ...driverOptions, baseUrl: steel.baseUrl });
+  const failed = await driver.act([{ command: 'click', target: 'e1' }]);
+  assert.deepEqual(failed.observe, { applied: 'none' });
+  assert.equal(batches.length, 1);
+
+  const openedTab = await driver.act([{ command: 'tab', action: 'new' }]);
+  assert.deepEqual(openedTab.observe, { applied: 'snapshot', targetTab: 't9' });
+  assert.equal(batches.some(b => b.length === 1 && b[0]?.command === 'snapshot' && b[0]?.tab === 't9'), true);
+  await driver.dispose();
+});
+
+test('tab(list) 与成功 wait(download) 不触发 JPEG 预览截图', async t => {
+  const steel = await mockSteel({
+    commands: (_id, body, res) => {
+      const commands = body.commands as { command: string }[];
+      const results = commands.map(c => c.command === 'wait'
+        ? { command: 'wait', ok: true, file: 'report.pdf', bytes: 12 }
+        : c.command === 'tab'
+          ? { command: 'tab', ok: true, tabs: [{ tab: 't1', url: 'https://example.com' }] }
+          : { command: c.command, ok: true });
+      return json(res, observeResponse({ results, page: { tab: 't1', url: 'https://example.com' } }));
+    },
+    files: (method, _sid, rest, res) => {
+      if (method === 'GET' && rest === '') return json(res, { files: [] });
+      if (method === 'GET') { res.writeHead(200); res.end('pdf-bytes'); return true; }
+      return false;
+    },
+  });
+  t.after(steel.close);
+  const driver = new BrowserDriver({ ...driverOptions, baseUrl: steel.baseUrl, stagingDir: staging(t) });
+  const [, actTool] = createBrowserTools(driver);
+
+  const listRes = await actTool.execute('list', { commands: [{ command: 'tab', action: 'list' }] }, undefined, undefined, {} as never);
+  const dlRes = await actTool.execute('dl', {
+    commands: [{ command: 'wait', download: true, timeoutSeconds: 5 }],
+  }, undefined, undefined, {} as never);
+
+  assert.equal((listRes.details as { previewScreenshot?: unknown }).previewScreenshot, undefined);
+  assert.equal((dlRes.details as { previewScreenshot?: unknown }).previewScreenshot, undefined);
+  const jpegShots = steel.requests.filter(r => r.path.endsWith('/commands')
+    && r.body.toString('utf8').includes('"format":"jpeg"'));
+  assert.deepEqual(jpegShots, []);
   await driver.dispose();
 });

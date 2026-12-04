@@ -7,6 +7,7 @@ import { Markdown } from './Markdown';
 import { useObservation } from '../device/useObservation';
 import { duration, formatCost, toolLabels, type ToolCall } from './projection';
 import { TRACE_PILLS, type ContentBlock, type TraceEntry } from './trace';
+import { UsageTrendChart } from './UsageTrendChart';
 
 /** 详情面板用的完整 JSON；空值返回空串。 */
 const jsonText = (value: unknown) => {
@@ -103,6 +104,77 @@ function SectionJump({ title, onClick, href }: { title: string; onClick?(): void
 
 const nf = new Intl.NumberFormat('en-US');
 const pct = (part: number, total: number) => total > 0 ? `${(part / total * 100).toFixed(1)}%` : '—';
+
+type ModelProjection = NonNullable<NonNullable<TraceEntry['model']>['projection']>;
+type ModelPrefixComparison = NonNullable<NonNullable<TraceEntry['model']>['prefixComparison']>;
+interface BrowserObserveSummary {
+  requested?: string;
+  applied: string;
+  truncated?: boolean;
+  targetTab?: string;
+  error?: string;
+}
+
+function projectionModeText(decision?: ModelProjection['decision']): string | undefined {
+  if (!decision) return undefined;
+  if (decision.mode === 'tail_phone') return '队尾去图';
+  if (decision.mode === 'watermark_sweep') {
+    const reclaimed = [
+      decision.reclaimedImages > 0 ? `${decision.reclaimedImages} 图` : '',
+      decision.reclaimedSnapshots > 0 ? `${decision.reclaimedSnapshots} 份大快照` : '',
+      (decision.reclaimedBashOutputs ?? 0) > 0 ? `${decision.reclaimedBashOutputs} 份命令输出` : '',
+    ].filter(Boolean).join(' / ');
+    return reclaimed ? `水位线批量清理（清理 ${reclaimed}）` : '水位线批量清理';
+  }
+  if (decision.mode === 'steady') return '沿用已锁定水位线';
+  return undefined;
+}
+
+function projectionText(projection: ModelProjection): string {
+  const base = `文本 ${byteSize(projection.textBytesBefore)} → ${byteSize(projection.textBytesAfter)}，图片 ${projection.imagesBefore} → ${projection.imagesAfter} 张`;
+  const mode = projectionModeText(projection.decision);
+  return mode ? `${mode} · ${base}` : base;
+}
+
+function prefixStabilityText(pc: ModelPrefixComparison): string {
+  if (!pc.staticMatches) return '静态前缀变化';
+  if (pc.firstChangedItem !== null) return `条目 #${pc.firstChangedItem} 处改写（前 ${pc.unchangedItems}/${pc.previousItems} 条不变）`;
+  if (pc.currentItems < pc.previousItems) return `前缀缩短（保留前 ${pc.unchangedItems}/${pc.previousItems} 条）`;
+  if (pc.currentItems === pc.previousItems) return `完全一致（前 ${pc.previousItems} 条不变）`;
+  return `纯追加（前 ${pc.previousItems} 条不变）`;
+}
+
+function parseBrowserObserve(result: unknown): BrowserObserveSummary | undefined {
+  if (!result || typeof result !== 'object' || Array.isArray(result)) return undefined;
+  const raw = (result as { observe?: unknown }).observe;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const obs = raw as Record<string, unknown>;
+  if (typeof obs.applied !== 'string') return undefined;
+  return {
+    ...(typeof obs.requested === 'string' ? { requested: obs.requested } : {}),
+    applied: obs.applied,
+    ...(typeof obs.truncated === 'boolean' ? { truncated: obs.truncated } : {}),
+    ...(typeof obs.targetTab === 'string' ? { targetTab: obs.targetTab } : {}),
+    ...(typeof obs.error === 'string' ? { error: obs.error } : {}),
+  };
+}
+
+function browserObserveText(observe: BrowserObserveSummary): string {
+  const label = observe.applied === 'both' ? '快照 + 截图'
+    : observe.applied === 'snapshot' ? '轻量快照'
+    : observe.applied === 'explicit' ? '批内显式观察'
+    : observe.applied === 'none' ? '未附带'
+    : observe.applied;
+  const source = observe.applied !== 'explicit'
+    ? (observe.requested ? '（模型指定）' : '（自动）')
+    : '';
+  const extras = [
+    observe.targetTab ? observe.targetTab : '',
+    observe.truncated ? '已截断' : '',
+    observe.error ? `失败：${observe.error}` : '',
+  ].filter(Boolean);
+  return `${label}${source}${extras.length ? ` · ${extras.join(' · ')}` : ''}`;
+}
 
 /** 口径提示：portal 到 body 的浮层气泡，悬停/聚焦即现、点击可钉住，位置随图标、自动上下翻转。 */
 function InfoTip({ label, text }: { label: string; text: string }) {
@@ -379,6 +451,8 @@ export function TraceSidebar({ conversationId, entry, onClose, onObservation, to
   // 观察工具（如 phone_observe）的单张截图预览：模型收到的截图即返回本体。
   const observeShot = entry.kind === 'tool' && card?.tool !== 'phone_tap'
     ? card?.afterObservation ?? card?.observation : undefined;
+  const browserObserve = entry.kind === 'tool' && card?.tool === 'browser_act'
+    ? parseBrowserObserve(card.result) : undefined;
   return <aside className="trace-sidebar" aria-label="调用详情">
     <div className="trace-detail-head">
       <span className={`trace-pill ${entry.kind}`}>{TRACE_PILLS[entry.kind]}</span>
@@ -397,6 +471,7 @@ export function TraceSidebar({ conversationId, entry, onClose, onObservation, to
           <Section>
             <Kv k="层级">{LEVEL_TEXT[entry.kind]}</Kv>
             <Kv k="状态"><span className={`trace-badge ${badge.cls}`}>{badge.text}</span></Kv>
+            {browserObserve && <Kv k="后观察">{browserObserveText(browserObserve)}</Kv>}
             {/* model 的计时见「请求计时」小节，工具的见「计时」小节，此处不重复 */}
             {entry.kind !== 'model' && entry.kind !== 'tool' && <>
               <Kv k="开始时间">{clock(entry.at)}</Kv>
@@ -405,7 +480,8 @@ export function TraceSidebar({ conversationId, entry, onClose, onObservation, to
             {entry.kind === 'model' && <>
               <Kv k="模型">{model?.name || '—'}</Kv>
               <Kv k="Token"><strong>{Number(usage.totalTokens) || (Number(usage.input) || 0) + (Number(usage.output) || 0) + (Number(usage.cacheRead) || 0) + (Number(usage.cacheWrite) || 0)} tok</strong></Kv>
-              {model?.projection && <Kv k="上下文投影">文本 {byteSize(model.projection.textBytesBefore)} → {byteSize(model.projection.textBytesAfter)}，图片 {model.projection.imagesBefore} → {model.projection.imagesAfter} 张</Kv>}
+              {model?.projection && <Kv k="上下文投影">{projectionText(model.projection)}</Kv>}
+              {model?.prefixComparison && <Kv k="前缀稳定性">{prefixStabilityText(model.prefixComparison)}</Kv>}
             </>}
             {entry.kind === 'harness' && entry.note && <Kv k="说明">{entry.note}</Kv>}
           </Section>
@@ -494,6 +570,12 @@ export function TraceSidebar({ conversationId, entry, onClose, onObservation, to
       {activeTab === '用量' && entry.kind === 'model' && <>
         <UsageBlock title="本次请求用量" data={usage} />
         <UsageBlock title="会话累计" data={model?.cumulativeUsage} />
+        <UsageTrendChart
+          entries={toolEntries ?? [entry]}
+          currentEntryId={entry.id}
+          currentRound={model?.round}
+          onJumpToEntry={onJumpToEntry}
+        />
       </>}
       {activeTab === '返回' && entry.kind === 'tool' && <Section title="模型收到的返回">
         <div className="trace-model-output">

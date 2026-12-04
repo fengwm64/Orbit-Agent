@@ -435,6 +435,66 @@ describe('TraceSidebar 调用详情侧边栏', () => {
     expect(sidebar).toHaveTextContent('图片 5 → 1 张');
   });
 
+  it('模型条目概述显示方案 B 投影模式与前缀稳定性诊断', () => {
+    const appendEntry: TraceEntry = { id: 'model-append', kind: 'model', at: Date.parse('2026-01-01T00:00:04.000Z'), offset: 4000,
+      model: { name: 'deepseek-flash', no: 2,
+        projection: {
+          textBytesBefore: 20480, textBytesAfter: 10240, imagesBefore: 7, imagesAfter: 1,
+          decision: {
+            mode: 'watermark_sweep', triggered: true, reason: 'image_watermark',
+            imageWatermarkBefore: 24, domWatermarkBefore: 24, tailPrunedCount: 0,
+            reclaimedImages: 6, reclaimedSnapshots: 2, reclaimedEstimatedTokens: 9200,
+            estimatedContextTokens: 32000, contextBudgetTokens: 160000, maxUnprunedImages: 10, cacheRatio: 50,
+          },
+        },
+        prefixComparison: { staticMatches: true, unchangedItems: 20, previousItems: 20, currentItems: 22, firstChangedItem: null } } };
+    const { rerender } = render(<TraceSidebar conversationId="c" entry={appendEntry} onClose={noop} onObservation={noop} />);
+    const sidebar = document.querySelector('.trace-sidebar')!;
+    expect(sidebar).toHaveTextContent('水位线批量清理（清理 6 图 / 2 份大快照）');
+    expect(sidebar).toHaveTextContent('前缀稳定性');
+    expect(sidebar).toHaveTextContent('纯追加（前 20 条不变）');
+
+    const rewrittenEntry: TraceEntry = { id: 'model-rewrite', kind: 'model', at: Date.parse('2026-01-01T00:00:05.000Z'), offset: 5000,
+      model: { name: 'deepseek-flash', no: 3,
+        prefixComparison: { staticMatches: true, unchangedItems: 19, previousItems: 81, currentItems: 83, firstChangedItem: 19 } } };
+    rerender(<TraceSidebar conversationId="c" entry={rewrittenEntry} onClose={noop} onObservation={noop} />);
+    expect(sidebar).toHaveTextContent('条目 #19 处改写（前 19/81 条不变）');
+
+    const shortenedEntry: TraceEntry = { id: 'model-short', kind: 'model', at: Date.parse('2026-01-01T00:00:06.000Z'), offset: 6000,
+      model: { name: 'deepseek-flash', no: 4,
+        prefixComparison: { staticMatches: true, unchangedItems: 12, previousItems: 20, currentItems: 14, firstChangedItem: null } } };
+    rerender(<TraceSidebar conversationId="c" entry={shortenedEntry} onClose={noop} onObservation={noop} />);
+    expect(sidebar).toHaveTextContent('前缀缩短（保留前 12/20 条）');
+
+    const identicalEntry: TraceEntry = { id: 'model-identical', kind: 'model', at: Date.parse('2026-01-01T00:00:07.000Z'), offset: 7000,
+      model: { name: 'deepseek-flash', no: 5,
+        prefixComparison: { staticMatches: true, unchangedItems: 14, previousItems: 14, currentItems: 14, firstChangedItem: null } } };
+    rerender(<TraceSidebar conversationId="c" entry={identicalEntry} onClose={noop} onObservation={noop} />);
+    expect(sidebar).toHaveTextContent('完全一致（前 14 条不变）');
+  });
+
+  it('browser_act 工具条目概述显示后观察补采形态与目标标签页', () => {
+    const requestedCard: ToolCall = {
+      key: 't1:b1', callId: 'b1', tool: 'browser_act',
+      args: { commands: [{ command: 'click', target: 'e12' }], observe: 'both' },
+      result: { kind: 'browser_act', observe: { requested: 'both', applied: 'both', targetTab: 't298', truncated: true } },
+      summary: 'Example · example.com', initialSummary: '点击元素 e12 · 请求快照和截图',
+      startedAt: '2026-01-01T00:00:02.000Z', status: 'done', durationMs: 320, taps: [],
+    };
+    const { rerender } = render(<TraceSidebar conversationId="c" entry={{ id: 't1:b1', kind: 'tool', card: requestedCard }} onClose={noop} onObservation={noop} />);
+    const sidebar = document.querySelector('.trace-sidebar')!;
+    expect(sidebar).toHaveTextContent('后观察');
+    expect(sidebar).toHaveTextContent('快照 + 截图（模型指定） · t298 · 已截断');
+
+    const autoCard: ToolCall = {
+      ...requestedCard, key: 't1:b2', callId: 'b2',
+      args: { commands: [{ command: 'click', target: 'e12' }] },
+      result: { kind: 'browser_act', observe: { applied: 'snapshot', targetTab: 't297' } },
+    };
+    rerender(<TraceSidebar conversationId="c" entry={{ id: 't1:b2', kind: 'tool', card: autoCard }} onClose={noop} onObservation={noop} />);
+    expect(sidebar).toHaveTextContent('轻量快照（自动） · t297');
+  });
+
   it('未选中条目：空态占位且无关闭按钮', () => {
     render(<TraceSidebar conversationId="c" onClose={noop} onObservation={noop} />);
     const sidebar = document.querySelector('.trace-sidebar')!;
@@ -463,5 +523,116 @@ describe('TraceSidebar 调用详情侧边栏', () => {
     expect(sidebar).toHaveTextContent('Request timed out.');
     await user.click(screen.getByRole('tab', { name: '预览' }));
     expect(sidebar).toHaveTextContent('Request timed out.');
+  });
+
+  it('用量标签页展示逐请求输入与缓存趋势图、骤降标注、点击跳转与放大预览', async () => {
+    const user = userEvent.setup();
+    const m1: TraceEntry = {
+      id: 'm-1', kind: 'model', at: 1000, offset: 0,
+      model: { name: 'deepseek-chat', no: 1, round: 1, usage: { input: 200, cacheRead: 9800 } },
+    };
+    const m2: TraceEntry = {
+      id: 'm-2', kind: 'model', at: 2000, offset: 1000,
+      model: {
+        name: 'deepseek-chat', no: 2, round: 1,
+        usage: { input: 5000, cacheRead: 5000 },
+        prefixComparison: { staticMatches: true, unchangedItems: 19, previousItems: 25, currentItems: 27, firstChangedItem: 19 },
+      },
+    };
+    const m3: TraceEntry = {
+      id: 'm-3', kind: 'model', at: 3000, offset: 2000,
+      model: { name: 'deepseek-chat', no: 3, round: 2, usage: { input: 300, cacheRead: 11700 } },
+    };
+    const m4: TraceEntry = {
+      id: 'm-4', kind: 'model', at: 4000, offset: 3000,
+      model: {
+        name: 'deepseek-chat', no: 4, round: 2,
+        usage: { input: 6000, cacheRead: 6000 },
+        projection: {
+          textBytesBefore: 20000, textBytesAfter: 8000, imagesBefore: 4, imagesAfter: 0,
+          decision: {
+            mode: 'watermark_sweep', triggered: true, reason: 'image_watermark',
+            imageWatermarkBefore: 12, domWatermarkBefore: 12, bashWatermarkBefore: 12, tailPrunedCount: 0,
+            reclaimedImages: 4, reclaimedSnapshots: 1, reclaimedBashOutputs: 3, reclaimedEstimatedTokens: 6000,
+            estimatedContextTokens: 12000, contextBudgetTokens: 160000, maxUnprunedImages: 8, cacheRatio: 10,
+          },
+        },
+        projectionDecision: {
+          mode: 'watermark_sweep', triggered: true, reason: 'image_watermark',
+          imageWatermarkBefore: 12, domWatermarkBefore: 12, bashWatermarkBefore: 12, tailPrunedCount: 0,
+          reclaimedImages: 4, reclaimedSnapshots: 1, reclaimedBashOutputs: 3, reclaimedEstimatedTokens: 6000,
+          estimatedContextTokens: 12000, contextBudgetTokens: 160000, maxUnprunedImages: 8, cacheRatio: 10,
+        },
+      },
+    };
+    const m5: TraceEntry = {
+      id: 'm-5', kind: 'model', at: 5000, offset: 4000,
+      model: { name: 'deepseek-chat', no: 5, round: 2, usage: { input: 200, cacheRead: 11800 } },
+    };
+    const m6: TraceEntry = {
+      id: 'm-6', kind: 'model', at: 6000, offset: 5000,
+      model: {
+        name: 'deepseek-chat', no: 6, round: 2,
+        usage: { input: 15000, cacheRead: 12000 },
+        prefixComparison: { staticMatches: true, unchangedItems: 30, previousItems: 30, currentItems: 33, firstChangedItem: null },
+      },
+    };
+    const onJump = vi.fn();
+    const { rerender } = render(
+      <TraceSidebar
+        conversationId="c"
+        entry={m2}
+        toolEntries={[m1, m2, m3, m4, m5, m6]}
+        onJumpToEntry={onJump}
+        onClose={noop}
+        onObservation={noop}
+      />,
+    );
+    await user.click(screen.getByRole('tab', { name: '用量' }));
+    const sidebar = document.querySelector('.trace-sidebar')!;
+    expect(sidebar).toHaveTextContent('逐请求输入与缓存趋势');
+    expect(sidebar).toHaveTextContent('至第 1 轮');
+    expect(sidebar).toHaveTextContent('1 次骤降');
+    expect(sidebar).toHaveTextContent('条目 #19 处改写');
+    expect(sidebar).not.toHaveTextContent('水位线清理');
+    expect(sidebar.querySelectorAll('.usage-trend-drop-chip')).toHaveLength(1);
+
+    rerender(
+      <TraceSidebar
+        conversationId="c"
+        entry={m4}
+        toolEntries={[m1, m2, m3, m4, m5, m6]}
+        onJumpToEntry={onJump}
+        onClose={noop}
+        onObservation={noop}
+      />,
+    );
+    expect(sidebar).toHaveTextContent('3 份命令输出');
+    await user.click(screen.getByRole('tab', { name: '用量' }));
+    expect(sidebar).toHaveTextContent('至第 2 轮');
+    expect(sidebar).toHaveTextContent('2 次骤降');
+    expect(sidebar).toHaveTextContent('1 次大输出追加');
+    expect(sidebar).toHaveTextContent('Cache Read');
+    expect(sidebar).toHaveTextContent('Uncached Input');
+    expect(sidebar).toHaveTextContent('Cache 命中率 (%)');
+    expect(sidebar).toHaveTextContent('缓存骤降与大输出标注');
+    expect(sidebar).toHaveTextContent('改写@19');
+    expect(sidebar).toHaveTextContent('条目 #19 处改写');
+    expect(sidebar).toHaveTextContent('水位线清理');
+    expect(sidebar).toHaveTextContent('大输出追加');
+
+    const chips = sidebar.querySelectorAll<HTMLButtonElement>('.usage-trend-drop-chip');
+    expect(chips).toHaveLength(3);
+    expect(chips[2].dataset.kind).toBe('large_append');
+    await user.click(chips[0]);
+    expect(onJump).toHaveBeenCalledTimes(1);
+    expect(onJump).toHaveBeenCalledWith(m2);
+
+    await user.click(screen.getByRole('button', { name: '放大查看趋势图' }));
+    const dialog = screen.getByRole('dialog', { name: '放大查看逐请求输入与缓存趋势' });
+    expect(dialog).toHaveTextContent('逐请求输入与缓存趋势');
+    expect(dialog).toHaveTextContent('至第 2 轮');
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: '放大查看逐请求输入与缓存趋势' })).toBeNull();
   });
 });

@@ -148,8 +148,6 @@ test('严格拒绝每条命令的多余键、缺失字段、非法枚举和嵌�
     [{ command: 'upload', target: 'e1', files: [''] }, 'files'],
     [{ command: 'drag', target: 'e2', source: 'e1', expect: {} }, 'expect'],
     [{ command: 'wait', text: '' }, 'text'],
-    [{ command: 'wait', seconds: 31 }, 'seconds'],
-    [{ command: 'eval', script: '1', timeoutSeconds: 51 }, 'timeoutSeconds'],
     [{ command: 'scroll', amount: 0 }, 'amount'],
     [{ command: 'mouse', action: 'move', x: Infinity }, 'x'],
   ] as const) {
@@ -170,6 +168,17 @@ test('严格拒绝每条命令的多余键、缺失字段、非法枚举和嵌�
   assert.ok(readableSignature.includes('frame (iframe locator 或 1–8 项数组)'));
   assert.ok(readableSignature.includes('expect ({ role?, name? })'));
   assert.doesNotMatch(readableSignature, /\/\\S\//);
+});
+
+test('wait 与 eval 秒数越界时给出范围说明与钳制后的修复 JSON', () => {
+  checkRepair({ command: 'wait', seconds: 31 }, /seconds 超出范围.*0\.1–30 秒/,
+    { command: 'wait', seconds: 30 });
+  checkRepair({ command: 'wait', seconds: 0 }, /seconds 超出范围.*0\.1–30 秒/,
+    { command: 'wait', seconds: 0.1 });
+  checkRepair({ command: 'wait', download: true, timeoutSeconds: 60, tab: 't294' }, /timeoutSeconds 超出范围.*0\.1–50 秒/,
+    { command: 'wait', download: true, timeoutSeconds: 50, tab: 't294' });
+  checkRepair({ command: 'eval', script: '1', timeoutSeconds: 51 }, /timeoutSeconds 超出范围.*0\.1–50 秒/,
+    { command: 'eval', script: '1', timeoutSeconds: 50 });
 });
 
 test('实测 29 条命令、locator、frame 和 expect 的合法形态通过校验', () => {
@@ -269,4 +278,14 @@ test('运行时提示按实际命令给出指定标签页、附件下载与遮�
   const covered = { command: 'click', error: { code: 'not_actionable', message: 'covered by another element' } };
   assert.match(formatOutcomeErrorHint(covered, click, [click], 0), /浮层遮挡/);
   assert.match(formatOutcomeErrorHint({ ...covered, error: { ...covered.error, message: '', reason: 'covered' } }, click, [click], 0), /浮层遮挡/);
+});
+
+test('下载等待超时根据前序成功回执区分新标签页与未触发下载', () => {
+  const commands = [{ command: 'click', target: 'e1' }, { command: 'get', what: 'title' }, { command: 'wait', download: true }];
+  const outcome = { command: 'wait', error: { code: 'timeout', message: 'no download' } };
+  const earlierTab = [{ ok: true, opened: ['t2'] }, { ok: true }, { ok: false }];
+  const failedTab = [{ ok: false, opened: ['t2'] }, { ok: true }, { ok: false }];
+  assert.match(formatOutcomeErrorHint(outcome, commands[2], commands, 2, earlierTab), /新标签页.*target="_blank".*browser_observe/);
+  assert.match(formatOutcomeErrorHint(outcome, commands[2], commands, 2, failedTab), /未触发文件下载.*验证页或错误页/);
+  assert.equal(formatOutcomeErrorHint(outcome, { command: 'wait', seconds: 1 }, commands, 2, earlierTab), '');
 });

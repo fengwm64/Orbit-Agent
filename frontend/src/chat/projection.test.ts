@@ -207,6 +207,19 @@ describe('conversation projection', () => {
     expect(describeArgs('computer_write', { path: 'report.md', content: 'a\nb\nc' })).toBe('report.md · 3 行');
     expect(describeArgs('computer_edit', { path: 'app.ts' })).toBe('app.ts');
     expect(describeArgs('browser_act', { action: 'navigate', url: 'https://example.com' })).toBe('访问 example.com');
+    expect(describeArgs('browser_act', { commands: [{ command: 'click', target: 'e12' }] })).toBe('点击元素 e12');
+    expect(describeArgs('browser_act', { commands: [{ command: 'click', target: 'e12' }], observe: 'both' })).toBe('点击元素 e12 · 请求快照和截图');
+    expect(describeArgs('browser_act', { commands: [{ command: 'click', target: 'e12' }], observe: 'snapshot' })).toBe('点击元素 e12 · 请求快照');
+    expect(describeArgs('browser_act', { commands: [{ command: 'click', target: 'e12' }], observe: 'none' })).toBe('点击元素 e12 · 跳过补采');
+    expect(describeArgs('browser_act', { commands: [{ command: 'navigate', url: 'https://example.com' }, { command: 'click', target: 'e1' }], observe: 'both' })).toBe('访问 example.com 等 2 步 · 请求快照和截图');
+    expect(describeArgs('artifact_save', { browserDownload: 'raw.pdf', fileName: '目录.pdf' })).toBe('目录.pdf');
+    expect(describeArgs('artifact_save', { browserDownload: 'raw.pdf' })).toBe('raw.pdf');
+    expect(describeArgs('artifact_save', { computerPath: '/workspace/a.txt' })).toBe('/workspace/a.txt');
+    expect(describeArgs('artifact_save', { phoneObservationId: 'obs-1' })).toBe('obs-1');
+    expect(describeArgs('artifact_deliver', { computerPath: '/workspace/a.txt', fileName: '报告.txt', title: '交付标题' })).toBe('报告.txt');
+    expect(describeArgs('artifact_deliver', { artifactId: 'art-1', title: '交付标题' })).toBe('交付标题');
+    expect(describeArgs('artifact_deliver', { browserDownload: 'down.zip' })).toBe('down.zip');
+    expect(describeArgs('artifact_deliver', { artifactId: 'art-1' })).toBe('art-1');
   });
 
   it('buildReplyBlocks 按时间顺序切分交错的 thinking/tool → text → tool → final text 与块级环境气泡', () => {

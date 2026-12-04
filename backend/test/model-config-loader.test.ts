@@ -99,3 +99,24 @@ test('modelProvider 对未配置模型报错', () => {
   assert.equal(modelProvider(config, 'deepseek-flash'), 'deepseek');
   assert.throws(() => modelProvider(config, 'unknown-model'), /未在 models.toml 中配置/);
 });
+
+test('defaultThinkingLevel 为 deepseek-flash 配置为 high，非法值或不支持档位报错', () => {
+  const config = loadModelConfig();
+  const deepseek = config.entries.find(entry => entry.id === 'deepseek-flash')!;
+  const luna = config.entries.find(entry => entry.id === 'gpt-6-luna')!;
+  assert.equal(deepseek.defaultThinkingLevel, 'high');
+  assert.equal(luna.defaultThinkingLevel, undefined);
+  assert.equal((deepseek.definition as unknown as Record<string, unknown>).defaultThinkingLevel, undefined);
+
+  withToml(`
+    [[providers.deepseek.models]]
+    id = "deepseek-flash"
+    defaultThinkingLevel = "turbo"
+  `, path => assert.throws(() => loadModelConfig(path), /defaultThinkingLevel 无效/));
+
+  withToml(`
+    [[providers.deepseek.models]]
+    id = "deepseek-flash"
+    defaultThinkingLevel = "medium"
+  `, path => assert.throws(() => loadModelConfig(path), /不在该模型支持的档位/));
+});

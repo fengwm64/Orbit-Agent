@@ -5,6 +5,7 @@ import { writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
+import { validateToolArguments } from '@earendil-works/pi-ai';
 import { ArtifactStore, MAX_ARTIFACT_BYTES } from '../src/artifacts/store.js';
 import { createArtifactTools } from '../src/tools/artifacts.js';
 import { GUEST_WORKSPACE } from '../src/computer/driver.js';
@@ -172,44 +173,50 @@ const shot = (snapshotId: string): PhoneScreenshot => ({
 const textOf = (result: { content: { type: string; text?: string }[] }) =>
   (result.content.find(part => part.type === 'text') as { text: string } | undefined)?.text ?? '';
 
-test('artifact_save 三来源：browser_download / computer_file / phone_observation', async () => {
+test('artifact_save 三来源（扁平参数）：browserDownload / computerPath / phoneObservationId', async () => {
   const root = await mkdtemp(join(tmpdir(), 'orbit-tools-'));
   try {
     const { store, computer, browser, tools, setPhoneShot } = await toolsFor(root);
     const save = tools.find(tool => tool.name === 'artifact_save')!;
-    // ① browser_download：暂存文件已由取件写盘。
+    // ① browserDownload：暂存文件已由取件写盘，支持 fileName 覆盖存储名。
     const staged = join(root, 'staged-report.csv');
     await writeFile(staged, 'a,b,c\n1,2,3');
     browser.downloads.set('report.csv', staged);
-    const fromDownload = await save.execute('r1', { source: 'browser_download', browserDownload: { name: 'report.csv' } }, undefined, undefined, context);
+    const fromDownload = await save.execute('r1', { browserDownload: 'report.csv', fileName: '成绩表.csv' }, undefined, undefined, context);
     assert(!fromDownload.isError, '下载产物存入成功');
-    assert.match(textOf(fromDownload), /report\.csv（artifactId [0-9a-f-]+，11B，来源 browser）/);
-    // ② computer_file：stat → read → put。
+    assert.match(textOf(fromDownload), /成绩表\.csv（artifactId [0-9a-f-]+，11B，来源 browser）/);
+    // ② computerPath：stat → read → put。
     computer.files.set(`${GUEST_WORKSPACE}/data.json`, Buffer.from('{"ok":true}'));
-    const fromFile = await save.execute('r2', { source: 'computer_file', computerFile: { path: `${GUEST_WORKSPACE}/data.json` } }, undefined, undefined, context);
+    const fromFile = await save.execute('r2', { computerPath: `${GUEST_WORKSPACE}/data.json` }, undefined, undefined, context);
     assert(!fromFile.isError);
     assert.match(textOf(fromFile), /data.json.*来源 computer/);
     assert.deepEqual(computer.calls.stat, [`${GUEST_WORKSPACE}/data.json`], '先 stat 再读');
-    // ③ phone_observation：observationId 命中当前观察帧。
+    // ③ phoneObservationId：observationId 命中当前观察帧。
     setPhoneShot(shot('snap-1'));
-    const fromPhone = await save.execute('r3', { source: 'phone_observation', phoneObservation: { observationId: 'obs-1' } }, undefined, undefined, context);
+    const fromPhone = await save.execute('r3', { phoneObservationId: 'obs-1' }, undefined, undefined, context);
     assert(!fromPhone.isError);
     assert.match(textOf(fromPhone), /phone-observation-obs-1\.png.*来源 phone/);
     assert.equal((await store.list({ sessionId: 'sess-1' })).length, 3, '三件全部登记');
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
-test('artifact_save 失败路径：来源字段缺失、未知下载名、observationId 不命中、超限先拒绝', async () => {
+test('artifact_save 失败路径：互斥校验、未知下载名、observationId 不命中、超限先拒绝与外层 schema', async () => {
   const root = await mkdtemp(join(tmpdir(), 'orbit-tools-'));
   try {
     const { computer, tools } = await toolsFor(root);
     const save = tools.find(tool => tool.name === 'artifact_save')!;
     const signal = new AbortController().signal;
-    const missing = await save.execute('r1', { source: 'browser_download' }, signal, undefined, context);
-    assert(missing.isError && /必须提供 browserDownload\.name/.test(textOf(missing)));
-    const unknown = await save.execute('r2', { source: 'browser_download', browserDownload: { name: 'ghost.csv' } }, signal, undefined, context);
+    for (const invalid of [{}, { browserDownload: 'a.csv', computerPath: '/workspace/a.csv' }]) {
+      const validated = validateToolArguments(save as never, { id: 'v', name: 'artifact_save', type: 'toolCall', arguments: invalid as never });
+      const res = await save.execute('r0', validated, signal, undefined, context);
+      assert(res.isError && /必须且只能指定一项/.test(textOf(res)));
+    }
+    assert.throws(() => validateToolArguments(save as never, {
+      id: 'extra', name: 'artifact_save', type: 'toolCall', arguments: { browserDownload: 'a.csv', source: 'browser_download' } as never,
+    }), /additional/i);
+    const unknown = await save.execute('r2', { browserDownload: 'ghost.csv' }, signal, undefined, context);
     assert(unknown.isError && /不在本会话已取件的下载清单/.test(textOf(unknown)));
-    const noShot = await save.execute('r3', { source: 'phone_observation', phoneObservation: { observationId: 'obs-x' } }, signal, undefined, context);
+    const noShot = await save.execute('r3', { phoneObservationId: 'obs-x' }, signal, undefined, context);
     assert(noShot.isError && /不在本会话当前观察帧/.test(textOf(noShot)));
     // 超限：stat 桩直接返回超限 size，工具先拒绝、不触发 readFile。
     const big = { ...computer, stat: async () => ({ kind: 'file', size: MAX_ARTIFACT_BYTES + 1, mtimeMs: 0, isDirectory: () => false }) } as unknown as ComputerDriver;
@@ -217,7 +224,7 @@ test('artifact_save 失败路径：来源字段缺失、未知下载名、observ
       sessionId: 'sess-2', browser: {} as BrowserDriver, computer: big, phoneScreenshot: async () => undefined,
     });
     const rejected = await toolsBig.find(tool => tool.name === 'artifact_save')!
-      .execute('r4', { source: 'computer_file', computerFile: { path: `${GUEST_WORKSPACE}/huge.bin` } }, signal, undefined, context);
+      .execute('r4', { computerPath: `${GUEST_WORKSPACE}/huge.bin` }, signal, undefined, context);
     assert(rejected.isError && /64MiB 上限/.test(textOf(rejected)), '超限先拒绝');
     assert.deepEqual((big as unknown as { readFile?: unknown }).readFile, undefined, '未实现 readFile——超限时不会被调');
   } finally { await rm(root, { recursive: true, force: true }); }
@@ -233,12 +240,13 @@ test('artifact_use：注入 computer 写 /workspace/<名>，注入 browser 走�
     const staged = join(root, 'staged.txt');
     await writeFile(staged, 'bridge-data');
     browser.downloads.set('bridge.txt', staged);
-    await save.execute('r1', { source: 'browser_download', browserDownload: { name: 'bridge.txt' } }, signal, undefined, context);
+    await save.execute('r1', { browserDownload: 'bridge.txt' }, signal, undefined, context);
     const ref = (await store.list({ sessionId: 'sess-1' }))[0];
     // 注入 computer。
     const intoComputer = await use.execute('r2', { artifactId: ref.artifactId, target: 'computer' }, signal, undefined, context);
     assert(!intoComputer.isError);
     assert.match(textOf(intoComputer), new RegExp(`已注入 Computer 沙盒：${GUEST_WORKSPACE}/bridge\\.txt`));
+    assert.match(textOf(intoComputer), /直接在 artifact_deliver 传 artifactId/);
     assert.deepEqual(computer.calls.written, [{ path: `${GUEST_WORKSPACE}/bridge.txt`, bytes: 11 }], 'fsWrite 收到工件字节');
     assert.equal(computer.files.get(`${GUEST_WORKSPACE}/bridge.txt`)?.toString(), 'bridge-data', '注入内容正确');
     // 注入 browser。
@@ -259,7 +267,7 @@ test('artifact_use：注入 computer 写 /workspace/<名>，注入 browser 走�
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
-test('artifact_deliver 单步存档、已有工件、互斥参数与可恢复错误', async t => {
+test('artifact_deliver 单步存档、已有工件、互斥参数、同内容去重与可恢复错误', async t => {
   const root = await mkdtemp(join(tmpdir(), 'orbit-deliver-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const { store, computer, tools } = await toolsFor(root);
@@ -268,7 +276,8 @@ test('artifact_deliver 单步存档、已有工件、互斥参数与可恢复错
   computer.files.set('/workspace/报告.txt', Buffer.from('结果'));
   for (const invalid of [{}, { computerPath: '/workspace/报告.txt', artifactId: 'id' },
     { computerPath: '/outside' }, { computerPath: '/workspace/no-file' }, { artifactId: 'missing' }]) {
-    assert.equal((await call(invalid)).isError, true);
+    const validated = validateToolArguments(deliver as never, { id: 'd-err', name: 'artifact_deliver', type: 'toolCall', arguments: invalid as never });
+    assert.equal((await call(validated)).isError, true);
   }
   const result = await call({ computerPath: '/workspace/报告.txt', title: '报告', summary: '已完成' });
   const [entry] = await store.list({ sessionId: 'sess-1' });
@@ -287,6 +296,8 @@ test('artifact_deliver 单步存档、已有工件、互斥参数与可恢复错
   const browserTools = createArtifactTools(store, {
     sessionId: 'sess-1', browser: browser.browser, computer: computer.computer, phoneScreenshot: async () => undefined,
   });
+  const save2 = browserTools.find(tool => tool.name === 'artifact_save')!;
+  const use2 = browserTools.find(tool => tool.name === 'artifact_use')!;
   const deliver2 = browserTools.find(tool => tool.name === 'artifact_deliver')!;
   const delivered = await deliver2.execute('dl', {
     browserDownload: 'download',
@@ -294,9 +305,10 @@ test('artifact_deliver 单步存档、已有工件、互斥参数与可恢复错
     title: 'CCF 第七版目录',
   }, undefined, undefined, context);
   assert(!delivered.isError);
-  assert.deepEqual((delivered.details as any).summary, {
+  const deliveredSummary = (delivered.details as any).summary;
+  assert.deepEqual(deliveredSummary, {
     kind: 'artifact_deliver',
-    artifactId: (delivered.details as any).summary.artifactId,
+    artifactId: deliveredSummary.artifactId,
     name: 'CCF推荐目录-第七版(2026).pdf',
     safeName: 'CCF推荐目录-第七版-2026.pdf',
     bytes: 12,
@@ -306,6 +318,36 @@ test('artifact_deliver 单步存档、已有工件、互斥参数与可恢复错
     title: 'CCF 第七版目录',
     summary: undefined,
   });
+
+  // 同内容同名去重：save -> use(computer) -> deliver(computerPath + 同 fileName) 复用原 artifactId，不重复落盘。
+  const saved = await save2.execute('s-dedup', { browserDownload: 'download', fileName: 'CCF推荐目录-第七版(2026).pdf' }, undefined, undefined, context);
+  assert(!saved.isError);
+  assert.equal((saved.details as any).summary.artifactId, deliveredSummary.artifactId);
+  await use2.execute('u-dedup', { artifactId: deliveredSummary.artifactId, target: 'computer' }, undefined, undefined, context);
+  const countBefore = (await store.list({ sessionId: 'sess-1' })).length;
+  const redelivered = await deliver2.execute('d-dedup', {
+    computerPath: '/workspace/CCF推荐目录-第七版-2026.pdf',
+    fileName: 'CCF推荐目录-第七版(2026).pdf',
+  }, undefined, undefined, context);
+  assert(!redelivered.isError);
+  assert.equal((redelivered.details as any).summary.artifactId, deliveredSummary.artifactId);
+  assert.equal((await store.list({ sessionId: 'sess-1' })).length, countBefore);
+
+  // 内容改动或改名后正常落新工件
+  const renamed = await deliver2.execute('d-rename', {
+    computerPath: '/workspace/CCF推荐目录-第七版-2026.pdf',
+    fileName: 'CCF目录-重命名.pdf',
+  }, undefined, undefined, context);
+  assert(!renamed.isError);
+  assert.notEqual((renamed.details as any).summary.artifactId, deliveredSummary.artifactId);
+  computer.files.set('/workspace/CCF推荐目录-第七版-2026.pdf', Buffer.from('%PDF-1.7\nupdated'));
+  const modified = await deliver2.execute('d-mod', {
+    computerPath: '/workspace/CCF推荐目录-第七版-2026.pdf',
+    fileName: 'CCF推荐目录-第七版(2026).pdf',
+  }, undefined, undefined, context);
+  assert(!modified.isError);
+  assert.notEqual((modified.details as any).summary.artifactId, deliveredSummary.artifactId);
+  assert.equal((await store.list({ sessionId: 'sess-1' })).length, countBefore + 2);
 });
 
 test('openStream 返回原件大小、区间长度和指定字节，拒绝未授权会话', async t => {

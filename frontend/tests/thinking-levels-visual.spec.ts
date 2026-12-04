@@ -3,7 +3,7 @@ import { mockWorkspace, noOverflow } from './visual-fixtures';
 
 const screenshot = (name: string) => `../traces/workspace-visual/${name}.png`;
 
-test('思考档位随模型动态变化：Luna 五档、deepseek 三档，滑块不溢出', async ({ page }) => {
+test('思考档位随模型动态变化：Luna 六档、deepseek 四档，滑块不溢出', async ({ page }) => {
   const errors = await mockWorkspace(page);
   // 选空闲会话 b（a 处于 running，模型选择器被禁用）。
   await page.addInitScript(() => localStorage.setItem('orbit.selected-conversation', 'b'));
@@ -11,10 +11,10 @@ test('思考档位随模型动态变化：Luna 五档、deepseek 三档，滑块
   await page.goto('/');
   await expect(page.locator('.model-pill')).toBeVisible({ timeout: 12000 });
 
-  // 默认 Luna：thinkingLevels 为 off/low/medium/high/xhigh 五档。
+  // 默认 Luna：thinkingLevels 为 off/low/medium/high/xhigh/max 六档。
   await page.locator('.model-pill').click();
   await expect(page.locator('.picker')).toBeVisible();
-  await expect(page.locator('.thinking-slider-dot')).toHaveCount(5);
+  await expect(page.locator('.thinking-slider-dot')).toHaveCount(6);
   // 弹层大字为英文全称（默认 medium → Medium），pill 小字为英文缩写（Med）。
   await expect(page.locator('.picker-model b')).toHaveText('Medium');
   await expect(page.locator('.model-pill .pill-thinking')).toHaveText('Med');
@@ -27,13 +27,13 @@ test('思考档位随模型动态变化：Luna 五档、deepseek 三档，滑块
   await expect(page.locator('.picker-model b')).toHaveText('None');
   await expect(page.locator('.model-pill .pill-thinking')).toHaveText('Off');
 
-  // 切到 deepseek-flash：仅 off/low/high 三档，dot 数随之减少，无残留档位。
+  // 切到 deepseek-flash：off/low/high/max 四档，dot 数随之减少，无残留档位。
   await page.locator('.picker-model-link').click();
   await expect(page.locator('.picker-heading')).toHaveText('选择模型');
   await page.getByRole('button', { name: /deepseek-flash/i }).click();
   await page.locator('.model-pill').click();
   await expect(page.locator('.picker')).toBeVisible();
-  await expect(page.locator('.thinking-slider-dot')).toHaveCount(3);
+  await expect(page.locator('.thinking-slider-dot')).toHaveCount(4);
   // 局部截图锁定 picker：fullPage 在切换动画期间可能漏掉弹层。
   await page.locator('.picker').screenshot({ path: screenshot('thinking-deepseek-three-levels') });
   expect(await noOverflow(page)).toBe(true);

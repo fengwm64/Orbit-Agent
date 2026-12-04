@@ -263,7 +263,7 @@ test('上传、消息、Pi 多模态上下文和交付卡片经过完整 HTTP / 
   assert.equal(await (await fetch(foreign + '/artifacts/' + doc.artifactId + '/content')).text(), '# report');
   assert.deepEqual((await (await fetch(foreign + '/artifacts')).json()).artifacts, []);
   await send({ prompt: '下一轮' });
-  assert(!JSON.stringify(bodies.at(-1).input).includes(png.toString('base64')));
+  assert(JSON.stringify(bodies.at(-1).input).includes(png.toString('base64')));
   assert(JSON.stringify(bodies.at(-1).input).includes(doc.artifactId));
   await send({ prompt: '修改正文' }, base + '/messages/' + taskId + '/regenerate');
   const edited = persisted().filter(e => e.event === 'user_message');
