@@ -7,10 +7,12 @@ import {
   jobIdFor, type AsyncTaskArtifactRef, type AsyncTaskSummary, type CancelOutcome,
   type AsyncTaskCommand, type AsyncTaskCommandSource, type AsyncTaskCommandState,
   type AsyncTaskCommandType, type AsyncTaskGroupSummary, type AsyncTaskWaitingQuestion,
-  type AsyncTaskWaitingResource, type DeferredReportBatch, type DeliveryState, type RunKey, type TaskInput, type TerminalStatus,
+  type AsyncTaskWaitingResource, type DeferredReportBatch, type DeliveryState, type PendingSideEffect,
+  type RunKey, type SideEffectResolution, type TaskInput, type TerminalStatus,
 } from './types.js';
 
-const unclaimed = "claimed_at IS NULL AND status IN ('enqueue_pending', 'queued')";
+const unclaimed = "claimed_at IS NULL AND status = 'queued'";
+const publishing = "r.claimed_at IS NULL AND r.status IN ('enqueue_pending', 'queued')";
 export const isTerminal = (status: AsyncTaskSummary['status']): status is TerminalStatus =>
   status === 'completed' || status === 'failed' || status === 'cancelled' || status === 'interrupted';
 
@@ -43,6 +45,13 @@ export interface DeliveryBatch {
   groupId?: string;
 }
 
+interface RecoveryEvidence {
+  anchor?(run: TaskRun): string | undefined;
+  reportInjected?(conversationId: string, batchId: string): boolean;
+  finalReply?(run: TaskRun): { summary: string; artifacts: AsyncTaskArtifactRef[] } | undefined;
+  appliedCommands?(run: TaskRun): Set<string>;
+}
+
 const deliveryTable = (name: string) => `CREATE TABLE IF NOT EXISTS ${name} (
         batch_id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL, task_ids_json TEXT NOT NULL,
         run_keys_json TEXT NOT NULL, state TEXT NOT NULL CHECK(state IN
@@ -58,6 +67,7 @@ const selectRun = `SELECT t.task_id AS taskId, t.conversation_id AS conversation
   r.run_seq AS runSeq, t.version, r.job_id AS jobId, r.status, r.claimed_at AS claimedAt, r.claimed_by_core_id AS claimedByCoreId,
   r.cancel_requested AS cancelRequested, r.progress, r.summary, r.error, r.artifacts_json AS artifacts,
   r.started_at AS startedAt, r.finished_at AS finishedAt, r.updated_at AS updatedAt, r.final_status AS finalStatus,
+  r.interrupted_reason AS interruptedReason,
   r.wait_deadline_at AS waitDeadlineAt, r.waiting_resource_json AS waitingResource, r.batch_id AS deliveryBatchId,
   COALESCE(d.outcome, d.state, 'none') AS deliveryState
   FROM tasks t JOIN task_runs r USING(task_id) LEFT JOIN session_deliveries d ON d.batch_id = r.batch_id`;
@@ -130,6 +140,15 @@ export class TaskLedger {
         FOREIGN KEY(task_id, run_seq) REFERENCES task_runs(task_id, run_seq)
       );
       CREATE INDEX IF NOT EXISTS runs_status ON task_runs(status);
+      CREATE TABLE IF NOT EXISTS pending_side_effects (
+        effect_id TEXT PRIMARY KEY, task_id TEXT NOT NULL, run_seq INTEGER NOT NULL, tool_call_id TEXT NOT NULL,
+        tool_name TEXT NOT NULL, args_summary TEXT NOT NULL, args_fingerprint TEXT NOT NULL,
+        domain TEXT NOT NULL CHECK(domain IN ('browser','computer','phone','other')),
+        status TEXT NOT NULL CHECK(status IN ('unverified','verified_done','verified_not_done','approved_once','consumed')),
+        detected_at TEXT NOT NULL, resolved_at TEXT, resolution_note TEXT,
+        UNIQUE(task_id, run_seq, tool_call_id), FOREIGN KEY(task_id, run_seq) REFERENCES task_runs(task_id, run_seq)
+      );
+      CREATE TABLE IF NOT EXISTS recovery_jobs (job_id TEXT PRIMARY KEY);
       CREATE TRIGGER IF NOT EXISTS immutable_run_claim BEFORE UPDATE ON task_runs
         WHEN OLD.claimed_at IS NOT NULL AND
           (NEW.claimed_at IS NOT OLD.claimed_at OR NEW.claimed_by_core_id IS NOT OLD.claimed_by_core_id)
@@ -137,6 +156,7 @@ export class TaskLedger {
     `);
     this.transaction(() => {
       this.addColumn('task_runs', 'waiting_question_json', 'TEXT');
+      this.addColumn('task_runs', 'interrupted_reason', 'TEXT');
       this.addColumn('task_runs', 'user_read_at', 'TEXT');
       this.addColumn('task_runs', 'group_id', 'TEXT REFERENCES task_groups(group_id)');
       this.addColumn('task_runs', 'instruction', 'TEXT');
@@ -217,7 +237,8 @@ export class TaskLedger {
   private runs(where: string, ...args: (string | number)[]): TaskRun[] {
     return this.db.prepare(`${selectRun} WHERE ${where}`).all(...args).map(row => {
       const { capabilities, artifacts, cancelRequested, waitingQuestion, waitingResource, ...fields } = row;
-      for (const name of ['startedAt', 'finishedAt', 'progress', 'error', 'summary', 'groupId', 'userReadAt', 'waitDeadlineAt', 'deliveryBatchId']) {
+      for (const name of ['startedAt', 'finishedAt', 'progress', 'error', 'summary', 'groupId', 'userReadAt', 'waitDeadlineAt',
+        'deliveryBatchId', 'interruptedReason']) {
         if (fields[name] === null) delete fields[name];
       }
       return { ...fields, cancelRequested: cancelRequested === 1,
@@ -286,7 +307,7 @@ export class TaskLedger {
   private insertRun(key: RunKey, input: Pick<TaskInput, 'instruction' | 'capabilities' | 'originLeafId' | 'groupId'>, time: string) {
     this.db.prepare(`INSERT INTO task_runs(task_id, run_seq, job_id, status, updated_at,
       instruction, capabilities, group_id, created_at, delivery_anchor_leaf_id)
-      VALUES (?, ?, ?, 'enqueue_pending', ?, ?, ?, ?, ?, ?)`)
+      VALUES (?, ?, ?, 'anchor_pending', ?, ?, ?, ?, ?, ?)`)
       .run(key.taskId, key.runSeq, jobIdFor(key), time, input.instruction, JSON.stringify(input.capabilities),
         input.groupId ?? null, time, input.originLeafId);
   }
@@ -528,6 +549,11 @@ export class TaskLedger {
     return this.transaction(() => this.update(key, "status = 'queued'", "status = 'enqueue_pending' AND claimed_at IS NULL"));
   }
 
+  confirmAnchor(key: RunKey, leafId: string | null) {
+    return this.transaction(() => this.update(key, "status = 'enqueue_pending', delivery_anchor_leaf_id = ?",
+      "status = 'anchor_pending'", [leafId]));
+  }
+
   claim(key: RunKey, coreId: string) {
     return this.transaction(() => {
       const time = now();
@@ -544,7 +570,8 @@ export class TaskLedger {
     return this.transaction(() => {
       const run = this.get(key);
       if (run.status === 'finalizing') return 'already_finalizing';
-      if (this.update(key, 'cancel_requested = 1, error = ?', unclaimed, [reason])) {
+      if (this.update(key, 'cancel_requested = 1, error = ?',
+        "claimed_at IS NULL AND status IN ('anchor_pending', 'enqueue_pending', 'queued')", [reason])) {
         this.finish(key, 'cancelled', []);
         return 'cancelled';
       }
@@ -575,15 +602,17 @@ export class TaskLedger {
     });
   }
 
-  private finish(key: RunKey, status: TerminalStatus, artifacts: AsyncTaskArtifactRef[]) {
+  private finish(key: RunKey, status: TerminalStatus, artifacts: AsyncTaskArtifactRef[], report = true) {
     const run = this.get(key);
-    const batchId = run.groupId ? null : randomUUID();
+    const batchId = report && !run.groupId ? randomUUID() : null;
     if (batchId) this.insertDelivery(batchId, run.conversationId, [key], run.deliveryAnchorLeafId);
     this.abandonCommands(key, status);
     this.update(key, `status = ?, finished_at = ?, artifacts_json = ?, batch_id = ?, waiting_question_json = NULL, wait_deadline_at = NULL, waiting_resource_json = NULL, user_read_at = NULL,
       summary = CASE WHEN status = 'finalizing' THEN final_summary ELSE summary END,
-      error = CASE WHEN status = 'finalizing' THEN final_error ELSE error END`, '1',
-      [status, now(), JSON.stringify(artifacts), batchId]);
+      error = CASE WHEN status = 'finalizing' THEN final_error ELSE error END,
+      interrupted_reason = CASE WHEN ? = 'interrupted' THEN
+        CASE WHEN status = 'finalizing' THEN final_error ELSE error END ELSE NULL END`, '1',
+      [status, now(), JSON.stringify(artifacts), batchId, status]);
     if (run.groupId) this.batchGroup(run.conversationId, run.groupId);
   }
 
@@ -596,18 +625,119 @@ export class TaskLedger {
       .run(batchId, conversationId, JSON.stringify(runKeys.map(key => key.taskId)), JSON.stringify(runKeys), state, time, time, anchor);
   }
 
-  recover(coreId: string) {
-    this.transaction(() => {
-      for (const run of this.runs(`r.status IN ${executing} AND r.claimed_by_core_id <> ?`, coreId)) {
-        if (!run.cancelRequested) this.update(run, 'error = ?', '1', ['服务重启使子任务中断。']);
-        this.finish(run, run.cancelRequested ? 'cancelled' : 'interrupted', []);
+  recover(coreId: string, evidence: RecoveryEvidence = {}) {
+    return this.transaction(() => {
+      const runs = this.runs(`r.status NOT IN ${terminal} AND r.claimed_by_core_id IS NOT ?`, coreId);
+      for (const run of runs) {
+        this.db.prepare('INSERT OR IGNORE INTO recovery_jobs VALUES (?)').run(run.jobId);
+        const queued = this.pendingCommands(run).filter(command => command.state === 'queued_in_sdk');
+        if (queued.length) {
+          const applied = evidence.appliedCommands?.(run);
+          for (const { msgId } of queued) {
+            if (applied?.has(msgId)) this.db.prepare("UPDATE task_commands SET state = 'applied', updated_at = ? WHERE msg_id = ?")
+              .run(now(), msgId);
+          }
+        }
+        const anchor = run.status === 'anchor_pending' ? evidence.anchor?.(run) : undefined;
+        if (run.status === 'anchor_pending' && !anchor) {
+          this.update(run, 'error = ?', '1', ['服务重启前没有写入主会话派发锚点。']);
+          this.finish(run, 'cancelled', [], false);
+          continue;
+        }
+        if (anchor) this.update(run, 'delivery_anchor_leaf_id = ?', '1', [anchor]);
+        const reply = run.status === 'finalizing' ? evidence.finalReply?.(run) : undefined;
+        const reason = '服务重启使子任务中断。';
+        this.update(run, 'error = ?, final_status = ?, final_summary = ?, final_error = ?', '1',
+          [reply ? null : reason, reply ? 'completed' : 'interrupted', reply?.summary ?? null, reply ? null : reason]);
+        this.finish(run, reply ? 'completed' : 'interrupted', reply?.artifacts ?? []);
       }
+      const injecting = this.db.prepare("SELECT batch_id, conversation_id FROM session_deliveries WHERE state = 'injecting'").all();
+      for (const { batch_id, conversation_id } of injecting) {
+        const batchId = String(batch_id);
+        const state = evidence.reportInjected?.(String(conversation_id), batchId) ? 'injected' : 'pending';
+        const time = now();
+        this.db.prepare('UPDATE session_deliveries SET state = ?, updated_at = ? WHERE batch_id = ?').run(state, time, batchId);
+        this.bumpDeliveryVersion(batchId, time);
+      }
+      return runs.map(run => this.get(run));
     });
   }
 
-  activeClaims() { return this.runs(`r.status IN ${executing}`); }
+  recoveryJobs() {
+    return this.db.prepare('SELECT job_id FROM recovery_jobs').all().map(row => String(row.job_id));
+  }
+
+  clearRecoveryJob(jobId: string) {
+    this.db.prepare('DELETE FROM recovery_jobs WHERE job_id = ?').run(jobId);
+  }
+
+  isRecoveryJob(jobId: string) {
+    return !!this.db.prepare('SELECT 1 FROM recovery_jobs WHERE job_id = ?').get(jobId);
+  }
+
+  previousExecution(key: RunKey, timestamp: number) {
+    return this.runs(`r.task_id = ? AND r.run_seq < ? AND r.started_at <= ?
+      ORDER BY r.run_seq DESC LIMIT 1`, key.taskId, key.runSeq, new Date(timestamp).toISOString())[0];
+  }
+
+  sideEffects(taskId: string): PendingSideEffect[] {
+    return this.db.prepare(`SELECT effect_id AS effectId, task_id AS taskId, run_seq AS runSeq, tool_call_id AS toolCallId,
+      tool_name AS toolName, args_summary AS argsSummary, domain, status, detected_at AS detectedAt,
+      resolved_at AS resolvedAt, resolution_note AS resolutionNote
+      FROM pending_side_effects WHERE task_id = ? ORDER BY run_seq, rowid`).all(taskId).map(row => {
+      if (row.resolvedAt === null) delete row.resolvedAt;
+      if (row.resolutionNote === null) delete row.resolutionNote;
+      return row as unknown as PendingSideEffect;
+    });
+  }
+
+  recordSideEffect(key: RunKey, toolCallId: string, toolName: string, domain: PendingSideEffect['domain'],
+    argsSummary: string, fingerprint: string) {
+    return this.transaction(() => {
+      const time = now();
+      const { changes } = this.db.prepare(`INSERT INTO pending_side_effects(effect_id, task_id, run_seq, tool_call_id,
+        tool_name, args_summary, args_fingerprint, domain, status, detected_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'unverified', ?)
+        ON CONFLICT(task_id, run_seq, tool_call_id) DO NOTHING`)
+        .run(randomUUID(), key.taskId, key.runSeq, toolCallId, toolName, argsSummary, fingerprint, domain, time);
+      if (changes) this.bumpTaskVersion(key.taskId, time);
+    });
+  }
+
+  resolveSideEffect(conversationId: string, taskId: string, effectId: string, resolution: SideEffectResolution,
+    note?: string, runSeq?: number) {
+    return this.transaction(() => {
+      if (this.isArchived?.(conversationId)) return 'archived' as const;
+      const task = this.find(conversationId, taskId);
+      const effect = task && this.sideEffects(taskId).find(item => item.effectId === effectId);
+      if (!effect) return;
+      if ((runSeq !== undefined && runSeq !== effect.runSeq) || effect.status !== 'unverified') return 'conflict' as const;
+      const status = resolution === 'approve_once' ? 'approved_once' : resolution;
+      const time = now();
+      this.db.prepare('UPDATE pending_side_effects SET status = ?, resolved_at = ?, resolution_note = ? WHERE effect_id = ?')
+        .run(status, time, note ?? null, effectId);
+      this.bumpTaskVersion(taskId, time);
+      return { ...effect, status, resolvedAt: time, ...(note !== undefined ? { resolutionNote: note } : {}) };
+    });
+  }
+
+  admitSideEffect(taskId: string, toolName: string, fingerprint: string): 'allowed' | 'consumed' | 'blocked' {
+    return this.transaction(() => {
+      const effects = this.db.prepare(`SELECT effect_id, status, tool_name, args_fingerprint FROM pending_side_effects
+        WHERE task_id = ? AND status IN ('unverified','approved_once','consumed') ORDER BY run_seq, rowid`).all(taskId);
+      const matches = effects.filter(effect => effect.tool_name === toolName && effect.args_fingerprint === fingerprint);
+      const approved = matches.find(effect => effect.status === 'approved_once');
+      if (approved) {
+        this.db.prepare("UPDATE pending_side_effects SET status = 'consumed' WHERE effect_id = ?").run(approved.effect_id);
+        this.bumpTaskVersion(taskId, now());
+        return 'consumed';
+      }
+      return effects.some(effect => effect.status === 'unverified' || effect.status === 'approved_once') ||
+        matches.some(effect => effect.status === 'consumed') ? 'blocked' : 'allowed';
+    });
+  }
+
   claimedBy(coreId: string) { return this.runs(`r.status IN ${executing} AND r.claimed_by_core_id = ?`, coreId); }
-  unpublished() { return this.runs(unclaimed); }
+  unpublished() { return this.runs(publishing); }
   finalizing() { return this.runs("r.status = 'finalizing'"); }
   terminalRuns(taskId?: string) {
     return taskId === undefined

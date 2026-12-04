@@ -34,6 +34,8 @@ import {
   type AsyncTaskStatus,
   type AsyncTaskSummary,
   type ExclusiveResourceKind,
+  type PendingSideEffect,
+  type ResolveTaskSideEffectInput,
   type SendTaskCommandResult,
 } from '../app/types';
 import { EXCLUSIVE_RESOURCE_LABELS, formatDeadlineTime } from './asyncTaskFormat';
@@ -64,8 +66,66 @@ const STATUS_META: Record<
   completed: { label: '已完成', tone: 'completed' },
   failed: { label: '失败', tone: 'failed' },
   cancelled: { label: '已取消', tone: 'cancelled' },
-  interrupted: { label: '已中断', tone: 'cancelled' },
+  interrupted: { label: '已中断', tone: 'waiting' },
 };
+
+const EFFECT_STATUS: Record<PendingSideEffect['status'], string> = {
+  unverified: '待核验',
+  verified_done: '已确认生效',
+  verified_not_done: '已确认未生效',
+  approved_once: '已批准重试一次',
+  consumed: '单次批准已使用',
+};
+
+const EFFECT_RESOLUTIONS: { resolution: ResolveTaskSideEffectInput['resolution']; label: string }[] = [
+  { resolution: 'verified_done', label: '确认已生效' },
+  { resolution: 'verified_not_done', label: '确认未生效' },
+  { resolution: 'approve_once', label: '批准重试一次' },
+];
+
+function SideEffectCard({ effect, archived, onResolve }: {
+  effect: PendingSideEffect;
+  archived: boolean;
+  onResolve: AsyncTaskSideChatProps['onResolveSideEffect'];
+}) {
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
+  const resolve = async (resolution: ResolveTaskSideEffectInput['resolution']) => {
+    setSubmitting(true);
+    setError('');
+    try {
+      await onResolve(effect.taskId, effect.effectId, { resolution, runSeq: effect.runSeq });
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <li className="sidechat-effect-card">
+      <div className="sidechat-question-head">
+        <strong>{toolLabels[effect.toolName] ?? effect.toolName}</strong>
+        <span className="async-task-seq">run #{effect.runSeq}</span>
+        <span className={`async-status-badge tone-${effect.status === 'unverified' ? 'waiting' : 'completed'}`}>
+          {EFFECT_STATUS[effect.status]}
+        </span>
+      </div>
+      <p>{effect.argsSummary}</p>
+      {effect.resolutionNote && <p>{effect.resolutionNote}</p>}
+      {effect.status === 'unverified' && !archived && (
+        <div className="sidechat-effect-actions">
+          {EFFECT_RESOLUTIONS.map(({ resolution, label }) => (
+            <Button key={resolution} variant="outline" size="sm" disabled={submitting} onClick={() => void resolve(resolution)}>
+              {label}
+            </Button>
+          ))}
+        </div>
+      )}
+      {error && effect.status === 'unverified' && <p className="sidechat-question-error" role="alert">{error}</p>}
+    </li>
+  );
+}
 
 const COMMAND_TYPE_LABELS: Record<AsyncTaskCommandType, string> = {
   steer: '实时纠偏',
@@ -430,6 +490,7 @@ export interface AsyncTaskSideChatProps {
   onCancelTask(taskId: string, runSeq: number): Promise<{ task: AsyncTaskSummary; outcome: AsyncTaskCancelOutcome; message?: string }>;
   onSendCommand(taskId: string, body: { type: 'steer' | 'follow_up'; text: string; runSeq?: number }): Promise<SendTaskCommandResult>;
   onAnswerQuestion(taskId: string, questionId: string, answer: string): Promise<AnswerTaskQuestionResult>;
+  onResolveSideEffect(taskId: string, effectId: string, body: ResolveTaskSideEffectInput): Promise<void>;
   onResumeTask(taskId: string, body: { instruction: string; runSeq?: number; capabilities?: AsyncTaskCapability[] }): Promise<AsyncTaskSummary>;
   onResetResourceFence?(kind: ExclusiveResourceKind): Promise<unknown>;
 }
@@ -445,6 +506,7 @@ export function AsyncTaskSideChat({
   onCancelTask,
   onSendCommand,
   onAnswerQuestion,
+  onResolveSideEffect,
   onResumeTask,
   onResetResourceFence,
 }: AsyncTaskSideChatProps) {
@@ -931,6 +993,27 @@ export function AsyncTaskSideChat({
             <span className="sidechat-instruction-label">初始指令</span>
             <p className="sidechat-instruction-text">{task.instruction}</p>
           </div>
+
+          {task.status === 'interrupted' && (
+            <div className="sidechat-banner sidechat-recovery-banner" role="status">
+              <AlertCircle size={14} />
+              <span>{task.interruptedReason || task.error || '任务已中断。'} 续跑将基于已有上下文开启新一轮执行。</span>
+            </div>
+          )}
+
+          {!!task.pendingSideEffects?.length && (
+            <section className="sidechat-effects" aria-label="外部操作核验">
+              <div className="sidechat-question-head"><ShieldAlert size={15} /><strong>外部操作核验</strong></div>
+              {task.pendingSideEffects.some(effect => effect.status === 'unverified') && (
+                <p>{archived ? '取消归档后可提交核验结果。' : '请检查原操作是否生效。批准重试仅对相同工具和参数生效一次。'}</p>
+              )}
+              <ul>
+                {task.pendingSideEffects.map(effect => (
+                  <SideEffectCard key={effect.effectId} effect={effect} archived={archived} onResolve={onResolveSideEffect} />
+                ))}
+              </ul>
+            </section>
+          )}
 
           {detail?.loading && !detail.loaded && events.length === 0 && commands.length === 0 && (
             <div className="sidechat-empty-state">

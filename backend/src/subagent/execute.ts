@@ -1,34 +1,23 @@
 import { SessionManager } from '@earendil-works/pi-coding-agent';
 import type { TextContent, ImageContent } from '@earendil-works/pi-ai';
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname } from 'node:path';
 import { backendDirectory, type AppConfig } from '../app/config.js';
 import { prepareWorkspaceAgent } from '../workspace/prepare-agent.js';
 import { runTask } from '../tasks/run-task.js';
 import { sideChatArgs, type SideChatDeltaRedactor } from './events.js';
 import type { TaskRun } from './ledger.js';
 import type { SubagentInteraction } from './service.js';
+import { argsFingerprint, childRunType, childSessionPath, persistedEntries, sideEffectDomain } from './recovery.js';
 
 const commandType = 'orbit_subagent_command';
-const sessionPath = (sqlitePath: string, taskId: string) => join(dirname(sqlitePath), 'sessions', `${taskId}.jsonl`);
-
 export function persistedCommandIds(sqlitePath: string, taskId: string) {
   const ids = new Set<string>();
-  let data: string;
-  try {
-    data = readFileSync(sessionPath(sqlitePath, taskId), 'utf8');
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return ids;
-    throw error;
-  }
-  // Pi appends newline-terminated records. An interrupted last write cannot confirm delivery.
-  for (const line of data.slice(0, data.lastIndexOf('\n') + 1).split('\n')) {
-    if (!line.includes('"msgId"')) continue;
-    const entry = JSON.parse(line);
+  for (const entry of persistedEntries(childSessionPath(sqlitePath, taskId), { containing: ['"msgId"'] })) {
     const details = entry.type === 'custom_message' && entry.customType === commandType ? entry.details
       : entry.type === 'message' && entry.message?.role === 'toolResult' && entry.message.toolName === 'ask_human' &&
         !entry.message.isError ? entry.message.details : undefined;
-    if (typeof details?.msgId === 'string') ids.add(details.msgId);
+    const msgId = (details as { msgId?: unknown } | undefined)?.msgId;
+    if (typeof msgId === 'string') ids.add(msgId);
   }
   return ids;
 }
@@ -37,10 +26,14 @@ export function createSubagentExecutor(config: AppConfig, options: Parameters<ty
   sqlitePath: string) {
   return async (run: TaskRun, signal: AbortSignal, progress: (text: string) => void,
     onDispose: (dispose: () => Promise<void>) => void, interaction: SubagentInteraction) => {
-    const file = sessionPath(sqlitePath, run.taskId);
+    const file = childSessionPath(sqlitePath, run.taskId);
     const manager = SessionManager.open(file, dirname(file), backendDirectory);
+    const callFingerprints = new Map<string, string>();
     const agent = await prepareWorkspaceAgent({ ...config, modelId: run.model ?? config.modelId }, {
-      ...options, sessionId: run.taskId, subagent: { capabilities: run.capabilities }, askHuman: interaction.askHuman,
+      ...options, sessionId: run.taskId,
+      subagent: { capabilities: run.capabilities,
+        admitTool: (id, name, args) => interaction.admitTool(name, args, callFingerprints.get(id)) },
+      askHuman: interaction.askHuman,
       resourceOwner: { kind: 'subagent', id: run.taskId, runSeq: run.runSeq },
       runPhone: (toolSignal, operation) => interaction.runExclusive('phone', toolSignal, operation),
       runBrowser: (toolSignal, operation) => interaction.runExclusive('browser', toolSignal, operation),
@@ -87,6 +80,13 @@ export function createSubagentExecutor(config: AppConfig, options: Parameters<ty
             queueMicrotask(interaction.refreshApplied);
           }
           if (event.message.role === 'assistant') {
+            // Compare retries against the durable arguments, before Pi coerces them.
+            callFingerprints.clear();
+            for (const part of event.message.content) {
+              if (part.type === 'toolCall' && sideEffectDomain(part.name, part.arguments)) {
+                callFingerprints.set(part.id, argsFingerprint(part.arguments));
+              }
+            }
             if (deltaRedactor) writeDelta(event.message.timestamp, deltaRedactor.flush());
             deltaRedactor = undefined;
             const text = event.message.content.filter(part => part.type === 'text').map(part => part.text).join('');
@@ -128,8 +128,10 @@ export function createSubagentExecutor(config: AppConfig, options: Parameters<ty
       finalText: () => finalText,
     });
     agent.beginTask();
+    manager.appendCustomEntry(childRunType, { taskId: run.taskId, runSeq: run.runSeq });
     interaction.write('task_started', { instruction: cleanText(run.instruction) });
-    const result = await runTask(session, run.instruction, signal, () => {});
+    const prompt = [run.instruction, interaction.resumeNotice()].filter(Boolean).join('\n\n');
+    const result = await runTask(session, prompt, signal, () => {});
     return result.finalText;
   };
 }

@@ -14,6 +14,24 @@ export type AsyncTaskStatus =
 
 export type AsyncTaskCapability = 'web' | 'computer' | 'browser' | 'phone';
 
+export type PendingSideEffectStatus = 'unverified' | 'verified_done' | 'verified_not_done' | 'approved_once' | 'consumed';
+
+export interface PendingSideEffect {
+  effectId: string;
+  taskId: string;
+  runSeq: number;
+  toolCallId: string;
+  toolName: string;
+  argsSummary: string;
+  domain: 'browser' | 'computer' | 'phone' | 'other';
+  status: PendingSideEffectStatus;
+  detectedAt: string;
+  resolvedAt?: string;
+  resolutionNote?: string;
+}
+
+export type SideEffectResolution = 'verified_done' | 'verified_not_done' | 'approve_once';
+
 export interface AsyncTaskArtifactRef {
   artifactId: string;
   name: string;
@@ -69,6 +87,8 @@ export interface AsyncTaskSummary {
   progress?: string;
   summary?: string;
   error?: string;
+  interruptedReason?: string;
+  pendingSideEffects?: PendingSideEffect[];
   artifacts: AsyncTaskArtifactRef[];
   groupId?: string;
   waitingResource?: AsyncTaskWaitingResource;

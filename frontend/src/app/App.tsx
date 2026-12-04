@@ -6,7 +6,7 @@ import { useWorkspace, workspaceStore } from './store';
 import { WorkspaceLayout, type CenterControls, type RightPanelRequest } from '../layout/WorkspaceLayout';
 import { AppRail, type AppNav } from '../layout/AppRail';
 import { ConversationStage } from '../chat/ConversationStage';
-import type { ExclusiveResourceKind, LibraryFile } from './types';
+import type { ExclusiveResourceKind, LibraryFile, ResolveTaskSideEffectInput } from './types';
 import { FileLibrary } from '../chat/FileLibrary';
 import { conversationAttachments, type AttachmentDraft } from '../chat/attachmentDraft';
 import { ConversationList } from '../chat/ConversationList';
@@ -266,6 +266,11 @@ export default function App() {
     (taskId: string, questionId: string, answer: string) => workspaceStore.answerTaskQuestion(selectedId!, taskId, questionId, answer),
     [selectedId],
   );
+  const handleResolveTaskSideEffect = useCallback(
+    (taskId: string, effectId: string, body: ResolveTaskSideEffectInput) =>
+      workspaceStore.resolveTaskSideEffect(selectedId!, taskId, effectId, body),
+    [selectedId],
+  );
   const handleResumeAsyncTask = useCallback(
     (taskId: string, body: { instruction: string; runSeq?: number; capabilities?: ('web' | 'computer' | 'browser' | 'phone')[] }) =>
       workspaceStore.resumeAsyncTask(selectedId!, taskId, body),
@@ -430,6 +435,7 @@ export default function App() {
       </main>} />
     {selectedId && sideChatTask && (
       <AsyncTaskSideChat
+        key={sideChatTask.taskId}
         conversationId={selectedId}
         task={sideChatTask}
         detail={workspace.taskDetails?.[sideChatTask.taskId]}
@@ -440,6 +446,7 @@ export default function App() {
         onCancelTask={handleCancelAsyncTask}
         onSendCommand={handleSendTaskCommand}
         onAnswerQuestion={handleAnswerTaskQuestion}
+        onResolveSideEffect={handleResolveTaskSideEffect}
         onResumeTask={handleResumeAsyncTask}
         onResetResourceFence={handleResetResourceFence}
       />

@@ -3,7 +3,8 @@ import { basename, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { SessionManager } from '@earendil-works/pi-coding-agent';
 import { backendDirectory } from '../app/config.js';
-import { reportHistory } from '../subagent/report.js';
+import { hasReportMarker, reportEntryType, reportHistory } from '../subagent/report.js';
+import { persistedEntries, taskAnchorType } from '../subagent/recovery.js';
 import type { TaskStatus, WorkspaceEvent } from './workspace.js';
 
 export interface ActiveConversationTask {
@@ -109,12 +110,18 @@ export class ConversationStore {
     this.writeMetadata();
   }
 
+  persistedPiEntries() {
+    const directory = join(this.directory, 'pi');
+    return existsSync(directory) ? readdirSync(directory).flatMap(file =>
+      file.endsWith('.jsonl') ? persistedEntries(join(directory, file), { containing: [taskAnchorType, reportEntryType] }) : []) : [];
+  }
+
   piSessionManager() {
     const directory = this.ensure('pi');
     const report = this.metadata.reportTurn;
     if (report) {
       const reportFile = join(directory, report.piFile);
-      if (existsSync(reportFile)) {
+      if (hasReportMarker(persistedEntries(reportFile, { repairTail: true, containing: [reportEntryType] }), report.batchId)) {
         const manager = SessionManager.open(reportFile, directory, backendDirectory);
         if (reportHistory(manager, report.batchId).injected) {
           this.update({ piFile: report.piFile, leafId: manager.getLeafId(), resumeLeafId: undefined, reportTurn: undefined });
@@ -130,6 +137,7 @@ export class ConversationStore {
       return SessionManager.create(backendDirectory, directory, { id: this.id });
     }
     if (!existsSync(file)) throw new Error(`Pi 会话文件不存在：${file}`);
+    if (this.metadata.activeTask) persistedEntries(file, { repairTail: true, containing: [] });
     const manager = SessionManager.open(file, directory, backendDirectory);
     const leaf = this.metadata.resumeLeafId !== undefined ? this.metadata.resumeLeafId : this.metadata.leafId;
     if (leaf === null) manager.resetLeaf();

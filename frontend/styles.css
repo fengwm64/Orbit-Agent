@@ -1043,6 +1043,13 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 .sidechat-header-actions { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
 .sidechat-banner { display: flex; align-items: center; gap: 7px; padding: 8px 14px; border-bottom: 1px solid var(--line); font-size: 11px; }
 .sidechat-banner.error { background: var(--error-soft); color: var(--error); border-bottom-color: var(--error-line, #eecfd0); }
+.sidechat-recovery-banner { border: 1px solid var(--line); border-radius: 8px; background: var(--warning-soft); }
+.sidechat-recovery-banner svg { flex-shrink: 0; }
+.sidechat-effects { display: grid; gap: 8px; font-size: 12px; }
+.sidechat-effects p { margin: 0; overflow-wrap: anywhere; }
+.sidechat-effects ul { display: grid; gap: 6px; list-style: none; margin: 0; padding: 0; }
+.sidechat-effect-card { display: grid; gap: 7px; border: 1px solid var(--line); border-radius: 8px; padding: 9px 11px; }
+.sidechat-effect-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .sidechat-retry-btn { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border: 1px solid currentColor; border-radius: 5px; background: transparent; color: inherit; font-size: 10px; }
 
 .sidechat-question-card { margin: 10px 14px 0; padding: 11px 12px; border: 1px solid color-mix(in srgb, var(--warning) 48%, var(--line)); border-radius: 10px; background: var(--warning-soft, #fff8e9); display: flex; flex-direction: column; gap: 7px; flex-shrink: 0; }

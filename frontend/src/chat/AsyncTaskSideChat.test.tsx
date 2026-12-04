@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AsyncTaskSideChat, type AsyncTaskSideChatProps } from './AsyncTaskSideChat';
-import type { AsyncTaskCommand, AsyncTaskDetailState, AsyncTaskSummary } from '../app/types';
+import type { AsyncTaskCommand, AsyncTaskDetailState, AsyncTaskSummary, PendingSideEffect } from '../app/types';
 
 const makeTask = (overrides: Partial<AsyncTaskSummary> = {}): AsyncTaskSummary => ({
   taskId: 'sub-1',
@@ -59,11 +59,35 @@ function baseProps(overrides: Partial<AsyncTaskSideChatProps> = {}): AsyncTaskSi
       task: makeTask({ status: 'running', waitingQuestion: undefined }),
     }),
     onResumeTask: vi.fn().mockResolvedValue(makeTask({ status: 'queued', runSeq: 2 })),
+    onResolveSideEffect: vi.fn().mockResolvedValue(undefined),
     ...overrides,
   };
 }
 
 describe('AsyncTaskSideChat', () => {
+  it('显示中断恢复及核验操作，批准重试使用副作用的来源代次', async () => {
+    const effect: PendingSideEffect = {
+      effectId: 'effect-1', taskId: 'sub-1', runSeq: 1, toolCallId: 'call-1', toolName: 'computer_bash',
+      argsSummary: '参数值已隐藏', domain: 'computer', status: 'unverified', detectedAt: '2026-12-04T10:01:00.000Z',
+    };
+    const task = makeTask({ status: 'interrupted', runSeq: 2, interruptedReason: '服务重启使子任务中断。',
+      pendingSideEffects: [effect] });
+    const props = baseProps({ task });
+    const { rerender } = render(<AsyncTaskSideChat {...props} />);
+    const user = userEvent.setup();
+    expect(screen.getByText(/服务重启使子任务中断/)).toBeInTheDocument();
+    const review = screen.getByRole('region', { name: '外部操作核验' });
+    expect(within(review).getByText(effect.argsSummary)).toBeInTheDocument();
+    await user.click(within(review).getByRole('button', { name: '批准重试一次' }));
+    expect(props.onResolveSideEffect).toHaveBeenCalledWith('sub-1', 'effect-1', { resolution: 'approve_once', runSeq: 1 });
+
+    rerender(<AsyncTaskSideChat {...props} archived />);
+    expect(within(review).getByText('取消归档后可提交核验结果。')).toBeInTheDocument();
+    expect(within(review).queryByRole('button', { name: '批准重试一次' })).toBeNull();
+    rerender(<AsyncTaskSideChat {...props} task={{ ...task, pendingSideEffects: [{ ...effect, status: 'consumed' }] }} />);
+    expect(within(review).getByText('单次批准已使用')).toBeInTheDocument();
+  });
+
   it('展示分代次执行事件流、命令作者与精确送达回执（已排入 / 已纳入上下文 / 未应用），并在打开未读非阻塞任务时自动标已读', async () => {
     const detail: AsyncTaskDetailState = {
       taskId: 'sub-1',

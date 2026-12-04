@@ -196,6 +196,26 @@ export interface AsyncTaskArtifactRef {
   grantedToParent: boolean;
 }
 
+export interface PendingSideEffect {
+  effectId: string;
+  taskId: string;
+  runSeq: number;
+  toolCallId: string;
+  toolName: string;
+  argsSummary: string;
+  domain: 'browser' | 'computer' | 'phone' | 'other';
+  status: 'unverified' | 'verified_done' | 'verified_not_done' | 'approved_once' | 'consumed';
+  detectedAt: string;
+  resolvedAt?: string;
+  resolutionNote?: string;
+}
+
+export interface ResolveTaskSideEffectInput {
+  resolution: 'verified_done' | 'verified_not_done' | 'approve_once';
+  runSeq: number;
+  note?: string;
+}
+
 export interface AsyncTaskSummary {
   taskId: string;
   conversationId: string;
@@ -214,6 +234,8 @@ export interface AsyncTaskSummary {
   progress?: string;
   summary?: string;
   error?: string;
+  interruptedReason?: string;
+  pendingSideEffects?: PendingSideEffect[];
   artifacts: AsyncTaskArtifactRef[];
   groupId?: string;
   waitingQuestion?: AsyncTaskWaitingQuestion;

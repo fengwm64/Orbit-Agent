@@ -420,11 +420,11 @@ export function createWorkspaceServer(registry: SessionRegistry, config: UiConfi
           return json(response, 200, accepted);
         }
       }
-      const asyncTaskPath = /^tasks\/([^/]+)(?:\/(cancel|detail|commands|resume|read|questions\/([^/]+)\/answer))?$/.exec(path);
+      const asyncTaskPath = /^tasks\/([^/]+)(?:\/(cancel|detail|commands|resume|read|questions\/([^/]+)\/answer|side-effects\/([^/]+)\/resolve))?$/.exec(path);
       if (path === 'tasks' || path === 'task-groups' || asyncTaskPath) {
         requireSameOrigin(request, origin);
         const subagents = registry.subagents;
-        const [, rawTaskId, action, rawQuestionId] = asyncTaskPath ?? [];
+        const [, rawTaskId, action, rawQuestionId, rawEffectId] = asyncTaskPath ?? [];
         const taskId = rawTaskId && decodeURIComponent(rawTaskId);
         if (request.method === 'GET') {
           if (path === 'tasks') return json(response, 200, { tasks: subagents?.list(id) ?? [] });
@@ -442,6 +442,23 @@ export function createWorkspaceServer(registry: SessionRegistry, config: UiConfi
             return json(response, 201, { task: registry.createAsyncTask(id, await readJson(request, config.maxRequestBytes)) });
           }
           if (taskId && action && action !== 'detail') {
+            if (rawEffectId) {
+              const body = await readJson(request, config.maxRequestBytes);
+              const { resolution, note, runSeq } = body;
+              if (Object.keys(body).some(key => !['resolution', 'note', 'runSeq'].includes(key))) {
+                throw new AsyncTaskInputError('副作用核验请求包含未知字段。');
+              }
+              if (resolution !== 'verified_done' && resolution !== 'verified_not_done' && resolution !== 'approve_once') {
+                throw new AsyncTaskInputError('resolution 支持 verified_done、verified_not_done 和 approve_once。');
+              }
+              if (note !== undefined && typeof note !== 'string') throw new AsyncTaskInputError('note 必须为文本。');
+              const result = subagents?.resolveSideEffect(id, taskId, decodeURIComponent(rawEffectId), resolution,
+                note, runSeq === undefined ? undefined : requiredRunSeq(runSeq));
+              if (result === 'archived') throw new HttpError(409, '会话已归档。');
+              if (result === 'conflict') throw new HttpError(409, '子任务代次不匹配或副作用已结算。');
+              if (!result) throw new HttpError(404, '子任务或副作用不存在。');
+              return json(response, 200, result);
+            }
             const writesTaskChat = action === 'commands' || !!rawQuestionId;
             if (writesTaskChat) registry.assertTaskChatWritable(id);
             if (!subagents?.get(id, taskId)) throw new HttpError(404, '子任务不存在。');

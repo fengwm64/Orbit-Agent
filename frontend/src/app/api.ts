@@ -16,6 +16,8 @@ import type {
   ModelRequest,
   ModelRequestMetadata,
   Observation,
+  PendingSideEffect,
+  ResolveTaskSideEffectInput,
   SendTaskCommandResult,
 } from './types';
 import type {
@@ -148,6 +150,11 @@ export const api = {
   },
   taskDetail: (conversationId: string, taskId: string) =>
     request<AsyncTaskDetailResponse>(`/api/conversations/${encodeURIComponent(conversationId)}/tasks/${encodeURIComponent(taskId)}/detail`),
+  resolveTaskSideEffect: (conversationId: string, taskId: string, effectId: string, body: ResolveTaskSideEffectInput) =>
+    post<{ task: AsyncTaskSummary; effect: PendingSideEffect }>(
+      `/api/conversations/${encodeURIComponent(conversationId)}/tasks/${encodeURIComponent(taskId)}/side-effects/${encodeURIComponent(effectId)}/resolve`,
+      body,
+    ),
   sendTaskCommand: (conversationId: string, taskId: string, body: { type: 'steer' | 'follow_up'; text: string; runSeq?: number }) =>
     postWithConflict<SendTaskCommandResult>(
       `/api/conversations/${encodeURIComponent(conversationId)}/tasks/${encodeURIComponent(taskId)}/commands`,

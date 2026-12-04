@@ -1,7 +1,7 @@
 import type { AgentSession, SessionEntry, SessionManager } from '@earendil-works/pi-coding-agent';
 import type { AsyncTaskSummary } from './types.js';
 
-const reportEntryType = 'orbit_subagent_report';
+export const reportEntryType = 'orbit_subagent_report';
 
 export interface ReportTurn {
   batchId: string;
@@ -20,10 +20,17 @@ function isMarker(entry: SessionEntry, batchId: string) {
     (entry.details as { batchId?: string } | undefined)?.batchId === batchId;
 }
 
+export function hasReportMarker(entries: SessionEntry[], batchId: string) {
+  return entries.some(entry => isMarker(entry, batchId));
+}
+
 export function reportHistory(manager: SessionManager, batchId: string) {
   const branch = manager.getBranch();
   const index = branch.findIndex(entry => isMarker(entry, batchId));
-  if (index < 0) return { injected: false, reported: false, discarded: manager.getEntries().some(entry => isMarker(entry, batchId)) };
+  const discarded = index < 0 && hasReportMarker(manager.getEntries(), batchId);
+  if (index < 0 && !discarded) return { injected: false, reported: false, discarded: false };
+  const invocation = reportInvocation(batchId);
+  let invoked = false;
   let inReport = false;
   let reported = false;
   for (const entry of branch.slice(index + 1)) {
@@ -32,13 +39,14 @@ export function reportHistory(manager: SessionManager, batchId: string) {
     if (message.role === 'user') {
       const content = typeof message.content === 'string' ? message.content
         : message.content.filter(part => part.type === 'text').map(part => part.text).join('');
-      inReport = content === reportInvocation(batchId);
+      inReport = content === invocation || content.startsWith(`${invocation}\n\n`);
+      invoked ||= inReport;
     } else if (inReport && message.role === 'assistant' && message.stopReason === 'stop') {
       reported = true;
       break;
     }
   }
-  return { injected: true, reported, discarded: false };
+  return { injected: index >= 0 || invoked, reported, discarded: discarded && !invoked };
 }
 
 export function reportPrompt(tasks: AsyncTaskSummary[]) {
@@ -47,6 +55,6 @@ export function reportPrompt(tasks: AsyncTaskSummary[]) {
       ({ taskId, title, status, summary, error, artifacts })))].join('\n\n');
 }
 
-export function reportInvocation(batchId: string) {
-  return `汇报上面的后台子任务结果（批次 ${batchId}）。`;
+export function reportInvocation(batchId: string, importedContext?: string) {
+  return [`汇报上面的后台子任务结果（批次 ${batchId}）。`, importedContext].filter(Boolean).join('\n\n');
 }

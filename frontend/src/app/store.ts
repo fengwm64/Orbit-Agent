@@ -25,6 +25,7 @@ import {
   type ExclusiveResourceFenceState,
   type ExclusiveResourceKind,
   type GlobalWorkspaceEvent,
+  type ResolveTaskSideEffectInput,
   type SendTaskCommandResult,
   type ToolMetadata,
   type WorkspaceEvent,
@@ -1996,6 +1997,11 @@ export class WorkspaceStore {
       this.upsertLocalTaskCommand(conversationId, taskId, result.command);
     }
     return result;
+  }
+
+  async resolveTaskSideEffect(conversationId: string, taskId: string, effectId: string, body: ResolveTaskSideEffectInput) {
+    const { task } = await api.resolveTaskSideEffect(conversationId, taskId, effectId, body);
+    this.upsertLocalAsyncTask(conversationId, task, 'rest');
   }
 
   async resumeAsyncTask(

@@ -11,6 +11,12 @@ import { Type } from 'typebox';
 
 const input = { model: 'test', title: '标题', instruction: '执行工作', capabilities: [], originLeafId: null };
 
+function queueRun(ledger: TaskLedger, run: ReturnType<TaskLedger['create']>) {
+  assert(ledger.confirmAnchor(run, run.deliveryAnchorLeafId));
+  assert(ledger.markQueued(run));
+  return ledger.get(run);
+}
+
 test('流式脱敏保留尾部并继续屏蔽已识别的长编码数据', () => {
   const secret = '测试密钥-' + '中'.repeat(300) + '-结尾';
   const image = 'data:image/png;base64,' + 'V'.repeat(1200);
@@ -31,7 +37,7 @@ test('同一毫秒的进度、取消、终态和汇报迁移使用严格递增�
   t.mock.timers.enable({ apis: ['Date'], now: 10000 });
   const ledger = new TaskLedger(':memory:');
   t.after(() => ledger.close());
-  const run = ledger.create('parent', input);
+  const run = queueRun(ledger, ledger.create('parent', input));
   const history = [taskSummary(run)];
   const capture = () => history.push(taskSummary(ledger.get(run)));
   ledger.claim(run, 'core');
@@ -85,15 +91,19 @@ test('汇报失败退避随账本持久化，达到次数上限后不再参与�
   assert.deepEqual(ledger.deliveries(), []);
 });
 
-test('SQLite 原子认领允许 Worker 先于发布回执，旧代次永远不能被第二个 Core 认领', t => {
+test('SQLite 只允许在锚点确认和登记排队后认领，旧代次永远不能被第二个 Core 认领', t => {
   const root = mkdtempSync(join(tmpdir(), 'orbit-ledger-'));
   const path = join(root, 'ledger.sqlite');
   const writer = new TaskLedger(path);
   const worker = new TaskLedger(path);
   t.after(() => { writer.close(); worker.close(); rmSync(root, { recursive: true, force: true }); });
   const run = writer.create('parent', input);
-  assert.equal(run.status, 'enqueue_pending');
+  assert.equal(run.status, 'anchor_pending');
   assert.match(run.jobId, /^task-[^:]+-1$/);
+  assert.equal(worker.claim(run, 'old-core'), undefined);
+  assert(writer.confirmAnchor(run, null));
+  assert.equal(worker.claim(run, 'old-core'), undefined);
+  assert(writer.markQueued(run));
   const claimed = worker.claim(run, 'old-core');
   assert(claimed?.claimedAt);
   assert.equal(claimed.claimedByCoreId, 'old-core');
@@ -116,13 +126,11 @@ test('取消与 finalizing 在账本上线性化，终态及待汇报回执一�
     assert.equal(ledger.requestCancel(pending, '取消排队'), 'cancelled');
     assert.equal(ledger.claim(pending, 'core'), undefined);
     assert.equal(ledger.get(pending).error, '取消排队');
-    const running = ledger.create('parent', input);
-    assert.equal(ledger.markQueued(running), true);
+    const running = queueRun(ledger, ledger.create('parent', input));
     assert(ledger.claim(running, 'core'));
     assert.equal(ledger.requestCancel(running, '取消运行'), 'cancel_requested');
     assert.equal(ledger.beginFinalizing(running, 'core', { status: 'completed', summary: '晚到结果' }), true);
     assert.equal(ledger.requestCancel(running, '晚到取消'), 'already_finalizing');
-    ledger.recover('replacement');
     assert.equal(ledger.get(running).status, 'finalizing');
     assert.equal(ledger.get(running).finalStatus, 'cancelled');
     assert.equal(ledger.get(running).deliveryState, 'none');
@@ -134,7 +142,7 @@ test('取消与 finalizing 在账本上线性化，终态及待汇报回执一�
     assert.equal(ledger.requestCancel(running, '已结束'), 'already_terminal');
     assert.equal(ledger.countActive('parent'), 0);
 
-    const completed = ledger.create('parent', input);
+    const completed = queueRun(ledger, ledger.create('parent', input));
     ledger.claim(completed, 'replacement');
     ledger.beginFinalizing(completed, 'replacement', { status: 'completed', summary: '完成' });
     assert.equal(ledger.requestCancel(completed, '晚到取消'), 'already_finalizing');
@@ -171,7 +179,7 @@ test('自动汇报工具从入口拦截写操作、沙盒路径、浏览器下�
 test('命令状态、问答裁决、已读和续跑均限定在原代次', t => {
   const ledger = new TaskLedger(':memory:');
   t.after(() => ledger.close());
-  const run = ledger.create('parent', input);
+  const run = queueRun(ledger, ledger.create('parent', input));
   assert(ledger.claim(run, 'core'));
   assert.equal(ledger.resume('parent', run.taskId, input, run.runSeq), undefined);
   const question = { questionId: 'q1', toolCallId: 'call1', text: '确认？', askedAt: run.createdAt };

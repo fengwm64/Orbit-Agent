@@ -4,7 +4,7 @@ import { TurnCoordinator } from './turn-coordinator.js';
 import type { SubagentService } from '../subagent/service.js';
 import { TaskGroupConflict, type TaskRun, type DeliveryBatch } from '../subagent/ledger.js';
 import { reportHistory, type ReportTurn } from '../subagent/report.js';
-import { defaultCapabilities, type AsyncTaskCapability, type AsyncTaskGroupSummary, type AsyncTaskSummary, type DeferredReportBatch, type ExclusiveResourceFenceState, type ExclusiveResourceKind } from '../subagent/types.js';
+import { defaultCapabilities, type AsyncTaskCapability, type AsyncTaskGroupSummary, type AsyncTaskSummary, type DeferredReportBatch, type ExclusiveResourceFenceState, type ExclusiveResourceKind, type RunKey } from '../subagent/types.js';
 import type { AsyncTaskActions } from '../tools/async-tasks.js';
 import { ArtifactStore } from '../artifacts/store.js';
 import type { ComputerDriver } from '../computer/driver.js';
@@ -178,12 +178,13 @@ export class SessionRegistry {
       command: (id, command) => emit(id, 'async_task_command_updated', { taskId: command.taskId, runSeq: command.runSeq, command }),
       group: group => emit(group.conversationId, 'async_task_group_updated', { group }),
       branchEligible: run => this.branchEligible(run),
+      persistedEntries: id => this.stores.get(id)?.persistedPiEntries() ?? [],
       deferred: id => this.emitDeferred(id),
       wake: id => this.wakeReport(id),
     });
   }
 
-  createAsyncTask(id: string, input: Record<string, unknown>) {
+  createAsyncTask(id: string, input: Record<string, unknown>, writeAnchor?: (key: RunKey) => string) {
     if (this.closing) throw new WorkspaceClosingError();
     const workspace = this.get(id);
     if (!workspace) throw new Error('会话不存在。');
@@ -200,14 +201,14 @@ export class SessionRegistry {
     if (model !== undefined && !this.models().some(choice => choice.id === model)) throw new AsyncTaskInputError('请选择项目已配置的模型。');
     return service.create(id, { title: typeof title === 'string' ? title.trim() : Array.from(instruction.trim().replace(/\s+/g, ' ')).slice(0, 80).join(''),
       instruction, groupId: group, capabilities: asyncTaskCapabilities(capabilities) ?? [...defaultCapabilities], model: typeof model === 'string' ? model : workspace.summary().model,
-      originLeafId: workspace.originLeafId() });
+      originLeafId: workspace.originLeafId() }, writeAnchor);
   }
 
   asyncTaskActions(id: string): AsyncTaskActions | undefined {
     const service = this.subagents;
     if (!service) return;
     return {
-      create: input => this.createAsyncTask(id, input),
+      create: input => this.createAsyncTask(id, input, key => this.get(id)!.appendSubagentAnchor(key)),
       status: taskId => {
         if (!taskId) return { tasks: service.list(id) };
         const run = service.get(id, taskId);
@@ -220,7 +221,7 @@ export class SessionRegistry {
         return response;
       },
       resume: (taskId, instruction, runSeq) => {
-        const task = this.resumeAsyncTask(id, taskId, runSeq, instruction);
+        const task = this.resumeAsyncTask(id, taskId, runSeq, instruction, undefined, key => this.get(id)!.appendSubagentAnchor(key));
         if (!task) throw new Error('子任务不存在。');
         return task;
       },
@@ -244,12 +245,13 @@ export class SessionRegistry {
     };
   }
 
-  resumeAsyncTask(id: string, taskId: string, runSeq: number, instruction: unknown, capabilities?: unknown) {
+  resumeAsyncTask(id: string, taskId: string, runSeq: number, instruction: unknown, capabilities?: unknown,
+    writeAnchor?: (key: RunKey) => string) {
     if (this.closing) throw new WorkspaceClosingError();
     const workspace = this.get(id);
     if (workspace) this.assertUnarchived(id);
     if (workspace) return this.subagents?.resume(id, taskId, runSeq, requiredTaskText(instruction, 'instruction'),
-      workspace.persistedLeafId(), asyncTaskCapabilities(capabilities));
+      workspace.persistedLeafId(), asyncTaskCapabilities(capabilities), writeAnchor);
   }
 
   get eventCursor() { return this.cursor; }

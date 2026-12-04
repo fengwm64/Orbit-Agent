@@ -3,16 +3,19 @@ import { DualQuotaScheduler } from './dual-quota-scheduler.js';
 import { randomUUID } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { Queue, QueueEvents, Worker, type RedisOptions } from 'bullmq';
+import type { SessionEntry } from '@earendil-works/pi-coding-agent';
 import { CommandDispatcher } from './command-dispatcher.js';
 import { AsyncTaskEvents, SideChatDeltaRedactor, sideChatText } from './events.js';
 import { persistedCommandIds } from './execute.js';
+import { argsFingerprint, repairDanglingToolCalls, sideEffectDomain, taskAnchorId, terminalReply } from './recovery.js';
+import { hasReportMarker } from './report.js';
 import type { AskHumanAnswer, AskHumanChannel } from '../tools/ask-human.js';
 import type { ArtifactStore } from '../artifacts/store.js';
 import type { SubagentPolicy } from '../app/harness-config.js';
 import { isTerminal, TaskLedger, taskSummary, type DeliveryBatch, type TaskRun } from './ledger.js';
 import { jobIdFor, type AsyncTaskArtifactRef, type AsyncTaskCapability, type AsyncTaskCommand, type AsyncTaskCommandSource,
   type AsyncTaskEvent, type AsyncTaskGroupSummary, type AsyncTaskWaitingQuestion, type AsyncTaskSummary, type RunKey, type TaskInput,
-  type ExclusiveResourceKind, type TaskResumeRejection, type TerminalStatus } from './types.js';
+  type ExclusiveResourceKind, type SideEffectResolution, type TaskResumeRejection, type TerminalStatus } from './types.js';
 
 interface CommandTarget {
   streaming(): boolean;
@@ -23,6 +26,8 @@ interface CommandTarget {
 
 export interface SubagentInteraction {
   askHuman: AskHumanChannel;
+  admitTool(toolName: string, args: unknown, fingerprint?: string): void;
+  resumeNotice(): string | undefined;
   runExclusive<T>(kind: ExclusiveResourceKind, signal: AbortSignal | undefined, operation: () => Promise<T>): Promise<T>;
   attach(target: CommandTarget): void;
   refreshApplied(): void;
@@ -59,24 +64,25 @@ interface ServiceEvents {
   group?(group: AsyncTaskGroupSummary): void;
   branchEligible?(run: TaskRun): boolean;
   deferred?(conversationId: string): void;
+  persistedEntries?(conversationId: string): SessionEntry[];
   wake(conversationId: string): void;
 }
 
 const errorText = (error: unknown) => error instanceof Error ? error.message : String(error);
 const staleRunMessage = '子任务代次已变化。';
+type WriteAnchor = (key: RunKey) => string;
 
 export class SubagentService {
   readonly ledger: TaskLedger;
   readonly arbiter: ResourceArbiter;
   private readonly quota: DualQuotaScheduler;
-  readonly coreInstanceId = randomUUID();
+  private instanceId?: string;
   private readonly queue: Queue<RunKey>;
   private readonly queueEvents: QueueEvents;
   private readonly worker: Worker<RunKey>;
   private readonly inFlight = new Map<string, ActiveRun>();
   private readonly dispatcher: CommandDispatcher;
   private readonly taskEvents: AsyncTaskEvents;
-  private readonly recoveredGroups = new Map<string, string>();
   private readonly publishing = new Map<string, Promise<void>>();
   private reconcileJob?: Promise<void>;
   private timer?: ReturnType<typeof setInterval>;
@@ -84,6 +90,7 @@ export class SubagentService {
   private closing?: Promise<void>;
   private stopping = false;
   private started = false;
+  private ready = false;
 
   constructor(private readonly options: ServiceOptions) {
     const { policy, prefix } = options;
@@ -92,10 +99,6 @@ export class SubagentService {
     this.arbiter = new ResourceArbiter(policy.fenceSafetyMarginMs, this.ledger, options.remoteChecks);
     this.arbiter.schedule(this.quota);
     this.taskEvents = new AsyncTaskEvents(join(dirname(policy.sqlitePath), 'events'));
-    const interrupted = this.ledger.activeClaims();
-    for (const run of interrupted) this.refreshApplied(run);
-    this.ledger.recover(this.coreInstanceId);
-    for (const run of interrupted) if (run.groupId) this.recoveredGroups.set(run.groupId, run.conversationId);
     const terminalByTask = new Map<string, TaskRun[]>();
     for (const run of this.ledger.terminalRuns()) {
       const runs = terminalByTask.get(run.taskId);
@@ -129,17 +132,39 @@ export class SubagentService {
   async start(observer: ServiceEvents) {
     if (this.started || this.closing) throw new Error('异步子任务服务已启动或已关闭。');
     this.started = true;
+    this.instanceId = randomUUID();
     this.observer = observer;
-    for (const [groupId, conversationId] of this.recoveredGroups) this.emitGroup(conversationId, groupId);
-    this.recoveredGroups.clear();
-    this.dispatcher.start(jobId => this.drainStreaming(jobId));
+    const { sqlitePath } = this.options.policy;
+    const replies = new Map<string, { summary: string; artifacts: AsyncTaskArtifactRef[] }>();
     for (const run of this.ledger.finalizing()) {
-      try { await this.finalize(run); } catch (error) { this.log(error); }
+      if (run.finalStatus !== 'completed') continue;
+      const reply = terminalReply(sqlitePath, run);
+      if (reply !== undefined) replies.set(run.jobId, { summary: this.cleanText(reply), artifacts: await this.grantArtifacts(run) });
+    }
+    const parentEntries = new Map<string, SessionEntry[]>();
+    const entries = (id: string) => {
+      if (!parentEntries.has(id)) parentEntries.set(id, observer.persistedEntries?.(id) ?? []);
+      return parentEntries.get(id)!;
+    };
+    const recovered = this.ledger.recover(this.coreInstanceId, {
+      anchor: run => taskAnchorId(entries(run.conversationId), run),
+      reportInjected: (id, batchId) => hasReportMarker(entries(id), batchId),
+      finalReply: run => replies.get(run.jobId),
+      appliedCommands: run => persistedCommandIds(sqlitePath, run.taskId),
+    });
+    for (const run of recovered) {
+      this.writeFinished(run);
+      this.taskEvents.release(run.taskId);
+      this.emitStatus(run);
+      if (run.deliveryState === 'deferred_archived') this.observer?.deferred?.(run.conversationId);
     }
     await this.queue.waitUntilReady();
+    await this.removeRecoveredJobs();
     const client = await this.queue.getBackend().client;
     client.on('ready', () => { void this.reconcile(); });
     await this.queueEvents.waitUntilReady();
+    this.ready = true;
+    this.dispatcher.start(jobId => this.drainStreaming(jobId));
     // 从可重放的事件流开始订阅。启动扫描和 SQLite 状态消化历史通知。
     void this.queueEvents.run().catch(error => this.log(error));
     void this.worker.run().catch(error => this.log(error));
@@ -149,10 +174,14 @@ export class SubagentService {
   }
 
   get reportCoalesceMs() { return this.options.policy.reportCoalesceMs; }
+  get coreInstanceId() {
+    if (!this.instanceId) throw new Error('异步子任务服务尚未启动。');
+    return this.instanceId;
+  }
 
-  create(conversationId: string, input: TaskInput) {
-    if (this.stopping || this.closing) throw new Error('异步子任务服务正在关闭。');
-    const run = this.ledger.create(conversationId, input);
+  create(conversationId: string, input: TaskInput, writeAnchor?: WriteAnchor) {
+    if (!this.ready || this.stopping || this.closing) throw new Error('异步子任务服务未就绪。');
+    const run = this.confirmAnchor(this.ledger.create(conversationId, input), writeAnchor);
     this.emit(run, 'async_task_created');
     if (run.groupId) this.emitGroup(run.conversationId, run.groupId);
     void this.publish(run);
@@ -166,7 +195,9 @@ export class SubagentService {
   }
 
   summary(run: TaskRun) {
-    return taskSummary({ ...run, branchEligible: this.observer?.branchEligible?.(run) ?? true });
+    const pendingSideEffects = this.ledger.sideEffects(run.taskId);
+    return taskSummary({ ...run, branchEligible: this.observer?.branchEligible?.(run) ?? true,
+      ...(pendingSideEffects.length ? { pendingSideEffects } : {}) });
   }
   get(conversationId: string, taskId: string) {
     return this.ledger.find(conversationId, taskId);
@@ -175,7 +206,25 @@ export class SubagentService {
   detail(conversationId: string, taskId: string) {
     const run = this.get(conversationId, taskId);
     if (!run) return;
-    return { task: this.summary(run), events: this.readHistory(taskId, this.ledger.terminalRuns(taskId)), commands: this.ledger.commands(taskId) };
+    const task = this.summary(run);
+    task.pendingSideEffects ??= [];
+    return { task, pendingSideEffects: task.pendingSideEffects,
+      events: this.readHistory(taskId, this.ledger.terminalRuns(taskId)), commands: this.ledger.commands(taskId) };
+  }
+
+  resolveSideEffect(conversationId: string, taskId: string, effectId: string, resolution: SideEffectResolution,
+    note?: string, runSeq?: number) {
+    const effect = this.ledger.resolveSideEffect(conversationId, taskId, effectId, resolution, note, runSeq);
+    if (typeof effect !== 'object') return effect;
+    const run = this.get(conversationId, taskId)!;
+    this.emit(run);
+    return { task: this.summary(run), effect };
+  }
+
+  private confirmAnchor(run: TaskRun, writeAnchor?: WriteAnchor) {
+    const anchor = writeAnchor ? writeAnchor({ taskId: run.taskId, runSeq: run.runSeq }) : run.deliveryAnchorLeafId;
+    if (!this.ledger.confirmAnchor(run, anchor)) throw new Error('子任务派发锚点已结算。');
+    return this.ledger.get(run);
   }
 
   private readHistory(taskId: string, terminalRuns: TaskRun[]) {
@@ -219,16 +268,18 @@ export class SubagentService {
   }
 
   resume(conversationId: string, taskId: string, runSeq: number, instruction: string, originLeafId: string | null,
-    capabilities?: AsyncTaskCapability[]): AsyncTaskSummary | TaskResumeRejection | undefined {
-    const run = !this.stopping && !this.closing && this.ledger.resume(conversationId, taskId, { instruction, originLeafId, capabilities }, runSeq);
-    if (!run) {
+    capabilities?: AsyncTaskCapability[], writeAnchor?: WriteAnchor): AsyncTaskSummary | TaskResumeRejection | undefined {
+    const pending = this.ready && !this.stopping && !this.closing &&
+      this.ledger.resume(conversationId, taskId, { instruction, originLeafId, capabilities }, runSeq);
+    if (!pending) {
       const current = this.get(conversationId, taskId);
       if (!current) return;
-      const task = taskSummary(current);
+      const task = this.summary(current);
       return current.runSeq !== runSeq
         ? { reason: 'run_seq_mismatch', message: staleRunMessage, task }
         : { reason: 'task_not_terminal', message: '当前子任务代次尚未结束。', task };
     }
+    const run = this.confirmAnchor(pending, writeAnchor);
     this.emit(run);
     void this.publish(run);
     return this.summary(run);
@@ -409,6 +460,22 @@ export class SubagentService {
 
   private interaction(run: TaskRun, active: ActiveRun): SubagentInteraction {
     return {
+      admitTool: (toolName, args, fingerprint) => {
+        if (!sideEffectDomain(toolName, args)) return;
+        active.controller.signal.throwIfAborted();
+        const outcome = this.ledger.admitSideEffect(run.taskId, toolName, fingerprint ?? argsFingerprint(args));
+        if (outcome === 'blocked') throw new Error('副作用操作被核验闸门拦截。请使用只读工具核验，或请用户在工作台确认单次重试。');
+        if (outcome === 'consumed') this.emit(run);
+      },
+      resumeNotice: () => {
+        const effects = this.ledger.sideEffects(run.taskId);
+        if (!effects.length) return;
+        const needsReview = effects.some(effect => effect.status === 'unverified' || effect.status === 'approved_once');
+        return [
+          needsReview ? '上次运行存在没有确认结果的外部操作。' : '以下是旧代次外部操作的核验记录。',
+          ...effects.map(effect => `${effect.toolName}（${effect.effectId}，${effect.argsSummary}，${effect.status}）`),
+        ].join('\n');
+      },
       attach: target => { active.target = target; },
       drain: () => this.drainStreaming(run.jobId),
       write: (event, fields) => this.write(run, event, fields),
@@ -531,7 +598,7 @@ export class SubagentService {
     }
     const updated = this.ledger.get(run);
     if (updated.version !== run.version) this.emit(updated);
-    return { outcome, task: taskSummary(updated) };
+    return { outcome, task: this.summary(updated) };
   }
 
   setDeliveryState(batchId: string, from: Parameters<TaskLedger['setDeliveryState']>[1],
@@ -557,7 +624,7 @@ export class SubagentService {
   }
 
   async reconcile() {
-    if (this.stopping || this.closing) return;
+    if (!this.ready || this.stopping || this.closing) return;
     this.reconcileJob ??= this.scan().catch(error => this.log(error)).finally(() => { this.reconcileJob = undefined; });
     await this.reconcileJob;
   }
@@ -577,7 +644,15 @@ export class SubagentService {
         this.observer?.wake(run.conversationId);
       } catch (error) { this.log(error); }
     }
-    await Promise.all(this.ledger.unpublished().map(run => this.publish(run, true)));
+    await Promise.all([this.removeRecoveredJobs(), ...this.ledger.unpublished().map(run => this.publish(run, true))]);
+  }
+
+  private async removeRecoveredJobs() {
+    for (const jobId of this.ledger.recoveryJobs()) {
+      // BullMQ won't remove a job whose old worker lock is still live. SQLite
+      // has settled it already, and reconciliation retries after the lock expires.
+      if (await this.queue.remove(jobId) || !await this.queue.getJob(jobId)) this.ledger.clearRecoveryJob(jobId);
+    }
   }
 
   private publish(run: TaskRun, repair = false) {
@@ -595,7 +670,6 @@ export class SubagentService {
       if (job) {
         const state = await job.getState();
         if (state !== 'failed' && state !== 'completed') {
-          if (this.ledger.markQueued(run)) this.emitStatus(this.ledger.get(run));
           return;
         }
         const current = this.ledger.get(run);
@@ -605,14 +679,14 @@ export class SubagentService {
     }
     const current = this.ledger.get(run);
     if (current.claimedAt || current.finishedAt || this.closing) return;
-    await this.queue.add('run', { taskId: run.taskId, runSeq: run.runSeq }, { jobId: run.jobId });
     if (this.ledger.markQueued(run)) this.emitStatus(this.ledger.get(run));
+    await this.queue.add('run', { taskId: run.taskId, runSeq: run.runSeq }, { jobId: run.jobId });
   }
 
   private async process(key: RunKey) {
     if (this.stopping || this.closing) return;
     const queued = this.ledger.get(key);
-    if (!queued || queued.claimedAt || queued.finishedAt || this.inFlight.has(queued.jobId)) return;
+    if (!queued || queued.status !== 'queued' || queued.claimedAt || this.inFlight.has(queued.jobId)) return;
     const controller = new AbortController();
     const active: ActiveRun = { key, controller };
     this.inFlight.set(queued.jobId, active);
@@ -630,6 +704,11 @@ export class SubagentService {
       let result: { status: TerminalStatus; summary?: string; error?: string };
       try {
         controller.signal.throwIfAborted();
+        if (run.runSeq > 1) {
+          const version = run.version;
+          repairDanglingToolCalls(this.options.policy.sqlitePath, this.ledger, run);
+          if (this.ledger.get(run).version !== version) this.emit(run);
+        }
         const summary = await this.options.execute(run, controller.signal, text => {
           if (this.ledger.progress(run, text)) this.emit(this.ledger.get(run));
         }, cleanup => { dispose = cleanup; }, this.interaction(run, active));
@@ -680,8 +759,7 @@ export class SubagentService {
     return changed;
   }
 
-  private async finalize(key: RunKey) {
-    const run = this.ledger.get(key);
+  private async grantArtifacts(run: TaskRun) {
     const artifacts: AsyncTaskArtifactRef[] = [];
     for (const entry of await this.options.artifacts.list({ sessionId: run.taskId })) {
       await this.options.artifacts.grant(run.taskId, entry.artifactId, run.conversationId);
@@ -689,6 +767,12 @@ export class SubagentService {
       artifacts.push({ artifactId, name, mimeType, bytes, grantedToParent: true,
         contentUrl: `/api/conversations/${encodeURIComponent(run.conversationId)}/artifacts/${encodeURIComponent(artifactId)}/content` });
     }
+    return artifacts;
+  }
+
+  private async finalize(key: RunKey) {
+    const run = this.ledger.get(key);
+    const artifacts = await this.grantArtifacts(run);
     const previousGroup = run.groupId ? this.ledger.group(run.conversationId, run.groupId) : undefined;
     if (this.ledger.finishFinalizing(run, artifacts)) {
       const finished = this.ledger.get(run);
@@ -702,6 +786,7 @@ export class SubagentService {
   private onJobSettled(jobId: string) {
     if (this.stopping || this.closing) return;
     const run = this.ledger.findJob(jobId);
+    if (this.ledger.isRecoveryJob(jobId)) void this.reconcile();
     if (run?.deliveryState === 'pending') this.observer?.wake(run.conversationId);
     else if (run && !run.finishedAt) void this.reconcile();
   }
@@ -742,6 +827,7 @@ export class SubagentService {
         const results = await Promise.allSettled([this.worker.close(), this.queueEvents.close(), this.dispatcher.close(), this.reconcileJob, ...this.publishing.values()]);
         for (const result of results) if (result.status === 'rejected') this.log(result.reason);
         for (const run of this.ledger.finalizing()) {
+          if (run.claimedByCoreId !== this.instanceId) continue;
           try { await this.finalize(run); } catch (error) { this.log(error); }
         }
       } finally {

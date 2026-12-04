@@ -17,6 +17,8 @@ const childCode = `
     ledger.recover(mode);
     if (mode === 'owner') {
       const run = ledger.create('parent', { title: 'task', instruction: 'run', capabilities: [], model: 'test', originLeafId: null });
+      ledger.confirmAnchor(run, null);
+      ledger.markQueued(run);
       console.log(JSON.stringify(ledger.claim(run, mode)));
       process.stdin.resume();
     } else {

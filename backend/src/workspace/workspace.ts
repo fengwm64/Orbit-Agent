@@ -3,7 +3,9 @@ import { clampThinkingLevel, thinkingLevels, type ThinkingLevel } from '../agent
 import { RequestStore } from '../diagnostics/request-store.js';
 import { existsSync } from 'node:fs';
 import { basename } from 'node:path';
-import { appendReportMessage, reportHistory, reportInvocation, reportPrompt, type ReportTurn } from '../subagent/report.js';
+import { appendReportMessage, hasReportMarker, reportEntryType, reportHistory, reportInvocation, reportPrompt, type ReportTurn } from '../subagent/report.js';
+import { persistedEntries, taskAnchorType } from '../subagent/recovery.js';
+import type { RunKey } from '../subagent/types.js';
 import { reportDeliverMarkdownMetadata } from '../tools/report-deliver-markdown.js';
 import { synthesisToolNames, type SynthesisScope } from '../subagent/synthesis.js';
 import { randomUUID } from 'node:crypto';
@@ -439,8 +441,12 @@ export class Workspace {
           if (checkpoint && this.agent) {
             const activeTask = this.options.store?.metadata.activeTask;
             if (activeTask) this.options.store?.update({ activeTask: { ...activeTask, recoveryLeafId: checkpoint } });
-            const result = await this.agent.session.navigateTree(checkpoint, { summarize: false });
+            const { session } = this.agent;
+            const liveTools = session.getActiveToolNames();
+            const result = await session.navigateTree(checkpoint, { summarize: false });
             if (result.cancelled || result.aborted) throw new Error('会话回退未完成，请重试。');
+            // Pi restores the checkpoint's tool loadout, which can belong to a report.
+            session.setActiveToolsByName(liveTools);
           }
           for (const event of discarded) if (event.taskId) this.checkpoints.delete(event.taskId);
           this.journal = this.journal.filter(event => event.sequence < original.sequence && event.event !== 'history_rewound');
@@ -559,6 +565,14 @@ export class Workspace {
     return this.agent ? this.agent.session.sessionManager.getLeafId() : this.storedLeafId();
   }
 
+  appendSubagentAnchor(run: RunKey) {
+    const manager = this.agent?.session.sessionManager;
+    const file = manager?.getSessionFile();
+    // The current user turn must already be durable before its tools can dispatch.
+    if (!this.job || !manager || !file || !existsSync(file)) throw new Error('主会话当前轮次尚未持久化。');
+    return manager.appendCustomEntry(taskAnchorType, run);
+  }
+
   private publishReportEvent(event: string, fields: Record<string, unknown> | undefined, batchId: string) {
     if (event === 'assistant_message' && Array.isArray(fields?.content)) {
       fields = { ...fields, content: fields.content.map(part => {
@@ -619,13 +633,22 @@ export class Workspace {
         turn.onInjecting();
         const piFile = manager.getSessionFile();
         if (piFile) this.options.store?.update({ reportTurn: { batchId: turn.batchId, piFile: basename(piFile) } });
-        if (!history.injected) {
+        // An explicit import on another branch can use the existing batch in
+        // its invocation. The original durable marker remains unique.
+        if (!history.injected && !history.discarded) {
           await appendReportMessage(session, turn.batchId, prompt);
           this.publish('harness_context', {
             kind: 'subagent_report_wake', title: '子任务汇报', summary: `${turn.tasks.length} 个子任务`,
             text: prompt, meta: { batchId: turn.batchId, taskIds: turn.tasks.map(task => task.taskId) },
           });
         }
+        let confirmed = false;
+        const confirmInjection = () => {
+          if (confirmed || !piFile) return;
+          confirmed = hasReportMarker(persistedEntries(piFile, { containing: [reportEntryType] }), turn!.batchId);
+          if (confirmed) turn!.onInjected();
+        };
+        confirmInjection();
         const activeTools = session.getActiveToolNames();
         this.synthesisScope = { conversationId: this.summary().id, batchId: turn.batchId,
           artifactIds: new Set(turn.tasks.flatMap(task => task.artifacts.filter(artifact => artifact.grantedToParent).map(artifact => artifact.artifactId))) };
@@ -635,15 +658,12 @@ export class Workspace {
           agent.beginTask?.();
           session.setThinkingLevel(this.thinkingLevel, { persist: false });
           this.publish('workspace_state', this.state());
-          await runTask(session, reportInvocation(turn.batchId), controller.signal,
+          await runTask(session, reportInvocation(turn.batchId, history.discarded ? prompt : undefined), controller.signal,
             (event, fields) => {
-              if (event === 'turn_start') {
-                const file = manager.getSessionFile();
-                if (!file || existsSync(file)) turn!.onInjected();
-              }
+              if (event === 'turn_start') confirmInjection();
               this.publishReportEvent(event, fields, turn!.batchId);
             }, { streamText: true });
-          turn.onInjected();
+          confirmInjection();
           if (!reportHistory(manager, turn.batchId).reported) throw new Error('汇报 turn 没有完成回复。');
           this.saveReportLeaf();
           turn.onReported();

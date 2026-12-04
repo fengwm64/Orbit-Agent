@@ -16,6 +16,7 @@ import { loadRedisUrl } from '../src/app/config.js';
 import { harnessConfig } from '../src/app/harness-config.js';
 import { createSubagentExecutor } from '../src/subagent/execute.js';
 import { TaskLedger } from '../src/subagent/ledger.js';
+import { taskAnchorType } from '../src/subagent/recovery.js';
 import { SubagentService } from '../src/subagent/service.js';
 import type { AsyncTaskEvent, AsyncTaskGroupSummary } from '../src/subagent/types.js';
 import { ConversationStore } from '../src/workspace/conversation-store.js';
@@ -73,6 +74,8 @@ test('远端 Redis 子任务的命令、问答、续跑、封组投递与启动�
   let reportRequests = 0;
   let groupId: string | undefined;
   let reportMarkdownCalls = 0;
+  let toolDispatchedTaskId: string | undefined;
+  const issuedTaskTools = new Set<string>();
   let serviceForFixture: SubagentService | undefined;
   let conversationForFixture: string | undefined;
   const issuedChildQuestions = new Set<string>();
@@ -135,6 +138,16 @@ test('远端 Redis 子任务的命令、问答、续跑、封组投递与启动�
       issuedQuestion = true;
       reply(response, { type: 'function_call', id: 'fc_question', call_id: 'call_question', name: 'ask_human',
         arguments: JSON.stringify({ question: '请确认' }), status: 'completed' });
+      return;
+    }
+    const taskTool = userText.includes('M4 主会话派发') ? 'task_create' :
+      userText.includes('M4 主会话续跑') ? 'task_resume' : undefined;
+    if (taskTool && !issuedTaskTools.has(taskTool)) {
+      issuedTaskTools.add(taskTool);
+      const args = taskTool === 'task_create' ? { title: 'M4 工具派发', instruction: '独立任务', capabilities: [] }
+        : { taskId: toolDispatchedTaskId, runSeq: 1, instruction: '续跑任务' };
+      reply(response, { type: 'function_call', id: `fc_${taskTool}`, call_id: `call_${taskTool}`, name: taskTool,
+        arguments: JSON.stringify(args), status: 'completed' });
       return;
     }
     if (reporting && !issuedDelivery && artifactId) {
@@ -659,23 +672,35 @@ test('远端 Redis 子任务的命令、问答、续跑、封组投递与启动�
   const store = ConversationStore.load(join(rootOfConversations, id));
   const originLeafId = store.metadata.leafId ?? null;
   const input = { title: '恢复后任务', instruction: '恢复执行', model: modelId, capabilities: [], originLeafId };
-  const enqueuedBeforeCrash = ledger.create(id, input);
-  const missingJob = ledger.create(id, input);
+  const createBeforeCrash = (queued = true) => {
+    const run = ledger.create(id, input);
+    assert(ledger.confirmAnchor(run, originLeafId));
+    if (queued) assert(ledger.markQueued(run));
+    return run;
+  };
+  const enqueuedBeforeCrash = createBeforeCrash();
+  const missingJob = createBeforeCrash(false);
   const acceptedBeforeCrash = ledger.acceptCommand(missingJob, 'steer', 'main_agent', 'M2启动补派')!;
-  const finishedBeforeCrash = ledger.create(id, input);
+  const finishedBeforeCrash = createBeforeCrash();
   ledger.claim(finishedBeforeCrash, 'old-core');
   ledger.beginFinalizing(finishedBeforeCrash, 'old-core', { status: 'completed', summary: '补投递汇报' });
   ledger.finishFinalizing(finishedBeforeCrash, []);
-  const finalizingBeforeCrash = ledger.create(id, input);
+  const finalizingBeforeCrash = createBeforeCrash();
   ledger.claim(finalizingBeforeCrash, 'old-core');
   ledger.beginFinalizing(finalizingBeforeCrash, 'old-core', { status: 'completed', summary: '收尾恢复' });
+  const finalizingSession = SessionManager.open(join(root, 'sessions', `${finalizingBeforeCrash.taskId}.jsonl`));
+  finalizingSession.appendMessage({ role: 'user', content: '收尾恢复', timestamp: Date.now() });
+  finalizingSession.appendMessage({ role: 'assistant', stopReason: 'stop', timestamp: Date.now(),
+    content: [{ type: 'text', text: '收尾恢复' }], api: 'openai-responses', provider: 'test', model: modelId,
+    usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0,
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } } });
   const partialArtifact = await artifacts.put({ sessionId: finalizingBeforeCrash.taskId }, 'recovered.txt',
     Buffer.from('recovered'), { environment: 'host' });
   const nextArtifact = await artifacts.put({ sessionId: finalizingBeforeCrash.taskId }, 'next.txt',
     Buffer.from('next'), { environment: 'host' });
   // 模拟旧进程写完首个 manifest grant 后退出，账本仍停在 finalizing。
   await artifacts.grant(finalizingBeforeCrash.taskId, partialArtifact.artifactId, id);
-  assert(ledger.setDeliveryState(String(initialReport.batchId), 'reported', 'injected'));
+  assert(ledger.setDeliveryState(String(initialReport.batchId), 'reported', 'injecting'));
   ledger.close();
   const queue = new Queue(policy.queueName, { prefix, connection });
   try {
@@ -698,11 +723,14 @@ test('远端 Redis 子任务的命令、问答、续跑、封组投递与启动�
   await reopened.registry.startSubagents();
   const recoverIds = [enqueuedBeforeCrash.taskId, missingJob.taskId, finishedBeforeCrash.taskId, finalizingBeforeCrash.taskId];
   await until(() => recoverIds.every(taskId => reopened.service.get(id, taskId)?.deliveryState === 'reported'),
-    '启动扫描必须补投未入队任务及已结算批次');
-  for (const key of [enqueuedBeforeCrash, missingJob]) assert.equal(executions.filter(taskId => taskId === key.taskId).length, 1);
+    '启动扫描必须结算旧代次并补投已结算批次');
+  for (const key of [enqueuedBeforeCrash, missingJob]) {
+    assert.equal(reopened.service.ledger.get(key).status, 'interrupted');
+    assert(!executions.includes(key.taskId));
+  }
   assert(!executions.includes(finishedBeforeCrash.taskId));
-  assert.equal(reopened.service.ledger.commands(missingJob.taskId)[0].state, 'applied');
-  assert((await readFile(join(root, 'sessions', `${missingJob.taskId}.jsonl`), 'utf8')).includes(acceptedBeforeCrash.msgId));
+  assert.equal(reopened.service.ledger.commands(missingJob.taskId)[0].msgId, acceptedBeforeCrash.msgId);
+  assert.equal(reopened.service.ledger.commands(missingJob.taskId)[0].state, 'unapplied');
   assert(!executions.includes(finalizingBeforeCrash.taskId));
   assert.equal(reopened.service.get(id, finalizingBeforeCrash.taskId)?.artifacts[0].artifactId, partialArtifact.artifactId);
   assert(await artifacts.get({ sessionId: id }, { artifactId: partialArtifact.artifactId }));
@@ -837,6 +865,31 @@ test('远端 Redis 子任务的命令、问答、续跑、封组投递与启动�
   assert(imported.deferredBatches.some((batch: { batchId: string }) => batch.batchId === orphan.deliveryBatchId));
   await until(() => reopened.service.ledger.group(id, branchGroup.groupId).deliveryState === 'reported', '手动导入跨分叉批次应汇报');
   assert(reopened.registry.eventsAfter(0).some(event => event.event === 'deferred_batches_updated'));
+
+  assert.equal((await post(restoredConversation + '/messages', { prompt: 'M4 主会话派发' })).status, 202);
+  await until(() => !restored.busy, '主会话派发轮次应结束');
+  assert(reopened.service.list(id).some(run => run.title === 'M4 工具派发'),
+    JSON.stringify(restored.eventsAfter(0).filter(event => event.event === 'tool_execution_end').at(-1)));
+  await until(() => reopened.service.list(id).some(run => run.title === 'M4 工具派发' && run.deliveryState === 'reported'),
+    '主会话派发工具需确认锚点并运行');
+  toolDispatchedTaskId = reopened.service.list(id).find(run => run.title === 'M4 工具派发')!.taskId;
+  assert.equal((await post(restoredConversation + '/messages', { prompt: 'M4 主会话续跑' })).status, 202);
+  await until(() => {
+    const run = reopened.service.get(id, toolDispatchedTaskId!);
+    return run?.runSeq === 2 && run.deliveryState === 'reported';
+  }, '主会话续跑工具需为新代次确认锚点');
+  const mainEntries = ConversationStore.load(join(rootOfConversations, id)).piSessionManager().getEntries();
+  const anchorsByRun = mainEntries.flatMap((entry, index) => {
+    if (entry.type !== 'custom' || entry.customType !== taskAnchorType) return [];
+    const key = entry.data as { taskId: string; runSeq: number };
+    if (key.taskId !== toolDispatchedTaskId) return [];
+    const run = reopened.service.ledger.get(key);
+    assert.equal(run.deliveryAnchorLeafId, entry.id);
+    assert(mainEntries.slice(index + 1).some(item => item.type === 'message' && item.message.role === 'toolResult' &&
+      item.message.toolName === (key.runSeq === 1 ? 'task_create' : 'task_resume')));
+    return [key.runSeq];
+  });
+  assert.deepEqual(anchorsByRun, [1, 2]);
 
   const shutdown = await fetch(reopened.base + '/api/shutdown', { method: 'POST' });
   assert.equal(shutdown.status, 200);

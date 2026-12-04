@@ -63,7 +63,7 @@ const STATUS_META: Record<
   completed: { label: '已完成', tone: 'completed' },
   failed: { label: '失败', tone: 'failed' },
   cancelled: { label: '已取消', tone: 'cancelled' },
-  interrupted: { label: '已中断', tone: 'cancelled' },
+  interrupted: { label: '已中断', tone: 'waiting' },
 };
 
 const DELIVERY_META: Record<
@@ -658,6 +658,7 @@ export function AsyncTaskPanel({
                 );
                 const importingBranch = task.deliveryBatchId ? importingBatchIds.has(task.deliveryBatchId) : false;
                 const selected = activeTaskId === task.taskId;
+                const unverifiedEffects = task.pendingSideEffects?.filter(effect => effect.status === 'unverified').length ?? 0;
 
                 return (
                   <li
@@ -683,6 +684,9 @@ export function AsyncTaskPanel({
                       </div>
                       <div className="async-task-card-actions">
                         <span className={`async-status-badge tone-${badgeTone}`}>{badgeLabel}</span>
+                        {unverifiedEffects > 0 && (
+                          <span className="async-status-badge tone-waiting">待核验 {unverifiedEffects}</span>
+                        )}
                         {onOpenTask && (
                           <button
                             type="button"

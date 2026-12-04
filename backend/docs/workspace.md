@@ -81,7 +81,8 @@ REST 会话快照附带子任务、任务组和全局 `cursor`。子任务详情
 - `POST /api/conversations/:id/tasks/:taskId/resume` 接受 `{ runSeq, instruction, capabilities? }`，返回新代次的 `{ task }`。代次已变化或当前代次尚未终结时返回 409，`reason` 分别为 `run_seq_mismatch` 或 `task_not_terminal`。
 - `POST /api/conversations/:id/tasks/:taskId/cancel` 接受 `{ runSeq }`，返回 `{ task, outcome }`。代次已变化时返回 409，`outcome` 为 `run_seq_mismatch`。这三个操作均要求正整数 `runSeq`。
 - `POST /api/conversations/:id/tasks/:taskId/read` 接受 `{ runSeq?, token }`。只有与当前代次的 `task.unreadToken` 严格相等的非空 `token` 才会清除未读状态。
-- `GET /api/conversations/:id/tasks/:taskId/detail` 返回任务、历史事件、命令及 SSE 游标。每个代次的终态事件可从 SQLite 账本恢复。
+- `GET /api/conversations/:id/tasks/:taskId/detail` 返回任务、历史事件、命令及 SSE 游标。副作用核验列表同时位于 `task.pendingSideEffects` 和顶层 `pendingSideEffects`。每个代次的终态事件可从 SQLite 账本恢复。
+- `POST /api/conversations/:id/tasks/:taskId/side-effects/:effectId/resolve` 接受 `{ resolution, note?, runSeq? }`，其中 `runSeq` 对应副作用记录的来源代次。`resolution` 支持 `verified_done`、`verified_not_done` 和 `approve_once`。成功返回 `{ task, effect }` 并推送 `async_task_updated`。会话归档、代次不匹配或已核验/授权时返回 409，任务或副作用不存在时返回 404。
 - `GET /api/conversations/:id/task-groups` 返回 `{ groups }`。组的 `version` 随成员加入、成员状态变更、封组和建批递增，更新通过 `async_task_group_updated` 推送。
 - `POST /api/conversations/:id/cancel` 停止当前主会话 turn。
 - `POST /api/conversations/:id/questions/:toolCallId/answer`。
@@ -91,6 +92,8 @@ REST 会话快照附带子任务、任务组和全局 `cursor`。子任务详情
 - `GET /api/video`：设备级只读 scrcpy H.264 流。
 
 旧的无会话作用域接口已移除。HTTP 继续校验 Host、Origin、请求体和 CSP；只托管 `frontend/dist` 的受控入口与构建 assets，不提供任意文件读取。
+
+子任务 Worker 消费前，启动恢复在 SQLite 中结算旧代次，并以主会话 Pi JSONL 核对派发锚点和汇报批次。已确认派发的未结束代次标为中断并置为未读；收尾中的代次有完整终态回复时记为完成。续跑创建新代次，并为旧会话末尾缺失的工具回执追加错误结果。有外部副作用的调用需先用只读工具核验，或由用户为同一工具和参数授予一次重试。
 
 ## 验证
 
