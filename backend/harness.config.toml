@@ -99,7 +99,7 @@ maxGrepMatches = 50
 
 [memory.dreaming]
 enabled = false
-model = "deepseek-pro"
+model = "deepseek-flash"
 idleMinutes = 30
 signalThreshold = 8
 maxTracesPerRun = 20

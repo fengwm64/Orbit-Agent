@@ -1,0 +1,128 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 520" width="1200" height="520">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0b101b"/>
+      <stop offset="100%" stop-color="#111827"/>
+    </linearGradient>
+    <marker id="arrowCyan" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#22d3ee"/>
+    </marker>
+    <marker id="arrowGreen" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#34d399"/>
+    </marker>
+    <marker id="arrowAmber" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#fbbf24"/>
+    </marker>
+  </defs>
+
+  <rect width="1200" height="520" rx="18" fill="url(#bg)"/>
+  <rect x="1" y="1" width="1198" height="518" rx="17" fill="none" stroke="#243047" stroke-width="1.5"/>
+
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif">
+    <text x="36" y="42" font-size="20" font-weight="700" fill="#f8fafc">事件驱动异步子代理架构与资源仲裁</text>
+    <text x="382" y="42" font-size="13.5" fill="#94a3b8">前后台解耦 · 最小权限隔离 · 独占资源围栏 · 异步汇聚与轨迹追溯</text>
+    <line x1="36" y1="58" x2="1164" y2="58" stroke="#1e293b" stroke-width="1"/>
+
+    <!-- Column 1: Main Agent -->
+    <rect x="36" y="84" width="276" height="270" rx="14" fill="#131c2e" stroke="#4338ca" stroke-width="1.4"/>
+    <rect x="54" y="100" width="96" height="22" rx="6" fill="#2e2a66"/>
+    <text x="102" y="115" text-anchor="middle" font-size="11.5" font-weight="700" fill="#a5b4fc">① 前台主代理</text>
+    <text x="54" y="144" font-size="15.5" font-weight="700" fill="#f8fafc">非阻塞对话与任务编排</text>
+
+    <rect x="54" y="160" width="240" height="52" rx="8" fill="#0f172a" stroke="#334155"/>
+    <text x="66" y="181" font-size="12.5" font-weight="600" fill="#e2e8f0">派发 task_create / task_group</text>
+    <text x="66" y="200" font-size="11.5" fill="#94a3b8">写入 orbit_subagent_anchor 锚点</text>
+
+    <rect x="54" y="222" width="240" height="52" rx="8" fill="#0f172a" stroke="#334155"/>
+    <text x="66" y="243" font-size="12.5" font-weight="600" fill="#34d399">立即回复用户 · 持续响应</text>
+    <text x="66" y="262" font-size="11.5" fill="#94a3b8">无需轮询，主会话继续处理新指令</text>
+
+    <rect x="54" y="284" width="240" height="52" rx="8" fill="#0f172a" stroke="#334155"/>
+    <text x="66" y="305" font-size="12.5" font-weight="600" fill="#93c5fd">随时纠偏或续跑</text>
+    <text x="66" y="324" font-size="11.5" fill="#94a3b8">task_send (steer/follow_up) · resume</text>
+
+    <!-- Arrow Col 1 -> Col 2 -->
+    <line x1="312" y1="186" x2="366" y2="186" stroke="#22d3ee" stroke-width="2" marker-end="url(#arrowCyan)"/>
+    <text x="339" y="176" text-anchor="middle" font-size="11" font-weight="600" fill="#67e8f9">派发 Brief</text>
+
+    <!-- Column 2: Ledger & Scheduler + Workers -->
+    <rect x="370" y="84" width="430" height="270" rx="14" fill="#131c2e" stroke="#0e7490" stroke-width="1.4"/>
+    <rect x="388" y="100" width="136" height="22" rx="6" fill="#164e63"/>
+    <text x="456" y="115" text-anchor="middle" font-size="11.5" font-weight="700" fill="#67e8f9">② 调度与并发执行层</text>
+    <text x="536" y="116" font-size="14" font-weight="700" fill="#f8fafc">SQLite 账本 + BullMQ 调度池</text>
+
+    <!-- Dual Quota Box -->
+    <rect x="388" y="132" width="394" height="44" rx="8" fill="#0f172a" stroke="#1e3a5f"/>
+    <text x="402" y="151" font-size="12.5" font-weight="600" fill="#7dd3fc">DualQuotaScheduler：运行配额 + 等待配额双上限控制</text>
+    <text x="402" y="168" font-size="11" fill="#94a3b8">进程重启自动对账 (Recovery) · 副作用核验闸门 (Side-Effect Gate)</text>
+
+    <!-- 3 Worker Cards -->
+    <rect x="388" y="188" width="124" height="148" rx="9" fill="#0f172a" stroke="#2d3b55"/>
+    <text x="450" y="210" text-anchor="middle" font-size="13" font-weight="700" fill="#38bdf8">Worker A</text>
+    <rect x="404" y="220" width="92" height="20" rx="5" fill="#172554"/>
+    <text x="450" y="234" text-anchor="middle" font-size="10.5" fill="#93c5fd">web + computer</text>
+    <text x="400" y="260" font-size="11" fill="#cbd5e1">• 独立 Pi 会话</text>
+    <text x="400" y="278" font-size="11" fill="#cbd5e1">• 仅注技能索引</text>
+    <text x="400" y="296" font-size="11" fill="#cbd5e1">• 最小工具集合</text>
+    <text x="400" y="314" font-size="11" fill="#94a3b8">• 产出登记工件</text>
+
+    <rect x="523" y="188" width="124" height="148" rx="9" fill="#0f172a" stroke="#2d3b55"/>
+    <text x="585" y="210" text-anchor="middle" font-size="13" font-weight="700" fill="#34d399">Worker B</text>
+    <rect x="541" y="220" width="88" height="20" rx="5" fill="#064e3b"/>
+    <text x="585" y="234" text-anchor="middle" font-size="10.5" fill="#6ee7b7">browser</text>
+    <text x="535" y="260" font-size="11" fill="#cbd5e1">• 独立会话上下文</text>
+    <text x="535" y="278" font-size="11" fill="#cbd5e1">• 申请浏览器租约</text>
+    <text x="535" y="296" font-size="11" fill="#cbd5e1">• 需登录 ask_human</text>
+    <text x="535" y="314" font-size="11" fill="#94a3b8">• 下载即时取件</text>
+
+    <rect x="658" y="188" width="124" height="148" rx="9" fill="#0f172a" stroke="#2d3b55"/>
+    <text x="720" y="210" text-anchor="middle" font-size="13" font-weight="700" fill="#fbbf24">Worker C</text>
+    <rect x="676" y="220" width="88" height="20" rx="5" fill="#451a03"/>
+    <text x="720" y="234" text-anchor="middle" font-size="10.5" fill="#fcd34d">phone</text>
+    <text x="670" y="260" font-size="11" fill="#cbd5e1">• 申请手机独占锁</text>
+    <text x="670" y="278" font-size="11" fill="#cbd5e1">• 自动后观察核验</text>
+    <text x="670" y="296" font-size="11" fill="#cbd5e1">• 侧边聊实时流</text>
+    <text x="670" y="314" font-size="11" fill="#94a3b8">• 只写候选信号</text>
+
+    <!-- Arrow Col 2 -> Col 3 -->
+    <line x1="800" y1="220" x2="854" y2="220" stroke="#34d399" stroke-width="2" marker-end="url(#arrowGreen)"/>
+    <text x="827" y="210" text-anchor="middle" font-size="11" font-weight="600" fill="#6ee7b7">汇聚回调</text>
+
+    <!-- Column 3: Async Report & Traceability -->
+    <rect x="858" y="84" width="306" height="270" rx="14" fill="#131c2e" stroke="#059669" stroke-width="1.4"/>
+    <rect x="876" y="100" width="124" height="22" rx="6" fill="#064e3b"/>
+    <text x="938" y="115" text-anchor="middle" font-size="11.5" font-weight="700" fill="#6ee7b7">③ 异步回传与追溯</text>
+    <text x="876" y="144" font-size="15.5" font-weight="700" fill="#f8fafc">分支校验 · 尾部汇报 · 下钻</text>
+
+    <rect x="876" y="160" width="270" height="52" rx="8" fill="#0f172a" stroke="#334155"/>
+    <text x="888" y="181" font-size="12.5" font-weight="600" fill="#e2e8f0">branchEligible 锚点校验</text>
+    <text x="888" y="200" font-size="11.5" fill="#94a3b8">主会话编辑回卷后自动隔离陈旧分支结果</text>
+
+    <rect x="876" y="222" width="270" height="52" rx="8" fill="#0f172a" stroke="#334155"/>
+    <text x="888" y="243" font-size="12.5" font-weight="600" fill="#34d399">尾部汇聚汇报（不破 KV Cache）</text>
+    <text x="888" y="262" font-size="11.5" fill="#94a3b8">封组批次合并唤醒，工具列表恒定、执行期鉴权</text>
+
+    <rect x="876" y="284" width="270" height="52" rx="8" fill="#0f172a" stroke="#334155"/>
+    <text x="888" y="305" font-size="12.5" font-weight="600" fill="#c084fc">附带 traceRef 按需下钻</text>
+    <text x="888" y="324" font-size="11.5" fill="#94a3b8">memory_read("trace://subagent/...") 按需下钻</text>
+
+    <!-- Bottom Bar: ResourceArbiter & Isolation Fence -->
+    <rect x="36" y="388" width="1128" height="104" rx="14" fill="#171422" stroke="#92400e" stroke-width="1.3"/>
+    <rect x="54" y="404" width="152" height="22" rx="6" fill="#451a03"/>
+    <text x="130" y="419" text-anchor="middle" font-size="11.5" font-weight="700" fill="#fcd34d">独占资源仲裁与围栏保护</text>
+    <text x="220" y="420" font-size="14.5" font-weight="700" fill="#fef3c7">ResourceArbiter —— 防止并发子任务与人工操作抢占同一物理/有状态资源</text>
+
+    <rect x="54" y="438" width="346" height="38" rx="8" fill="#0f172a" stroke="#334155"/>
+    <text x="227" y="462" text-anchor="middle" font-size="12" fill="#e2e8f0">互斥租约：Phone / Browser 同一时刻仅允许单一持有者</text>
+
+    <rect x="424" y="438" width="348" height="38" rx="8" fill="#0f172a" stroke="#334155"/>
+    <text x="598" y="462" text-anchor="middle" font-size="12" fill="#e2e8f0">故障围栏（Fence）：异常中断后隔离冷却，确认安全再放行</text>
+
+    <rect x="796" y="438" width="350" height="38" rx="8" fill="#0f172a" stroke="#4c1d3d"/>
+    <text x="971" y="462" text-anchor="middle" font-size="12" fill="#fda4af">人工接管优先：用户接管手机/浏览器时自动暂停对应 Agent</text>
+
+    <!-- Arrows from Workers to Arbiter -->
+    <line x1="585" y1="354" x2="585" y2="386" stroke="#fbbf24" stroke-width="1.6" marker-end="url(#arrowAmber)" marker-start="url(#arrowAmber)"/>
+    <line x1="720" y1="354" x2="720" y2="386" stroke="#fbbf24" stroke-width="1.6" marker-end="url(#arrowAmber)" marker-start="url(#arrowAmber)"/>
+  </g>
+</svg>

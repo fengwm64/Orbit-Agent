@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 500" width="1200" height="500">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0b101b"/>
+      <stop offset="100%" stop-color="#111827"/>
+    </linearGradient>
+    <marker id="arrowGreen" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#34d399"/>
+    </marker>
+    <marker id="arrowCyan" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#22d3ee"/>
+    </marker>
+  </defs>
+
+  <rect width="1200" height="500" rx="18" fill="url(#bg)"/>
+  <rect x="1" y="1" width="1198" height="498" rx="17" fill="none" stroke="#243047" stroke-width="1.5"/>
+
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif">
+    <text x="36" y="42" font-size="20" font-weight="700" fill="#f8fafc">三级渐进式上下文工程（Progressive Context Engineering）</text>
+    <text x="580" y="42" font-size="13.5" fill="#94a3b8">兼顾 Prefix KV Cache 稳态与长程任务容量上限</text>
+    <line x1="36" y1="58" x2="1164" y2="58" stroke="#1e293b" stroke-width="1"/>
+
+    <!-- Stage 1 -->
+    <rect x="36" y="84" width="350" height="256" rx="14" fill="#131c2e" stroke="#059669" stroke-width="1.4"/>
+    <rect x="54" y="100" width="114" height="22" rx="6" fill="#064e3b"/>
+    <text x="111" y="115" text-anchor="middle" font-size="11.5" font-weight="700" fill="#6ee7b7">STAGE 1 · 缓存层</text>
+    <text x="54" y="146" font-size="16" font-weight="700" fill="#f8fafc">前缀缓存保持（Prefix Freeze）</text>
+
+    <rect x="54" y="164" width="314" height="46" rx="8" fill="#0f172a" stroke="#273549"/>
+    <text x="68" y="183" font-size="12.5" font-weight="600" fill="#6ee7b7">会话首启冻结双索引快照</text>
+    <text x="68" y="201" font-size="11.5" fill="#94a3b8">System Prompt 全程不改写，跨重启沿用冻结快照</text>
+
+    <rect x="54" y="220" width="314" height="46" rx="8" fill="#0f172a" stroke="#273549"/>
+    <text x="68" y="239" font-size="12.5" font-weight="600" fill="#6ee7b7">汇报 Turn 锁定工具集</text>
+    <text x="68" y="257" font-size="11.5" fill="#94a3b8">移除动态增删，执行期鉴权锁定 staticFingerprint</text>
+
+    <rect x="54" y="276" width="314" height="46" rx="8" fill="#0f172a" stroke="#273549"/>
+    <text x="68" y="295" font-size="12.5" font-weight="600" fill="#6ee7b7">严格尾部追加 + 透明元数据</text>
+    <text x="68" y="313" font-size="11.5" fill="#94a3b8">子任务回调尾部注入，记忆信号写 CustomEntry 零 token</text>
+
+    <!-- Arrow 1 -> 2 -->
+    <line x1="386" y1="212" x2="421" y2="212" stroke="#34d399" stroke-width="2" marker-end="url(#arrowGreen)"/>
+
+    <!-- Stage 2 -->
+    <rect x="425" y="84" width="350" height="256" rx="14" fill="#131c2e" stroke="#0891b2" stroke-width="1.4"/>
+    <rect x="443" y="100" width="114" height="22" rx="6" fill="#164e63"/>
+    <text x="500" y="115" text-anchor="middle" font-size="11.5" font-weight="700" fill="#67e8f9">STAGE 2 · 投影层</text>
+    <text x="443" y="146" font-size="16" font-weight="700" fill="#f8fafc">增量上下文投影（方案 B 水位线）</text>
+
+    <rect x="443" y="164" width="314" height="46" rx="8" fill="#0f172a" stroke="#273549"/>
+    <text x="457" y="183" font-size="12.5" font-weight="600" fill="#67e8f9">连续视觉队尾去帧</text>
+    <text x="457" y="201" font-size="11.5" fill="#94a3b8">手机连续操作即时回收紧邻旧帧，不扰动前序缓存</text>
+
+    <rect x="443" y="220" width="314" height="46" rx="8" fill="#0f172a" stroke="#273549"/>
+    <text x="457" y="239" font-size="12.5" font-weight="600" fill="#67e8f9">水位线一次性批量折叠</text>
+    <text x="457" y="257" font-size="11.5" fill="#94a3b8">按图像/压力/ROI 回收旧图、大 DOM 与长 bash 输出</text>
+
+    <rect x="443" y="276" width="314" height="46" rx="8" fill="#0f172a" stroke="#273549"/>
+    <text x="457" y="295" font-size="12.5" font-weight="600" fill="#67e8f9">保留指针 + 水位线随分支持久化</text>
+    <text x="457" y="313" font-size="11.5" fill="#94a3b8">原位留 trace:// 指针；新轮次锁定水位线继续纯追加</text>
+
+    <!-- Arrow 2 -> 3 -->
+    <line x1="775" y1="212" x2="810" y2="212" stroke="#34d399" stroke-width="2" marker-end="url(#arrowGreen)"/>
+
+    <!-- Stage 3 -->
+    <rect x="814" y="84" width="350" height="256" rx="14" fill="#131c2e" stroke="#6366f1" stroke-width="1.4"/>
+    <rect x="832" y="100" width="114" height="22" rx="6" fill="#2e2a66"/>
+    <text x="889" y="115" text-anchor="middle" font-size="11.5" font-weight="700" fill="#a5b4fc">STAGE 3 · 压缩层</text>
+    <text x="832" y="146" font-size="16" font-weight="700" fill="#f8fafc">原生 Compaction 与冷唤醒</text>
+
+    <rect x="832" y="164" width="314" height="46" rx="8" fill="#0f172a" stroke="#273549"/>
+    <text x="846" y="183" font-size="12.5" font-weight="600" fill="#a5b4fc">session_before_compact 锚点保护</text>
+    <text x="846" y="201" font-size="11.5" fill="#94a3b8">强制锁定在飞子任务锚点与当前 task_plan / 进度</text>
+
+    <rect x="832" y="220" width="314" height="46" rx="8" fill="#0f172a" stroke="#273549"/>
+    <text x="846" y="239" font-size="12.5" font-weight="600" fill="#a5b4fc">冷唤醒高占用预压缩</text>
+    <text x="846" y="257" font-size="11.5" fill="#94a3b8">恢复旧会话若上下文达阈值，首轮前自动压缩重启前缀</text>
+
+    <rect x="832" y="276" width="314" height="46" rx="8" fill="#0f172a" stroke="#273549"/>
+    <text x="846" y="295" font-size="12.5" font-weight="600" fill="#a5b4fc">压缩后重置水位线与可观测留痕</text>
+    <text x="846" y="313" font-size="11.5" fill="#94a3b8">写入 harness_context(compaction)，时间线清晰可见</text>
+
+    <!-- Bottom Progressive Disclosure Bar -->
+    <line x1="600" y1="340" x2="600" y2="372" stroke="#22d3ee" stroke-width="1.8" marker-end="url(#arrowCyan)" marker-start="url(#arrowCyan)"/>
+
+    <rect x="36" y="376" width="1128" height="96" rx="14" fill="#101a28" stroke="#1e3a5f" stroke-width="1.3"/>
+    <rect x="54" y="392" width="144" height="22" rx="6" fill="#1e3a5f"/>
+    <text x="126" y="407" text-anchor="middle" font-size="11.5" font-weight="700" fill="#7dd3fc">渐进式披露回读通道</text>
+    <text x="212" y="408" font-size="14.5" font-weight="700" fill="#f8fafc">折叠不丢真源：所有被压缩的大输出均通过统一轨迹指针按需切片回读</text>
+
+    <rect x="54" y="424" width="520" height="34" rx="7" fill="#0b101b" stroke="#334155"/>
+    <text x="70" y="445" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="#67e8f9">memory_read("trace://main/&lt;convId&gt;/&lt;toolCallId&gt;", offset, limit)</text>
+
+    <text x="604" y="445" font-size="13" fill="#64748b">→</text>
+
+    <rect x="630" y="424" width="516" height="34" rx="7" fill="#0b101b" stroke="#334155"/>
+    <text x="646" y="445" font-size="12.5" fill="#cbd5e1">TraceReader 直读 Pi .jsonl / .data/trace-archive/ · 权限隔离 · 零拷贝</text>
+  </g>
+</svg>
