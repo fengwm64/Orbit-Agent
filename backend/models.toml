@@ -9,8 +9,8 @@
 # - name: 工作台显示名；省略则沿用内置名称。
 # - defaultThinkingLevel: 可选，覆盖该模型的新会话与重置按钮默认思考强度，
 #                         须在该模型实际支持的档位内，否则加载报错。
-# - 每个模型必须能在对应 provider 的 Pi 内置目录中找到；内置目录里没有的模型
-#   当前不支持，加载时会明确报错。
+# - catalogId: 网关 ID 与 Pi 内置目录 ID 不同时，显式声明继承的内置模型。
+# - offlineOnly: 仅供离线任务使用。
 
 [defaults]
 api = "openai-responses"
@@ -27,6 +27,11 @@ name = "GPT-5.6-Terra"
 id = "deepseek-flash"
 name = "DeepSeek-Flash"
 defaultThinkingLevel = "high"
+
+[[providers.deepseek.models]]
+id = "deepseek-pro"
+catalogId = "deepseek-v4-pro"
+offlineOnly = true
 
 [[providers.moonshotai.models]]
 id = "kimi-k3"

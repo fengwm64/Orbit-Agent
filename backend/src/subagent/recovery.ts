@@ -10,8 +10,9 @@ import type { PendingSideEffect, RunKey } from './types.js';
 
 export const taskAnchorType = 'orbit_subagent_anchor';
 export const childRunType = 'orbit_subagent_run';
+export const childSessionsDirectory = (sqlitePath: string) => join(dirname(sqlitePath), 'sessions');
 export const childSessionPath = (sqlitePath: string, taskId: string) =>
-  join(dirname(sqlitePath), 'sessions', `${taskId}.jsonl`);
+  join(childSessionsDirectory(sqlitePath), `${taskId}.jsonl`);
 
 // Pi appends newline-terminated records. Only complete writes confirm a side effect or delivery.
 export function persistedEntries(file: string, options: { repairTail?: boolean; containing?: readonly string[] } = {}): SessionEntry[] {

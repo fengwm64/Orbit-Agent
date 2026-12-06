@@ -18,6 +18,10 @@ import { defaultFactories, prepareWorkspaceAgent } from '../workspace/prepare-ag
 import { createWorkspaceServer } from '../workspace/http-server.js';
 import { loadModelChoices } from '../agent/model-choices.js';
 import { memoryStore } from '../memory/store.js';
+import { countPendingSignals } from '../memory/dreaming-collector.js';
+import { runDreaming } from '../memory/dreaming.js';
+import { startDreamingScheduler } from '../memory/dreaming-scheduler.js';
+import { redactMemoryText } from '../memory/redact.js';
 import { createTitleGenerator } from '../workspace/title-generator.js';
 
 try {
@@ -118,6 +122,32 @@ try {
           ? new Error(`端口 ${ui.port} 已有服务运行。请打开 http://${ui.host}:${ui.port}，不会另起实例或自动换端口。`) : error));
         app.server.listen(ui.port, ui.host, resolve);
       });
+      const dreaming = startDreamingScheduler({
+        policy: harnessConfig.memory.dreaming,
+        isIdle: () => !registry.isClosing && !registry.busy && !registry.subagents?.ledger.hasActive(),
+        countPending: signal => countPendingSignals({ memoryRoot: memoryStore.rootDir, traces: registry.traces, secrets, signal }),
+        run: async signal => {
+          const result = await runDreaming({ store: memoryStore, traces: registry.traces, config, secrets, signal });
+          if (!result.ok) {
+            const violations = result.violations.map(({ code, path, line }) => `${code} ${path}${line ? `:${line}` : ''}`);
+            throw new Error(`记忆园丁拒绝 Dreaming 计划：${violations.join('，')}`);
+          }
+        },
+        onError: error => console.error(`[dreaming] ${redactMemoryText(error instanceof Error ? error.message : String(error), secrets)}`),
+      });
+      if (dreaming) {
+        const unsubscribe = registry.subscribe(({ event }) => {
+          if (event === 'workspace_state' || event === 'async_task_created' || event === 'async_task_updated') {
+            dreaming.observeActivity();
+          }
+        });
+        close = async () => {
+          registry.freezeAdmissions();
+          unsubscribe();
+          try { await dreaming.close(); }
+          finally { await app.close(); }
+        };
+      }
       process.on('SIGINT', stop);
       process.on('SIGTERM', stop);
       removeSignalHandlers = () => {

@@ -63,6 +63,16 @@ export interface MemoryPolicy {
   pageMaxLines: number;
   maxReadChars: number;
   maxGrepMatches: number;
+  dreaming: DreamingPolicy;
+}
+
+export interface DreamingPolicy {
+  enabled: boolean;
+  model: string;
+  idleMinutes: number;
+  signalThreshold: number;
+  maxTracesPerRun: number;
+  maxInputChars: number;
 }
 
 export interface SubagentPolicy {
@@ -170,7 +180,7 @@ if (typeof coldWakeupThresholdRatio !== 'number' || !Number.isFinite(coldWakeupT
 }
 
 const memory = raw.memory;
-const memoryKeys = ['rootDir', 'memoryIndexMaxLines', 'skillsIndexMaxLines', 'pageMaxLines', 'maxReadChars', 'maxGrepMatches'];
+const memoryKeys = ['rootDir', 'memoryIndexMaxLines', 'skillsIndexMaxLines', 'pageMaxLines', 'maxReadChars', 'maxGrepMatches', 'dreaming'];
 if (!memory || typeof memory !== 'object' || Array.isArray(memory) ||
     Object.keys(memory).some(key => !memoryKeys.includes(key))) {
   throw new Error('harness.config.toml 的 [memory] 缺失或包含未知字段。');
@@ -178,6 +188,18 @@ if (!memory || typeof memory !== 'object' || Array.isArray(memory) ||
 const memoryRootDir = configString(memory.rootDir, 'memory.rootDir');
 if (/[\u0000-\u001f\u007f]/.test(memoryRootDir)) {
   throw new Error('harness.config.toml 的 memory.rootDir 不能包含控制字符。');
+}
+const dreaming = memory.dreaming as Partial<Record<keyof DreamingPolicy, unknown>> | undefined;
+const dreamingKeys = ['enabled', 'model', 'idleMinutes', 'signalThreshold', 'maxTracesPerRun', 'maxInputChars'];
+if (!dreaming || typeof dreaming !== 'object' || Array.isArray(dreaming) ||
+    Object.keys(dreaming).some(key => !dreamingKeys.includes(key))) {
+  throw new Error('harness.config.toml 的 [memory.dreaming] 缺失或包含未知字段。');
+}
+const dreamingEnabled = booleanOrUndefined(dreaming.enabled, 'memory.dreaming.enabled');
+if (dreamingEnabled === undefined) throw new Error('harness.config.toml 缺少 memory.dreaming.enabled。');
+const dreamingModel = configString(dreaming.model, 'memory.dreaming.model');
+if (/[\u0000-\u001f\u007f]/.test(dreamingModel)) {
+  throw new Error('harness.config.toml 的 memory.dreaming.model 不能包含控制字符。');
 }
 
 export const harnessConfig = {
@@ -188,6 +210,14 @@ export const harnessConfig = {
     pageMaxLines: positiveInteger(memory.pageMaxLines, 'memory.pageMaxLines'),
     maxReadChars: positiveInteger(memory.maxReadChars, 'memory.maxReadChars'),
     maxGrepMatches: positiveInteger(memory.maxGrepMatches, 'memory.maxGrepMatches'),
+    dreaming: {
+      enabled: dreamingEnabled,
+      model: dreamingModel,
+      idleMinutes: boundedInteger(dreaming.idleMinutes, 'memory.dreaming.idleMinutes', Math.floor(Number.MAX_SAFE_INTEGER / 60_000)),
+      signalThreshold: positiveInteger(dreaming.signalThreshold, 'memory.dreaming.signalThreshold'),
+      maxTracesPerRun: positiveInteger(dreaming.maxTracesPerRun, 'memory.dreaming.maxTracesPerRun'),
+      maxInputChars: positiveInteger(dreaming.maxInputChars, 'memory.dreaming.maxInputChars'),
+    },
   } satisfies MemoryPolicy,
   compaction: {
     enabled: compactionEnabled,

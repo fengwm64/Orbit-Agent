@@ -1,11 +1,11 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import type { AssistantMessage } from '@earendil-works/pi-ai';
 import { writeSessionEvent } from '../agent/events.js';
 import { visibleObservation } from '../diagnostics/tool-observation.js';
 import { sideChatArgs, sideChatText } from '../subagent/events.js';
 import type { TaskRun } from '../subagent/ledger.js';
-import { childRunType, childSessionPath } from '../subagent/recovery.js';
+import { childRunType, childSessionPath, childSessionsDirectory } from '../subagent/recovery.js';
 import type { AsyncTaskEvent } from '../subagent/types.js';
 import { adjustedUsage } from '../diagnostics/model-input.js';
 import { reportArgs, reportEntryType } from '../subagent/report.js';
@@ -21,6 +21,35 @@ const reportTool = reportDeliverMarkdownMetadata.name;
 export class TraceReader {
   constructor(private readonly options: { workbenchRoot: string; archiveRoot: string; sqlitePath?: string; secrets?: readonly string[] }) {}
 
+  listSources() {
+    const { workbenchRoot, sqlitePath, archiveRoot } = this.options;
+    const sources = new Map<string, { kind: TraceScope; id: string; archived: boolean }>();
+    const list = (path: string) => {
+      try { return readdirSync(path, { withFileTypes: true }); }
+      catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
+        throw error;
+      }
+    };
+    const add = (kind: TraceScope, id: string, archived: boolean) => {
+      sources.set(formatTraceUri({ kind, id }), { kind, id, archived });
+    };
+    const addFiles = (path: string, kind: TraceScope, archived: boolean) => {
+      for (const file of list(path)) {
+        if (file.isFile() && file.name.endsWith('.jsonl')) add(kind, basename(file.name, '.jsonl'), archived);
+      }
+    };
+    for (const kind of ['main', 'subagent'] as const) addFiles(join(archiveRoot, kind), kind, true);
+    for (const dir of list(workbenchRoot)) {
+      if (dir.isDirectory() && existsSync(join(workbenchRoot, dir.name, 'conversation.json'))) {
+        const source = this.source('main', dir.name);
+        if (source && dirname(source.file) === join(workbenchRoot, dir.name, 'pi')) add('main', dir.name, false);
+      }
+    }
+    if (sqlitePath) addFiles(childSessionsDirectory(sqlitePath), 'subagent', false);
+    return [...sources.values()];
+  }
+
   private source(kind: TraceScope, id: string) {
     formatTraceUri({ kind, id });
     if (kind === 'main') {
@@ -29,10 +58,11 @@ export class TraceReader {
       if (existsSync(path)) {
         const metadata = JSON.parse(readFileSync(path, 'utf8')) as ConversationMetadata;
         const piFile = metadata.reportTurn?.piFile ?? metadata.piFile;
-        if (!piFile) return;
-        if (basename(piFile) !== piFile) throw new Error('无效的 Pi 会话文件名。');
-        const file = join(directory, 'pi', piFile);
-        if (existsSync(file)) return { file, leaf: metadata.activeTask || metadata.reportTurn ? undefined : metadata.leafId };
+        if (piFile) {
+          if (basename(piFile) !== piFile) throw new Error('无效的 Pi 会话文件名。');
+          const file = join(directory, 'pi', piFile);
+          if (existsSync(file)) return { file, leaf: metadata.activeTask || metadata.reportTurn ? undefined : metadata.leafId };
+        }
       }
     } else if (this.options.sqlitePath) {
       const file = childSessionPath(this.options.sqlitePath, id);

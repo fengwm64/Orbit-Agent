@@ -59,7 +59,7 @@ function resolveCost(provider: string, id: string, builtIn: AnyModel | undefined
 }
 
 /** 解析 models.toml：模型字段继承 Pi 内置定义，价格 TOML 优先、否则回退内置。 */
-export function loadModelConfig(path: string = modelConfigPath): ModelConfig {
+export function loadModelConfig(path: string = modelConfigPath, { includeOffline = false } = {}): ModelConfig {
   const doc = parseToml(readFileSync(path, 'utf8')) as Record<string, unknown>;
   const defaults = isRecord(doc.defaults) ? doc.defaults : {};
   const defaultApi = typeof defaults.api === 'string' ? defaults.api : 'openai-responses';
@@ -74,14 +74,19 @@ export function loadModelConfig(path: string = modelConfigPath): ModelConfig {
       if (!isRecord(modelRaw)) throw new Error(`models.toml: ${provider} 的模型条目必须是对象。`);
       const id = modelRaw.id;
       if (typeof id !== 'string' || !id.trim()) throw new Error(`models.toml: ${provider} 的模型缺少 id。`);
-      const builtIn = catalog.getModel(provider, id);
+      const { catalogId = id, offlineOnly = false } = modelRaw;
+      if (typeof offlineOnly !== 'boolean') throw new Error(`models.toml: ${provider}/${id} 的 offlineOnly 必须是布尔值。`);
+      if (typeof catalogId !== 'string' || !catalogId.trim()) {
+        throw new Error(`models.toml: ${provider}/${id} 的 catalogId 必须是非空字符串。`);
+      }
+      const builtIn = catalog.getModel(provider, catalogId);
       if (!builtIn || builtIn.type !== 'chat')
-        throw new Error(`models.toml: Pi 内置目录中找不到 ${provider}/${id}，当前不支持自定义模型。`);
+        throw new Error(`models.toml: Pi 内置目录中找不到 ${provider}/${catalogId}，当前不支持自定义模型。`);
       const api = typeof modelRaw.api === 'string' ? modelRaw.api : defaultApi;
       const cost = resolveCost(provider, id, builtIn, modelRaw.cost);
       // 去掉内置 baseUrl：registerProvider 的 provider 级 baseUrl 才会生效（统一走自建网关）。
       const { baseUrl: _ignored, ...inherited } = builtIn;
-      const definition = { ...inherited, api, cost } as ProviderModelConfig;
+      const definition = { ...inherited, id, api, cost } as ProviderModelConfig;
       const editable = definition as unknown as Record<string, unknown>;
       for (const field of ['name', 'reasoning', 'input', 'contextWindow', 'maxTokens', 'thinkingLevelMap', 'promptCache', 'inputLimits', 'compat'] as const) {
         if (modelRaw[field] !== undefined) editable[field] = modelRaw[field];
@@ -99,11 +104,13 @@ export function loadModelConfig(path: string = modelConfigPath): ModelConfig {
       }
       if (providerOf.has(id)) throw new Error(`models.toml: 模型 id ${id} 重复配置（${providerOf.get(id)} 与 ${provider}）。`);
       providerOf.set(id, provider);
-      entries.push({ id, provider, api, cost, ...(defaultThinkingLevel ? { defaultThinkingLevel } : {}), definition });
+      if (!offlineOnly || includeOffline) {
+        entries.push({ id, provider, api, cost, ...(defaultThinkingLevel ? { defaultThinkingLevel } : {}), definition });
+      }
     }
   }
   if (entries.length === 0) throw new Error('models.toml: 没有配置任何模型。');
-  return { entries, providerOf, defaultApi };
+  return { entries, providerOf: new Map(entries.map(entry => [entry.id, entry.provider])), defaultApi };
 }
 
 /** 返回某模型所属 provider；未配置的模型明确报错。 */

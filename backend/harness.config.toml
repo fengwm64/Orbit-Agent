@@ -96,3 +96,11 @@ skillsIndexMaxLines = 100
 pageMaxLines = 120
 maxReadChars = 16000
 maxGrepMatches = 50
+
+[memory.dreaming]
+enabled = false
+model = "deepseek-pro"
+idleMinutes = 30
+signalThreshold = 8
+maxTracesPerRun = 20
+maxInputChars = 80000
