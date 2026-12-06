@@ -85,6 +85,7 @@ interface RegistryOptions {
   debugRequests?: boolean;
   debugRequestsMaxBytes?: number;
   secrets?: string[];
+  memory?: import('../memory/store.js').MemoryStore;
   titleGenerator?: TitleGenerator;
   maxTitleLength?: number;
   ensureDevice?(signal: AbortSignal | undefined, options?: { serial?: string }): Promise<void>;
@@ -267,6 +268,8 @@ export class SessionRegistry {
 
   get eventCursor() { return this.cursor; }
 
+  frozenMemoryPrefix(id: string) { return this.stores.get(id)?.metadata.frozenMemoryPrefix; }
+
   has(id: string) { return this.stores.has(id); }
 
   get(id: string) {
@@ -279,7 +282,7 @@ export class SessionRegistry {
     workspace = new Workspace({
       model: store.metadata.model, models: this.options.models,
       eventRetention: this.options.eventRetention, observationRetention: this.options.observationRetention,
-      secrets: this.options.secrets, store, traces: this.traces,
+      secrets: this.options.secrets, store, memory: this.options.memory, traces: this.traces,
       debugRequests: this.options.debugRequests ? { root: join(dirname(this.options.root), 'debug', 'requests'),
         conversationId: id, maxBytes: this.options.debugRequestsMaxBytes ?? defaultDebugRequestsMaxBytes } : undefined,
       runBrowser: (signal, operation) => this.runBrowserView(id, signal, operation),

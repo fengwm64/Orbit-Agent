@@ -7,7 +7,7 @@ export interface SynthesisScope {
   artifactIds: ReadonlySet<string>;
 }
 
-const synthesisTools = new Set(['task_status', 'computer_read', 'computer_ls', 'computer_find', 'computer_grep', 'artifact_deliver', reportDeliverMarkdownMetadata.name]);
+const synthesisTools = new Set(['task_status', 'memory_read', 'computer_read', 'computer_ls', 'computer_find', 'computer_grep', 'artifact_deliver', reportDeliverMarkdownMetadata.name]);
 
 export function guardSynthesisTool(tool: ToolDefinition, conversationId: string, scope: () => SynthesisScope | undefined): ToolDefinition {
   return { ...tool, async execute(id, params, signal, update, context) {

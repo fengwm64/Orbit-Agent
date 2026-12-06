@@ -43,6 +43,9 @@ export const toolLabels: Record<string, string> = {
   artifact_deliver: '交付文件',
   artifact_save: '保存工件',
   artifact_use: '载入工件',
+  memory_read: '读取记忆',
+  memory_grep: '检索记忆',
+  memory_note: '记录记忆',
 };
 
 export const isComputerTool = (tool: string) => tool.startsWith('computer_');
@@ -190,6 +193,23 @@ export function describeArgs(tool: string, value: unknown) {
   if (tool === 'artifact_use') {
     const target = args.target === 'browser' ? '浏览器' : args.target === 'computer' ? '工作区' : text(args.target);
     return [text(args.name) || text(args.artifactId), target ? `→ ${target}` : ''].filter(Boolean).join(' ') || '载入工件';
+  }
+  if (tool === 'memory_read') {
+    const target = text(args.target);
+    const range = args.offset !== undefined || args.limit !== undefined
+      ? ` (${args.offset ?? 0}${args.limit ? `+${args.limit}` : ''})` : '';
+    return target ? `${target}${range}` : '读取记忆';
+  }
+  if (tool === 'memory_grep') {
+    const scope = args.scope === 'wiki' ? '知识库' : args.scope === 'skills' ? '技能库' : '';
+    const query = text(args.query);
+    return [query ? `检索「${query}」` : '检索记忆', scope].filter(Boolean).join(' · ');
+  }
+  if (tool === 'memory_note') {
+    const mode = args.mode === 'remember' ? '永久记住' : args.mode === 'candidate' ? '候选记录' : text(args.mode);
+    const body = text(args.content).replace(/\s+/g, ' ').trim();
+    const excerptBody = body.length > 48 ? `${body.slice(0, 48)}…` : body;
+    return [mode, excerptBody ? `「${excerptBody}」` : ''].filter(Boolean).join(' · ') || '记录记忆';
   }
   if (args.packageName) return text(args.appName, text(args.packageName));
   if (args.reason) return text(args.reason);

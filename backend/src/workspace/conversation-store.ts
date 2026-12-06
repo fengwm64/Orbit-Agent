@@ -26,6 +26,12 @@ export interface ActiveConversationTask {
   checkpoint?: TaskCheckpoint;
 }
 
+export interface FrozenMemoryPrefix {
+  memoryIndex: string;
+  skillsIndex: string;
+  capturedAt: string;
+}
+
 export interface ConversationMetadata {
   version: 1;
   id: string;
@@ -44,6 +50,7 @@ export interface ConversationMetadata {
   resumeLeafId?: string | null;
   activeTask?: ActiveConversationTask;
   unpersistedTask?: ActiveConversationTask & { error?: string };
+  frozenMemoryPrefix?: FrozenMemoryPrefix;
   reportTurn?: { batchId: string; piFile: string };
 }
 

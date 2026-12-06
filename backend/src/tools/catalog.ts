@@ -8,6 +8,7 @@ import { computerToolMetadata } from '../computer/tools.js';
 import { phoneAppsMetadata, phoneOpenAppMetadata } from './phone-apps.js';
 import { phoneDragMetadata, phoneInputMetadata, phoneKeyMetadata, phoneScrollMetadata } from './phone-actions.js';
 import { phoneObserveMetadata, phoneTapMetadata } from './phone-observe.js';
+import { memoryToolMetadata } from './memory.js';
 import { taskPlanMetadata, taskProgressMetadata } from './task-state.js';
 import { webFetchMetadata, webSearchMetadata } from './web-search.js';
 import type { ToolMetadata } from './tool-metadata.js';
@@ -30,6 +31,7 @@ export function toolCatalog(): ToolMetadata[] {
     ...computerToolMetadata(),
     ...browserToolMetadata({ maxCommands: harnessConfig.browser.maxCommandsPerBatch }),
     ...artifactToolMetadata(),
+    ...memoryToolMetadata,
     taskPlanMetadata,
     taskProgressMetadata,
     ...asyncTaskToolMetadata,

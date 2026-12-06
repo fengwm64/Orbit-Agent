@@ -11,8 +11,11 @@ import { BrowserDriver } from '../src/browser/driver.js';
 import { createBrowserTools } from '../src/browser/tools.js';
 import { ArtifactStore } from '../src/artifacts/store.js';
 import { createArtifactTools } from '../src/tools/artifacts.js';
+import { SessionManager } from '@earendil-works/pi-coding-agent';
 import { createAsyncTaskTools } from '../src/tools/async-tasks.js';
 import { Value } from 'typebox/value';
+import { createMemoryTools } from '../src/tools/memory.js';
+import { memoryStore } from '../src/memory/store.js';
 import { stubWeb } from './web-fixtures.js';
 
 const asyncTools = createAsyncTaskTools({
@@ -62,6 +65,7 @@ test('toolCatalog 与注册工具的名称、顺序和元数据一致', () => {
       sessionId: 'catalog', browser: {} as BrowserDriver, computer: {} as ComputerDriver,
       phoneScreenshot: async () => undefined,
     }),
+    ...createMemoryTools({ store: memoryStore, sessionId: 'catalog', sessionManager: SessionManager.inMemory() }),
     ...new TaskTracker().tools(),
     ...asyncTools,
   ];

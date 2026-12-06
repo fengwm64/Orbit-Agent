@@ -1,5 +1,6 @@
 import type { ConversationFiles, MessageAttachments } from './attachments.js';
 import { clampThinkingLevel, thinkingLevels, type ThinkingLevel } from '../agent/thinking.js';
+import type { MemoryStore } from '../memory/store.js';
 import { harnessConfig } from '../app/harness-config.js';
 import { harnessContextType, taskCheckpointType, traceBranch } from '../trace/trace-data.js';
 import type { TraceReader } from '../trace/trace-reader.js';
@@ -92,6 +93,7 @@ export class Workspace {
     runBrowser?<T>(signal: AbortSignal | undefined, operation: () => Promise<T>): Promise<T>;
     prepareAgent(signal: AbortSignal, modelId: string, write: EventWriter, controlGate: EnvironmentControlGate, sessionManager?: SessionManager, serviceTier?: () => 'fast' | undefined): Promise<WorkspaceAgent>;
     store?: ConversationStore;
+    memory?: MemoryStore;
     traces?: TraceReader;
     debugRequests?: RequestDebugOptions;
     files?: ConversationFiles;
@@ -536,9 +538,17 @@ export class Workspace {
     return this.taskId;
   }
 
+  get frozenMemoryPrefix() { return this.options.store?.metadata.frozenMemoryPrefix; }
+
   private async prepareSession(controller: AbortController, modelId: string) {
     if (this.agent) return;
-    const manager = this.options.store?.piSessionManager();
+    const { store, memory } = this.options;
+    if (store && memory && !store.metadata.frozenMemoryPrefix) {
+      const indexes = await memory.readFrozenIndexes();
+      controller.signal.throwIfAborted();
+      store.update({ frozenMemoryPrefix: { ...indexes, capturedAt: new Date().toISOString() } });
+    }
+    const manager = store?.piSessionManager();
     const resumed = manager?.getLeafId() != null;
     this.agent = await this.options.prepareAgent(controller.signal, modelId, this.publish, this.controlGate,
       manager, () => this.fast ? 'fast' : undefined);

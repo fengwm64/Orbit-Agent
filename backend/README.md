@@ -2,7 +2,7 @@
 
 模型输入诊断、统一上下文投影见 [上下文管理](docs/context-management.md)。模型请求原始记录保存在诊断接口中；工作台对话区只呈现用户消息、工具调用与结果。
 
-运行在电脑上的 Agent 大脑，负责 Pi 会话、任务生命周期、工具注册与后续的记忆和扩展。
+运行在电脑上的 Agent 大脑，负责 Pi 会话、任务生命周期、工具注册与长期记忆。
 
 当前已实现 **Pi 会话、手机工具与任务进度事件**。所有代码从零编写，不导入、复制或依赖之前的学习 demo。模型由 `.env` 中的 `DEFAULT_MODEL` 指定，默认配置为 `deepseek-flash`，通过配置的网关使用 Responses 协议；模型的协议与能力由 backend/models.toml 配置、字段默认回退 Pi 内置目录。
 
@@ -29,7 +29,8 @@ backend/
 │   ├── agent/          # create-session.ts 会话、events.ts 事件呈现
 │   ├── tasks/          # run-task.ts 执行一次 Pi turn 与响应取消
 │   ├── subagent/       # SQLite 事务账本、BullMQ Worker 与异步汇报
-│   ├── tools/          # 手机工具、等待、人工接管与任务计划
+│   ├── memory/         # Git 记忆仓库、索引与 Pi 分支信号
+│   ├── tools/          # 工具声明与执行入口
 │   ├── devices/        # 手机能力接口、动作队列与 USB 启动适配
 │   └── integrations/   # 后续 MCP 与 Skills，尚未实现
 ├── test/               # 本地 Responses 服务驱动的 Pi 集成测试
@@ -37,7 +38,11 @@ backend/
     └── mvp-plan.md
 ```
 
-保持单进程、单 Agent、单设备；本地工作台新增轻量 HTTP 服务，数据库、长期记忆和 MAS 调度后续独立设计。
+## 长期记忆
+
+`harness.config.toml` 的 `[memory]` 配置记忆仓库路径和读取上限。相对路径以 `backend/` 为基准。工作台在会话首次准备时创建独立 Git 仓库并冻结记忆与技能索引。已存在的会话沿用首次捕获的索引，子代理提示词只继承技能索引。
+
+`memory_read` 按行读取 Markdown 或会话有权访问的 `trace://` 引用。`memory_grep` 搜索记忆和技能文档。`memory_note` 的候选写入当前 Pi 分支，主代理还可将用户明确要求记住的约束写入 `MEMORY.md` 并提交到记忆仓库。
 
 ## 可视化工作台
 

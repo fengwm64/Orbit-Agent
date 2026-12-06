@@ -25,6 +25,8 @@ import { createBrowserTools } from '../src/browser/tools.js';
 import { toolCatalog } from '../src/tools/catalog.js';
 import { ArtifactStore } from '../src/artifacts/store.js';
 import { createArtifactTools } from '../src/tools/artifacts.js';
+import { createMemoryTools } from '../src/tools/memory.js';
+import { memoryStore } from '../src/memory/store.js';
 import { stubWeb } from './web-fixtures.js';
 import { makeStrictJsonSchema } from '@earendil-works/pi-ai/api/constrained-sampling';
 import { replayCall } from '../src/diagnostics/context-probe.js';
@@ -171,6 +173,7 @@ test('Pi 请求分别发送系统策略和工作台目录中的工具声明', { 
       sessionId: 'agent-loop', browser: {} as BrowserDriver, computer: {} as ComputerDriver,
       phoneScreenshot: async () => undefined,
     }),
+    ...createMemoryTools({ store: memoryStore, sessionId: 'agent-loop', sessionManager: SessionManager.inMemory() }),
     ...new TaskTracker().tools(),
     ...createAsyncTaskTools({
       create: () => { throw new Error('schema only'); },

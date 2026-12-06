@@ -363,3 +363,14 @@ it('[P1-4] 同批重复交付同一 artifactId 时（含 report_deliver_markdown
     expect(replyItem.reply.deliveredArtifacts?.[0].artifactId).toBe('art-md-1');
   }
 });
+
+it('记忆工具具备中文标签与可读参数摘要', () => {
+  expect(toolLabels.memory_read).toBe('读取记忆');
+  expect(toolLabels.memory_grep).toBe('检索记忆');
+  expect(toolLabels.memory_note).toBe('记录记忆');
+  expect(describeArgs('memory_read', { target: 'wiki/profile/food.md' })).toBe('wiki/profile/food.md');
+  expect(describeArgs('memory_read', { target: 'trace://subagent/t1/c1', offset: 10, limit: 40 })).toBe('trace://subagent/t1/c1 (10+40)');
+  expect(describeArgs('memory_grep', { query: '香菜', scope: 'wiki' })).toBe('检索「香菜」 · 知识库');
+  expect(describeArgs('memory_note', { mode: 'remember', content: '订票优先选靠窗座位' })).toBe('永久记住 · 「订票优先选靠窗座位」');
+  expect(describeArgs('memory_note', { mode: 'candidate', content: '习惯用深色主题' })).toBe('候选记录 · 「习惯用深色主题」');
+});

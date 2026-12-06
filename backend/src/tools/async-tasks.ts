@@ -1,7 +1,7 @@
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { Type } from 'typebox';
 import type { ToolMetadata } from './tool-metadata.js';
-import { isRunSeq, type AsyncTaskGroupSummary, type AsyncTaskSummary, type CancelOutcome, type TaskResumeRejection } from '../subagent/types.js';
+import { isRunSeq, type AsyncTaskCapability, type AsyncTaskGroupSummary, type AsyncTaskSummary, type CancelOutcome, type TaskResumeRejection } from '../subagent/types.js';
 
 const taskId = Type.String({ minLength: 1, description: '派发回执中的子任务 ID。' });
 const runSeq = Type.Integer({ minimum: 1, maximum: Number.MAX_SAFE_INTEGER,
@@ -14,7 +14,7 @@ const create = {
     groupId: Type.Optional(Type.String({ minLength: 1, description: '已打开的任务组 ID。' })),
     title: Type.String({ minLength: 1, description: '用户能辨认的子任务短标题。' }),
     instruction: Type.String({ minLength: 1, description: '独立执行所需的目标、约束、交付物与核验标准。' }),
-    capabilities: Type.Optional(Type.Array(Type.Union([Type.Literal('web'), Type.Literal('computer'), Type.Literal('browser')]), {
+    capabilities: Type.Optional(Type.Array(Type.Union([Type.Literal('web'), Type.Literal('computer'), Type.Literal('browser'), Type.Literal('phone')]), {
       uniqueItems: true, description: '允许的环境能力。省略时开放联网、电脑和浏览器。' })),
   }, { additionalProperties: false }),
 } satisfies ToolMetadata;
@@ -62,7 +62,7 @@ const group = {
 export const asyncTaskToolMetadata = [create, status, cancel, send, resume, group];
 
 export interface AsyncTaskActions {
-  create(input: { title: string; instruction: string; groupId?: string; capabilities?: ('web' | 'computer' | 'browser')[] }): AsyncTaskSummary;
+  create(input: { title: string; instruction: string; groupId?: string; capabilities?: AsyncTaskCapability[] }): AsyncTaskSummary;
   status(taskId?: string): { task: AsyncTaskSummary } | { tasks: AsyncTaskSummary[] };
   send(taskId: string, mode: 'steer' | 'follow_up', text: string, runSeq: number): object;
   resume(taskId: string, instruction: string, runSeq: number): AsyncTaskSummary | TaskResumeRejection;

@@ -17,6 +17,7 @@ import { SessionRegistry } from '../workspace/session-registry.js';
 import { defaultFactories, prepareWorkspaceAgent } from '../workspace/prepare-agent.js';
 import { createWorkspaceServer } from '../workspace/http-server.js';
 import { loadModelChoices } from '../agent/model-choices.js';
+import { memoryStore } from '../memory/store.js';
 import { createTitleGenerator } from '../workspace/title-generator.js';
 
 try {
@@ -82,10 +83,10 @@ try {
         phoneAddress: ui.phoneAddress, phoneRequestTimeoutMs: ui.phoneRequestTimeoutMs,
         phoneDevice, ensureDevice, arbiter: subagents.arbiter,
       });
-      const agentOptions = { ...ui, web, phoneDevice, ensureDevice, environments, artifacts, arbiter: subagents.arbiter };
-      const executeSubagent = createSubagentExecutor(config, agentOptions, policy.sqlitePath);
+      const agentOptions = { ...ui, web, phoneDevice, ensureDevice, environments, artifacts, arbiter: subagents.arbiter,
+        memory: memoryStore, memorySecrets: secrets };
       close = () => subagents.close();
-      registry = new SessionRegistry({ subagents, artifactStore: artifacts,
+      registry = new SessionRegistry({ subagents, artifactStore: artifacts, memory: memoryStore,
         root,
         debugRequests: ui.debugRequests, debugRequestsMaxBytes: ui.debugRequestsMaxBytes,
         model: config.modelId, eventRetention: ui.eventRetention, observationRetention: ui.observationRetention, secrets,
@@ -93,6 +94,8 @@ try {
         models, titleGenerator, maxTitleLength: ui.titleGeneration?.maxTitleLength, phoneDevice, ensureDevice,
         prepareAgent: (workspace, signal, modelId, write, sessionManager, serviceTier, controlGate) => prepareWorkspaceAgent({ ...config, modelId },
           { ...agentOptions, askHuman: workspace.askHuman, files: workspace.files, controlGate,
+            frozenMemoryPrefix: workspace.frozenMemoryPrefix, traces: registry.traces,
+            ownsSubagentTrace: taskId => Boolean(subagents.get(workspace.summary().id, taskId)),
             asyncTasks: registry.asyncTaskActions(workspace.summary().id),
             synthesisScope: () => workspace.synthesisScope,
             compactionAnchors: () => subagents.ledger.list(workspace.summary().id)
@@ -102,6 +105,8 @@ try {
             runPhone: (toolSignal, operation) => registry.runAgentExclusive(workspace.summary().id, 'phone', toolSignal, operation),
             runBrowser: (toolSignal, operation) => registry.runAgentExclusive(workspace.summary().id, 'browser', toolSignal, operation) },
           signal, write, sessionManager, serviceTier) });
+      const executeSubagent = createSubagentExecutor(config, { ...agentOptions, traces: registry.traces },
+        policy.sqlitePath, id => registry.frozenMemoryPrefix(id));
       close = () => registry.close();
       let stop!: () => void;
       const stopped = new Promise<void>(resolve => { stop = resolve; });

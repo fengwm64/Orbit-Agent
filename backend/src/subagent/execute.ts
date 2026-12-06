@@ -2,6 +2,7 @@ import { SessionManager } from '@earendil-works/pi-coding-agent';
 import type { TextContent, ImageContent } from '@earendil-works/pi-ai';
 import { dirname } from 'node:path';
 import { backendDirectory, type AppConfig } from '../app/config.js';
+import type { FrozenMemoryPrefix } from '../workspace/conversation-store.js';
 import { prepareWorkspaceAgent } from '../workspace/prepare-agent.js';
 import { runTask } from '../tasks/run-task.js';
 import { sideChatArgs, type SideChatDeltaRedactor } from './events.js';
@@ -23,14 +24,16 @@ export function persistedCommandIds(sqlitePath: string, taskId: string) {
 }
 
 export function createSubagentExecutor(config: AppConfig, options: Parameters<typeof prepareWorkspaceAgent>[1],
-  sqlitePath: string) {
+  sqlitePath: string, parentMemoryPrefix?: (conversationId: string) => FrozenMemoryPrefix | undefined) {
   return async (run: TaskRun, signal: AbortSignal, progress: (text: string) => void,
     onDispose: (dispose: () => Promise<void>) => void, interaction: SubagentInteraction) => {
     const file = childSessionPath(sqlitePath, run.taskId);
     const manager = SessionManager.open(file, dirname(file), backendDirectory);
     const callFingerprints = new Map<string, string>();
+    const skillsIndex = parentMemoryPrefix?.(run.conversationId)?.skillsIndex;
     const agent = await prepareWorkspaceAgent({ ...config, modelId: run.model ?? config.modelId }, {
       ...options, sessionId: run.taskId,
+      frozenMemoryPrefix: skillsIndex === undefined ? undefined : { skillsIndex },
       subagent: { capabilities: run.capabilities,
         admitTool: (id, name, args) => interaction.admitTool(name, args, callFingerprints.get(id)) },
       askHuman: interaction.askHuman,

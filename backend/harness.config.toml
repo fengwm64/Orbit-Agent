@@ -88,3 +88,10 @@ reportRetryMaxMs = 60000
 queueName = "orbit-subagent"
 reconcileIntervalMs = 15000
 sqlitePath = ".data/subagent/ledger.sqlite"
+
+[memory]
+rootDir = ".data/memory"
+memoryIndexMaxLines = 150
+skillsIndexMaxLines = 100
+maxReadChars = 16000
+maxGrepMatches = 50

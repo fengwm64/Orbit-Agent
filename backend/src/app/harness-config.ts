@@ -1,7 +1,10 @@
 import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { backendDirectory } from './config.js';
 import { parseTomlConfig } from './toml.js';
 
 interface RawConfig {
+  memory?: Partial<Record<keyof MemoryPolicy, unknown>>;
   compaction?: { enabled?: unknown; reserveTokens?: unknown; keepRecentTokens?: unknown; coldWakeupThresholdRatio?: unknown };
   subagent?: Partial<Record<keyof SubagentPolicy, unknown>>;
   attachments?: { maxConcurrentReads?: unknown; maxConcurrentUploads?: unknown; maxImageBytes?: unknown; maxTotalImageBytes?: unknown; maxImages?: unknown };
@@ -51,6 +54,14 @@ export interface WebPolicy {
   fetch: { maxChars: number };
   batch: { warnSearches: number; warnFetches: number };
   task: { maxSearches: number; maxFetches: number };
+}
+
+export interface MemoryPolicy {
+  rootDir: string;
+  memoryIndexMaxLines: number;
+  skillsIndexMaxLines: number;
+  maxReadChars: number;
+  maxGrepMatches: number;
 }
 
 export interface SubagentPolicy {
@@ -157,7 +168,25 @@ if (typeof coldWakeupThresholdRatio !== 'number' || !Number.isFinite(coldWakeupT
   throw new Error('harness.config.toml 的 compaction.coldWakeupThresholdRatio 必须大于 0 且不超过 1。');
 }
 
+const memory = raw.memory;
+const memoryKeys = ['rootDir', 'memoryIndexMaxLines', 'skillsIndexMaxLines', 'maxReadChars', 'maxGrepMatches'];
+if (!memory || typeof memory !== 'object' || Array.isArray(memory) ||
+    Object.keys(memory).some(key => !memoryKeys.includes(key))) {
+  throw new Error('harness.config.toml 的 [memory] 缺失或包含未知字段。');
+}
+const memoryRootDir = configString(memory.rootDir, 'memory.rootDir');
+if (/[\u0000-\u001f\u007f]/.test(memoryRootDir)) {
+  throw new Error('harness.config.toml 的 memory.rootDir 不能包含控制字符。');
+}
+
 export const harnessConfig = {
+  memory: {
+    rootDir: resolve(backendDirectory, memoryRootDir),
+    memoryIndexMaxLines: positiveInteger(memory.memoryIndexMaxLines, 'memory.memoryIndexMaxLines'),
+    skillsIndexMaxLines: positiveInteger(memory.skillsIndexMaxLines, 'memory.skillsIndexMaxLines'),
+    maxReadChars: positiveInteger(memory.maxReadChars, 'memory.maxReadChars'),
+    maxGrepMatches: positiveInteger(memory.maxGrepMatches, 'memory.maxGrepMatches'),
+  } satisfies MemoryPolicy,
   compaction: {
     enabled: compactionEnabled,
     reserveTokens: positiveInteger(raw.compaction?.reserveTokens, 'compaction.reserveTokens'),

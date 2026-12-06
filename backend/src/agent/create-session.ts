@@ -24,10 +24,12 @@ import { ModelInputDiagnostics } from '../diagnostics/model-input.js';
 import { compactionExtension } from './compaction.js';
 import type { TraceScope } from '../trace/trace-uri.js';
 import type { RunKey } from '../subagent/types.js';
+import { createErrorRecoveryTracker } from '../memory/signals.js';
 import type { EventWriter } from './events.js';
 
 export interface SessionOptions {
   systemPrompt?: string;
+  memorySecrets?: readonly string[];
   traceScope?: { kind: TraceScope; id: string };
   compactionAnchors?: () => readonly RunKey[];
   thinkingLevel?: import("./thinking.js").ThinkingLevel;
@@ -175,7 +177,10 @@ export async function createOrbitSession(config: AppConfig, tools: ToolDefinitio
       diagnostics.observeProjection(original, projected, decision);
       return projected;
     };
+    const trackRecovery = createErrorRecoveryTracker(session.sessionManager, [config.apiKey, ...(options.memorySecrets ?? [])],
+      error => console.error('记忆恢复信号写入失败', error));
     const unsubscribe = session.subscribe(event => {
+      trackRecovery(event);
       if (event.type === 'message_end' && event.message.role === 'assistant') diagnostics.observeUsage(event.message);
       if (event.type === 'compaction_end') {
         const result = event.result;
