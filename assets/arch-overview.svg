@@ -1,140 +1,126 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 620" width="1200" height="620">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 710" width="1200" height="710">
   <defs>
     <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="#0b101b"/>
       <stop offset="100%" stop-color="#111827"/>
     </linearGradient>
-    <marker id="arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+    <marker id="arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
       <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#64748b"/>
     </marker>
-    <marker id="arrowCyan" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+    <marker id="arrowCyan" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
       <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#22d3ee"/>
-    </marker>
-    <marker id="arrowViolet" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
-      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#a855f7"/>
     </marker>
   </defs>
 
-  <rect width="1200" height="620" rx="18" fill="url(#bg)"/>
-  <rect x="1" y="1" width="1198" height="618" rx="17" fill="none" stroke="#243047" stroke-width="1.5"/>
+  <rect width="1200" height="710" rx="18" fill="url(#bg)"/>
+  <rect x="1" y="1" width="1198" height="708" rx="17" fill="none" stroke="#243047" stroke-width="1.5"/>
 
   <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif">
-    <!-- Header -->
-    <text x="36" y="42" font-size="20" font-weight="700" fill="#f8fafc">Orbit-Agent 总体系统架构</text>
-    <text x="278" y="42" font-size="13.5" fill="#94a3b8">Web 工作台 · 主从异步编排 · 多环境隔离执行 · 唯一底表与长期记忆</text>
+    <!-- Title -->
+    <text x="36" y="42" font-size="20" font-weight="700" fill="#f8fafc">Orbit-Agent 六层系统分层架构（L1 – L6）</text>
+    <text x="412" y="42" font-size="13.5" fill="#94a3b8">职责单向解耦：交互呈现 · 智能体编排 · 工具协议 · 环境治理 · 异构驱动 · 隔离底座</text>
     <line x1="36" y1="58" x2="1164" y2="58" stroke="#1e293b" stroke-width="1"/>
 
-    <!-- Layer 1: Web Workbench -->
-    <rect x="36" y="76" width="1128" height="86" rx="14" fill="#131c2e" stroke="#334155" stroke-width="1.2"/>
-    <rect x="52" y="90" width="94" height="22" rx="6" fill="#1e3a5f"/>
-    <text x="99" y="105" text-anchor="middle" font-size="11.5" font-weight="700" fill="#7dd3fc">L1 · 交互层</text>
-    <text x="158" y="106" font-size="15.5" font-weight="700" fill="#f1f5f9">Web 可视化工作台（React · SSE 实时流 · 固定单实例托管）</text>
+    <!-- L1: User Interaction Layer -->
+    <rect x="36" y="74" width="1128" height="80" rx="12" fill="#131c2e" stroke="#0284c7" stroke-width="1.2"/>
+    <rect x="52" y="88" width="122" height="24" rx="6" fill="#0c4a6e"/>
+    <text x="113" y="104" text-anchor="middle" font-size="12" font-weight="700" fill="#7dd3fc">L1 · 用户交互层</text>
+    <text x="188" y="105" font-size="15" font-weight="700" fill="#f8fafc">Web 可视化工作台（React + 实时事件推送）</text>
+    <text x="540" y="105" font-size="12" fill="#94a3b8">单实例固定端口托管，刷新页面可完整还原会话</text>
 
-    <rect x="52" y="120" width="256" height="30" rx="7" fill="#0f172a" stroke="#293548"/>
-    <text x="180" y="139" text-anchor="middle" font-size="12.5" fill="#cbd5e1">连续对话 · 工具卡片 · 工件交付</text>
+    <rect x="52" y="118" width="260" height="26" rx="6" fill="#0f172a" stroke="#293548"/>
+    <text x="182" y="135" text-anchor="middle" font-size="12" fill="#cbd5e1">连续对话 · 工具卡片 · 工件预览下载</text>
+    <rect x="326" y="118" width="266" height="26" rx="6" fill="#0f172a" stroke="#293548"/>
+    <text x="459" y="135" text-anchor="middle" font-size="12" fill="#cbd5e1">执行时间线瀑布流 · 缓存与花费诊断</text>
+    <rect x="606" y="118" width="266" height="26" rx="6" fill="#0f172a" stroke="#293548"/>
+    <text x="739" y="135" text-anchor="middle" font-size="12" fill="#cbd5e1">后台子任务监控 · 双向侧边聊纠偏</text>
+    <rect x="886" y="118" width="262" height="26" rx="6" fill="#0f172a" stroke="#4c1d3d"/>
+    <text x="1017" y="135" text-anchor="middle" font-size="12" fill="#fda4af">手机/浏览器实时画面 · 人工接管控制</text>
 
-    <rect x="324" y="120" width="268" height="30" rx="7" fill="#0f172a" stroke="#293548"/>
-    <text x="458" y="139" text-anchor="middle" font-size="12.5" fill="#cbd5e1">多轮执行瀑布流 · 缓存与用量诊断</text>
+    <line x1="600" y1="154" x2="600" y2="172" stroke="#22d3ee" stroke-width="1.6" marker-end="url(#arrowCyan)" marker-start="url(#arrowCyan)"/>
 
-    <rect x="608" y="120" width="266" height="30" rx="7" fill="#0f172a" stroke="#293548"/>
-    <text x="741" y="139" text-anchor="middle" font-size="12.5" fill="#cbd5e1">后台子任务面板 · 双向侧边聊</text>
+    <!-- L2: Agent Orchestration Layer -->
+    <rect x="36" y="174" width="1128" height="106" rx="12" fill="#131c2e" stroke="#4f46e5" stroke-width="1.3"/>
+    <rect x="52" y="188" width="136" height="24" rx="6" fill="#2e2a66"/>
+    <text x="120" y="204" text-anchor="middle" font-size="12" font-weight="700" fill="#a5b4fc">L2 · 智能体编排层</text>
+    <text x="202" y="205" font-size="15" font-weight="700" fill="#f8fafc">主从异步编排 · 上下文工程 · 三层记忆与自进化</text>
 
-    <rect x="890" y="120" width="258" height="30" rx="7" fill="#0f172a" stroke="#4c1d3d"/>
-    <text x="1019" y="139" text-anchor="middle" font-size="12.5" fill="#fda4af">实时画面观察 · 人工接管 (HITL)</text>
+    <rect x="52" y="220" width="352" height="48" rx="8" fill="#0f172a" stroke="#334155"/>
+    <text x="66" y="240" font-size="13" font-weight="700" fill="#818cf8">主从异步协作（非阻塞交互）</text>
+    <text x="66" y="258" font-size="11.5" fill="#94a3b8">主会话持续响应 · 后台队列并发执行 · 封组汇聚汇报</text>
 
-    <!-- Connector L1 -> L2 -->
-    <line x1="380" y1="162" x2="380" y2="194" stroke="#22d3ee" stroke-width="1.8" marker-end="url(#arrowCyan)" marker-start="url(#arrowCyan)"/>
-    <text x="392" y="183" font-size="11.5" fill="#67e8f9">HTTP API + 全局 SSE 事件流（UI 投影视图）</text>
-    <line x1="960" y1="162" x2="960" y2="194" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrow)"/>
-    <text x="972" y="183" font-size="11.5" fill="#94a3b8">接管控制闸门</text>
+    <rect x="420" y="220" width="352" height="48" rx="8" fill="#0f172a" stroke="#334155"/>
+    <text x="434" y="240" font-size="13" font-weight="700" fill="#34d399">三级渐进式上下文工程</text>
+    <text x="434" y="258" font-size="11.5" fill="#94a3b8">静态前缀冻结 · 水位线增量折叠留指针 · 原生摘要压缩</text>
 
-    <!-- Layer 2: Agent Orchestration & Harness -->
-    <rect x="36" y="198" width="736" height="178" rx="14" fill="#131c2e" stroke="#4338ca" stroke-width="1.3"/>
-    <rect x="52" y="212" width="112" height="22" rx="6" fill="#2e2a66"/>
-    <text x="108" y="227" text-anchor="middle" font-size="11.5" font-weight="700" fill="#a5b4fc">L2 · 决策编排层</text>
-    <text x="176" y="228" font-size="15.5" font-weight="700" fill="#f1f5f9">Pi-Agent Harness · 主从异步编排引擎（TypeScript）</text>
+    <rect x="788" y="220" width="360" height="48" rx="8" fill="#0f172a" stroke="#334155"/>
+    <text x="802" y="240" font-size="13" font-weight="700" fill="#c084fc">三层长期记忆与离线提炼</text>
+    <text x="802" y="258" font-size="11.5" fill="#94a3b8">运行期只读打标 · 离线经验提纯 · 确定性校验与 Git 回滚</text>
 
-    <!-- Main Agent Box -->
-    <rect x="52" y="246" width="340" height="114" rx="10" fill="#0f172a" stroke="#374151"/>
-    <text x="68" y="268" font-size="14" font-weight="700" fill="#818cf8">主代理（Workspace · 前台非阻塞）</text>
-    <text x="68" y="290" font-size="12" fill="#cbd5e1">• TurnCoordinator：对话与汇报串行调度</text>
-    <text x="68" y="310" font-size="12" fill="#cbd5e1">• 三级上下文工程：前缀冻结 · 水位线投影 · Compaction</text>
-    <text x="68" y="330" font-size="12" fill="#cbd5e1">• ask_human 挂起等待 &amp; 循环提醒自查</text>
-    <text x="68" y="350" font-size="12" fill="#94a3b8">• 冻结 MEMORY.md + SKILLS_INDEX.md</text>
+    <line x1="600" y1="280" x2="600" y2="298" stroke="#64748b" stroke-width="1.6" marker-end="url(#arrow)"/>
 
-    <!-- Async Subagent Pool Box -->
-    <rect x="412" y="246" width="344" height="114" rx="10" fill="#0f172a" stroke="#155e75"/>
-    <text x="428" y="268" font-size="14" font-weight="700" fill="#22d3ee">异步子代理池（SubagentService）</text>
-    <text x="428" y="290" font-size="12" fill="#cbd5e1">• SQLite 事务账本 + BullMQ 双配额并发调度</text>
-    <text x="428" y="310" font-size="12" fill="#cbd5e1">• 最小权限裁剪（Web / Computer / Browser / Phone）</text>
-    <text x="428" y="330" font-size="12" fill="#cbd5e1">• 封组汇聚 · branchEligible 分支防串扰</text>
-    <text x="428" y="350" font-size="12" fill="#94a3b8">• 仅注入 SKILLS_INDEX.md · 回调附 traceRef</text>
+    <!-- L3: Tool Protocol & Guardrail Layer -->
+    <rect x="36" y="300" width="1128" height="74" rx="12" fill="#131c2e" stroke="#0d9488" stroke-width="1.2"/>
+    <rect x="52" y="314" width="136" height="24" rx="6" fill="#134e4a"/>
+    <text x="120" y="330" text-anchor="middle" font-size="12" font-weight="700" fill="#5eead4">L3 · 工具协议层</text>
+    <text x="202" y="331" font-size="15" font-weight="700" fill="#f8fafc">统一工具声明 · 强 Schema 校验 · 最小权限裁剪与安全护栏</text>
+    <text x="52" y="360" font-size="12" fill="#cbd5e1">覆盖 8 大工具族：联网检索 · 任务规划 · 手机操作 · 代码沙盒 · 浏览器操作 · 工件流转 · 异步子任务 · 记忆检索（含人工确认与副作用拦截）</text>
 
-    <!-- Bidirectional arrow between Main and Subagent -->
-    <line x1="392" y1="303" x2="410" y2="303" stroke="#22d3ee" stroke-width="1.6" marker-end="url(#arrowCyan)" marker-start="url(#arrowCyan)"/>
+    <line x1="600" y1="374" x2="600" y2="392" stroke="#64748b" stroke-width="1.6" marker-end="url(#arrow)"/>
 
-    <!-- Layer 2 Right: Resource Arbiter & Artifacts -->
-    <rect x="792" y="198" width="372" height="178" rx="14" fill="#131c2e" stroke="#334155" stroke-width="1.2"/>
-    <rect x="808" y="212" width="118" height="22" rx="6" fill="#3f1d2e"/>
-    <text x="867" y="227" text-anchor="middle" font-size="11.5" font-weight="700" fill="#fda4af">L2 · 安全与仲裁</text>
-    <text x="936" y="228" font-size="14.5" font-weight="700" fill="#f1f5f9">环境管理与工件通道</text>
+    <!-- L4: Environment Management & Artifacts Layer -->
+    <rect x="36" y="394" width="1128" height="84" rx="12" fill="#131c2e" stroke="#d97706" stroke-width="1.2"/>
+    <rect x="52" y="408" width="150" height="24" rx="6" fill="#451a03"/>
+    <text x="127" y="424" text-anchor="middle" font-size="12" font-weight="700" fill="#fcd34d">L4 · 环境治理与工件层</text>
+    <text x="216" y="425" font-size="15" font-weight="700" fill="#f8fafc">统一环境生命周期 · 独占资源仲裁 · 跨环境文件工件通道</text>
 
-    <rect x="808" y="246" width="340" height="52" rx="9" fill="#0f172a" stroke="#334155"/>
-    <text x="822" y="267" font-size="13" font-weight="600" fill="#f8fafc">ResourceArbiter &amp; EnvironmentControlGate</text>
-    <text x="822" y="286" font-size="11.5" fill="#94a3b8">手机 / 浏览器独占租约 · 故障围栏隔离 · 人工接管让权</text>
+    <rect x="52" y="440" width="352" height="26" rx="6" fill="#0f172a" stroke="#293548"/>
+    <text x="228" y="457" text-anchor="middle" font-size="12" fill="#e2e8f0">会话级按需懒绑定 · 三环境并行健康探测</text>
+    <rect x="420" y="440" width="352" height="26" rx="6" fill="#0f172a" stroke="#293548"/>
+    <text x="596" y="457" text-anchor="middle" font-size="12" fill="#fcd34d">手机/浏览器互斥租约 · 异常围栏 · 人工接管让权</text>
+    <rect x="788" y="440" width="360" height="26" rx="6" fill="#0f172a" stroke="#293548"/>
+    <text x="968" y="457" text-anchor="middle" font-size="12" fill="#6ee7b7">会话隔离工件库（SHA256）· 跨环境显式授权流转</text>
 
-    <rect x="808" y="308" width="340" height="52" rx="9" fill="#0f172a" stroke="#334155"/>
-    <text x="822" y="329" font-size="13" font-weight="600" fill="#34d399">ArtifactStore &amp; EnvironmentManager</text>
-    <text x="822" y="348" font-size="11.5" fill="#94a3b8">按会话隔离 + SHA256 登记 · 跨环境显式授权注入与交付</text>
+    <line x1="228" y1="478" x2="228" y2="496" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrow)"/>
+    <line x1="600" y1="478" x2="600" y2="496" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrow)"/>
+    <line x1="968" y1="478" x2="968" y2="496" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrow)"/>
 
-    <!-- Connector L2 -> L3 -->
-    <line x1="210" y1="376" x2="210" y2="412" stroke="#64748b" stroke-width="1.6" marker-end="url(#arrow)"/>
-    <line x1="460" y1="376" x2="460" y2="412" stroke="#64748b" stroke-width="1.6" marker-end="url(#arrow)"/>
-    <line x1="690" y1="376" x2="690" y2="412" stroke="#64748b" stroke-width="1.6" marker-end="url(#arrow)"/>
-    <line x1="978" y1="376" x2="978" y2="412" stroke="#a855f7" stroke-width="1.8" marker-end="url(#arrowViolet)" marker-start="url(#arrowViolet)"/>
+    <!-- L5: Execution Driver Layer -->
+    <rect x="36" y="498" width="1128" height="96" rx="12" fill="#131c2e" stroke="#334155" stroke-width="1.2"/>
+    <rect x="52" y="510" width="136" height="24" rx="6" fill="#1e293b"/>
+    <text x="120" y="526" text-anchor="middle" font-size="12" font-weight="700" fill="#cbd5e1">L5 · 执行驱动层</text>
+    <text x="202" y="527" font-size="14.5" font-weight="700" fill="#f8fafc">异构协议适配、容错恢复与各自独立的闲置回收语义</text>
 
-    <!-- Layer 3 Left: 3 Execution Environments -->
-    <rect x="36" y="416" width="736" height="170" rx="14" fill="#131c2e" stroke="#334155" stroke-width="1.2"/>
-    <rect x="52" y="430" width="128" height="22" rx="6" fill="#064e3b"/>
-    <text x="116" y="445" text-anchor="middle" font-size="11.5" font-weight="700" fill="#6ee7b7">L3 · 多环境执行层</text>
-    <text x="192" y="446" font-size="15" font-weight="700" fill="#f1f5f9">统一环境协议 · 按需懒初始化 · 隔离执行</text>
+    <rect x="52" y="542" width="352" height="40" rx="7" fill="#0f172a" stroke="#2d3b55"/>
+    <text x="66" y="559" font-size="12.5" font-weight="700" fill="#38bdf8">Computer 驱动</text>
+    <text x="166" y="559" font-size="11.5" fill="#94a3b8">宿主机直读写文件 · 流式终端执行</text>
+    <text x="66" y="575" font-size="11" fill="#64748b">支持虚拟机空闲 TTL 自动回收与容量排队恢复</text>
 
-    <!-- Env 1: Computer -->
-    <rect x="52" y="464" width="224" height="106" rx="10" fill="#0f172a" stroke="#2d3b55"/>
-    <text x="68" y="487" font-size="14" font-weight="700" fill="#38bdf8">Computer 沙盒</text>
-    <text x="68" y="507" font-size="11.5" fill="#94a3b8">Gondolin 网关 · Alpine VM</text>
-    <text x="68" y="528" font-size="11.5" fill="#cbd5e1">• 宿主机直读写 /workspace</text>
-    <text x="68" y="546" font-size="11.5" fill="#cbd5e1">• NDJSON 流式 bash &amp; search</text>
-    <text x="68" y="562" font-size="11.5" fill="#cbd5e1">• 空闲 TTL 自动驱逐回收</text>
+    <rect x="420" y="542" width="352" height="40" rx="7" fill="#0f172a" stroke="#2d3b55"/>
+    <text x="434" y="559" font-size="12.5" font-weight="700" fill="#34d399">Browser 驱动</text>
+    <text x="526" y="559" font-size="11.5" fill="#94a3b8">命令批执行 · 自动补采交互快照与截图</text>
+    <text x="434" y="575" font-size="11" fill="#64748b">下载即时取件 · 会话失效重建 · 弹窗绝不自动盲点</text>
 
-    <!-- Env 2: Browser -->
-    <rect x="292" y="464" width="224" height="106" rx="10" fill="#0f172a" stroke="#2d3b55"/>
-    <text x="308" y="487" font-size="14" font-weight="700" fill="#34d399">Browser 沙盒</text>
-    <text x="308" y="507" font-size="11.5" fill="#94a3b8">Steel Commands API</text>
-    <text x="308" y="528" font-size="11.5" fill="#cbd5e1">• 交互快照 + PNG 视觉补采</text>
-    <text x="308" y="546" font-size="11.5" fill="#cbd5e1">• 下载即时取件 &amp; 登录态持久化</text>
-    <text x="308" y="562" font-size="11.5" fill="#cbd5e1">• dialog 绝不自动盲点</text>
+    <rect x="788" y="542" width="360" height="40" rx="7" fill="#0f172a" stroke="#2d3b55"/>
+    <text x="802" y="559" font-size="12.5" font-weight="700" fill="#fbbf24">Android 驱动</text>
+    <text x="894" y="559" font-size="11.5" fill="#94a3b8">ADB 隧道保障 · 720P 视觉坐标系映射</text>
+    <text x="802" y="575" font-size="11" fill="#64748b">工具前按需体检重连 · 每次动作强制附带后观察</text>
 
-    <!-- Env 3: Android -->
-    <rect x="532" y="464" width="224" height="106" rx="10" fill="#0f172a" stroke="#2d3b55"/>
-    <text x="548" y="487" font-size="14" font-weight="700" fill="#fbbf24">Android 设备端</text>
-    <text x="548" y="507" font-size="11.5" fill="#94a3b8">Kotlin 无障碍 + ADB RPC</text>
-    <text x="548" y="528" font-size="11.5" fill="#cbd5e1">• 真机 &amp; Redroid 虚拟设备双支持</text>
-    <text x="548" y="546" font-size="11.5" fill="#cbd5e1">• 720P 视觉截图 + 坐标系映射</text>
-    <text x="548" y="562" font-size="11.5" fill="#cbd5e1">• 动作后强制附带 afterObservation</text>
+    <line x1="600" y1="594" x2="600" y2="612" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrow)"/>
 
-    <!-- Layer 3 Right: Unified Trace & Memory -->
-    <rect x="792" y="416" width="372" height="170" rx="14" fill="#131c2e" stroke="#6b21a8" stroke-width="1.3"/>
-    <rect x="808" y="430" width="142" height="22" rx="6" fill="#3b1d5e"/>
-    <text x="879" y="445" text-anchor="middle" font-size="11.5" font-weight="700" fill="#d8b4fe">L4 · 记忆与轨迹底座</text>
-    <text x="960" y="446" font-size="14.5" font-weight="700" fill="#f1f5f9">零数据库 · Git 真源</text>
+    <!-- L6: Isolated Infrastructure & Storage Layer -->
+    <rect x="36" y="614" width="1128" height="76" rx="12" fill="#0f172a" stroke="#334155" stroke-width="1.2"/>
+    <rect x="52" y="626" width="150" height="24" rx="6" fill="#1e293b"/>
+    <text x="127" y="642" text-anchor="middle" font-size="12" font-weight="700" fill="#94a3b8">L6 · 基础设施与存储层</text>
+    <text x="216" y="643" font-size="14.5" font-weight="700" fill="#e2e8f0">隔离执行沙盒、物理设备与零数据库本地持久化底座</text>
 
-    <rect x="808" y="464" width="340" height="48" rx="9" fill="#0f172a" stroke="#334155"/>
-    <text x="822" y="484" font-size="12.5" font-weight="600" fill="#e9d5ff">唯一底表 Pi .jsonl + TraceReader 四视图</text>
-    <text x="822" y="502" font-size="11.5" fill="#94a3b8">UI 投影 · 截图按需提取 · trace:// 切片回读 · 脱图冷归档</text>
-
-    <rect x="808" y="522" width="340" height="48" rx="9" fill="#0f172a" stroke="#334155"/>
-    <text x="822" y="542" font-size="12.5" font-weight="600" fill="#c084fc">三层记忆库 (.data/memory/) + 离线 Dreaming</text>
-    <text x="822" y="560" font-size="11.5" fill="#94a3b8">wiki/ + skills/ Git 版本化 · 确定性园丁校验与自动回滚</text>
+    <rect x="52" y="656" width="260" height="24" rx="5" fill="#131c2e" stroke="#293548"/>
+    <text x="182" y="672" text-anchor="middle" font-size="11.5" fill="#cbd5e1">隔离 Linux 虚拟机（代码工作区）</text>
+    <rect x="326" y="656" width="266" height="24" rx="5" fill="#131c2e" stroke="#293548"/>
+    <text x="459" y="672" text-anchor="middle" font-size="11.5" fill="#cbd5e1">独立云端浏览器沙盒环境</text>
+    <rect x="606" y="656" width="266" height="24" rx="5" fill="#131c2e" stroke="#293548"/>
+    <text x="739" y="672" text-anchor="middle" font-size="11.5" fill="#cbd5e1">Android 真机 / 虚拟设备无障碍服务</text>
+    <rect x="886" y="656" width="262" height="24" rx="5" fill="#131c2e" stroke="#3b1d5e"/>
+    <text x="1017" y="672" text-anchor="middle" font-size="11.5" fill="#d8b4fe">唯一轨迹底表 · Git 记忆仓 · SQLite/Redis</text>
   </g>
 </svg>

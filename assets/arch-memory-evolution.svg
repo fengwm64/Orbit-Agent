@@ -19,8 +19,8 @@
   <rect x="1" y="1" width="1198" height="558" rx="17" fill="none" stroke="#243047" stroke-width="1.5"/>
 
   <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif">
-    <text x="36" y="42" font-size="20" font-weight="700" fill="#f8fafc">三层记忆体系与离线 Dreaming 自进化闭环</text>
-    <text x="436" y="42" font-size="13.5" fill="#94a3b8">零数据库 · Git 版本化与自动回滚 · 运行期只读打标 · 离线提纯与熔断</text>
+    <text x="36" y="42" font-size="20" font-weight="700" fill="#f8fafc">三层长期记忆体系与离线经验自进化闭环</text>
+    <text x="436" y="42" font-size="13.5" fill="#94a3b8">零数据库 · Git 版本管理与回滚 · 运行期只读记录 · 离线提炼与熔断</text>
     <line x1="36" y1="58" x2="1164" y2="58" stroke="#1e293b" stroke-width="1"/>
 
     <!-- LEFT: 3-Tier Storage Stack -->
@@ -28,91 +28,88 @@
     <rect x="36" y="84" width="560" height="122" rx="14" fill="#131c2e" stroke="#6366f1" stroke-width="1.3"/>
     <rect x="54" y="98" width="124" height="22" rx="6" fill="#2e2a66"/>
     <text x="116" y="113" text-anchor="middle" font-size="11.5" font-weight="700" fill="#a5b4fc">第三层 · 常驻入口</text>
-    <text x="190" y="114" font-size="14.5" font-weight="700" fill="#f8fafc">冻结导航地图（会话首启一次性注入）</text>
+    <text x="190" y="114" font-size="14.5" font-weight="700" fill="#f8fafc">精简导航目录（会话首启一次性冻结注入）</text>
 
     <rect x="54" y="132" width="256" height="58" rx="8" fill="#0f172a" stroke="#334155"/>
     <text x="68" y="153" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12.5" font-weight="700" fill="#818cf8">MEMORY.md</text>
-    <text x="68" y="174" font-size="11.5" fill="#94a3b8">高频硬约束 + wiki/ 地图（仅主代理）</text>
+    <text x="68" y="174" font-size="11.5" fill="#94a3b8">高频个人硬约束 + 知识库地图（主代理）</text>
 
     <rect x="324" y="132" width="254" height="58" rx="8" fill="#0f172a" stroke="#334155"/>
     <text x="338" y="153" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12.5" font-weight="700" fill="#22d3ee">SKILLS_INDEX.md</text>
-    <text x="338" y="174" font-size="11.5" fill="#94a3b8">四环境触发词与验证态（主+子代理）</text>
+    <text x="338" y="174" font-size="11.5" fill="#94a3b8">各环境技能触发词与状态（主+子代理）</text>
 
     <!-- Tier 2: Long-term Assets (Git Repo) -->
     <rect x="36" y="226" width="560" height="152" rx="14" fill="#131c2e" stroke="#9333ea" stroke-width="1.4"/>
     <rect x="54" y="240" width="150" height="22" rx="6" fill="#3b1d5e"/>
     <text x="129" y="255" text-anchor="middle" font-size="11.5" font-weight="700" fill="#d8b4fe">第二层 · 长期资产 (Git)</text>
-    <text x="216" y="256" font-size="14.5" font-weight="700" fill="#f8fafc">双轴物理隔离 · 单页上限 · 受控 [[互链]]</text>
+    <text x="216" y="256" font-size="14.5" font-weight="700" fill="#f8fafc">知识与技能双轴隔离 · 单页限长 · 双向互链</text>
 
     <rect x="54" y="274" width="256" height="88" rx="8" fill="#0f172a" stroke="#334155"/>
-    <text x="68" y="295" font-size="13" font-weight="700" fill="#e9d5ff">wiki/（个人语义知识轴）</text>
-    <text x="68" y="315" font-size="11.5" fill="#cbd5e1">• profile / people / projects / events</text>
-    <text x="68" y="333" font-size="11.5" fill="#cbd5e1">• 新覆盖旧，旧条目入 Superseded</text>
-    <text x="68" y="351" font-size="11.5" fill="#94a3b8">• 每条事实强绑定 (ref: trace://...)</text>
+    <text x="68" y="295" font-size="13" font-weight="700" fill="#e9d5ff">wiki/（个人知识库）</text>
+    <text x="68" y="315" font-size="11.5" fill="#cbd5e1">• 画像 / 人物 / 项目 / 事件分类</text>
+    <text x="68" y="333" font-size="11.5" fill="#cbd5e1">• 新事实覆盖旧事实并留历史痕迹</text>
+    <text x="68" y="351" font-size="11.5" fill="#94a3b8">• 每条结论强绑定原始轨迹证据</text>
 
     <rect x="324" y="274" width="254" height="88" rx="8" fill="#0f172a" stroke="#334155"/>
-    <text x="338" y="295" font-size="13" font-weight="700" fill="#67e8f9">skills/（三环境经验技能轴）</text>
-    <text x="338" y="315" font-size="11.5" fill="#cbd5e1">• computer / browser / android / cross</text>
-    <text x="338" y="333" font-size="11.5" fill="#cbd5e1">• 增量打补丁（症状→根因→解法）</text>
-    <text x="338" y="351" font-size="11.5" fill="#fbbf24">• fail_streak≥2 熔断 needs_recheck</text>
+    <text x="338" y="295" font-size="13" font-weight="700" fill="#67e8f9">skills/（跨环境技能库）</text>
+    <text x="338" y="315" font-size="11.5" fill="#cbd5e1">• 电脑 / 浏览器 / 手机 / 跨端工作流</text>
+    <text x="338" y="333" font-size="11.5" fill="#cbd5e1">• 增量打补丁：症状 → 根因 → 解法</text>
+    <text x="338" y="351" font-size="11.5" fill="#fbbf24">• 连续失败 2 次自动熔断标记待复核</text>
 
     <!-- Tier 1: Unified Raw Trace Base -->
     <rect x="36" y="398" width="560" height="134" rx="14" fill="#131c2e" stroke="#334155" stroke-width="1.3"/>
     <rect x="54" y="412" width="138" height="22" rx="6" fill="#1e293b"/>
-    <text x="123" y="427" text-anchor="middle" font-size="11.5" font-weight="700" fill="#cbd5e1">第一层 · 唯一底表</text>
-    <text x="204" y="428" font-size="14.5" font-weight="700" fill="#f8fafc">Pi .jsonl 原始轨迹 + 删会话脱图冷归档</text>
+    <text x="123" y="427" text-anchor="middle" font-size="11.5" font-weight="700" fill="#cbd5e1">第一层 · 原始轨迹</text>
+    <text x="204" y="428" font-size="14.5" font-weight="700" fill="#f8fafc">统一会话流水底表 + 删会话脱图冷归档</text>
 
     <rect x="54" y="446" width="524" height="70" rx="8" fill="#0f172a" stroke="#293548"/>
-    <text x="68" y="467" font-size="12.5" font-weight="600" fill="#e2e8f0">运行期信号直接写入 Pi CustomEntry（随分支回卷自动生效/淘汰）</text>
-    <text x="68" y="487" font-size="11.5" fill="#94a3b8">• memory_note(candidate) → candidate_pref   ·   memory_read(skills/) → skill_used</text>
-    <text x="68" y="505" font-size="11.5" fill="#94a3b8">• Harness 自动监听失败→恢复 → error_recovery   ·   删会话保留纯文本至 .data/trace-archive/</text>
+    <text x="68" y="467" font-size="12.5" font-weight="600" fill="#e2e8f0">运行期信号旁路写入会话树（不占 Token，随编辑回卷自动淘汰脏记忆）</text>
+    <text x="68" y="487" font-size="11.5" fill="#94a3b8">• 显式记录候选偏好   ·   读取技能自动记录命中   ·   自动捕获「失败→恢复」排障样本</text>
+    <text x="68" y="505" font-size="11.5" fill="#94a3b8">• 删除会话时剥离大截图保留纯文本冷归档，确保知识库证据链永不断链</text>
 
     <!-- RIGHT: Offline Dreaming + Deterministic Gardener Loop -->
     <rect x="650" y="84" width="514" height="448" rx="14" fill="#14192b" stroke="#d97706" stroke-width="1.4"/>
     <rect x="668" y="100" width="176" height="22" rx="6" fill="#451a03"/>
     <text x="756" y="115" text-anchor="middle" font-size="11.5" font-weight="700" fill="#fcd34d">离线单写者 · 自进化闭环</text>
-    <text x="856" y="116" font-size="14.5" font-weight="700" fill="#fef3c7">Dreaming + 确定性园丁</text>
+    <text x="856" y="116" font-size="14.5" font-weight="700" fill="#fef3c7">离线经验提炼 + 确定性护栏</text>
 
     <!-- Step 1 -->
     <rect x="668" y="138" width="478" height="72" rx="10" fill="#0f172a" stroke="#334155"/>
     <circle cx="692" cy="174" r="13" fill="#1e293b" stroke="#fbbf24" stroke-width="1.5"/>
     <text x="692" y="179" text-anchor="middle" font-size="12" font-weight="700" fill="#fcd34d">1</text>
-    <text x="718" y="164" font-size="13.5" font-weight="700" fill="#f8fafc">增量采集（dreaming-collector）</text>
-    <text x="718" y="185" font-size="11.5" fill="#94a3b8">按 .state/watermark.json 读取活跃与归档有效分支，优先提取高信号片段</text>
-    <text x="718" y="201" font-size="11" fill="#64748b">天然排除被用户编辑回卷废弃的脏分支 · 跳过图像与敏感凭据</text>
+    <text x="718" y="164" font-size="13.5" font-weight="700" fill="#f8fafc">按水位增量采集高信号轨迹</text>
+    <text x="718" y="185" font-size="11.5" fill="#94a3b8">仅读取上次整理后的新增有效分支，优先提取偏好、技能使用与排障记录</text>
+    <text x="718" y="201" font-size="11" fill="#64748b">天然排除被用户撤销的旧分支 · 自动跳过图片与敏感凭据</text>
 
     <!-- Step 2 -->
     <rect x="668" y="226" width="478" height="72" rx="10" fill="#0f172a" stroke="#334155"/>
     <circle cx="692" cy="262" r="13" fill="#1e293b" stroke="#c084fc" stroke-width="1.5"/>
     <text x="692" y="267" text-anchor="middle" font-size="12" font-weight="700" fill="#d8b4fe">2</text>
-    <text x="718" y="252" font-size="13.5" font-weight="700" fill="#f8fafc">冲突消解与资产规划（dreaming）</text>
-    <text x="718" y="273" font-size="11.5" fill="#94a3b8">离线推理模型输出严格 TypeBox 变更计划：wikiUpdates / skillPatches / archives</text>
-    <text x="718" y="289" font-size="11" fill="#64748b">二次成草 draft · 三次成法 verified · 隐私脱敏校验拦截凭据</text>
+    <text x="718" y="252" font-size="13.5" font-weight="700" fill="#f8fafc">离线冲突消解与资产提纯</text>
+    <text x="718" y="273" font-size="11.5" fill="#94a3b8">以原始轨迹为真消解新旧冲突，输出结构化变更（知识更新/技能补丁/归档）</text>
+    <text x="718" y="289" font-size="11" fill="#64748b">二次成草（draft）· 三次验证成法（verified）· 敏感信息拦截</text>
 
     <!-- Step 3 -->
     <rect x="668" y="314" width="478" height="72" rx="10" fill="#0f172a" stroke="#334155"/>
     <circle cx="692" cy="350" r="13" fill="#1e293b" stroke="#22d3ee" stroke-width="1.5"/>
     <text x="692" y="355" text-anchor="middle" font-size="12" font-weight="700" fill="#67e8f9">3</text>
-    <text x="718" y="340" font-size="13.5" font-weight="700" fill="#f8fafc">代码强控状态机与熔断（零幻觉治理）</text>
-    <text x="718" y="361" font-size="11.5" fill="#94a3b8">运行时代码维护 fail_streak：连续失败 2 次强制熔断为 needs_recheck</text>
-    <text x="718" y="377" font-size="11" fill="#64748b">成功核验后自动清零并晋级 · 禁止模型手写双索引路径</text>
+    <text x="718" y="340" font-size="13.5" font-weight="700" fill="#f8fafc">代码强控技能状态机与熔断</text>
+    <text x="718" y="361" font-size="11.5" fill="#94a3b8">不依赖模型手算计数：技能连续失败 2 次由代码强制熔断为「待复核」</text>
+    <text x="718" y="377" font-size="11" fill="#64748b">重新验证成功后自动恢复 · 严禁模型直接手写索引路径</text>
 
     <!-- Step 4 -->
     <rect x="668" y="402" width="478" height="112" rx="10" fill="#0f172a" stroke="#059669" stroke-width="1.3"/>
     <circle cx="692" cy="442" r="13" fill="#064e3b" stroke="#34d399" stroke-width="1.5"/>
     <text x="692" y="447" text-anchor="middle" font-size="12" font-weight="700" fill="#6ee7b7">4</text>
-    <text x="718" y="428" font-size="13.5" font-weight="700" fill="#6ee7b7">确定性园丁护栏 + Git 事务提交（gardener）</text>
-    <text x="718" y="449" font-size="11.5" fill="#cbd5e1">• checkHygiene：单页行数 · YAML · [[wikilink]] 断链 · (ref:) 证据 · 隐私</text>
-    <text x="718" y="468" font-size="11.5" fill="#cbd5e1">• rebuildIndex：扫描二层 YAML 确定性重算 MEMORY.md &amp; SKILLS_INDEX.md</text>
-    <text x="718" y="489" font-size="11.5" font-weight="600" fill="#34d399">✓ 全部通过 → git commit 并推进 watermark</text>
-    <text x="718" y="506" font-size="11.5" font-weight="600" fill="#fda4af">✗ 违规 → git reset --hard 回滚（保留 .state/，不推进 watermark）</text>
+    <text x="718" y="428" font-size="13.5" font-weight="700" fill="#6ee7b7">确定性防腐烂校验 + Git 事务提交</text>
+    <text x="718" y="449" font-size="11.5" fill="#cbd5e1">• 规范校验：单页行数 · 元数据格式 · 断链检查 · 证据真实性 · 隐私脱敏</text>
+    <text x="718" y="468" font-size="11.5" fill="#cbd5e1">• 索引重建：扫描二层文件头确定性重算 MEMORY.md 与 SKILLS_INDEX.md</text>
+    <text x="718" y="489" font-size="11.5" font-weight="600" fill="#34d399">✓ 全部通过 → 自动 Git 提交并推进消费水位</text>
+    <text x="718" y="506" font-size="11.5" font-weight="600" fill="#fda4af">✗ 任意违规 → 自动 Git 回滚工作树，绝不污染记忆库</text>
 
     <!-- Connectors between Left Stack and Right Loop -->
-    <!-- Tier 1 -> Step 1 (Collect) -->
     <path d="M 596 465 L 624 465 L 624 174 L 664 174" fill="none" stroke="#fbbf24" stroke-width="1.8" marker-end="url(#arrowAmber)"/>
-    <!-- Step 4 -> Tier 2 (Commit assets) -->
     <line x1="650" y1="302" x2="600" y2="302" stroke="#c084fc" stroke-width="1.8" marker-end="url(#arrowViolet)"/>
-    <!-- Step 4 -> Tier 3 (Rebuild indexes) -->
     <path d="M 668 458 L 636 458 L 636 144 L 600 144" fill="none" stroke="#34d399" stroke-width="1.8" stroke-dasharray="5 4" marker-end="url(#arrowGreen)"/>
   </g>
 </svg>
