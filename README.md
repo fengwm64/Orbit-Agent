@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/assets/hero-banner.svg" alt="Orbit-Agent Banner" width="100%" />
+<img src="assets/hero-banner.svg" alt="Orbit-Agent Banner" width="100%" />
 
 <br />
 
@@ -17,6 +17,7 @@
 </p>
 
 <p>
+  <a href="#工作台实景展示">工作台预览</a> &nbsp;·&nbsp;
   <a href="#系统总体架构">系统架构</a> &nbsp;·&nbsp;
   <a href="#核心技术亮点">核心技术亮点</a> &nbsp;·&nbsp;
   <a href="#多环境与安全边界">多环境矩阵</a> &nbsp;·&nbsp;
@@ -37,34 +38,63 @@
 - **可控的人机协作（Human-in-the-Loop）**：遇到登录、验证码、支付、权限确认或高风险副作用时主动挂起求助，支持用户在工作台直接接管手机或浏览器并在完成后自动唤醒 Agent。
 - **零数据库记忆自进化**：以 Pi 原生 `.jsonl` 为唯一轨迹底表，构建 `wiki/` 个人知识库与 `skills/` 三环境技能库，以独立 Git 仓实现审阅、确定性校验与一键回滚。
 
-<!--
-## 工作台预览（放入截图后取消本段注释即可展示）
+---
+
+## 工作台实景展示
+
+以下截图均来自 Orbit-Agent 真实运行工作台，展示从**任务规划 → 浏览器自主下载 → 代码沙盒排障解析 → 工件交付 → 异步子代理并发 → 全链路轨迹与缓存诊断**的完整闭环：
 
 <div align="center">
-  <img src="docs/assets/workbench-overview.png" alt="Orbit 工作台三栏界面" width="100%" />
-  <p><sub>三栏可视化工作台：左侧多会话管理 · 中间结构化对话与人工接管 · 右侧实时观察与接管控制</sub></p>
+  <img src="assets/workbench-ui.png" alt="Orbit 工作台主界面" width="100%" />
+  <p><sub><b>工作台总览</b>：多会话管理 · 任务规划（<code>task_plan</code>）· 实时浏览器观察卡片 · 底部执行时间线与多模型思考强度切换</sub></p>
 </div>
+
+### 跨环境自主执行、工件交付与异步子代理
 
 <table>
   <tr>
     <td width="50%" align="center">
-      <img src="docs/assets/workbench-trace.png" alt="执行时间线瀑布流与用量诊断" width="100%" />
-      <sub>多轮执行时间线瀑布图、前缀稳定性诊断与缓存用量趋势</sub>
+      <img src="assets/workbench-browser.png" alt="独立浏览器沙盒与实时接管" width="100%" />
+      <sub><b>独立浏览器沙盒 &amp; 人工接管</b>：自动访问官网定位 PDF 下载链接，右上角支持一键「控制浏览器」实时接管</sub>
     </td>
     <td width="50%" align="center">
-      <img src="docs/assets/workbench-subagent.png" alt="异步子任务面板与双向侧边聊" width="100%" />
-      <sub>异步子代理并发调度面板、实时侧边聊纠偏与 Harness 上下文注入</sub>
+      <img src="assets/workbench-sandbox.png" alt="Computer 代码沙盒自主排障" width="100%" />
+      <sub><b>Computer 代码沙盒自主排障</b>：跨环境载入工件至 <code>/workspace</code>，运行命令遇错自主调整并完成 PDF 解析</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="assets/workbench-artifacts.png" alt="核验与工件一步交付" width="100%" />
+      <sub><b>交叉核验与工件一步交付</b>：完成数据完整度核验后，经 <code>artifact_deliver</code> 交付可预览/下载的 PDF 与 Excel 表格</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="assets/workbench-subagent.png" alt="异步子代理并发与侧边聊" width="100%" />
+      <sub><b>异步子代理并发 &amp; 双向侧边聊</b>：后台并行执行多子任务并封组汇聚，右侧独立面板实时查看过程并支持显式续跑</sub>
     </td>
   </tr>
 </table>
--->
+
+### Agent 轨迹分析工具（错误定位与 Prefix KV Cache 诊断）
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="assets/workbench-trace-error.png" alt="Agent 轨迹分析工具：工具调用错误分析" width="100%" />
+      <sub><b>工具调用错误分析</b>：瀑布流精准标红异常调用，右侧检视模型实际收到的回执与 Harness 结构化修复指引</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="assets/workbench-trace-cache.png" alt="Agent 轨迹分析工具：Prefix KV Cache 趋势分析" width="100%" />
+      <sub><b>长程任务 Cache 趋势分析</b>：逐请求追踪缓存命中率与 Token/花费累计，直观验证上下文工程前缀稳态效果</sub>
+    </td>
+  </tr>
+</table>
 
 ---
 
 ## 系统总体架构
 
 <div align="center">
-  <img src="docs/assets/arch-overview.svg" alt="Orbit-Agent 总体系统架构" width="100%" />
+  <img src="assets/arch-overview.svg" alt="Orbit-Agent 总体系统架构" width="100%" />
 </div>
 
 系统按「**交互层 → 决策编排层 → 多环境执行层 → 记忆与轨迹底座**」四层解耦：
@@ -81,7 +111,7 @@
 ### 1. 事件驱动异步子代理架构（Async Subagent）
 
 <div align="center">
-  <img src="docs/assets/arch-async-subagent.svg" alt="事件驱动异步子代理架构与资源仲裁" width="100%" />
+  <img src="assets/arch-async-subagent.svg" alt="事件驱动异步子代理架构与资源仲裁" width="100%" />
 </div>
 
 - **前台零阻塞主从解耦**：主代理通过 `task_create` / `task_group` 派发目标明确、可独立运行的后台工作并立即回复用户；子任务运行期间支持 `steer`（实时纠偏）、`follow_up`（顺延补充）与独立 `ask_human` 侧边聊，任务结束后自动合并批次在主会话尾部汇报。
@@ -94,7 +124,7 @@
 ### 2. 三级渐进式上下文工程（Progressive Context Engineering）
 
 <div align="center">
-  <img src="docs/assets/arch-context-engineering.svg" alt="三级渐进式上下文工程" width="100%" />
+  <img src="assets/arch-context-engineering.svg" alt="三级渐进式上下文工程" width="100%" />
 </div>
 
 长程多模态任务的核心矛盾在于：**既要控制视觉帧、网页 DOM 与终端输出引发的上下文膨胀，又要避免高频改写历史消息击穿 Prefix KV Cache**。Orbit 采用三级联防策略：
@@ -116,7 +146,7 @@
 ### 3. 三层长期记忆与技能自进化（3-Tier Memory & Skill Evolution）
 
 <div align="center">
-  <img src="docs/assets/arch-memory-evolution.svg" alt="三层记忆体系与离线 Dreaming 自进化闭环" width="100%" />
+  <img src="assets/arch-memory-evolution.svg" alt="三层记忆体系与离线 Dreaming 自进化闭环" width="100%" />
 </div>
 
 坚持 **零数据库、零向量库** 的本地文件系统架构（Markdown Wiki + Pi JSONL + Git），遵循“物理存储分层”与“认知功能分类”正交解耦：
@@ -230,8 +260,7 @@ Orbit-Agent/
 ├── phone-runtime/
 │   ├── android/                   # Kotlin 无障碍服务与本地设备 RPC
 │   └── host/                      # ADB 传输、协议客户端与一键装机脚本
-└── docs/
-    └── assets/                    # README 矢量架构图与工作台预览素材
+└── assets/                        # README 矢量架构图与工作台实景展示素材
 ```
 
 </details>

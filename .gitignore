@@ -26,6 +26,12 @@ benchmark/**/*.jpg
 # 第三方参考仓库：整目录不入库（各自带 .git，不属于本项目源码；仅保留在磁盘）
 reference/
 archive/pi-wiki/
+archive/tmp/
+
+# 本地开发文档、评测集与协作约定（留在本地磁盘，不纳入 Git 仓库）
+/docs/
+/benchmark/
+/AGENTS.md
 
 # 系统
 .DS_Store
