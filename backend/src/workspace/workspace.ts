@@ -1,16 +1,20 @@
 import type { ConversationFiles, MessageAttachments } from './attachments.js';
 import { clampThinkingLevel, thinkingLevels, type ThinkingLevel } from '../agent/thinking.js';
-import { RequestStore } from '../diagnostics/request-store.js';
+import { harnessConfig } from '../app/harness-config.js';
+import { harnessContextType, taskCheckpointType, traceBranch } from '../trace/trace-data.js';
+import type { TraceReader } from '../trace/trace-reader.js';
+import { adjustedUsage } from '../diagnostics/model-input.js';
+import { RequestStore, type RequestDebugOptions } from '../diagnostics/request-store.js';
 import { existsSync } from 'node:fs';
 import { basename } from 'node:path';
-import { appendReportMessage, hasReportMarker, reportEntryType, reportHistory, reportInvocation, reportPrompt, type ReportTurn } from '../subagent/report.js';
+import { appendReportMessage, hasReportMarker, reportArgs, reportEntryType, reportHistory, reportInvocation, reportPrompt, type ReportTurn } from '../subagent/report.js';
 import { persistedEntries, taskAnchorType } from '../subagent/recovery.js';
 import type { RunKey } from '../subagent/types.js';
 import { reportDeliverMarkdownMetadata } from '../tools/report-deliver-markdown.js';
-import { synthesisToolNames, type SynthesisScope } from '../subagent/synthesis.js';
+import type { SynthesisScope } from '../subagent/synthesis.js';
 import { randomUUID } from 'node:crypto';
 import type { AgentSession, SessionManager } from '@earendil-works/pi-coding-agent';
-import type { ConversationStore } from './conversation-store.js';
+import type { ConversationStore, TaskCheckpoint } from './conversation-store.js';
 import type { EventWriter } from '../agent/events.js';
 import { runTask } from '../tasks/run-task.js';
 import { ObservationStore, type ObservationReference } from './observations.js';
@@ -86,11 +90,14 @@ export class Workspace {
     observationRetention: number;
     secrets?: string[];
     runBrowser?<T>(signal: AbortSignal | undefined, operation: () => Promise<T>): Promise<T>;
-  prepareAgent(signal: AbortSignal, modelId: string, write: EventWriter, controlGate: EnvironmentControlGate, sessionManager?: SessionManager, serviceTier?: () => 'fast' | undefined): Promise<WorkspaceAgent>;
+    prepareAgent(signal: AbortSignal, modelId: string, write: EventWriter, controlGate: EnvironmentControlGate, sessionManager?: SessionManager, serviceTier?: () => 'fast' | undefined): Promise<WorkspaceAgent>;
     store?: ConversationStore;
+    traces?: TraceReader;
+    debugRequests?: RequestDebugOptions;
     files?: ConversationFiles;
   }) {
-    const snapshot = options.store?.snapshot();
+    if (options.store?.metadata.reportTurn) options.store.piSessionManager();
+    const snapshot = options.store?.snapshot(options.traces);
     if (snapshot) {
       this.journal = snapshot.events;
       this.sequence = snapshot.sequence;
@@ -105,11 +112,8 @@ export class Workspace {
       const choice = this.models().find(model => model.id === options.model);
       if (choice?.defaultThinkingLevel) this.thinkingLevel = choice.defaultThinkingLevel;
     }
-    this.requests = new RequestStore(options.observationRetention, options.secrets ?? [], options.store?.requestsDirectory);
-    this.observations = new ObservationStore(options.observationRetention, options.secrets ?? [], options.store?.observationsDirectory);
-    this.requests.restore(this.journal.filter(event => event.event === 'model_request').map(event => ({
-      id: String(event.id), role: String(event.role), model: String(event.model), timestamp: event.timestamp,
-    })));
+    this.requests = new RequestStore(options.observationRetention, options.secrets ?? [], options.debugRequests);
+    this.observations = new ObservationStore(options.observationRetention, options.secrets ?? []);
     if (options.store && (options.store.metadata.piFile || options.store.metadata.reportTurn)) {
       this.restoreCheckpoints(options.store.piSessionManager());
     }
@@ -124,15 +128,20 @@ export class Workspace {
 
   get busy() { return !!this.job || this.resetting; }
   state() {
-    return { workspaceId: this.workspaceId, conversationId: this.options.store?.id, capabilities: { observations: true, modelSelection: !!this.options.models, messageEditing: true }, status: this.status, busy: this.busy, model: this.modelId,
+    return { workspaceId: this.workspaceId, conversationId: this.options.store?.id, capabilities: { observations: true, modelSelection: !!this.options.models, messageEditing: true, debugRequests: !!this.options.debugRequests }, status: this.status, busy: this.busy, model: this.modelId,
       models: this.models(), thinkingLevel: this.thinkingLevel, fast: this.fast,
       sessionId: this.agent?.session.sessionId, taskId: this.taskId, startedAt: this.startedAt, sequence: this.sequence, waiting: this.waiting, environmentControl: this.controlGate.snapshot() };
   }
   eventsAfter(sequence: number) { return this.journal.filter(event => event.sequence > sequence); }
   historyMissingAfter(sequence: number) { return sequence < this.evictedThrough; }
   observation(id: string) {
-    if (this.options.store && !this.journal.some(event => (event.observation as { id?: string } | undefined)?.id === id)) return undefined;
-    return this.observations.get(id);
+    const cached = this.observations.get(id);
+    if (cached) return cached;
+    const convId = this.options.store?.id;
+    if (!convId || !this.journal.some(event => (event.observation as ObservationReference | undefined)?.id === id)) return;
+    const observation = this.options.traces?.readToolObservation(convId, id);
+    if (observation) this.observations.add(id, observation);
+    return observation;
   }
   async acquireEnvironmentControl(environment: ControllableEnvironment, waitForOwnership?: () => Promise<void>) {
     if (environment === 'phone') {
@@ -326,13 +335,8 @@ export class Workspace {
     if (event === 'model_request') fields = this.requests.add(String(fields.role), String(fields.model), fields.payload);
     // fast 模式：Pi 1.4.0 的 streamSimple 不透传 serviceTier，SDK 不会自动叠加 2x 计费倍率；
     // 这里在写事件的统一入口按 2x 校正 cost，保证 heading 与时间线用量 tab 显示真实花费。
-    if (this.fast && (event === 'model_input_usage' || event === 'assistant_message') && fields.usage) {
-      const usage = fields.usage as Record<string, unknown>;
-      const cost = usage.cost as Record<string, unknown> | undefined;
-      if (cost) {
-        usage.cost = Object.fromEntries(Object.entries(cost).map(([key, value]) =>
-          [key, typeof value === 'number' ? value * 2 : value]));
-      }
+    if ((event === 'model_input_usage' || event === 'assistant_message') && fields.usage) {
+      fields = { ...fields, usage: adjustedUsage(fields.usage as { cost?: object }, this.fast) };
     }
     let stateChanged = false;
     if (event === 'tool_execution_update' && this.status === 'running') {
@@ -361,7 +365,12 @@ export class Workspace {
     let serialized = JSON.stringify({ ...fields, sequence: ++this.sequence, timestamp: new Date().toISOString(), event, taskId });
     for (const secret of this.options.secrets ?? []) if (secret) serialized = serialized.split(secret).join('[REDACTED]');
     const entry: WorkspaceEvent = JSON.parse(serialized);
-    this.options.store?.append(entry);
+    const manager = this.agent?.session.sessionManager;
+    if (event === 'harness_context' && manager) {
+      const context = { ...fields, taskId, ...(fields.kind === 'subagent_report_wake' ? { fast: this.fast } : {}) };
+      // Pi notifies subscribers before appending the message that triggered them.
+      queueMicrotask(() => manager.appendCustomEntry(harnessContextType, context));
+    }
     this.journal.push(entry);
     const obsRef = entry.observation as ObservationReference | undefined;
     if (obsRef?.kind === 'browser') this.cachedLatestBrowserObservation = obsRef;
@@ -417,43 +426,41 @@ export class Workspace {
     this.taskId = acceptedId ?? randomUUID();
     this.startedAt = new Date().toISOString();
     this.status = !original && this.agent && this.agent.session.model?.id === modelId ? 'running' : 'preparing';
+    const checkpoint: TaskCheckpoint = { taskId: this.taskId, rawPrompt: prompt.trim(),
+      model: modelId, thinkingLevel, fast, attachments: attachments?.items };
     this.options.store?.update({ model: modelId, thinkingLevel, fast, status: this.status,
-      activeTask: { taskId: this.taskId, startedAt: this.startedAt,
+      activeTask: { taskId: this.taskId, startedAt: this.startedAt, checkpoint,
         recoveryLeafId: this.agent?.session.sessionManager.getLeafId() ?? this.options.store.metadata.leafId ?? null } });
     this.controller = new AbortController();
     const controller = this.controller;
-    const message = { text: prompt.trim(), model: modelId, thinkingLevel, attachments: attachments?.items };
+    const message = { text: checkpoint.rawPrompt, model: modelId, thinkingLevel, fast, attachments: checkpoint.attachments };
     // 先占用执行槽，再发布消息和开始异步准备。
     this.job = Promise.resolve().then(async () => {
       let started = false;
+      let preparationError: string | undefined;
       try {
         controller.signal.throwIfAborted();
         // 设备保障由 PhoneRuntimeHandle 在 phone 工具执行前按需进行，纯联网任务不触碰手机。
         if (original) {
           const discarded = this.journal.filter(event => event.sequence >= original.sequence);
           // 准备失败的任务还没有 Pi 消息；从之后第一个真正提交过的任务回退即可。
-          const checkpoint = discarded.map(event => this.checkpoints.get(event.taskId!)).find(Boolean);
-          if (!this.agent && this.options.store) {
-            const activeTask = this.options.store.metadata.activeTask;
-            const leafId = checkpoint ?? null;
-            if (activeTask) this.options.store.update({ activeTask: { ...activeTask, recoveryLeafId: leafId }, leafId, resumeLeafId: leafId });
-          }
-          if (checkpoint && this.agent) {
-            const activeTask = this.options.store?.metadata.activeTask;
-            if (activeTask) this.options.store?.update({ activeTask: { ...activeTask, recoveryLeafId: checkpoint } });
-            const { session } = this.agent;
-            const liveTools = session.getActiveToolNames();
-            const result = await session.navigateTree(checkpoint, { summarize: false });
-            if (result.cancelled || result.aborted) throw new Error('会话回退未完成，请重试。');
-            // Pi restores the checkpoint's tool loadout, which can belong to a report.
-            session.setActiveToolsByName(liveTools);
+          const discardedCheckpoint = discarded.map(event => this.checkpoints.get(event.taskId!)).find(Boolean);
+          const manager = this.agent?.session.sessionManager ?? this.options.store?.piSessionManager();
+          const beforeCheckpoint = discardedCheckpoint ? manager?.getEntry(discardedCheckpoint)?.parentId ?? null : undefined;
+          if (beforeCheckpoint !== undefined) {
+            const store = this.options.store;
+            const activeTask = store?.metadata.activeTask;
+            if (activeTask) store.update({ activeTask: { ...activeTask, recoveryLeafId: beforeCheckpoint },
+              leafId: beforeCheckpoint, resumeLeafId: beforeCheckpoint });
+            if (this.agent) {
+              const { session } = this.agent;
+              if (beforeCheckpoint === null) session.sessionManager.resetLeaf();
+              else session.sessionManager.branch(beforeCheckpoint);
+              session.refreshContext();
+            }
           }
           for (const event of discarded) if (event.taskId) this.checkpoints.delete(event.taskId);
           this.journal = this.journal.filter(event => event.sequence < original.sequence && event.event !== 'history_rewound');
-          this.requests.clear();
-          this.requests.restore(this.journal.filter(event => event.event === 'model_request').map(event => ({
-            id: String(event.id), role: String(event.role), model: String(event.model), timestamp: event.timestamp,
-          })));
           this.observations.retain(new Set(this.journal.flatMap(event => {
             const reference = event.observation as { id: string } | undefined;
             return reference ? [reference.id] : [];
@@ -481,7 +488,7 @@ export class Workspace {
         this.publish('workspace_state', this.state());
         started = true;
         // Pi 的状态条目不进入模型上下文；作为本轮用户消息之前的精确回退点。
-        this.checkpoints.set(this.taskId!, agent.session.sessionManager.appendCustomEntry('orbit_task_checkpoint', { taskId: this.taskId }));
+        this.checkpoints.set(this.taskId!, agent.session.sessionManager.appendCustomEntry(taskCheckpointType, checkpoint));
         // 附件清单拼接进模型 prompt、图片以内联块随请求发送：注入内容以 harness_context 事件留痕。
         if (attachments?.manifest) {
           const { files, inlineImages, skipped } = attachments.report;
@@ -500,9 +507,8 @@ export class Workspace {
       } catch (error) {
         this.status = controller.signal.aborted ? 'cancelled' : 'failed';
         // runTask 已报告运行失败；准备阶段失败由工作台报告。
-        if (!started) this.publish(controller.signal.aborted ? 'task_cancelled' : 'task_failed', {
-          message: error instanceof Error ? error.message : String(error),
-        });
+        preparationError = error instanceof Error ? error.message : String(error);
+        if (!started) this.publish(controller.signal.aborted ? 'task_cancelled' : 'task_failed', { message: preparationError });
       } finally {
         this.waiting = undefined;
         this.pendingQuestion?.reject(new Error('任务已结束，不再等待回答。'));
@@ -515,7 +521,11 @@ export class Workspace {
           const file = manager?.getSessionFile();
           if (file && existsSync(file)) store.savePiSession(manager!);
           else if (file && store.metadata.piFile === basename(file)) store.update({ piFile: undefined, leafId: null });
+          const active = store.metadata.activeTask;
+          const checkpointId = this.checkpoints.get(checkpoint.taskId);
+          const durable = file && existsSync(file) && checkpointId && manager?.getBranch().some(entry => entry.id === checkpointId);
           store.update({ activeTask: undefined, resumeLeafId: undefined, status: this.status,
+            unpersistedTask: !durable && active ? { ...active, error: preparationError } : undefined,
             leafId: store.metadata.piFile ? manager?.getLeafId() ?? store.metadata.leafId ?? null : null });
         }
         this.publish('workspace_state', this.state());
@@ -528,8 +538,21 @@ export class Workspace {
 
   private async prepareSession(controller: AbortController, modelId: string) {
     if (this.agent) return;
+    const manager = this.options.store?.piSessionManager();
+    const resumed = manager?.getLeafId() != null;
     this.agent = await this.options.prepareAgent(controller.signal, modelId, this.publish, this.controlGate,
-      this.options.store?.piSessionManager(), () => this.fast ? 'fast' : undefined);
+      manager, () => this.fast ? 'fast' : undefined);
+    const { session } = this.agent;
+    if (resumed && harnessConfig.compaction.enabled) {
+      const usage = session.getContextUsage();
+      if (usage?.tokens != null && usage.tokens >= usage.contextWindow * harnessConfig.compaction.coldWakeupThresholdRatio) {
+        controller.signal.throwIfAborted();
+        const abort = () => { session.abortCompaction(); };
+        controller.signal.addEventListener('abort', abort, { once: true });
+        try { await session.compact(); }
+        finally { controller.signal.removeEventListener('abort', abort); }
+      }
+    }
     if (this.preferredBrowserViewport) {
       const { width, height } = this.preferredBrowserViewport;
       const browser = this.agent.environments?.browser;
@@ -577,14 +600,12 @@ export class Workspace {
     if (event === 'assistant_message' && Array.isArray(fields?.content)) {
       fields = { ...fields, content: fields.content.map(part => {
         if (part.type !== 'toolCall' || part.name !== reportDeliverMarkdownMetadata.name) return part;
-        const { fileName, title, summary } = part.arguments ?? {};
-        return { type: part.type, id: part.id, name: part.name, arguments: { fileName, title, summary } };
+        return { type: part.type, id: part.id, name: part.name, arguments: reportArgs(part.arguments ?? {}) };
       }) };
     }
     if (fields?.tool === reportDeliverMarkdownMetadata.name) {
       if (event === 'tool_execution_start') {
-        const { fileName, title, summary } = (fields.args ?? {}) as Record<string, unknown>;
-        fields = { ...fields, args: { fileName, title, summary } };
+        fields = { ...fields, args: reportArgs((fields.args ?? {}) as Record<string, unknown>) };
       }
       if (event === 'tool_execution_end' && !fields.isError) {
         const delivery = fields.result as { artifactId?: string; name?: string } | undefined;
@@ -637,11 +658,17 @@ export class Workspace {
         // its invocation. The original durable marker remains unique.
         if (!history.injected && !history.discarded) {
           await appendReportMessage(session, turn.batchId, prompt);
-          this.publish('harness_context', {
-            kind: 'subagent_report_wake', title: '子任务汇报', summary: `${turn.tasks.length} 个子任务`,
-            text: prompt, meta: { batchId: turn.batchId, taskIds: turn.tasks.map(task => task.taskId) },
-          });
         }
+        const batchId = turn.batchId;
+        const wakeRecorded = manager.getBranch().some(entry => {
+          if (entry.type !== 'custom' || entry.customType !== harnessContextType) return false;
+          const { taskId, kind } = entry.data as { taskId?: string; kind?: string };
+          return taskId === batchId && kind === 'subagent_report_wake';
+        });
+        if (!wakeRecorded) this.publish('harness_context', {
+          kind: 'subagent_report_wake', title: '子任务汇报', summary: `${turn.tasks.length} 个子任务`,
+          text: prompt, meta: { batchId, taskIds: turn.tasks.map(task => task.taskId) },
+        });
         let confirmed = false;
         const confirmInjection = () => {
           if (confirmed || !piFile) return;
@@ -649,12 +676,9 @@ export class Workspace {
           if (confirmed) turn!.onInjected();
         };
         confirmInjection();
-        const activeTools = session.getActiveToolNames();
         this.synthesisScope = { conversationId: this.summary().id, batchId: turn.batchId,
           artifactIds: new Set(turn.tasks.flatMap(task => task.artifacts.filter(artifact => artifact.grantedToParent).map(artifact => artifact.artifactId))) };
         try {
-          const markdown = session.getAllTools().find(tool => tool.name === reportDeliverMarkdownMetadata.name);
-          session.setActiveToolsByName(synthesisToolNames(markdown ? [...activeTools, markdown.name] : activeTools));
           agent.beginTask?.();
           session.setThinkingLevel(this.thinkingLevel, { persist: false });
           this.publish('workspace_state', this.state());
@@ -669,7 +693,6 @@ export class Workspace {
           turn.onReported();
         } finally {
           this.synthesisScope = undefined;
-          session.setActiveToolsByName(activeTools);
         }
       } catch (error) {
         if (!controller.signal.aborted) {
@@ -721,7 +744,7 @@ export class Workspace {
     if (!manager) return;
     const activeTasks = new Set(this.journal.filter(event => event.event === 'user_message').map(event => event.taskId));
     for (const entry of manager.getBranch()) {
-      if (entry.type !== 'custom' || entry.customType !== 'orbit_task_checkpoint') continue;
+      if (entry.type !== 'custom' || entry.customType !== taskCheckpointType) continue;
       const taskId = (entry.data as { taskId?: string } | undefined)?.taskId;
       if (taskId && activeTasks.has(taskId)) this.checkpoints.set(taskId, entry.id);
     }
@@ -730,21 +753,14 @@ export class Workspace {
   private recoverInterrupted() {
     const store = this.options.store!;
     const active = store.metadata.activeTask;
-    const lastUser = this.journal.findLast(event => event.event === 'user_message');
-    const taskId = active?.taskId ?? lastUser?.taskId;
-    const terminal = (id?: string) => this.journal.some(event => event.taskId === id &&
-      ['task_completed', 'task_failed', 'task_cancelled', 'task_interrupted'].includes(event.event));
-    if (!taskId || terminal(taskId)) {
-      if (active) store.update({ activeTask: undefined });
-      return;
-    }
-    this.taskId = taskId;
-    this.startedAt = active?.startedAt ?? lastUser?.timestamp;
+    if (!active) return;
+    const leafId = store.traceLeafId();
+    const file = store.traceFile();
+    const durable = file && traceBranch(file, leafId).some(entry => entry.type === 'custom' &&
+      entry.customType === taskCheckpointType && (entry.data as TaskCheckpoint).taskId === active.taskId);
     this.status = 'interrupted';
-    store.update({ activeTask: undefined, status: 'interrupted',
-      resumeLeafId: active?.recoveryLeafId ?? store.metadata.leafId ?? null });
-    this.publish('task_interrupted', { message: '服务重启导致本轮任务中断；已执行的手机动作不会撤销，新消息将从中断前的模型上下文继续。' });
-    this.publish('workspace_state', this.state());
+    store.update({ activeTask: undefined, status: this.status, leafId,
+      unpersistedTask: durable ? undefined : active, resumeLeafId: active.recoveryLeafId });
   }
 
   async reset() {

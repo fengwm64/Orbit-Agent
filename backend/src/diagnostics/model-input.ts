@@ -134,3 +134,10 @@ export class ModelInputDiagnostics {
         totalTokens: totalTokens ?? input + output + cacheRead + cacheWrite } });
   }
 }
+
+
+export function adjustedUsage<T extends { cost?: object }>(usage: T, fast: boolean): T {
+  if (!fast || !usage.cost) return usage;
+  return { ...usage, cost: Object.fromEntries(Object.entries(usage.cost).map(([key, value]) =>
+    [key, typeof value === 'number' ? value * 2 : value])) };
+}

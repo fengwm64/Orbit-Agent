@@ -1,3 +1,7 @@
+import { dirname, join } from 'node:path';
+import { defaultDebugRequestsMaxBytes } from '../app/ui-config.js';
+import { TraceReader } from '../trace/trace-reader.js';
+import { archiveConversation } from '../trace/trace-archive.js';
 import { harnessConfig } from '../app/harness-config.js';
 import { ResourceArbiter, ResourceConflict, type ResourceLease } from '../environment/resource-arbiter.js';
 import { TurnCoordinator } from './turn-coordinator.js';
@@ -78,6 +82,8 @@ interface RegistryOptions {
   models?: readonly ModelChoice[];
   eventRetention: number;
   observationRetention: number;
+  debugRequests?: boolean;
+  debugRequestsMaxBytes?: number;
   secrets?: string[];
   titleGenerator?: TitleGenerator;
   maxTitleLength?: number;
@@ -91,6 +97,8 @@ interface RegistryOptions {
 export class SessionRegistry {
   readonly artifacts: ArtifactStore;
   readonly arbiter: ResourceArbiter;
+  readonly traces: TraceReader;
+  private readonly archiveRoot: string;
   readonly serverId = randomUUID();
   private readonly stores = new Map<string, ConversationStore>();
   private readonly workspaces = new Map<string, Workspace>();
@@ -108,6 +116,9 @@ export class SessionRegistry {
   private closing = false;
 
   constructor(private readonly options: RegistryOptions) {
+    this.archiveRoot = join(dirname(options.root), 'trace-archive');
+    this.traces = new TraceReader({ workbenchRoot: options.root, archiveRoot: this.archiveRoot,
+      sqlitePath: options.subagents?.sqlitePath, secrets: options.secrets });
     this.arbiter = options.subagents?.arbiter ?? new ResourceArbiter(harnessConfig.subagent.fenceSafetyMarginMs);
     this.artifacts = options.artifactStore ?? new ArtifactStore();
     this.subagents?.ledger.setArchiveLookup(id => this.stores.get(id)?.metadata.archived === true);
@@ -268,7 +279,9 @@ export class SessionRegistry {
     workspace = new Workspace({
       model: store.metadata.model, models: this.options.models,
       eventRetention: this.options.eventRetention, observationRetention: this.options.observationRetention,
-      secrets: this.options.secrets, store,
+      secrets: this.options.secrets, store, traces: this.traces,
+      debugRequests: this.options.debugRequests ? { root: join(dirname(this.options.root), 'debug', 'requests'),
+        conversationId: id, maxBytes: this.options.debugRequestsMaxBytes ?? defaultDebugRequestsMaxBytes } : undefined,
       runBrowser: (signal, operation) => this.runBrowserView(id, signal, operation),
       files: new ConversationFiles(this.artifacts, id, () => {
         if (!this.options.createComputer) throw new Error('未配置 Computer 环境。');
@@ -446,6 +459,7 @@ export class SessionRegistry {
         await workspace.close(true);
         this.workspaces.delete(id);
       }
+      archiveConversation(store, this.subagents?.finishedSessions(id) ?? [], this.archiveRoot, this.options.secrets);
       await this.artifacts.deleteSession(id);
       store.delete();
       this.stores.delete(id);
@@ -458,7 +472,7 @@ export class SessionRegistry {
   bootstrap() {
     return { serverId: this.serverId, cursor: this.cursor, conversations: this.list(),
       resourceFences: this.arbitration(), models: this.models(), titleMaxLength: this.options.maxTitleLength ?? 80,
-      capabilities: { observations: true, modelSelection: !!this.options.models, messageEditing: true } };
+      capabilities: { observations: true, modelSelection: !!this.options.models, messageEditing: true, debugRequests: this.options.debugRequests ?? false } };
   }
 
   snapshot(id: string): ConversationSnapshot | undefined {

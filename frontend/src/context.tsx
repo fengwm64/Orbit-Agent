@@ -25,11 +25,17 @@ function RequestViewer() {
   const [selected, setSelected] = useState('');
   const [entry, setEntry] = useState<ModelRequest>();
   const [format, setFormat] = useState('plain');
+  const [debugRequests, setDebugRequests] = useState<boolean | undefined>(undefined);
   const [status, setStatus] = useState('正在读取请求列表…');
   const refresh = useCallback(async () => {
     if (!conversation) { setStatus('缺少 conversation 参数，请从工作台打开此页面。'); return; }
     try {
-      const list = await api.requests(conversation); setEntries(list);
+      const [list, bootstrap] = await Promise.all([
+        api.requests(conversation),
+        api.bootstrap().catch(() => undefined),
+      ]);
+      if (bootstrap?.capabilities) setDebugRequests(Boolean(bootstrap.capabilities.debugRequests));
+      setEntries(list);
       const id = list.some(item => item.id === selected) ? selected : list.at(-1)?.id ?? '';
       setSelected(id); setStatus(`${list.length} 份请求；点击刷新查看后续回合。`);
       if (!id) { setEntry(undefined); return; }
@@ -50,7 +56,9 @@ function RequestViewer() {
       <select aria-label="选择模型请求" value={selected} onChange={event => setSelected(event.target.value)}><option value="">尚无请求</option>{entries.map(item => <option key={item.id} value={item.id}>{item.model} · {item.timestamp}</option>)}</select>
       <select aria-label="显示格式" value={format} onChange={event => setFormat(event.target.value)}><option value="plain">Plain text</option><option value="json">请求 JSON</option></select>
       <Button size="sm" onClick={() => void copy()}><Copy size={14} />复制</Button><Button size="sm" onClick={download} disabled={!entry}><Download size={14} />下载完整 JSON</Button></header>
-    <p>这是 SDK 编码后、发往网关前的请求体。图像 Base64 在页面中折叠，可下载完整 JSON；认证请求头不会展示。历史请求随会话持久化保存在本机。</p>
+    <p>这是 SDK 编码后、发往网关前的请求体。图像 Base64 在页面中折叠，可下载完整 JSON；认证请求头不会展示。{debugRequests
+      ? '当前已开启请求调试落盘，历史请求按容量上限保存在本机调试目录。'
+      : '当前未开启请求调试落盘，仅保留本次运行内存中的最近请求；如需持久保存可在 backend/ui.config.toml 开启 debugRequests = true。'}</p>
     <p className="diagnostic-status" role="status">{status}</p><pre>{body}</pre>
   </main>;
 }

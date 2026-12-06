@@ -10,7 +10,7 @@
 
 `task_plan` 和 `task_progress` 将完整任务快照放在宿主 `details` 中，请求保留每次工具回执。SDK 参数校验错误的重复参数文本在首次投影时裁剪。
 
-投影只修改请求副本。队尾回收记录与水位线保存在 Pi 会话分支中，重开或回卷时随分支恢复。新用户轮次沿用所在分支的状态。SDK 上下文压缩保持关闭（`compaction.enabled: false`）。
+投影只修改请求副本。队尾回收记录与水位线保存在 Pi 会话分支中，重开或回卷时随分支恢复。新用户轮次沿用所在分支的状态。Pi 的原生压缩由 `[compaction]` 配置。恢复会话时，达到冷启动阈值会先压缩，再开始新一轮。压缩摘要保留活动子任务锚点与当前任务计划，成功后重置投影水位线。已回收的大快照和长命令输出附带可按行读取的 `trace://` 指针。
 
 `model_input.projection.decision` 包含投影模式、估算预算和回收量。每次推进水位线会发布 `harness_context` 的 `context_projection` 事件。请求前缀一致性见 `model_input`，上游缓存实际读量见 `model_input_usage`。
 

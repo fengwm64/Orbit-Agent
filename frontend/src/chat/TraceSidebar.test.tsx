@@ -635,4 +635,21 @@ describe('TraceSidebar 调用详情侧边栏', () => {
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog', { name: '放大查看逐请求输入与缓存趋势' })).toBeNull();
   });
+
+  it('Harness 上下文压缩条目展示「上下文压缩」徽章与说明', () => {
+    const compactionEntry: TraceEntry = {
+      id: 'harness-compaction',
+      kind: 'harness',
+      harnessKind: 'compaction',
+      label: '上下文压缩',
+      note: 'Pi 原生压缩完成并重置投影水位线',
+      meta: { tokensBefore: 120000, tokensAfter: 24000 },
+      at: Date.parse('2026-12-06T09:00:01.000Z'),
+    };
+    render(<TraceSidebar conversationId="c" entry={compactionEntry} onClose={noop} onObservation={noop} />);
+    const sidebar = document.querySelector('.trace-sidebar')!;
+    expect(sidebar).toHaveTextContent('上下文压缩');
+    expect(sidebar).toHaveTextContent('Pi 原生压缩完成并重置投影水位线');
+    expect(sidebar).toHaveTextContent('120000');
+  });
 });

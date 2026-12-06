@@ -83,9 +83,12 @@ test('异常中断只恢复一次且不自动调用模型，恢复后可以在�
   const root = await mkdtemp(join(tmpdir(), 'orbit-recovery-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const store = ConversationStore.create(root, 'test', 'medium');
-  store.append({ sequence: 1, timestamp: new Date().toISOString(), event: 'user_message', taskId: 'unfinished', text: '未完成任务' });
-  store.append({ sequence: 2, timestamp: new Date().toISOString(), event: 'task_started', taskId: 'unfinished' });
-  store.update({ activeTask: { taskId: 'unfinished', startedAt: new Date().toISOString(), recoveryLeafId: null }, status: 'running' });
+  const checkpoint = { taskId: 'unfinished', rawPrompt: '未完成任务', model: 'test', thinkingLevel: 'medium', fast: false };
+  const manager = store.piSessionManager();
+  manager.appendCustomEntry('orbit_task_checkpoint', checkpoint);
+  manager.appendMessage({ role: 'user', content: checkpoint.rawPrompt, timestamp: Date.now() });
+  store.savePiSession(manager);
+  store.update({ activeTask: { taskId: checkpoint.taskId, checkpoint, startedAt: new Date().toISOString(), recoveryLeafId: null }, status: 'running' });
   let preparations = 0;
   const registry = new SessionRegistry({ root, model: 'test', eventRetention: 100, observationRetention: 2,
     prepareAgent: async () => { preparations++; throw new Error('恢复不应准备 Agent'); } });
@@ -135,4 +138,65 @@ test('汇报 turn 崩溃恢复后清空旧 resumeLeafId，二次打开 Pi 会话
 
   const second = store.piSessionManager();
   assert.deepEqual(reportHistory(second, batchId), { injected: true, reported: false, discarded: false });
+});
+
+test('冷启动通过 Pi 原生压缩保留子任务锚点、步骤计划并重置投影水位线', { timeout: 15000 }, async t => {
+  const root = await mkdtemp(join(tmpdir(), 'orbit-cold-compaction-'));
+  const model = await upstream();
+  const store = ConversationStore.create(root, 'gpt-6-luna', 'medium');
+  const manager = store.piSessionManager();
+  const now = Date.now();
+  const usage = { input: 800_000, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 800_000,
+    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
+  manager.appendMessage({ role: 'user', content: '待压缩的最早内容 '.repeat(16000), timestamp: now - 2 });
+  manager.appendMessage({ role: 'assistant', content: [{ type: 'text', text: '早期答复' }],
+    api: 'openai-responses', provider: 'openai', model: 'gpt-6-luna', stopReason: 'stop', timestamp: now - 1, usage });
+  manager.appendCustomEntry('orbit_task_checkpoint', { taskId: 'previous-turn', rawPrompt: '旧上下文', model: 'gpt-6-luna', thinkingLevel: 'medium', fast: false });
+  manager.appendMessage({ role: 'user', content: '旧上下文内容 '.repeat(16000), timestamp: now });
+  const anchor = manager.appendCustomEntry('orbit_subagent_anchor', { taskId: 'pending-child', runSeq: 1 });
+  manager.appendMessage({ role: 'assistant', content: [{ type: 'toolCall', name: 'task_plan', id: 'plan-call', arguments: {} }],
+    api: 'openai-responses', provider: 'openai', model: 'gpt-6-luna', stopReason: 'toolUse', timestamp: now + 1, usage });
+  manager.appendMessage({ role: 'toolResult', toolName: 'task_plan', toolCallId: 'plan-call', isError: false, timestamp: now + 2,
+    content: [{ type: 'text', text: '计划已确认' }], details: {
+      summary: { kind: 'task_snapshot', objective: '在摘要中保留这个任务计划', revision: 1, steps: [{ id: 'step', title: '核验', status: 'pending' }] },
+    } });
+  manager.appendMessage({ role: 'assistant', content: [{ type: 'text', text: '等子任务结束' }],
+    api: 'openai-responses', provider: 'openai', model: 'gpt-6-luna', stopReason: 'stop', timestamp: now + 3, usage });
+  manager.appendCustomEntry('orbit_context_projection', { version: 1, imageWatermarkBefore: 3,
+    domWatermarkBefore: 2, bashWatermarkBefore: 1, tailPrunedCallIds: ['old'], protectedUserImageIndexes: [] });
+  store.savePiSession(manager);
+  store.update({ leafId: manager.getLeafId(), status: 'completed' });
+
+  const registry = new SessionRegistry({ root, model: 'gpt-6-luna', eventRetention: 100, observationRetention: 2,
+    prepareAgent: (_workspace, _signal, _modelId, write, sessionManager) => createOrbitSession({
+      apiKey: 'local-test-key', baseUrl: model.url, modelId: 'gpt-6-luna',
+    }, [echoTool], { sessionManager, onDiagnostic: write, compactionAnchors: () => [{ taskId: 'pending-child', runSeq: 1 }] }) });
+  t.after(async () => {
+    await registry.close();
+    model.server.closeAllConnections();
+    await new Promise<void>(resolve => model.server.close(() => resolve()));
+    await rm(root, { recursive: true, force: true });
+  });
+  const done = settled(registry, store.id);
+  registry.submit(store.id, '冷启动后继续');
+  await done;
+  const events = registry.get(store.id)!.eventsAfter(0);
+  assert.equal(registry.get(store.id)!.state().status, 'completed',
+    JSON.stringify(events.filter(event => event.event === 'task_failed' || event.event === 'compaction_failed')));
+  assert(model.bodies.length >= 2);
+  const compactionRequest = JSON.stringify(model.bodies.slice(0, -1));
+  assert.match(compactionRequest, /pending-child/);
+  assert.match(compactionRequest, /在摘要中保留这个任务计划/);
+  const reloaded = ConversationStore.load(store.directory);
+  const branch = reloaded.piSessionManager().getBranch();
+  const index = branch.findIndex(entry => entry.type === 'compaction');
+  assert(index > 0);
+  const reset = branch[index + 1];
+  assert(reset.type === 'custom' && reset.customType === 'orbit_context_projection');
+  assert.deepEqual(reset.data, { version: 1, imageWatermarkBefore: 0, domWatermarkBefore: 0, bashWatermarkBefore: 0,
+    tailPrunedCallIds: [], protectedUserImageIndexes: [] });
+  assert(reloaded.snapshot().events.some(event => event.event === 'harness_context' && event.kind === 'compaction' &&
+    typeof (event.meta as { tokensAfter?: number }).tokensAfter === 'number'));
+  const eligible = registry as unknown as { branchEligible(run: { conversationId: string; deliveryAnchorLeafId: string }): boolean };
+  assert(eligible.branchEligible({ conversationId: store.id, deliveryAnchorLeafId: anchor }));
 });

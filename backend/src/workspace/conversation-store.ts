@@ -1,16 +1,29 @@
-import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { SessionManager } from '@earendil-works/pi-coding-agent';
 import { backendDirectory } from '../app/config.js';
 import { hasReportMarker, reportEntryType, reportHistory } from '../subagent/report.js';
 import { persistedEntries, taskAnchorType } from '../subagent/recovery.js';
+import { TraceReader } from '../trace/trace-reader.js';
+import { taskCheckpointType, traceBranch } from '../trace/trace-data.js';
+import type { MessageAttachments } from './attachments.js';
 import type { TaskStatus, WorkspaceEvent } from './workspace.js';
+
+export interface TaskCheckpoint {
+  taskId: string;
+  rawPrompt: string;
+  attachments?: MessageAttachments['items'];
+  model: string;
+  thinkingLevel: string;
+  fast: boolean;
+}
 
 export interface ActiveConversationTask {
   taskId: string;
   startedAt: string;
   recoveryLeafId: string | null;
+  checkpoint?: TaskCheckpoint;
 }
 
 export interface ConversationMetadata {
@@ -30,6 +43,7 @@ export interface ConversationMetadata {
   leafId?: string | null;
   resumeLeafId?: string | null;
   activeTask?: ActiveConversationTask;
+  unpersistedTask?: ActiveConversationTask & { error?: string };
   reportTurn?: { batchId: string; piFile: string };
 }
 
@@ -39,7 +53,7 @@ interface StoredConversationSnapshot {
   sequence: number;
 }
 
-/** 每个会话一个目录；Pi 上下文、UI 事件和懒加载数据分别持久化。 */
+/** 每个会话保存元数据和 Pi 会话；工作台时间线按需投影。 */
 export class ConversationStore {
   private constructor(readonly directory: string, public metadata: ConversationMetadata) {}
 
@@ -73,36 +87,33 @@ export class ConversationStore {
   }
 
   get id() { return this.metadata.id; }
-  get eventsPath() { return join(this.directory, 'events.jsonl'); }
-  get observationsDirectory() { return this.ensure('observations'); }
-  get requestsDirectory() { return this.ensure('requests'); }
   private ensure(name: string) {
     const directory = join(this.directory, name);
     mkdirSync(directory, { recursive: true });
     return directory;
   }
 
-  snapshot(): StoredConversationSnapshot {
-    const raw = existsSync(this.eventsPath)
-      ? readFileSync(this.eventsPath, 'utf8').split('\n').filter(Boolean).map((line, index) => {
-        try { return JSON.parse(line) as WorkspaceEvent; }
-        catch { throw new Error(`会话事件损坏：${this.eventsPath}:${index + 1}`); }
-      })
-      : [];
-    let events: WorkspaceEvent[] = [];
-    let sequence = 0;
-    for (const event of raw) {
-      sequence = Math.max(sequence, event.sequence);
-      if (event.event === 'history_rewound') {
-        events = events.filter(item => item.sequence < Number(event.beforeSequence) && item.event !== 'history_rewound');
-      }
-      events.push(event);
-    }
-    return { metadata: { ...this.metadata }, events, sequence };
+  traceFile() {
+    const file = this.metadata.reportTurn?.piFile ?? this.metadata.piFile;
+    if (!file) return;
+    if (basename(file) !== file) throw new Error('无效的 Pi 会话文件名。');
+    return join(this.directory, 'pi', file);
   }
 
-  append(event: WorkspaceEvent) {
-    appendFileSync(this.eventsPath, `${JSON.stringify(event)}\n`);
+  traceLeafId() {
+    const file = this.traceFile();
+    const active = this.metadata.activeTask;
+    if (active && file) {
+      const branch = traceBranch(file);
+      if (branch.some(entry => entry.type === 'custom' && entry.customType === taskCheckpointType &&
+          (entry.data as TaskCheckpoint).taskId === active.taskId)) return branch.at(-1)?.id;
+    }
+    return this.metadata.leafId;
+  }
+
+  snapshot(reader = new TraceReader({ workbenchRoot: dirname(this.directory), archiveRoot: join(this.directory, '..', '..', 'trace-archive') })): StoredConversationSnapshot {
+    const events = reader.projectWorkspaceEvents(this.traceFile(), this.traceLeafId(), this.metadata);
+    return { metadata: { ...this.metadata }, events, sequence: events.at(-1)?.sequence ?? 0 };
   }
 
   update(patch: Partial<Omit<ConversationMetadata, 'version' | 'id' | 'createdAt'>>) {

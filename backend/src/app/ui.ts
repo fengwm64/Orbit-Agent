@@ -1,7 +1,8 @@
-import { dirname, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { acquireWorkspaceLock } from './instance-lock.js';
 import { ArtifactStore } from '../artifacts/store.js';
 import { adbPhoneFenceCheck, browserRemoteCheck } from '../environment/remote-resource-checks.js';
+import { isTerminal } from '../subagent/ledger.js';
 import { SubagentService } from '../subagent/service.js';
 import { createSubagentExecutor } from '../subagent/execute.js';
 import { fileURLToPath } from 'node:url';
@@ -35,6 +36,10 @@ try {
     try {
       // 联网工具是 harness 常驻能力：key 未配置就启动失败，不静默降级。
       const deepseekApiKey = loadDeepSeekApiKey();
+      const redisUrl = loadRedisUrl();
+      const redisPassword = new URL(redisUrl).password;
+      const secrets = [config.apiKey, deepseekApiKey, process.env.STEEL_API_TOKEN?.trim(), redisPassword].filter(
+        (value): value is string => Boolean(value));
       const web = createDeepSeekWeb({ ...harnessConfig.web, apiKey: deepseekApiKey });
       const models = await loadModelChoices(config.modelId, { apiKey: config.apiKey, baseUrl: config.baseUrl });
       if (ui.titleGeneration && !models.some(model => model.id === ui.titleGeneration!.model)) {
@@ -64,7 +69,8 @@ try {
       // 也作为 GET /api/environments 的探测配置传给 http-server（不可变配置对象，跨请求共享安全）。
       let registry: SessionRegistry;
       const artifacts = new ArtifactStore();
-      const subagents = new SubagentService({ policy, connection: { url: loadRedisUrl() }, artifacts, secrets: [config.apiKey, deepseekApiKey],
+      const root = fileURLToPath(new URL(ui.dataDir ?? './.data/workbench/', uiConfigUrl));
+      const subagents = new SubagentService({ policy, traceArchiveRoot: join(dirname(root), 'trace-archive'), connection: { url: redisUrl }, artifacts, secrets,
         remoteChecks: {
           browser: browserRemoteCheck(() => ({ baseUrl: harnessConfig.browser.baseUrl, token: loadSteelToken() }), policy.fenceSafetyMarginMs),
           phone: adbPhoneFenceCheck(ui.phoneAddress, ui.phoneDevicePort, ui.phoneRequestTimeoutMs, () => phoneDevice.serial,
@@ -80,14 +86,18 @@ try {
       const executeSubagent = createSubagentExecutor(config, agentOptions, policy.sqlitePath);
       close = () => subagents.close();
       registry = new SessionRegistry({ subagents, artifactStore: artifacts,
-        root: fileURLToPath(new URL(ui.dataDir ?? './.data/workbench/', uiConfigUrl)),
-        model: config.modelId, eventRetention: ui.eventRetention, observationRetention: ui.observationRetention, secrets: [config.apiKey, deepseekApiKey],
+        root,
+        debugRequests: ui.debugRequests, debugRequestsMaxBytes: ui.debugRequestsMaxBytes,
+        model: config.modelId, eventRetention: ui.eventRetention, observationRetention: ui.observationRetention, secrets,
         createComputer: id => environments.computer.create(id).driver,
         models, titleGenerator, maxTitleLength: ui.titleGeneration?.maxTitleLength, phoneDevice, ensureDevice,
         prepareAgent: (workspace, signal, modelId, write, sessionManager, serviceTier, controlGate) => prepareWorkspaceAgent({ ...config, modelId },
           { ...agentOptions, askHuman: workspace.askHuman, files: workspace.files, controlGate,
             asyncTasks: registry.asyncTaskActions(workspace.summary().id),
             synthesisScope: () => workspace.synthesisScope,
+            compactionAnchors: () => subagents.ledger.list(workspace.summary().id)
+              .filter(run => !isTerminal(run.status) || ['pending', 'injecting', 'injected', 'deferred_archived', 'report_failed', 'paused_by_user'].includes(run.deliveryState ?? ''))
+              .map(({ taskId, runSeq }) => ({ taskId, runSeq })),
             resourceOwner: { kind: 'main', id: workspace.summary().id },
             runPhone: (toolSignal, operation) => registry.runAgentExclusive(workspace.summary().id, 'phone', toolSignal, operation),
             runBrowser: (toolSignal, operation) => registry.runAgentExclusive(workspace.summary().id, 'browser', toolSignal, operation) },

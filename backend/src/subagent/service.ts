@@ -1,3 +1,4 @@
+import { TraceReader } from '../trace/trace-reader.js';
 import { ResourceArbiter, type RemoteCheck, type ResourceLease } from '../environment/resource-arbiter.js';
 import { DualQuotaScheduler } from './dual-quota-scheduler.js';
 import { randomUUID } from 'node:crypto';
@@ -5,9 +6,9 @@ import { dirname, join } from 'node:path';
 import { Queue, QueueEvents, Worker, type RedisOptions } from 'bullmq';
 import type { SessionEntry } from '@earendil-works/pi-coding-agent';
 import { CommandDispatcher } from './command-dispatcher.js';
-import { AsyncTaskEvents, SideChatDeltaRedactor, sideChatText } from './events.js';
+import { SideChatDeltaRedactor, sideChatText } from './events.js';
 import { persistedCommandIds } from './execute.js';
-import { argsFingerprint, repairDanglingToolCalls, sideEffectDomain, taskAnchorId, terminalReply } from './recovery.js';
+import { argsFingerprint, childSessionPath, repairDanglingToolCalls, sideEffectDomain, taskAnchorId, terminalReply } from './recovery.js';
 import { hasReportMarker } from './report.js';
 import type { AskHumanAnswer, AskHumanChannel } from '../tools/ask-human.js';
 import type { ArtifactStore } from '../artifacts/store.js';
@@ -48,6 +49,7 @@ interface ActiveRun {
 
 interface ServiceOptions {
   policy: SubagentPolicy;
+  traceArchiveRoot?: string;
   connection: RedisOptions;
   prefix?: string;
   artifacts: ArtifactStore;
@@ -82,7 +84,11 @@ export class SubagentService {
   private readonly worker: Worker<RunKey>;
   private readonly inFlight = new Map<string, ActiveRun>();
   private readonly dispatcher: CommandDispatcher;
-  private readonly taskEvents: AsyncTaskEvents;
+  private readonly traces: TraceReader;
+  // Live deltas share the frontend sequence namespace with projected history.
+  // Use a process-wide high starting point so a resumed run cannot reuse prior delta numbers.
+  private nextLiveSequence = Date.now() * 1000;
+  private readonly liveSequences = new Map<string, { runSeq: number; keys: Map<string, number> }>();
   private readonly publishing = new Map<string, Promise<void>>();
   private reconcileJob?: Promise<void>;
   private timer?: ReturnType<typeof setInterval>;
@@ -98,17 +104,9 @@ export class SubagentService {
     this.quota = new DualQuotaScheduler(policy.maxActiveRunning, policy.maxWaitingTasks);
     this.arbiter = new ResourceArbiter(policy.fenceSafetyMarginMs, this.ledger, options.remoteChecks);
     this.arbiter.schedule(this.quota);
-    this.taskEvents = new AsyncTaskEvents(join(dirname(policy.sqlitePath), 'events'));
-    const terminalByTask = new Map<string, TaskRun[]>();
-    for (const run of this.ledger.terminalRuns()) {
-      const runs = terminalByTask.get(run.taskId);
-      if (runs) runs.push(run);
-      else terminalByTask.set(run.taskId, [run]);
-    }
-    for (const [taskId, runs] of terminalByTask) {
-      try { this.readHistory(taskId, runs); } catch (error) { this.log(error); }
-      finally { this.taskEvents.release(taskId); }
-    }
+    const dataDir = dirname(dirname(policy.sqlitePath));
+    this.traces = new TraceReader({ workbenchRoot: join(dataDir, 'workbench'),
+      archiveRoot: options.traceArchiveRoot ?? join(dataDir, 'trace-archive'), sqlitePath: policy.sqlitePath, secrets: options.secrets });
     this.dispatcher = new CommandDispatcher(options.connection, prefix ?? 'bull', policy.queueName, error => this.log(error));
     options.artifacts.setGrantVisibility((owner, requester, artifactId) => this.ledger.canReadArtifact(owner, requester, artifactId));
     const transport = { prefix, connection: options.connection };
@@ -154,7 +152,6 @@ export class SubagentService {
     });
     for (const run of recovered) {
       this.writeFinished(run);
-      this.taskEvents.release(run.taskId);
       this.emitStatus(run);
       if (run.deliveryState === 'deferred_archived') this.observer?.deferred?.(run.conversationId);
     }
@@ -203,6 +200,13 @@ export class SubagentService {
     return this.ledger.find(conversationId, taskId);
   }
 
+  get sqlitePath() { return this.options.policy.sqlitePath; }
+
+  finishedSessions(conversationId: string) {
+    return this.ledger.list(conversationId).filter(run => isTerminal(run.status))
+      .map(({ taskId }) => ({ taskId, file: childSessionPath(this.sqlitePath, taskId) }));
+  }
+
   detail(conversationId: string, taskId: string) {
     const run = this.get(conversationId, taskId);
     if (!run) return;
@@ -228,13 +232,21 @@ export class SubagentService {
   }
 
   private readHistory(taskId: string, terminalRuns: TaskRun[]) {
-    const events = this.taskEvents.read(taskId);
-    const seen = new Set(events.map(entry => `${entry.runSeq}:${entry.event}`));
-    for (const run of terminalRuns) {
-      const event = `task_${run.status}`;
-      if (!seen.has(`${run.runSeq}:${event}`)) events.push(this.appendFinished(run));
-    }
-    return events;
+    const events = this.traces.projectSubagentEvents(this.sqlitePath, taskId, terminalRuns);
+    const live = this.liveSequences.get(taskId);
+    if (!live) return events;
+    return events.map(event => event.runSeq === live.runSeq ? { ...event, sequence: this.eventSequence(live.keys, event) } : event)
+      .sort((a, b) => a.sequence - b.sequence);
+  }
+
+  private eventSequence(keys: Map<string, number>, event: Omit<AsyncTaskEvent, 'sequence'>) {
+    if (event.event === 'assistant_delta') return this.nextLiveSequence++;
+    const key = JSON.stringify([event.runSeq, event.event, event.msgId ?? event.messageId ?? event.toolCallId ?? event.questionId]);
+    const existing = keys.get(key);
+    if (existing !== undefined) return existing;
+    const sequence = this.nextLiveSequence++;
+    keys.set(key, sequence);
+    return sequence;
   }
 
   // Acceptance, SDK submission and closing admission run synchronously on the core's
@@ -324,25 +336,26 @@ export class SubagentService {
     }
   }
 
-  private write(run: TaskRun, event: string, fields: Record<string, unknown> = {}) {
-    const entry = this.taskEvents.append(run, event, fields);
-    this.observer?.event?.(run.conversationId, entry);
-  }
-
-  private appendFinished(run: TaskRun) {
-    return this.taskEvents.append(run, `task_${run.status}`, {
-      status: run.status,
-      summary: run.summary === undefined ? undefined : this.cleanText(run.summary),
-      message: run.error === undefined ? undefined : this.cleanText(run.error),
-    }, run.finishedAt);
+  private write(run: TaskRun, event: string, fields: Record<string, unknown> = {}, timestamp = new Date().toISOString()) {
+    let live = this.liveSequences.get(run.taskId);
+    if (!live || live.runSeq !== run.runSeq) {
+      live = { runSeq: run.runSeq, keys: new Map() };
+      this.liveSequences.set(run.taskId, live);
+    }
+    const entry = { ...fields, event, timestamp, taskId: run.taskId, runSeq: run.runSeq };
+    const sequence = this.eventSequence(live.keys, entry);
+    this.observer?.event?.(run.conversationId, { ...entry, sequence });
   }
 
   private writeFinished(run: TaskRun) {
     try {
-      const entry = this.appendFinished(run);
-      this.observer?.event?.(run.conversationId, entry);
+      this.write(run, `task_${run.status}`, {
+        status: run.status,
+        summary: run.summary === undefined ? undefined : this.cleanText(run.summary),
+        message: run.error === undefined ? undefined : this.cleanText(run.error),
+      }, run.finishedAt);
     } catch (error) { this.log(error); }
-    finally { this.taskEvents.release(run.taskId); }
+    finally { this.liveSequences.delete(run.taskId); }
   }
 
   private emitCommand(run: TaskRun, command: AsyncTaskCommand) {
@@ -743,7 +756,6 @@ export class SubagentService {
       if (finalizing) await this.finalize(run);
     } finally {
       active.lease?.release();
-      this.taskEvents.release(queued.taskId);
       this.inFlight.delete(queued.jobId);
     }
   }

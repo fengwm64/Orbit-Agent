@@ -21,10 +21,15 @@ import { harnessConfig } from '../app/harness-config.js';
 import { applyToolLoopWarnings, detectToolLoop, loopWarningText } from './context/tool-loop.js';
 import { ContextProjector, type ContextProjectionState } from './context/project.js';
 import { ModelInputDiagnostics } from '../diagnostics/model-input.js';
+import { compactionExtension } from './compaction.js';
+import type { TraceScope } from '../trace/trace-uri.js';
+import type { RunKey } from '../subagent/types.js';
 import type { EventWriter } from './events.js';
 
 export interface SessionOptions {
   systemPrompt?: string;
+  traceScope?: { kind: TraceScope; id: string };
+  compactionAnchors?: () => readonly RunKey[];
   thinkingLevel?: import("./thinking.js").ThinkingLevel;
   onDiagnostic?: EventWriter;
   /** 工作台显式传入文件型会话；测试和一次性 CLI 可继续使用内存会话。 */
@@ -48,15 +53,21 @@ export async function createOrbitSession(config: AppConfig, tools: ToolDefinitio
     const settings = SettingsManager.inMemory({
       // 截图由手机端按 720P 预算输出，后端原样透传；关闭 SDK 自动缩放，避免任何二次处理。
       images: { autoResize: false },
-      // SDK 压缩保持关闭；Orbit 按队尾和水位线投影请求中的观察。
-      compaction: { enabled: false },
+      compaction: {
+        enabled: harnessConfig.compaction.enabled,
+        reserveTokens: harnessConfig.compaction.reserveTokens,
+        keepRecentTokens: harnessConfig.compaction.keepRecentTokens,
+      },
       retry: { enabled: true, ...harnessConfig.retry },
     });
+    let session!: AgentSession;
+    let compactionError: unknown;
     const resources = new DefaultResourceLoader({
       cwd: backendDirectory,
       agentDir,
       settingsManager: settings,
       noExtensions: true,
+      extensionFactories: [compactionExtension(() => session, options.compactionAnchors, error => { compactionError = error; })],
       noSkills: true,
       noPromptTemplates: true,
       noThemes: true,
@@ -66,7 +77,7 @@ export async function createOrbitSession(config: AppConfig, tools: ToolDefinitio
     });
     await resources.reload();
 
-    const { session } = await createAgentSession({
+    ({ session } = await createAgentSession({
       cwd: backendDirectory,
       agentDir,
       model,
@@ -77,7 +88,7 @@ export async function createOrbitSession(config: AppConfig, tools: ToolDefinitio
       resourceLoader: resources,
       sessionManager: options.sessionManager ?? SessionManager.inMemory(backendDirectory),
       settingsManager: settings,
-    });
+    }));
 
     // SDK 原生 onPayload 扩展点：由 agent-loop 作为 streamFn 的 options 传入，无需覆盖 streamFunction。
     // fast 模式在此写入 service_tier：Pi 1.4.0 的 streamSimple 不把 serviceTier 透传给 buildParams，
@@ -109,7 +120,7 @@ export async function createOrbitSession(config: AppConfig, tools: ToolDefinitio
       entry.type === 'custom' && entry.customType === projectionEntryType);
     const initialCheckpoint = projectionEntry();
     let checkpointId = initialCheckpoint?.id;
-    let projector = new ContextProjector(readProjectionState(initialCheckpoint));
+    let projector = new ContextProjector(readProjectionState(initialCheckpoint), undefined, options.traceScope);
     let lastSeenMessageCount = session.agent.state.messages.length;
     const emittedLoopCallIds = new Set<string>();
     const previousTransform = session.agent.transformContext;
@@ -117,7 +128,7 @@ export async function createOrbitSession(config: AppConfig, tools: ToolDefinitio
       const original = previousTransform ? await previousTransform(messages, signal) : messages;
       const currentCheckpoint = projectionEntry();
       if (messages.length < lastSeenMessageCount || currentCheckpoint?.id !== checkpointId) {
-        projector = new ContextProjector(readProjectionState(currentCheckpoint));
+        projector = new ContextProjector(readProjectionState(currentCheckpoint), undefined, options.traceScope);
         checkpointId = currentCheckpoint?.id;
         if (messages.length < lastSeenMessageCount) emittedLoopCallIds.clear();
       }
@@ -166,6 +177,26 @@ export async function createOrbitSession(config: AppConfig, tools: ToolDefinitio
     };
     const unsubscribe = session.subscribe(event => {
       if (event.type === 'message_end' && event.message.role === 'assistant') diagnostics.observeUsage(event.message);
+      if (event.type === 'compaction_end') {
+        const result = event.result;
+        const error = compactionError;
+        compactionError = undefined;
+        if (!result || event.aborted) {
+          if (error) options.onDiagnostic?.('compaction_failed', { message: error instanceof Error ? error.message : String(error) });
+          return;
+        }
+        queueMicrotask(() => {
+          projector = new ContextProjector(undefined, undefined, options.traceScope);
+          checkpointId = session.sessionManager.appendCustomEntry(projectionEntryType, projector.snapshot());
+          lastSeenMessageCount = session.agent.state.messages.length;
+          emittedLoopCallIds.clear();
+          options.onDiagnostic?.('harness_context', {
+            kind: 'compaction', title: '上下文压缩',
+            summary: `${result.tokensBefore} → ${result.estimatedTokensAfter ?? '未知'} tok`,
+            meta: { reason: event.reason, tokensBefore: result.tokensBefore, tokensAfter: result.estimatedTokensAfter },
+          });
+        });
+      }
     });
 
     return {

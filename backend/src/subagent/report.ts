@@ -58,3 +58,8 @@ export function reportPrompt(tasks: AsyncTaskSummary[]) {
 export function reportInvocation(batchId: string, importedContext?: string) {
   return [`汇报上面的后台子任务结果（批次 ${batchId}）。`, importedContext].filter(Boolean).join('\n\n');
 }
+
+
+export function reportArgs<T>({ fileName, title, summary }: Record<string, T>) {
+  return { fileName, title, summary };
+}

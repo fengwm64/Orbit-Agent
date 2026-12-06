@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { parseTomlConfig } from './toml.js';
 
 interface RawConfig {
+  compaction?: { enabled?: unknown; reserveTokens?: unknown; keepRecentTokens?: unknown; coldWakeupThresholdRatio?: unknown };
   subagent?: Partial<Record<keyof SubagentPolicy, unknown>>;
   attachments?: { maxConcurrentReads?: unknown; maxConcurrentUploads?: unknown; maxImageBytes?: unknown; maxTotalImageBytes?: unknown; maxImages?: unknown };
   loopDetection?: { repeatThreshold?: unknown };
@@ -148,7 +149,21 @@ if (!Number.isSafeInteger(maxActiveRunning + maxWaitingTasks)) {
 }
 const maxTimerMs = 2 ** 31 - 1;
 
+const compactionEnabled = booleanOrUndefined(raw.compaction?.enabled, 'compaction.enabled');
+const coldWakeupThresholdRatio = raw.compaction?.coldWakeupThresholdRatio;
+if (compactionEnabled === undefined) throw new Error('harness.config.toml 缺少 compaction.enabled。');
+if (typeof coldWakeupThresholdRatio !== 'number' || !Number.isFinite(coldWakeupThresholdRatio) ||
+    coldWakeupThresholdRatio <= 0 || coldWakeupThresholdRatio > 1) {
+  throw new Error('harness.config.toml 的 compaction.coldWakeupThresholdRatio 必须大于 0 且不超过 1。');
+}
+
 export const harnessConfig = {
+  compaction: {
+    enabled: compactionEnabled,
+    reserveTokens: positiveInteger(raw.compaction?.reserveTokens, 'compaction.reserveTokens'),
+    keepRecentTokens: positiveInteger(raw.compaction?.keepRecentTokens, 'compaction.keepRecentTokens'),
+    coldWakeupThresholdRatio,
+  },
   subagent: {
     maxActiveRunning,
     maxWaitingTasks,

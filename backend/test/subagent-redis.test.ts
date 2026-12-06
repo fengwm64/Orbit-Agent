@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { createServer, type ServerResponse } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -13,6 +13,7 @@ import { Queue } from 'bullmq';
 import { Redis } from 'ioredis';
 import { ArtifactStore } from '../src/artifacts/store.js';
 import { loadRedisUrl } from '../src/app/config.js';
+import { describePayload } from '../src/diagnostics/model-input.js';
 import { harnessConfig } from '../src/app/harness-config.js';
 import { createSubagentExecutor } from '../src/subagent/execute.js';
 import { TaskLedger } from '../src/subagent/ledger.js';
@@ -281,7 +282,7 @@ test('远端 Redis 子任务的命令、问答、续跑、封组投递与启动�
   assert(names.includes('artifact_save'));
   assert(names.every(name => !/^(phone_|browser_|computer_|web_|task_(create|status|cancel)$)/.test(name)));
   assert(toolNames(bodies[1]).includes('artifact_deliver'));
-  assert(toolNames(bodies[1]).every(name => !/^(phone_|browser_|computer_bash$|task_(create|cancel)$)/.test(name)));
+  assert(toolNames(bodies[1]).includes('report_deliver_markdown'));
   assert((await readFile(join(root, 'sessions', `${task.taskId}.jsonl`), 'utf8')).includes('子代理独立执行'));
   assert.equal((await post(conversation + '/messages', { prompt: '主会话需要用户回答' })).status, 202);
   const home = first.registry.get(id)!;
@@ -463,9 +464,10 @@ test('远端 Redis 子任务的命令、问答、续跑、封组投递与启动�
     toolNames(body).includes('report_deliver_markdown'));
   assert.equal(reportMarkdownCalls, 2);
   assert(reportWires.length >= 1, '汇报请求应声明 Markdown 工具');
-  const forbidden = reportWires.flatMap(body => toolNames(body).filter(name =>
-    /^(phone_|browser_|computer_bash$|task_(create|send|resume|group|cancel)$)/.test(name)));
-  assert.deepEqual(forbidden, []);
+  const normalWire = bodies.find(body => JSON.stringify(body.input).includes('主会话需要用户回答') &&
+    !JSON.stringify(body.input).includes(batched.batchId!));
+  assert(normalWire);
+  for (const wire of reportWires) assert.equal(describePayload(wire).staticFingerprint, describePayload(normalWire).staticFingerprint);
   const detailM2 = await (await fetch(childPath + '/detail')).json();
   assert.equal(detailM2.cursor, first.registry.bootstrap().cursor);
   assert.deepEqual(detailM2.commands.map((command: { state: string }) => command.state), ['applied', 'applied', 'applied', 'applied']);
@@ -486,9 +488,8 @@ test('远端 Redis 子任务的命令、问答、续跑、封组投递与启动�
   assert(detailM2.events.some((event: { event: string }) => event.event === 'assistant_message'));
   assert(detailM2.events.some((event: { event: string; instruction?: string }) =>
     event.event === 'task_started' && event.instruction === 'M2子任务提问'));
-  const lines: AsyncTaskEvent[] = (await readFile(join(root, 'events', `${child.taskId}.jsonl`), 'utf8'))
-    .trim().split('\n').map(line => JSON.parse(line));
-  assert.deepEqual(lines, detailM2.events);
+  const projected: AsyncTaskEvent[] = detailM2.events;
+  await assert.rejects(readdir(join(root, 'events')), { code: 'ENOENT' });
   const sse = await fetch(`${first.base}/api/events?after=${beforeChild}`, { signal: AbortSignal.timeout(5000) });
   const reader = sse.body!.pipeThrough(new TextDecoderStream()).getReader();
   const streamed: AsyncTaskEvent[] = [];
@@ -510,8 +511,8 @@ test('远端 Redis 子任务的命令、问答、续跑、封组投递与启动�
   } finally {
     await reader.cancel();
   }
-  assert.deepEqual(streamed, lines);
-  for (const events of [lines, streamed]) {
+  assert(!projected.some(event => event.event === 'assistant_delta'));
+  for (const events of [projected, streamed]) {
     const toolStart = events.find(event => event.event === 'tool_execution_start');
     assert(toolStart);
     assert.deepEqual(toolStart.args, { question: '子任务需要选择 [图片]', options: ['同意', '拒绝'] });
@@ -521,11 +522,11 @@ test('远端 Redis 子任务的命令、问答、续跑、封组投递与启动�
     assert.equal(toolEnd.isError, false);
     assert(events.some(event => event.thinking === '需要用户确认 [REDACTED] [长编码数据]'));
     assert(events.some(event => event.event === 'task_completed' && event.summary === '子任务已处理'));
-    const deltaText = events.filter(event => event.event === 'assistant_delta').map(event => event.delta).join('');
-    assert.equal(deltaText, `进度 ${'正常文本 '.repeat(56)}[REDACTED] 数据 [长编码数据] 完成`);
     assert(!JSON.stringify(events).includes('local-test-'));
     assert(!JSON.stringify(events).includes(encodedImage.slice(0, 256)));
   }
+  const deltaText = streamed.filter(event => event.event === 'assistant_delta').map(event => event.delta).join('');
+  assert.equal(deltaText, `进度 ${'正常文本 '.repeat(56)}[REDACTED] 数据 [长编码数据] 完成`);
   for (const { msgId } of [steer, follow]) {
     const states = first.registry.eventsAfter(0).flatMap(event => {
       const command = event.command as { msgId: string; state: string } | undefined;
@@ -583,22 +584,14 @@ test('远端 Redis 子任务的命令、问答、续跑、封组投递与启动�
     return input.includes('M2显式续跑') && input.includes('M2子任务提问') && input.includes('M2下行指导');
   }));
   assert.equal(first.service.ledger.commands(child.taskId, 2).length, 0);
-  const childEventsPath = join(root, 'events', `${child.taskId}.jsonl`);
-  const dropFirstCompletion = async (partial = '') => {
-    const events = (await readFile(childEventsPath, 'utf8')).trim().split('\n').map(line => JSON.parse(line) as AsyncTaskEvent);
-    const remaining = events.filter(event => event.runSeq !== 1 || event.event !== 'task_completed');
-    await writeFile(childEventsPath, remaining.map(event => JSON.stringify(event)).join('\n') + '\n' + partial);
-  };
   const checkHistory = (events: AsyncTaskEvent[]) => {
     const completed = events.filter(event => event.event === 'task_completed').sort((a, b) => a.runSeq - b.runSeq);
     assert.deepEqual(completed.map(event => [event.runSeq, event.summary]), [[1, '子任务已处理'], [2, '子任务已处理']]);
     assert(events.every((entry, i) => i === 0 || entry.sequence > events[i - 1].sequence));
   };
-  await dropFirstCompletion();
   const repaired = (await (await fetch(childPath + '/detail')).json()).events;
   checkHistory(repaired);
   assert.deepEqual((await (await fetch(childPath + '/detail')).json()).events, repaired);
-  await dropFirstCompletion('{"event":"task_completed"');
 
   const tail = createTask({ instruction: 'M2最后一次补派', capabilities: [] }).task;
   await until(() => first.service.get(id, tail.taskId)?.deliveryState === 'reported', '收尾边界必须清空已受理命令');
@@ -708,7 +701,7 @@ test('远端 Redis 子任务的命令、问答、续跑、封组投递与启动�
   } finally { await queue.close(); }
 
   const reopened = await open(false);
-  const restoredEvents = (await readFile(childEventsPath, 'utf8')).trim().split('\n').map(line => JSON.parse(line));
+  const restoredEvents = (await (await fetch(`${reopened.base}/api/conversations/${id}/tasks/${child.taskId}/detail`)).json()).events;
   checkHistory(restoredEvents);
   const recoveryDetail = await (await fetch(`${reopened.base}/api/conversations/${id}/tasks/${finishedBeforeCrash.taskId}/detail`)).json();
   assert.deepEqual(recoveryDetail.events.map((event: AsyncTaskEvent) => [event.event, event.runSeq, event.summary]),

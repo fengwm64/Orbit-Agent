@@ -15,13 +15,13 @@
 
 ```text
 工具结果中的模型可见观察
-  → ObservationStore 脱敏并持久化到当前 conversation
+  → ObservationStore 脱敏并缓存到内存
   → SSE 只发送观察引用和摘要
   → 用户点击工具条目或观察页签
   → GET /api/conversations/:id/observations/:observationId
-  → 浏览器读取磁盘快照并绘制图片与点击 pin
+  → 后端从内存缓存或 Pi 工具回执返回截图
 ```
 
-`backend/src/diagnostics/tool-observation.ts` 只提取工具已有结果，不调用设备。`observationRetention` 仅限制内存缓存；完整观察保存在 `dataDir` 的当前会话目录中，服务重启后仍可按需读取。活动分支回退后，已移除分支的引用不可再访问。
+`backend/src/diagnostics/tool-observation.ts` 只提取工具已有结果，不调用设备。`observationRetention` 限制内存 LRU 缓存。缓存淘汰或服务重启后，后端从当前分支的 Pi 工具回执按需恢复观察。活动分支回退后，已移除分支的引用不可再访问。
 
 自动测试覆盖真实 Pi → SSE 引用 → 持久化 HTTP 快照的路径，以及内存淘汰后磁盘读取、观察脱敏和点击坐标。

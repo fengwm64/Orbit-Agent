@@ -282,7 +282,7 @@ test('续跑修复旧工具调用，实际工具闸门放行只读核验并原�
     ['phone_input_text', 'phone', 'unverified', 1],
   ]);
   assert.doesNotMatch(JSON.stringify(effects), /document\.title|private-(bash|phone)-text/);
-  const blocked = detail.events.filter((event: { event: string; isError?: boolean }) => event.event === 'tool_execution_end' && event.isError);
+  const blocked = detail.events.filter((event: { event: string; runSeq: number; isError?: boolean }) => event.event === 'tool_execution_end' && event.runSeq === 2 && event.isError);
   assert.equal(blocked.length, 3);
   assert(blocked.every((event: { result: string }) => event.result.includes('核验闸门')));
 

@@ -36,7 +36,7 @@ export function visibleResult(result: { content?: readonly ContentPart[]; detail
 }
 
 /** 从工具事件提取手机或浏览器观察，图像优先来自模型内容，浏览器无图动作可回退到仅供 UI 使用的 previewScreenshot。 */
-export function visibleObservation(result: { content?: readonly ContentPart[]; details?: unknown }): VisibleObservation | undefined {
+export function visibleObservation(result: { content?: readonly ContentPart[]; details?: unknown }, source?: { id: string; timestamp: string }): VisibleObservation | undefined {
   const summary = visibleResult(result) as { kind?: string; observation?: BrowserToolObservation; afterObservation?: UnifiedObservation } | null;
   const image = result.content?.find(part => part.type === 'image');
   const preview = (result.details as { previewScreenshot?: BrowserObservation['screenshot'] } | undefined)?.previewScreenshot;
@@ -53,8 +53,8 @@ export function visibleObservation(result: { content?: readonly ContentPart[]; d
     const size = dimensions?.width && dimensions.height
       ? { width: dimensions.width, height: dimensions.height } : { width: 1280, height: 720 };
     return {
-      kind: 'browser', observationId: `browser-${epoch ?? 0}-${randomUUID().slice(0, 8)}`,
-      capturedAt: new Date().toISOString(), screen: size, image: size,
+      kind: 'browser', observationId: `browser-${epoch ?? 0}-${source?.id ?? randomUUID().slice(0, 8)}`,
+      capturedAt: source?.timestamp ?? new Date().toISOString(), screen: size, image: size,
       url, title, tab, tabs, dialog, epoch,
       actionable: false, inputFocusVerified: false, stability: 'unknown',
       screenshotAvailable: Boolean(screenshot), screenshot, summary: [title, url].filter(Boolean).join(' · ') || '浏览器页面',
@@ -77,7 +77,7 @@ export function visibleObservation(result: { content?: readonly ContentPart[]; d
     stability: observation.stability,
     actionError: observation.actionError,
     dynamicRegions,
-    screenshotAvailable: Boolean(observation.screenshotAvailable),
+    screenshotAvailable: Boolean(screenshot),
     summary: observation.summary,
     screenshot,
   };

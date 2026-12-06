@@ -1,3 +1,4 @@
+import { formatTraceUri, type TraceScope } from '../../trace/trace-uri.js';
 import type { Model } from '@earendil-works/pi-ai';
 import type { ContextMessages } from './evidence.js';
 import { observationOf, screenObservationOf, summaryOf } from '../../tools/result.js';
@@ -134,10 +135,10 @@ function domSnapshotBytes(text: string): number {
   return span ? byteLength(text.slice(span.bodyStart, span.end)) : byteLength(text);
 }
 
-function replaceDomSnapshotText(text: string): string {
+function replaceDomSnapshotText(text: string, placeholder: string): string {
   const span = snapshotSpan(text);
-  if (!span) return observationPlaceholder;
-  return `${text.slice(0, span.start)}${observationPlaceholder}${text.slice(span.end)}`;
+  if (!span) return placeholder;
+  return `${text.slice(0, span.start)}${placeholder}${text.slice(span.end)}`;
 }
 
 function measure(message: ProjectionMessage) {
@@ -195,9 +196,9 @@ function bashTextIndexes(message: ProjectionMessage, minimumBytes: number): numb
   return candidates;
 }
 
-function replaceBashOutputText(text: string): string {
+function replaceBashOutputText(text: string, placeholder: string): string {
   const exitMatch = /\n(Command exited with code \d+)\s*$/.exec(text);
-  return exitMatch ? `${bashOutputPlaceholder}\n${exitMatch[1]}` : bashOutputPlaceholder;
+  return exitMatch ? `${placeholder}\n${exitMatch[1]}` : placeholder;
 }
 
 function sanitize(message: ProjectionMessage): ProjectionMessage {
@@ -215,6 +216,7 @@ function renderMessage(
   prunePhone: boolean,
   domIndexes: number[],
   bashIndexes: number[],
+  traceScope?: { kind: TraceScope; id: string },
 ): ProjectionMessage {
   if (message.role === 'user' && removeImage && Array.isArray(message.content)) {
     return { ...message, content: message.content.map(part => part.type === 'image'
@@ -224,10 +226,12 @@ function renderMessage(
     return message;
   }
   const replacePhoneObservation = prunePhone && isPhone(message) && hasImage(message) && Boolean(observationOf(message));
+  const pointer = traceScope ? formatTraceUri({ ...traceScope, ref: message.toolCallId }) : undefined;
+  const withPointer = (text: string) => pointer ? `${text} 原始输出：${pointer}` : text;
   return { ...message, content: message.content.flatMap((part, index): ToolMessage['content'] => {
     if (part.type === 'image') return removeImage ? [] : [part];
-    if (domIndexes.includes(index)) return [{ type: 'text', text: replaceDomSnapshotText(part.text) }];
-    if (bashIndexes.includes(index)) return [{ type: 'text', text: replaceBashOutputText(part.text) }];
+    if (domIndexes.includes(index)) return [{ type: 'text', text: replaceDomSnapshotText(part.text, withPointer(observationPlaceholder)) }];
+    if (bashIndexes.includes(index)) return [{ type: 'text', text: replaceBashOutputText(part.text, withPointer(bashOutputPlaceholder)) }];
     if (replacePhoneObservation) {
       // 动作与后观察共用一个文本段，保留观察前的执行回执。
       const observationStart = part.text.startsWith('观察：') ? 0 : part.text.indexOf('\n观察：') + 1;
@@ -247,7 +251,8 @@ export class ContextProjector {
   private readonly tailPrunedCallIds: Set<string>;
   private readonly protectedUserImageIndexes: Set<number>;
 
-  constructor(state = createProjectionState(), private readonly config: ProjectionConfig = harnessConfig.contextProjection) {
+  constructor(state = createProjectionState(), private readonly config: ProjectionConfig = harnessConfig.contextProjection,
+    private readonly traceScope?: { kind: TraceScope; id: string }) {
     this.imageWatermarkBefore = state.imageWatermarkBefore;
     this.domWatermarkBefore = state.domWatermarkBefore;
     this.bashWatermarkBefore = state.bashWatermarkBefore;
@@ -292,6 +297,7 @@ export class ContextProjector {
         tailPruned,
         index < this.domWatermarkBefore ? domIndexes[index] : [],
         index < this.bashWatermarkBefore ? bashIndexes[index] : [],
+        this.traceScope,
       );
     };
 
@@ -409,6 +415,6 @@ export class ContextProjector {
   }
 }
 
-export function projectContext(messages: ContextMessages, options?: { model?: ProjectionModel; config?: ProjectionConfig }): ContextMessages {
-  return new ContextProjector(undefined, options?.config).project(messages, options?.model).messages;
+export function projectContext(messages: ContextMessages, options?: { model?: ProjectionModel; config?: ProjectionConfig; traceScope?: { kind: TraceScope; id: string } }): ContextMessages {
+  return new ContextProjector(undefined, options?.config, options?.traceScope).project(messages, options?.model).messages;
 }

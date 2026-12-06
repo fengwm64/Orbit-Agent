@@ -32,6 +32,7 @@ import { isBrowserControlRequest, isBrowserViewportRequest } from '../browser/co
 import type { TitleGenerationConfig } from './title-generator.js';
 
 export interface UiConfig {
+  debugRequests?: boolean; debugRequestsMaxBytes?: number;
   host: string; port: number; browserApplication: string; phoneAddress: string; phoneDevicePort: number; phoneRequestTimeoutMs: number;
   eventRetention: number; observationRetention: number; heartbeatMs: number; maxRequestBytes: number; dataDir?: string;
   titleGeneration?: TitleGenerationConfig;

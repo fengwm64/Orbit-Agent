@@ -28,16 +28,13 @@ macOS 双击项目根目录 `Orbit-Workspace.command`，或执行：
 `dataDir` 下每个会话保存：
 
 - `conversation.json`：标题、时间、模型、状态、Pi 文件和恢复位置。
-- `events.jsonl`：完整工作台事件与 `history_rewound`。
 - `pi/`：SDK 原生模型上下文与会话树。
-- `observations/`：模型可见观察、PNG Base64 和元数据。
-- `requests/`：原始模型请求诊断。
 
-运行目录已被 gitignore，不能通过 HTTP 静态资源访问。密钥在落盘前脱敏。内存 `eventRetention` 只限制全局 SSE 重放窗口，`observationRetention` 只限制内存缓存，不再淘汰磁盘历史。
+运行目录已被 gitignore。工作台时间线、观察和子任务侧聊从 Pi 会话与子任务账本投影。删除会话时，主会话的活动分支和已完成子任务归档到 `.data/trace-archive/`，归档文本中的已知密钥及图片会脱敏。
 
-正常重启后恢复消息、工具卡、观察、请求诊断和 Pi 上下文。重生成使用 `orbit_task_checkpoint` 与 `navigateTree(..., { summarize: false })`，恢复时显式还原活动 leaf；UI 只显示活动分支，不撤销已经执行的手机动作。异常退出留下的未完成任务标记为 `task_interrupted`，不自动续跑模型、等待计时器或手机动作。
+正常重启后恢复消息、工具卡、观察和 Pi 上下文。原始请求默认保留在有界内存中，可通过 `debugRequests` 启用磁盘调试记录。重生成从 `orbit_task_checkpoint` 的父节点回退并刷新 Pi 上下文，恢复时显式还原活动 leaf；UI 只显示活动分支，不撤销已经执行的手机动作。异常退出留下的未完成任务标记为 `task_interrupted`，不自动续跑模型、等待计时器或手机动作。
 
-附件元数据写入 `user_message.attachments[]`，二进制独立保存在 ArtifactStore。发送带附件的消息时，附件清单文本拼接进模型 prompt、内联图片随请求发送，同时发布 `harness_context` 事件（`kind: attachments`）留存注入的确切清单与图片双轨报告（内联/跳过及原因），执行时间线以「附件上下文注入」节点展示。用 `taskId` 将成功的 `tool_execution_end`（`tool === "artifact_deliver"`）关联到回复，卡片读取 `result.artifactId, name, mimeType, bytes, title?, summary?, isImage, previewable`。工件内容 URL 按当前会话和工件 ID 组成。历史重生成会同步回退交付事件，已存档文件仍在工件列表中。
+附件元数据由 Pi 中的 `orbit_task_checkpoint` 投影到 `user_message.attachments[]`，二进制独立保存在 ArtifactStore。发送带附件的消息时，附件清单文本拼接进模型 prompt、内联图片随请求发送，同时发布 `harness_context` 事件（`kind: attachments`）留存注入的确切清单与图片双轨报告（内联/跳过及原因），执行时间线以「附件上下文注入」节点展示。用 `taskId` 将成功的 `tool_execution_end`（`tool === "artifact_deliver"`）关联到回复，卡片读取 `result.artifactId, name, mimeType, bytes, title?, summary?, isImage, previewable`。工件内容 URL 按当前会话和工件 ID 组成。历史重生成会同步回退交付事件，已存档文件仍在工件列表中。
 
 ## 异步子任务
 
@@ -122,3 +119,5 @@ npm --prefix phone-runtime/host test
 | `POST /api/conversations/:id/attachments/from-library` | JSON 只接受 `{ fileId: string }`。201 返回会话上传响应及 `libraryFileId`。使用返回的 `artifactId` 加入消息的 `attachments`。沙盒同步失败时附 `sandboxSyncError`，仍可发送。会话或文件不存在时返回 404。 |
 
 文件元数据包含 `fileId, name, safeName, mimeType, bytes, sha256, isImage, previewable, createdAt, contentUrl`。所有写请求均校验同源。上传、收藏和引用共用 `attachments.maxConcurrentUploads` 个写槽。资料库与会话工件的下载、预览共用独立的 `attachments.maxConcurrentReads` 个读槽。任一类超限均返回 429。单文件超过 64 MiB 返回 413。
+
+旧版冗余记录可用 `cd backend && npm exec -- tsx scripts/cleanup-legacy-traces.ts` 预览清理范围。添加 `--apply` 后执行清理。

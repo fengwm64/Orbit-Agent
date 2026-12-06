@@ -332,3 +332,16 @@ test('大体积旧 computer_bash 输出纳入水位线清理，保留退出码�
   assert.equal(steady.decision.reclaimedBashOutputs, 0);
   assert.deepEqual(steady.messages.slice(0, messages.length), swept.messages);
 });
+
+test('旧 DOM 快照和长命令输出的占位符包含原始 trace 指针', () => {
+  const state = { ...createProjectionState(), bashWatermarkBefore: 2, domWatermarkBefore: 2 };
+  const messages: ContextMessages = [
+    browser('page/1', '交互快照：\n' + '节'.repeat(6000)),
+    result('computer_bash', 'bash/2', '字'.repeat(6000)),
+    browser('page/2', '交互快照：\n' + '新'.repeat(6000)),
+    result('computer_bash', 'bash/3', '终'.repeat(6000)),
+  ];
+  const projected = new ContextProjector(state, undefined, { kind: 'subagent', id: 'child' }).project(messages, model).messages;
+  assert.match(textOf(projected[0]), /trace:\/\/subagent\/child\/page%2F1/);
+  assert.match(textOf(projected[1]), /trace:\/\/subagent\/child\/bash%2F2/);
+});

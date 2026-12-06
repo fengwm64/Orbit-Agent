@@ -9,7 +9,7 @@ import type { TaskRun } from './ledger.js';
 import type { SubagentInteraction } from './service.js';
 import { argsFingerprint, childRunType, childSessionPath, persistedEntries, sideEffectDomain } from './recovery.js';
 
-const commandType = 'orbit_subagent_command';
+import { subagentCommandType as commandType } from '../trace/trace-data.js';
 export function persistedCommandIds(sqlitePath: string, taskId: string) {
   const ids = new Set<string>();
   for (const entry of persistedEntries(childSessionPath(sqlitePath, taskId), { containing: ['"msgId"'] })) {
@@ -128,7 +128,7 @@ export function createSubagentExecutor(config: AppConfig, options: Parameters<ty
       finalText: () => finalText,
     });
     agent.beginTask();
-    manager.appendCustomEntry(childRunType, { taskId: run.taskId, runSeq: run.runSeq });
+    manager.appendCustomEntry(childRunType, { taskId: run.taskId, runSeq: run.runSeq, instruction: run.instruction });
     interaction.write('task_started', { instruction: cleanText(run.instruction) });
     const prompt = [run.instruction, interaction.resumeNotice()].filter(Boolean).join('\n\n');
     const result = await runTask(session, prompt, signal, () => {});

@@ -7,6 +7,12 @@ repeatThreshold = 3
 [observation]
 timeoutMs = 8000
 
+[compaction]
+enabled = true
+reserveTokens = 16384
+keepRecentTokens = 20000
+coldWakeupThresholdRatio = 0.75
+
 [contextProjection]
 tailMaxInterveningTokens = 500
 largeDomSnapshotBytes = 1536

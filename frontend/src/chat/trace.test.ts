@@ -707,4 +707,35 @@ describe('buildTrace', () => {
     expect(item?.endTime).toBe(1065);
     expect(item?.color).toBe('#ef4444');
   });
+
+  it('harness_context(kind=compaction) 渲染为上下文压缩条目，且无 model_request 的投影历史轮次正常构建', () => {
+    const events: WorkspaceEvent[] = [
+      { sequence: 1, event: 'user_message', taskId: 'task-1', timestamp: '2026-12-06T09:00:00.000Z', text: '继续任务' },
+      { sequence: 2, event: 'harness_context', taskId: 'task-1', timestamp: '2026-12-06T09:00:01.000Z',
+        kind: 'compaction', title: '上下文压缩', summary: '120k → 24k tok', note: 'Pi 原生自动压缩已触发' },
+      { sequence: 3, event: 'assistant_message', taskId: 'task-1', timestamp: '2026-12-06T09:00:03.000Z',
+        model: 'deepseek-flash', text: '已继续处理', stopReason: 'stop', durationMs: 1800,
+        content: [{ type: 'text', text: '已继续处理' }],
+        usage: { input: 2000, cacheRead: 1800, output: 120, totalInput: 3800, totalTokens: 3920 } },
+      { sequence: 4, event: 'model_input_usage', taskId: 'task-1', timestamp: '2026-12-06T09:00:03.000Z',
+        stopReason: 'stop', durationMs: 1800,
+        usage: { input: 2000, cacheRead: 1800, output: 120, totalInput: 3800, totalTokens: 3920 } },
+      { sequence: 5, event: 'task_completed', taskId: 'task-1', timestamp: '2026-12-06T09:00:03.100Z',
+        turns: 1, toolCalls: 0, toolErrors: 0, durationMs: 3100 },
+    ];
+    const proj = projectEvents(events);
+    const taskReply = proj.items.findLast(i => i.type === 'reply');
+    if (!taskReply || taskReply.type !== 'reply') throw new Error('no reply');
+    const model = buildTrace(events, taskReply.reply, '2026-12-06T09:00:00.000Z');
+    const compactionItem = model.items.find(i => i.id === 'harness-2');
+    expect(compactionItem?.name).toBe('上下文压缩 · 120k → 24k tok');
+    expect(compactionItem?.color).toBe('#818cf8');
+    expect(model.entries.get('harness-2')).toMatchObject({
+      kind: 'harness', harnessKind: 'compaction', label: '上下文压缩', note: 'Pi 原生自动压缩已触发',
+    });
+    const modelEntry = [...model.entries.values()].find(e => e.kind === 'model');
+    expect(modelEntry?.model?.usage).toMatchObject({ input: 2000, cacheRead: 1800, output: 120 });
+    expect(modelEntry?.model?.prefixComparison).toBeUndefined();
+    expect(modelEntry?.model?.requestId).toBeUndefined();
+  });
 });

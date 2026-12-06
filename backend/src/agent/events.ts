@@ -62,7 +62,7 @@ export function writeSessionEvent(event: AgentSessionEvent, write: EventWriter, 
         isError: event.isError, durationMs: event.durationMs,
         result: visibleResult(event.result),
         modelOutput: modelToolOutput(event.result, event.isError),
-        ...(options.includeObservations ? { observation: visibleObservation(event.result) } : {}),
+        ...(options.includeObservations ? { observation: visibleObservation(event.result, { id: event.toolCallId, timestamp: new Date().toISOString() }) } : {}),
       });
       break;
     case 'tool_execution_update':

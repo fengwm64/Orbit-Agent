@@ -6,4 +6,6 @@
 
 Plain 按字段和消息顺序展开工具结果 JSON；JSON 保留请求体结构。两种屏幕视图都折叠 `data:image` Base64，下载保留完整数据。
 
-RequestStore 将元数据与正文按 conversation 持久化到 `dataDir`，内存正文缓存容量复用 `observationRetention`。SSE 只发送请求标识、角色、模型和时间；`GET /api/conversations/:id/model-requests` 列出索引，`GET /api/conversations/:id/model-requests/:requestId` 按需返回正文。服务重启和内存淘汰后仍可读取，活动分支回退后不再展示被移除分支的请求。
+RequestStore 默认把最近的请求保存在内存中，容量由 `observationRetention` 控制。SSE 只发送请求标识、角色、模型和时间。`GET /api/conversations/:id/model-requests` 列出索引，`GET /api/conversations/:id/model-requests/:requestId` 按需返回正文。
+
+在 `ui.config.toml` 中启用 `debugRequests` 后，调试记录保存到 `dataDir` 同级的 `debug/requests/<conversationId>/`，所有会话共享 `debugRequestsMaxBytes` 配额。达到上限时淘汰最旧的文件。工作台通过 `capabilities.debugRequests` 报告该开关。

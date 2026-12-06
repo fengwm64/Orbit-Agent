@@ -49,6 +49,7 @@ function entryBadge(entry: TraceEntry): { text: string; cls: string } {
   }
   if (entry.kind === 'user') return { text: '已发送', cls: 'done' };
   if (entry.harnessKind === 'subagent_report_wake') return { text: '自动汇报唤醒', cls: 'waiting' };
+  if (entry.harnessKind === 'compaction') return { text: '上下文压缩', cls: 'done' };
   return { text: 'Harness', cls: 'cancelled' };
 }
 

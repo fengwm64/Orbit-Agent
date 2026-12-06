@@ -324,7 +324,7 @@ export interface WorkspaceState {
     question?: { text: string; options?: string[] };
   };
   environmentControl?: EnvironmentControlSnapshot;
-  capabilities: { observations: boolean; modelSelection: boolean; messageEditing: boolean };
+  capabilities: { observations: boolean; modelSelection: boolean; messageEditing: boolean; debugRequests?: boolean };
 }
 export interface ConversationSnapshot extends WorkspaceState {
   cursor?: number;

@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import { SideChatDeltaRedactor } from '../src/subagent/events.js';
 import { TaskLedger, taskSummary } from '../src/subagent/ledger.js';
-import { guardSynthesisTool, synthesisToolNames, type SynthesisScope } from '../src/subagent/synthesis.js';
+import { guardSynthesisTool, type SynthesisScope } from '../src/subagent/synthesis.js';
 import { Type } from 'typebox';
 
 const input = { model: 'test', title: '标题', instruction: '执行工作', capabilities: [], originLeafId: null };
@@ -164,7 +164,6 @@ test('自动汇报工具从入口拦截写操作、沙盒路径、浏览器下�
     wrap(name, conversationId).execute('call', args, undefined, undefined, context);
   const blocked = ['task_create', 'task_cancel', 'phone_observe', 'browser_observe', 'browser_act', 'computer_bash', 'artifact_save', 'artifact_use'];
   for (const name of blocked) await assert.rejects(execute(name, {}), /不能调用/);
-  assert.deepEqual(synthesisToolNames([...blocked, 'computer_read', 'artifact_deliver']), ['computer_read', 'artifact_deliver']);
   for (const args of [{}, { artifactId: 'foreign' }, { computerPath: '/workspace/private' },
     { artifactId: 'allowed', browserDownload: 'other.zip' }, { artifactId: 'allowed', computerPath: '' },
     { artifactId: 'allowed', fileName: 'duplicate' }]) await assert.rejects(execute('artifact_deliver', args), /本批已授权/);
@@ -172,6 +171,7 @@ test('自动汇报工具从入口拦截写操作、沙盒路径、浏览器下�
   assert.equal(calls, 0);
   await execute('artifact_deliver', { artifactId: 'allowed', title: '产出' });
   scope = undefined;
+  await assert.rejects(execute('report_deliver_markdown', {}), /仅可在子任务自动汇报阶段调用此工具/);
   await execute('computer_bash', {});
   assert.equal(calls, 2);
 });

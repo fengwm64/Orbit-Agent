@@ -267,10 +267,12 @@ export function buildTrace(events: WorkspaceEvent[], reply: TaskReply, userTs?: 
   /** 助手消息按事件序号配对：取「请求开启之后」的首条未消费消息，天然规避同任务回卷留下的陈旧事件。
       先预扫描全部消息再配对——后端对 message_end 的两个订阅里 observeUsage 先于 writeSessionEvent，
       model_input_usage 总在 assistant_message 之前落盘，若边走边收集会永远配不到当前请求的回答。 */
-  const assistantMsgs: { index: number; text: string; thinking: string; content: ContentBlock[]; stopReason?: string; errorMessage?: string }[] = [];
+  const assistantMsgs: { index: number; model?: string; text: string; thinking: string; content: ContentBlock[]; stopReason?: string; errorMessage?: string }[] = [];
   events.forEach((event, index) => {
     if (event.taskId !== reply.taskId || event.event !== 'assistant_message') return;
-    assistantMsgs.push({ index, text: typeof event.text === 'string' ? event.text : '',
+    assistantMsgs.push({ index,
+      model: typeof event.model === 'string' ? event.model : undefined,
+      text: typeof event.text === 'string' ? event.text : '',
       thinking: typeof event.thinking === 'string' ? event.thinking : '',
       content: Array.isArray(event.content) ? event.content as ContentBlock[] : [],
       stopReason: typeof event.stopReason === 'string' ? event.stopReason : undefined,
@@ -301,15 +303,26 @@ export function buildTrace(events: WorkspaceEvent[], reply: TaskReply, userTs?: 
         openIndex: index,
         ...modelInput,
       });
-    } else if (event.event === 'model_input_usage' && open.length) {
-      const request = open.shift()!;
+    } else if (event.event === 'model_input_usage') {
+      const explicitRequest = open.shift();
+      const endOffset = Math.max(0, parseOr(event.timestamp, origin) - origin);
+      const fallbackDuration = Number(event.durationMs) || 0;
+      const request: OpenRequest = explicitRequest ?? {
+        no: ++requests,
+        start: Math.max(0, endOffset - fallbackDuration),
+        name: typeof event.model === 'string' ? event.model : '',
+        openIndex: index,
+      };
       const durationMs = Number(event.durationMs)
-        || Math.max(0, parseOr(event.timestamp, origin) - origin - request.start);
+        || Math.max(0, endOffset - request.start);
       const id = `model-${event.sequence}`;
       const end = request.start + durationMs;
       maxEnd = Math.max(maxEnd, end);
-      const msgIndex = assistantMsgs.findIndex((msg, msgNo) => !usedMsgs.has(msgNo) && msg.index > request.openIndex);
+      const msgIndex = explicitRequest
+        ? assistantMsgs.findIndex((msg, msgNo) => !usedMsgs.has(msgNo) && msg.index > request.openIndex)
+        : assistantMsgs.findIndex((msg, msgNo) => !usedMsgs.has(msgNo) && Math.abs(msg.index - index) <= 1);
       const msg = msgIndex >= 0 ? (usedMsgs.add(msgIndex), assistantMsgs[msgIndex]) : undefined;
+      if (!request.name && msg?.model) request.name = msg.model;
       const text = msg?.text ?? '';
       const thinking = msg?.thinking ?? '';
       const stopReason = typeof event.stopReason === 'string' ? event.stopReason : msg?.stopReason;
@@ -455,9 +468,13 @@ export function buildTrace(events: WorkspaceEvent[], reply: TaskReply, userTs?: 
     const kind = typeof event.kind === 'string' ? event.kind : undefined;
     const title = typeof event.title === 'string'
       ? event.title
-      : kind === 'subagent_report_wake' ? '后台任务汇报唤醒' : 'Harness 注入';
+      : kind === 'subagent_report_wake' ? '后台任务汇报唤醒'
+      : kind === 'compaction' ? '上下文压缩'
+      : 'Harness 注入';
     const summary = typeof event.summary === 'string' ? event.summary : '';
-    const color = kind === 'subagent_report_wake' ? COLORS.human : COLORS.state;
+    const color = kind === 'subagent_report_wake' ? COLORS.human
+      : kind === 'compaction' ? COLORS.model
+      : COLORS.state;
     addItem(`harness-${event.sequence}`, summary ? `${title} · ${summary}` : title, 'harness', start, color, {
       label: title,
       ...(kind ? { harnessKind: kind } : {}),
