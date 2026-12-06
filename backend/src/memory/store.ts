@@ -1,29 +1,27 @@
 import { execFile } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
-import { constants } from 'node:fs';
-import { lstat, mkdir, open, readFile, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises';
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { mkdir, readdir, realpath, writeFile } from 'node:fs/promises';
+import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
 import { harnessConfig, type MemoryPolicy } from '../app/harness-config.js';
+import { acquireFileLock } from '../app/instance-lock.js';
+import { archiveDirectories, atomicWrite, beginConstraints, beginWikiMap, endConstraints, endWikiMap, indexNames,
+  markdownLines, memorySections, readMarkdownFile, skillEnvironments, statIfExists } from './files.js';
 import { containsSensitiveSecret } from './redact.js';
 
 const run = promisify(execFile);
-const beginConstraints = '<!-- BEGIN:HARD_CONSTRAINTS -->';
-const endConstraints = '<!-- END:HARD_CONSTRAINTS -->';
 const templates = {
-  'MEMORY.md': ['# 长期记忆', '', beginConstraints, endConstraints, '', '<!-- BEGIN:WIKI_MAP -->', '<!-- END:WIKI_MAP -->', ''].join('\n'),
-  'SKILLS_INDEX.md': ['# 技能索引', '', '[computer]', '', '[browser]', '', '[android]', '', '[cross_env]', ''].join('\n'),
+  'MEMORY.md': ['# 长期记忆', '', beginConstraints, endConstraints, '', beginWikiMap, endWikiMap, ''].join('\n'),
+  'SKILLS_INDEX.md': ['# 技能索引', '', skillEnvironments.map(env => `[${env}]`).join('\n\n'), ''].join('\n'),
 };
-const directories = [
-  'wiki/profile', 'wiki/people', 'wiki/projects', 'wiki/events', 'wiki/_archive',
-  'skills/computer', 'skills/browser', 'skills/android', 'skills/cross_env', 'skills/_deprecated',
-];
-const archivedDirectories = new Set(['_archive', '_deprecated']);
+const sections = ['wiki', 'skills'] as const;
+const directories = sections.flatMap(section => [...memorySections[section], archiveDirectories[section]].map(name => `${section}/${name}`));
+const archivedDirectories = new Set<string>(Object.values(archiveDirectories));
 const forbiddenSegments = new Set(['..', '.git', '.state']);
 export type MemoryScope = 'wiki' | 'skills' | 'all';
-
-function markdownLines(text: string): string[] {
-  return text ? text.replace(/\r?\n$/, '').split(/\r?\n/) : [];
+export interface MemoryTransaction {
+  root: string;
+  git: (...args: string[]) => Promise<{ stdout: string; stderr: string }>;
+  bootstrap: () => Promise<void>;
 }
 
 function pathSegments(path: string) {
@@ -36,31 +34,20 @@ function allowedPath(segments: string[]) {
   return segments[0] === 'wiki' || segments[0] === 'skills';
 }
 
-async function statIfExists(path: string) {
-  try { return await lstat(path); }
-  catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-  }
-}
-
-async function atomicWrite(path: string, text: string) {
-  const temp = join(dirname(path), `.${basename(path)}.${randomUUID()}.tmp`);
-  await writeFile(temp, text, { flag: 'wx', mode: 0o600 });
-  try { await rename(temp, path); }
-  finally { await rm(temp, { force: true }); }
-}
-
 export class MemoryStore {
   readonly rootDir: string;
   private initialization?: Promise<string>;
   private writes: Promise<unknown> = Promise.resolve();
 
-  constructor(private readonly policy: MemoryPolicy = harnessConfig.memory) {
+  constructor(readonly policy: Readonly<MemoryPolicy> = harnessConfig.memory) {
     this.rootDir = resolve(policy.rootDir);
   }
 
   initialize() {
-    this.initialization ??= this.initializeRepo().catch(error => {
+    this.initialization ??= this.withRepository(async ({ root }) => {
+      await this.initializeGit(root);
+      return root;
+    }).catch(error => {
       this.initialization = undefined;
       throw error;
     });
@@ -72,9 +59,29 @@ export class MemoryStore {
     return run('git', ['-c', 'core.hooksPath=/dev/null', '-c', 'commit.gpgsign=false', ...args], { cwd: root, env });
   }
 
-  private async initializeRepo() {
+  private async withRepository<T>(operation: (transaction: MemoryTransaction) => Promise<T>): Promise<T> {
     await mkdir(this.rootDir, { recursive: true, mode: 0o700 });
     const root = await realpath(this.rootDir);
+    const gitDirectory = join(root, '.git');
+    await mkdir(gitDirectory, { mode: 0o700 }).catch(error => {
+      if (error.code !== 'EEXIST') throw error;
+    });
+    if (!(await statIfExists(gitDirectory))?.isDirectory()) throw new Error('记忆目录需要独立的 Git 仓库。');
+    const release = await acquireFileLock(join(gitDirectory, 'orbit-memory.lock'));
+    try {
+      return await operation({ root, git: (...args) => this.git(root, ...args), bootstrap: () => this.initializeGit(root) });
+    }
+    finally { await release(); }
+  }
+
+  private async initializeGit(root: string) {
+    await this.git(root, 'init', '--quiet');
+    const hasCommit = await this.git(root, 'rev-parse', '--verify', '--quiet', 'HEAD').then(() => true, error => {
+      if (error.code !== 1) throw error;
+      return false;
+    });
+    if (hasCommit) return;
+
     const ensureDirectory = async (name: string) => {
       const path = join(root, name);
       const stat = await statIfExists(path);
@@ -87,33 +94,34 @@ export class MemoryStore {
       if (stat && !stat.isFile()) throw new Error(`记忆文件无效：${name}`);
       if (!stat) await writeFile(path, value, { flag: 'wx', mode: 0o600 });
     };
-    const gitDir = await statIfExists(join(root, '.git'));
-    if (gitDir && !gitDir.isDirectory()) throw new Error('记忆目录需要独立的 Git 仓库。');
-    await this.git(root, 'init', '--quiet');
     await this.git(root, 'config', '--local', 'user.name', 'Orbit Memory');
     await this.git(root, 'config', '--local', 'user.email', 'orbit@local');
 
     const ignorePath = join(root, '.gitignore');
     await ensureFile('.gitignore', '.state/\n');
-    const ignore = await readFile(ignorePath, 'utf8');
+    const ignore = await readMarkdownFile(ignorePath);
     if (markdownLines(ignore.trimEnd()).at(-1) !== '.state/') {
       await atomicWrite(ignorePath, `${ignore.trimEnd()}\n.state/\n`);
     }
     for (const [name, template] of Object.entries(templates)) await ensureFile(name, template);
-    for (const dir of ['wiki', 'skills', ...directories]) await ensureDirectory(dir);
+    for (const dir of [...sections, ...directories]) await ensureDirectory(dir);
+    const placeholders = directories.map(dir => `${dir}/.gitkeep`);
+    for (const file of placeholders) await ensureFile(file, '');
+    const files = ['.gitignore', ...indexNames, ...placeholders];
+    await this.git(root, 'add', '-f', '--', ...files);
+    await this.git(root, 'commit', '--quiet', '--only', '-m', 'Initialize Orbit memory', '--', ...files);
+  }
 
-    const hasCommit = await this.git(root, 'rev-parse', '--verify', '--quiet', 'HEAD').then(() => true, error => {
-      if (error.code !== 1) throw error;
-      return false;
+  transaction<T>(operation: (transaction: MemoryTransaction) => Promise<T>, { bootstrap = true } = {}): Promise<T> {
+    const write = this.writes.then(async () => {
+      if (bootstrap) await this.initialize();
+      return this.withRepository(async transaction => {
+        if (!bootstrap) await transaction.git('init', '--quiet');
+        return operation(transaction);
+      });
     });
-    if (!hasCommit) {
-      const placeholders = directories.map(dir => `${dir}/.gitkeep`);
-      for (const file of placeholders) await ensureFile(file, '');
-      const files = ['.gitignore', ...Object.keys(templates), ...placeholders];
-      await this.git(root, 'add', '-f', '--', ...files);
-      await this.git(root, 'commit', '--quiet', '--only', '-m', 'Initialize Orbit memory', '--', ...files);
-    }
-    return root;
+    this.writes = write.catch(() => {});
+    return write;
   }
 
   async resolveMemoryPath(relPath: string): Promise<string> {
@@ -130,12 +138,10 @@ export class MemoryStore {
 
   private async readMarkdown(relPath: string) {
     const path = await this.resolveMemoryPath(relPath);
-    if (!relPath.endsWith('.md') || !path.endsWith('.md') || !(await lstat(path)).isFile()) {
+    if (!relPath.endsWith('.md') || !path.endsWith('.md')) {
       throw new Error('只能读取 Markdown 文件。');
     }
-    const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
-    try { return { path: relative(await this.initialize(), path).split(sep).join('/'), text: await file.readFile('utf8') }; }
-    finally { await file.close(); }
+    return { path: relative(await this.initialize(), path).split(sep).join('/'), text: await readMarkdownFile(path) };
   }
 
   async readFile(relPath: string, { offset = 0, limit = 200 }: { offset?: number; limit?: number } = {}) {
@@ -204,8 +210,7 @@ export class MemoryStore {
     if (!line || /[\r\n\u2028\u2029]/.test(ref) || [beginConstraints, endConstraints].some(marker => line.includes(marker))) {
       throw new Error('永久记忆需要一条有效的约束及其来源。');
     }
-    const write = this.writes.then(async () => {
-      const root = await this.initialize();
+    await this.transaction(async ({ root, git }) => {
       const { text } = await this.readMarkdown('MEMORY.md');
       const lines = markdownLines(text);
       const begin = lines.indexOf(beginConstraints);
@@ -219,14 +224,12 @@ export class MemoryStore {
       this.checkIndexSize('MEMORY.md', lines.length, this.policy.memoryIndexMaxLines);
       const path = join(root, 'MEMORY.md');
       await atomicWrite(path, `${lines.join('\n')}\n`);
-      try { await this.git(root, 'commit', '--quiet', '--only', '-m', 'Remember hard constraint', '--', 'MEMORY.md'); }
+      try { await git('commit', '--quiet', '--only', '-m', 'Remember hard constraint', '--', 'MEMORY.md'); }
       catch (error) {
         await atomicWrite(path, text);
         throw error;
       }
     });
-    this.writes = write.catch(() => {});
-    await write;
   }
 
   private checkIndexSize(name: string, lines: number, limit: number) {

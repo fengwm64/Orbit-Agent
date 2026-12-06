@@ -60,6 +60,7 @@ export interface MemoryPolicy {
   rootDir: string;
   memoryIndexMaxLines: number;
   skillsIndexMaxLines: number;
+  pageMaxLines: number;
   maxReadChars: number;
   maxGrepMatches: number;
 }
@@ -169,7 +170,7 @@ if (typeof coldWakeupThresholdRatio !== 'number' || !Number.isFinite(coldWakeupT
 }
 
 const memory = raw.memory;
-const memoryKeys = ['rootDir', 'memoryIndexMaxLines', 'skillsIndexMaxLines', 'maxReadChars', 'maxGrepMatches'];
+const memoryKeys = ['rootDir', 'memoryIndexMaxLines', 'skillsIndexMaxLines', 'pageMaxLines', 'maxReadChars', 'maxGrepMatches'];
 if (!memory || typeof memory !== 'object' || Array.isArray(memory) ||
     Object.keys(memory).some(key => !memoryKeys.includes(key))) {
   throw new Error('harness.config.toml 的 [memory] 缺失或包含未知字段。');
@@ -184,6 +185,7 @@ export const harnessConfig = {
     rootDir: resolve(backendDirectory, memoryRootDir),
     memoryIndexMaxLines: positiveInteger(memory.memoryIndexMaxLines, 'memory.memoryIndexMaxLines'),
     skillsIndexMaxLines: positiveInteger(memory.skillsIndexMaxLines, 'memory.skillsIndexMaxLines'),
+    pageMaxLines: positiveInteger(memory.pageMaxLines, 'memory.pageMaxLines'),
     maxReadChars: positiveInteger(memory.maxReadChars, 'memory.maxReadChars'),
     maxGrepMatches: positiveInteger(memory.maxGrepMatches, 'memory.maxGrepMatches'),
   } satisfies MemoryPolicy,

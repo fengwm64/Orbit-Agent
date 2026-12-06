@@ -93,5 +93,6 @@ sqlitePath = ".data/subagent/ledger.sqlite"
 rootDir = ".data/memory"
 memoryIndexMaxLines = 150
 skillsIndexMaxLines = 100
+pageMaxLines = 120
 maxReadChars = 16000
 maxGrepMatches = 50

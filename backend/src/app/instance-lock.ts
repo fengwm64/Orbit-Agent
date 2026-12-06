@@ -1,6 +1,27 @@
-import { spawnSync } from 'node:child_process';
-import { closeSync, mkdirSync, openSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { constants, closeSync, mkdirSync, openSync } from 'node:fs';
+import { open } from 'node:fs/promises';
 import { join } from 'node:path';
+
+export async function acquireFileLock(path: string): Promise<() => Promise<void>> {
+  const file = await open(path, constants.O_WRONLY | constants.O_CREAT | constants.O_NOFOLLOW, 0o600);
+  try {
+    // The kernel retains the lock until the parent closes the inherited open file description.
+    await new Promise<void>((resolve, reject) => {
+      const child = spawn('perl', ['-MFcntl=:flock', '-e', 'flock(STDIN, LOCK_EX) or die "flock: $!"'],
+        { stdio: [file.fd, 'ignore', 'inherit'] });
+      child.once('error', reject);
+      child.once('exit', (code, signal) => {
+        if (code === 0) resolve();
+        else reject(new Error(`无法锁定记忆仓库（${signal ?? code}）。`));
+      });
+    });
+  } catch (error) {
+    await file.close();
+    throw error;
+  }
+  return () => file.close();
+}
 
 export function acquireWorkspaceLock(dataDirectory: string): () => void {
   mkdirSync(dataDirectory, { recursive: true });

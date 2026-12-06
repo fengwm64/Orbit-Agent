@@ -11,10 +11,13 @@ export interface AppConfig {
 }
 
 /** 路径相对本文件解析，启动目录不会影响 .env 的位置；系统环境变量优先。 */
-export function loadConfig(): AppConfig {
+export function loadBackendEnv() {
   const envFile = new URL('../../.env', import.meta.url);
   if (existsSync(envFile)) loadEnvFile(envFile);
+}
 
+export function loadConfig(): AppConfig {
+  loadBackendEnv();
   return {
     apiKey: required('API_KEY'),
     baseUrl: required('BASE_URL'),
